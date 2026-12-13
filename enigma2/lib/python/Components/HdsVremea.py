@@ -36,6 +36,18 @@ PROGNOZA = "https://api.open-meteo.com/v1/forecast"
 GEOCODARE = "https://geocoding-api.open-meteo.com/v1/search"
 TABEL_FUSURI = "/usr/share/zoneinfo/zone.tab"
 _FUS_TARA = {}
+_observatori_setari = []
+
+
+def observaSetari(functie):
+	"""Notificari pe firul GUI, dupa salvarea comuna TV/web."""
+	if functie not in _observatori_setari:
+		_observatori_setari.append(functie)
+
+
+def uitaSetari(functie):
+	if functie in _observatori_setari:
+		_observatori_setari.remove(functie)
 
 
 def N_(text):
@@ -119,6 +131,12 @@ def initConfig():
 	c = config.hds_vremea
 	if not hasattr(c, "bara_orizontala"):
 		c.bara_orizontala = ConfigYesNo(default=False)
+	if not hasattr(c, "zile_bara"):
+		c.zile_bara = ConfigSelection(default="3", choices=[
+			("1", N_("1 zi")), ("2", N_("2 zile")), ("3", N_("3 zile"))])
+	for nume in ("compact", "permanent"):
+		if not hasattr(c, nume):
+			setattr(c, nume, ConfigYesNo(default=False))
 	if not hasattr(c, "oras_vechi"):
 		c.oras_vechi = ConfigYesNo(default=False)
 	if not hasattr(c, "zile"):
@@ -171,21 +189,23 @@ def setari():
 			scara=getattr(getattr(c, "scara", None), "value", "100"),
 			loc_bara=getattr(getattr(c, "loc_bara", None), "value", "sus"),
 			bara_orizontala=bool(c.bara_orizontala.value),
+			zile_bara=c.zile_bara.value, compact=bool(c.compact.value), permanent=bool(c.permanent.value),
 			oras_vechi=bool(c.oras_vechi.value))
 		if rez["oras"]:
 			rez["oras_nume"] = _oras(rez["oras"])["nume"]
 		return rez
 	except (ImportError, KeyError, AttributeError, TypeError, ValueError):
-		return dict(unitate="C", oras="", oras_nume="", tema="nu", zile="1", scara="100", loc_bara="sus", oras_vechi=False, bara_orizontala=False)
+		return dict(unitate="C", oras="", oras_nume="", tema="nu", zile="1", scara="100", loc_bara="sus", oras_vechi=False,
+			bara_orizontala=False, zile_bara="3", compact=False, permanent=False)
 
 
 def seteaza(valori):
-	if not isinstance(valori, dict) or set(valori) - {"unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala"}:
+	if not isinstance(valori, dict) or set(valori) - {"unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala", "zile_bara", "compact", "permanent"}:
 		return False, _t("Setare necunoscută.")
 	nou = {}
 	try:
 		for k, v in valori.items():
-			if k in ("oras_vechi", "bara_orizontala"):
+			if k in ("oras_vechi", "bara_orizontala", "compact", "permanent"):
 				if type(v) is not bool and (not isinstance(v, str) or v not in ("da", "nu")):
 					raise ValueError()
 				v = v is True or v == "da"
@@ -193,7 +213,7 @@ def seteaza(valori):
 				raise ValueError()
 			if k == "tema" and v not in TEME:
 				raise ValueError()
-			if k == "zile" and v not in ZILE:
+			if k in ("zile", "zile_bara") and v not in ZILE:
 				raise ValueError()
 			if k == "scara" and v not in SCARI:
 				raise ValueError()
@@ -249,6 +269,13 @@ def seteaza(valori):
 				else:
 					e.save()
 			return False, _t("Setările vremii nu se pot salva acum.")
+	if schimbat:
+		for functie in tuple(_observatori_setari):
+			try:
+				functie()
+			except Exception:
+				# O fereastra inchisa nu anuleaza setarile deja salvate.
+				pass
 	return True, mesaj
 
 

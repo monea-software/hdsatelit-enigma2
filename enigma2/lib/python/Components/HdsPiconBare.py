@@ -212,7 +212,10 @@ def centreazaFaraNumar(ecran, plan):
 			x, latime = poz[0] * n // d, mar[0] * n // d
 			x_skin = x
 			if ascuns and getattr(r, "hdsAre", False) and not _numeleInLoculNumarului(plan):
-				dreapta = baza[0] + delta[0] + baza[1] + delta[1]
+				# AS779, AS818, AS821 (09.12.2026): sigla se centreaza intre locul ei si inceputul coloanei numarului, nu pana
+				# la capatul ei: in temele Clasic si Simplu ora de inceput a emisiunii sta in aceeasi coloana, sub numar
+				# (regula 24,82,100,44=198,100), iar sigla centrata pana la capatul numarului (x 96..246) o acoperea.
+				dreapta = baza[0] + delta[0]
 				x = (x + dreapta - latime) // 2
 			if r.instance.position().x() != x:
 				r.instance.move(ePoint(x, r.instance.position().y()))

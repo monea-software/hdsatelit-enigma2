@@ -70,6 +70,8 @@ public:
 	/* Snapshot of currently displayed text belonging to this subtitle window, on the UI thread.
 	 * Bitmap pages and previews in other windows are never returned. */
 	static std::string getWebText(eWidget *parent);
+	/* Only the selected subtitle window emits counts; no text or pixels cross this observer. */
+	static void setSubtitleContentHandler(eWidget *parent, ePyObject handler);
 	/* the line of the subtitle has ended (servicemp3: the end of a line of a subtitle file, the empty page of a PGS or
 	   DVB film subtitle). Without the display queue this is clearPage(); with it only the original of the last page
 	   ends: its translation stays as long as the original stayed and at least its reading time. */
@@ -188,6 +190,8 @@ public:
 	static void setTranslationMode(int under);
 	static void setTranslationWait(int ms);
 	static void setTranslation(int generation, SWIG_PYOBJECT(ePyObject) texts);
+	/* A required translation never falls back to original text on error/timeout. */
+	static void requireTranslation(int generation);
 	static void setTranslationMark(const std::string &text);
 	static void setReadingTime(int base_ms, int per_char_ms, int min_ms, int max_ms);
 #ifndef SWIG
@@ -241,6 +245,9 @@ private:
 	void layoutText();
 
 	/* OCR of the DVB pages (see setOcrHandler) */
+	static ePyObject s_content_handler;
+	static eSubtitleWidget *s_content_widget;
+	void notifySubtitleContent(int kind, int regions, bool text);
 	static ePyObject s_ocr_handler;
 	static int s_ocr_generation;
 	static int s_ocr_wait_ms;
@@ -300,6 +307,7 @@ private:
 		long long ready_at, shown_at;	/* -1 = not yet */
 		int min_ms;				/* its reading time (0 for an original or a picture) */
 		int ocr_generation, translation_generation;
+		bool translation_required = false;
 		std::vector<eTextElement> original, shown;
 		eDVBSubtitlePage dvb;	/* the DVB page (its text is read from it, or it is shown as a picture) */
 	};

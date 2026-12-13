@@ -52,7 +52,9 @@ class HdsVorbire(Screen, ConfigListScreen):
 		self.timerCheie.callback.append(self.verificaCheia)
 		self.onClose.append(self.timerCheie.stop)
 		ConfigListScreen.__init__(self, [getConfigListEntry(_("Subtitrări din vorbire"), s.pornit),
-			getConfigListEntry(_("Serviciul care ascultă"), s.serviciu), getConfigListEntry(_("Limba textului"), s.limba)], session=session)
+			getConfigListEntry(_("Recunoașterea vorbirii"), s.recunoastere),
+			getConfigListEntry(_("Serviciul care ascultă"), s.serviciu), getConfigListEntry(_("Limba textului"), s.limba),
+			getConfigListEntry(_("Limba vorbirii"), s.limba_vorbirii)], session=session)
 		self["qr"] = CanvasSource()
 		self["stare"] = StaticText("")
 		self.textAjutor = _("Scanează codul cu telefonul. Pe pagina deschisă alegi Gemini (gratuit, fără card), îți faci cheia și o lipești acolo. Subtitrările pornesc singure.") + "\n\n" + V.confidentialitate()
@@ -84,12 +86,19 @@ class HdsVorbire(Screen, ConfigListScreen):
 		self.session.open(HdsTraducereSubtitrari)
 
 	def valori(self):
-		return dict((k, getattr(self.ciorna, k).value) for k in ("pornit", "serviciu", "limba"))
+		return dict((k, getattr(self.ciorna, k).value) for k in ("pornit", "serviciu", "limba", "recunoastere", "limba_vorbirii"))
 
 	def areCheie(self):
-		return any(V.cheiPuse().values())
+		return self.ciorna.recunoastere.value != "internet" or any(V.cheiPuse().values())
 
 	def verificaCheia(self):
+		ciorna = getattr(self, "ciorna", None)
+		if ciorna is not None and ciorna.recunoastere.value != "internet":
+			from Components import HdsVorbireLocala as L
+			from Components import HdsVorbireCasa as C
+			mesaj = C.mesaj() if self.ciorna.recunoastere.value == "casa" else L.mesaj()
+			self["stare"].setText(mesaj or _("Motorul local pornește numai cât ceri subtitrare din vorbire."))
+			return
 		# The key comes from the phone page; the screen follows the key store, not the TV loop copy.
 		are = self.areCheie()
 		if are and self.asteaptaCheia:

@@ -1159,6 +1159,21 @@ def memoriePartilor():
 
 # ------------------------------------------------------------------ setarile (config)
 
+def _mesajLipsaSchimbat(element):
+	pornit = bool(element.value)
+	if pornit == element._hdsMesajLipsaAnterior:
+		return
+	element._hdsMesajLipsaAnterior = pornit
+	from Components import HdsSubtitrareLipsa
+	HdsSubtitrareLipsa.setareSchimbata(pornit)
+
+
+def _leagaMesajLipsa(c):
+	if _mesajLipsaSchimbat not in c.mesaj_lipsa.notifiers:
+		c.mesaj_lipsa._hdsMesajLipsaAnterior = bool(c.mesaj_lipsa.value)
+		c.mesaj_lipsa.addNotifier(_mesajLipsaSchimbat, initial_call=False)
+
+
 def initConfig():
 	"""config.hds_piste: cate 3 preferinte pentru sunet si subtitrare, plus „fara subtitrari niciodata".
 	Se poate chema de oricate ori."""
@@ -1170,6 +1185,7 @@ def initConfig():
 		if "mesaj_lipsa" not in c.content.items:
 			c.mesaj_lipsa = ConfigYesNo(default=True)
 		_scrieMereu(c)
+		_leagaMesajLipsa(c)
 		return c
 	limbi = sorted(((cod, _(nume)) for cod, nume in LIMBI_MENIU), key=lambda x: _faraDiacritice(x[1]))
 	receptor = (PREF_RECEPTOR, _("Limba receptorului"))
@@ -1190,6 +1206,7 @@ def initConfig():
 	# (Components/HdsSubtitrareLipsa.py) can be switched off; on by default, as before
 	config.hds_piste.mesaj_lipsa = ConfigYesNo(default=True)
 	_scrieMereu(config.hds_piste)
+	_leagaMesajLipsa(config.hds_piste)
 	return config.hds_piste
 
 
@@ -1236,7 +1253,7 @@ def traduOrice():
 
 
 def mesajLipsa():
-	"""„Mesaj când canalul nu trimite subtitrarea” (Da din fabrica)."""
+	"""„Anunță când canalul nu trimite subtitrări” (Da din fabrica)."""
 	return bool(initConfig().mesaj_lipsa.value)
 
 
@@ -1685,9 +1702,19 @@ def aplicaSubtitrare(infobar, semn=None):
 	service = session.nav.getCurrentService()
 	lista = subtitrari(service)
 	ref = session.nav.getCurrentlyPlayingServiceReference()
+	# The asynchronous settings save must not leave a window for evUpdatedInfo to replace speech.
+	cheie = cheieCanal(ref)
+	memorat_canal = memorie().alegere(cheie).get("s") if cheie else None
+	if getattr(infobar, "_hds_vorbire_manuala", None) == _refText(ref) or memorat_canal == VORBIRE:
+		_pune(infobar, None)
+		return (_refText(ref), tuple(tuple(s["tuplu"][:4]) for s in lista))
+	from Components import HdsSubtitrareLipsa
+	if not memorat_canal:
+		lista = [s for s in lista if HdsSubtitrareLipsa.disponibilaAutomat(s["tuplu"], _refText(ref))]
 	semnNou = (_refText(ref), tuple(tuple(s["tuplu"][:4]) for s in lista))
 	if semnNou == semn:
 		return semn
+	_subtitrareAutomata(session, ref)
 	# Subtitrarile nu apareau pe imagine, nici automat, nici alese de mana (pe 0.1.1 mergeau):
 	# pe acelasi canal lista creste cat nucleul descopera paginile de teletext, deci semnul se schimba si alegerea se
 	# reaplica: subtitrarea pornita (si cea aleasa de om) era oprita si pornita din nou la fiecare crestere si nu mai
@@ -1761,6 +1788,30 @@ def aplicaSubtitrare(infobar, semn=None):
 	if film is None and not acelasiCanal:
 		_urmarestePaginaTarzie(infobar, ref, cheie, semnNou)
 	return semnNou
+
+
+def subtitrareAbsenta(ref_text, tuplu):
+	"""Advance only an automatic choice on the same live service. Never rewrite its memory."""
+	owner = infobarActiv()
+	if owner is None:
+		return False
+	ref = owner.session.nav.getCurrentlyPlayingServiceReference()
+	if (_refText(ref) != ref_text or getattr(owner, "_hds_vorbire_manuala", None) == ref_text or
+			not owner.subtitles_enabled or not aceeasiSubtitrare(owner.selected_subtitle, tuplu)):
+		return False
+	cheie = cheieCanal(ref)
+	ultima = _ULTIMA["subtitrare"]
+	if ((cheie and memorie().alegere(cheie).get("s")) or not ultima or ultima.get("cheie") != cheie or
+			ultima.get("motiv") in ("memorat", "memorat-oprit", "internet", "vorbire") or
+			not aceeasiSubtitrare(ultima.get("tuplu"), tuplu)):
+		return False
+	aplicaSubtitrare(owner, None)
+	if limbaTraducerii() and traducerePeCanal() and not faraSubtitrariNiciodata():
+		owner._hds_vorbire_automata = ref_text
+		v = getattr(owner, "hdsVorbire", None)
+		if v:
+			v.trezeste()
+	return True
 
 
 # ALEGEREA TINUTA MINTE DUPA ZAP SI DUPA STANDBY (0.6.3): ramura pentru acelasi canal de mai sus pune alegerea omului
@@ -1906,6 +1957,16 @@ def _traducereSchimbata(element=None):
 			print("[HdsPisteLimbi] subtitrarea nu s-a putut alege dupa schimbarea traducerii: %s" % e)
 
 
+def _subtitrareAutomata(session, ref):
+	"""Pune singur subtitrarea când pornește un film (Components/HdsSubtitrariInternet/automat.py): daca optiunea e
+	pornita, porneste ceasul de 10 s al unei singure incercari pe film; cu optiunea oprita (implicit) nu face nimic."""
+	try:
+		from Components.HdsSubtitrariInternet import automat
+		automat.noteaza(session, _refText(ref))
+	except Exception as e:
+		print("[HdsPisteLimbi] subtitrarea automata: %s" % e.__class__.__name__)
+
+
 def _filmSubtitrari(ref):
 	"""Modulul Components.HdsSubtitrariFilm cand `ref` e un film redat din fisier (MKV, MP4, AVI, ...), altfel None
 	(canal, inregistrare .ts, flux, sau modulul lipseste). Un film dintr-un loc din retea redat prin adresa
@@ -1929,9 +1990,23 @@ def _filmSubtitrari(ref):
 		return None
 
 
+def _alegereStraina(infobar):
+	"""VRT0712A: o subtitrare pusa (sau oprita) de oricine altcineva decat rotatia vorbirii (HdsVorbireTV.puneNativa,
+	care tine HdsVorbire._alegere_nativa) nu mai e a rotatiei, chiar daca e aceeasi pista pe care o pusese ea (alegerea
+	de la zap, de la un film care isi asteapta lista, reaplicarea dupa traducere): rotatia o tine."""
+	import sys
+	V = sys.modules.get("Components.HdsVorbire")
+	if V is not None and getattr(V, "_alegere_nativa", False):
+		return
+	v = getattr(infobar, "hdsVorbire", None)
+	if v is not None:
+		v.ultima_auto = None
+
+
 def _pune(infobar, dorita):
 	"""Porneste subtitrarea dorita (tuplu) sau opreste orice subtitrare (None), prin proprietatile
 	din InfoBarSubtitleSupport."""
+	_alegereStraina(infobar)
 	pornita = infobar.subtitles_enabled
 	if dorita is None:
 		if pornita:
@@ -2018,10 +2093,16 @@ def esteFisierPeCanal(tuplu):
 def noteazaSubtitrare(session, tuplu):
 	"""Omul a pornit de mana subtitrarea `tuplu` (sau a oprit-o: None) pe serviciul care merge."""
 	import sys
+	owner = infobarActiv(session)
+	if owner is not None:
+		owner._hds_vorbire_manuala = owner._hds_vorbire_automata = None
 	HdsVorbireTV = sys.modules.get("Components.HdsVorbireTV")
 	v = (HdsVorbireTV.activ() or HdsVorbireTV.nativa()) if HdsVorbireTV is not None else None
 	if v:
 		v.invalideazaNativa()
+		# VRT0712A: the track chosen now is the person's, also when it is the one the speech rotation had put (the
+		# remembered choice reaches the speech step only at the next read of the file, ~1 s)
+		v.ultima_auto = None
 		referinta = session.nav.getCurrentlyPlayingServiceReference()
 		if tuplu is None:
 			v.anulat = referinta.toString() if referinta is not None else ""

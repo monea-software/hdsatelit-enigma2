@@ -40,12 +40,15 @@
  *   OPRIT <gasite> <durata_ms>                                   oprita din afara (TERM/INT) sau de paznicul de timp
  *   EROARE <cod> <text-scurt>                                    nu a putut porni sau a cazut
  *   SONDA <cod> <text-scurt>                                     raspunsul la --sonda
+ *   JURNAL pasi-asteptare-ms <ms> tuner <nume> sursa <s>          pe calea "pasi" (si la --sonda): termenul de pornire al
+ *                                                                unei acordari (sursa: implicit, tuner, cerut, masurat)
  *
  * ARGUMENTE:
  *   --trecere POL,TON,START,STOP   o trecere: polarizarea H|V|L|R, tonul 22 kHz 0|1, banda IF in kHz
  *                                  (950000..2150000); se pot da mai multe, se fac in ordinea data
  *   --tuner N                      portul tunerului de satelit (implicit 0)
  *   --lo-jos MHZ --lo-sus MHZ      oscilatoarele LNB-ului (implicit 9750 si 10600); egale = LNB cu un oscilator;
+ *   --lo-polarizare 0|1            explicit: LO jos pentru V, LO sus pentru H, independent de ton (implicit 0)
  *                                  sub 7500 MHz = banda C (frecventa reala = LO - IF)
  *   --felie KHZ                    latimea unei felii (implicit 150000, masurat pe un V20; 0 = trecerea intreaga); pe
  *                                  AVL62X1 cel mult 36000, distanta dintre centrele ferestrelor de 80 MHz
@@ -70,12 +73,20 @@
  *                                 dupa-ton-oprit, dupa-ton. Lipsa pastreaza pauzele de pana acum.
  *                                  (comutarea merge pe calea „hife”; pe calea bibliotecii se spune numai in JURNAL)
  *   --lib CALE                     alta cale pentru biblioteca platformei
- *   --cunoscut F_KHZ,RATA_KSYM,POL numai pe calea "pasi": un transponder cunoscut al satelitului (frecventa reala, rata,
- *                                  polarizarea), incercat intai, la frecventa si rata lui; se pot da mai multe
+ *   --cunoscut F_KHZ,RATA_KSYM,POL[,SIS,MOD,FEC[,ROLLOFF,PILOT]]
+ *                                  numai pe calea "pasi": un transponder cunoscut al satelitului (frecventa reala, rata,
+ *                                  polarizarea), incercat intai, la frecventa si rata lui; se pot da mai multe. Optional,
+ *                                  parametrii din catalog in codurile enigma2 (sistemul 0 S / 1 S2, modulatia, FEC-ul,
+ *                                  roll-off-ul, pilotul; -1 = nestiut): acordarea lor intai cu ei, ca enigma2, apoi automat
  *   --rate R1,R2,...               numai pe calea "pasi": ratele incercate din pas in pas, in kSym/s, in ordinea data
  *                                  (implicit 27000,21800,29200: fiecare prinde rate de la ea pana la ~3% peste)
- *   --pasi-ms MS                   numai pe calea "pasi": cat se asteapta blocarea unei acordari (implicit 200)
+ *   --pasi-ms MS                   numai pe calea "pasi": cat se asteapta blocarea unei acordari, fix (fara el: dupa
+ *                                  tuner, vezi ASTEPTARE_TUNER, si dupa blocarile masurate in cautare)
+ *   --masoara F_KHZ,RATA_KSYM,POL  numai pe calea "pasi", NU cauta: pe un transponder stiut masoara cum se blocheaza
+ *                                  tunerul (timpul, cat de departe de rata si de frecventa mai prinde, ce citeste
+ *                                  driverul dupa blocare, daca primeste o acordare oarba); randuri "JURNAL masoara ..."
  *   --pasi                         calea "pasi" si cand placa are alta cale (pentru masuratori)
+ *   --fara-driver                  pe calea "pasi", fara cautarea oarba a driverului (vezi PASI_DRIVER_PAS_KHZ)
  *   --sonda                        NU porneste nimic: verifica placa, biblioteca si simbolurile, tuner_used si cine tine
  *                                  frontend-ul; scrie PROFIL si SONDA. Nu deschide tunerul. Pe o placa „hife”: numai
  *                                  dispozitivul, numele tunerului din /proc/bus/nim_sockets si cine tine frontend-ul.
@@ -122,6 +133,9 @@
 #endif
 #ifndef ZAVOR_PROCES
 #define ZAVOR_PROCES "/tmp/hds-blindscan.lock"
+#endif
+#ifndef NIM_SOCKETS
+#define NIM_SOCKETS "/proc/bus/nim_sockets"
 #endif
 /* Calea /dev/hife (SF8008) e scrisa dupa interfata driverului citita din binare; pornita pentru toti (o functie din
  * imagine nu se ascunde in spatele unui semn: oamenii o probeaza si vedem daca merge). */
@@ -401,6 +415,7 @@ typedef struct {
 static Trecere treceri[MAX_TRECERI];
 static int nr_treceri = 0;
 static uint32_t lo_jos_mhz = 9750, lo_sus_mhz = 10600;
+static int lo_polarizare = 0; /* explicit: jos = V, sus = H, independent de ton */
 static uint32_t felie_khz = 150000;
 /* --rata-min: cea mai mica rata ceruta de om pe calea hife, in kSym/s; 0 = podeaua de pana acum (1000 kSym/s) */
 static uint32_t rata_min_ceruta_ksym = 0;
@@ -421,6 +436,8 @@ static long diseqc_pauze[] = { 120, 50, 50, 70, 20, 200, 50, 150, 0, 150 };
 static struct {
 	uint32_t frecventa_khz, rata_ksym, polarizare;
 	uint32_t fereastra;             /* numai AVL62X1: ultima fereastra in care a fost vazut */
+	uint16_t snr;                   /* numai pe pasi: SNR-ul blocarii (FE_READ_SNR), pentru scurgerea pe cealalta polarizare */
+	uint8_t lista;                  /* numai pe pasi: cunoscuta din catalog, pe polarizarea ei */
 } gasite[MAX_GASITE];
 static int nr_gasite = 0;
 static int cod_lucru = 0;          /* 0 bine, altceva = eroare de pornire (deja scrisa) */
@@ -449,6 +466,7 @@ static int e_dublura(uint32_t f, uint32_t rata_ksym, uint32_t pol) {
 }
 
 static uint32_t lo_trecere_mhz(const Trecere *t) {
+	if (lo_polarizare) return t->polarizare == 1 ? lo_jos_mhz : lo_sus_mhz;
 	if (lo_jos_mhz == lo_sus_mhz) return lo_jos_mhz;
 	return t->ton22k ? lo_sus_mhz : lo_jos_mhz;
 }
@@ -487,10 +505,12 @@ static void raport(uint32_t tuner, uint32_t eveniment, void *notificare) {
 		linie("JURNAL tp-brut %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x",
 		      o[0], o[1], o[2], o[3], o[4], o[5], o[6], o[7], o[8], o[9], o[10], o[11], o[12], o[13], o[14], o[15]);
 		uint32_t f = t->frecventa_khz, rata = t->rata_baud / 1000u, pol = t->polarizare;
+		if (lo_polarizare && pol != treceri[trecere_curenta].polarizare) return;
 		if (f < 1000000u || f > 30000000u || rata < 500u || rata > 70000u || pol > 3) {
 			linie("JURNAL tp-respins %u %u %u", f, t->rata_baud, pol);
 			return;
 		}
+		if (treceri[trecere_curenta].polarizare >= 2u && pol < 2u) pol += 2u;   /* trecerea L/R: eticheta ei */
 		if (e_dublura(f, rata, pol) || nr_gasite >= MAX_GASITE) return;
 		gasite[nr_gasite].frecventa_khz = f;
 		gasite[nr_gasite].rata_ksym = rata;
@@ -552,6 +572,13 @@ static void *lucru(void *arg) {
 	for (int i = 0; i < nr_treceri && !cerere_oprire; i++) {
 		Trecere *t = &treceri[i];
 		trecere_curenta = i;
+		if (lo_polarizare) {
+			/* Biblioteca raporteaza RF: ambele campuri primesc LOF-ul trecerii, fara selectia ei dupa ton. */
+			l.tip = 0;
+			l.lo_jos_mhz = l.lo_sus_mhz = lo_trecere_mhz(t);
+			l.banda = l.lo_jos_mhz < 7500 ? 0 : 1;
+			if ((cod = B.setlnbconfig((uint32_t)port_tuner, &l)) != 0) { linie("EROARE %d lnb", cod); cod_lucru = 1; goto inchide; }
+		}
 		linie("TRECERE %d %c %u %u %u", i + 1, t->eticheta, t->ton22k, t->if_start, t->if_stop);
 		uint64_t tt = ms_acum();
 		uint32_t pas = pas_felie(t);
@@ -561,7 +588,9 @@ static void *lucru(void *arg) {
 			ParamCautare p;
 			memset(&p, 0, sizeof p);
 			p.mod = 1;
-			p.polarizare = t->polarizare;
+			/* BSC0512A: biblioteca primeste perechea de aceeasi tensiune (L = H, R = V); 2/3 nu i-au fost date niciodata, iar
+			 * eticheta L/R se pune la loc in raport() */
+			p.polarizare = t->polarizare & 1u;
 			p.ton22k = t->ton22k;
 			p.if_start_khz = a0;
 			p.if_stop_khz = a1;
@@ -628,7 +657,7 @@ static char nume_nim[48];
 
 /* /proc/bus/nim_sockets: numele tunerului de pe socketul cerut (de pilda „Si2166D”), 0 daca e gasit */
 static int citeste_nim(long port, char *nume, size_t n) {
-	FILE *f = fopen("/proc/bus/nim_sockets", "r");
+	FILE *f = fopen(NIM_SOCKETS, "r");
 	if (!f) return -1;
 	char buf[256];
 	long cur = -1;
@@ -968,14 +997,40 @@ gata:
  * doua acordari langa ea pentru centru si una pentru rata. */
 #define PASI_MAX_CUNOSCUTE 1024
 #define PASI_MAX_RATE      64
-#define PASI_ASTEPTARE_MS  200      /* cel mai lung lock masurat: 118 ms */
+#define PASI_ASTEPTARE_MS  200      /* cel mai lung lock masurat pe H8.2H Plus (hi3716): 118 ms */
+#define PASI_ASTEPTARE_MAX_MS 2000  /* plafonul unei acordari, si la ratele mici */
+#define PASI_CALIBRARE_MS  1500     /* primele cunoscute se asteapta atat: din ele se masoara cat ii trebuie tunerului */
+#define PASI_CALIBRARI     3        /* cate cunoscute se incearca cu termenul lung pana la prima blocare masurata */
 #define PASI_PRINDERE_KHZ  7000u    /* cat de departe de centru se mai prinde purtatoarea */
 #define PASI_PAS_MAX_KHZ   12000u
 #define PASI_RATA_JOS      990u     /* o rata stiuta se cere cu 1% sub ea (rata adevarata poate fi putin mai mica) */
 
+/* BSC0512A (05.12.2026): cat se asteapta blocarea depinde de tuner. Pe Novaler Multibox 4K PRO (avl62x1, Renard, banda C pe
+ * 3,0E, asistenta AS528) blocarea vine in 350-450 ms (3729 L 16833 pe tunerul B: la 200 si 350 ms nimic, de la 450 ms
+ * gasit), iar cu 200 ms fixe cautarea pe pasi nu gasea nimic. De aceea termenul nu mai e fix:
+ *   1. pragul tunerului, dupa numele lui din /proc/bus/nim_sockets (tabela de mai jos; necunoscut = PASI_ASTEPTARE_MS);
+ *   2. primele cunoscute ale satelitului se asteapta PASI_CALIBRARE_MS: blocarea lor masoara tunerul;
+ *   3. orice blocare la o rata de la 10 MS in sus (cunoscuta sau gasita din pas in pas) care vine aproape de termen il
+ *      lungeste: termenul ramane cel putin 1,3 x cea mai lunga blocare masurata + 30 ms, niciodata mai scurt decat pragul
+ *      si niciodata peste PASI_CRESTERE_MAX x pragul (interfata socoteste paznicul de timp cu aceeasi limita:
+ *      HdsCautareOarba.PASI_CRESTERE_MAX). La ratele mici blocarea nu e masurata, deci nu lungeste termenul.
+ * --pasi-ms da un termen fix, ca pana acum (masuratori, invelisul pus de asistenta). */
+#define PASI_CRESTERE_MAX  3
+static const struct { const char *tuner; long ms; } ASTEPTARE_TUNER[] = {
+	{ "avl62x1", 600 },   /* AS528: 350-450 ms masurat; 600 cu rezerva (Novaler 4K PRO / SE / 4K, Multibox) */
+};
+
 static int mod_pasi = 0, pasi_cerut = 0;
 static long pasi_ms = PASI_ASTEPTARE_MS;
-static struct { uint32_t f_khz, rata_ksym, pol; } cunoscute[PASI_MAX_CUNOSCUTE];
+static int pasi_ms_cerut = 0;      /* --pasi-ms: termen fix, fara masurare */
+static const char *sursa_asteptare = "implicit";
+static char tuner_pasi[48] = "";
+static long blocare_max_ms = 0;    /* cea mai lunga blocare masurata, la rate de la 10 MS in sus */
+static long prag_pornire_ms = PASI_ASTEPTARE_MS;   /* pragul de la pornire (tunerul sau implicit), pentru plafonul cresterii */
+static int blocari_masurate = 0, calibrari = 0;
+/* parametrii unei acordari, in codurile enigma2 (eDVBFrontendParametersSatellite); -1 = nestiut (automat) */
+typedef struct { int sistem, modulatie, fec, rolloff, pilot; } ParamAcord;
+static struct { uint32_t f_khz, rata_ksym, pol; ParamAcord pa; int are_pa; } cunoscute[PASI_MAX_CUNOSCUTE];
 static int nr_cunoscute = 0;
 /* ratele cerute, in kSym/s, in ordinea data; din fabrica cele mai folosite in Europa (27500, 22000, 29700-30000),
  * fiecare putin sub valoarea obisnuita (vezi sus): 27000 prinde 27000-27800, 21800 prinde 21800-22400, 29200 prinde
@@ -1037,12 +1092,57 @@ static uint32_t pas_pasi(uint32_t r) {
 	return p < PASI_PAS_MAX_KHZ ? p : PASI_PAS_MAX_KHZ;
 }
 
-/* cat se asteapta blocarea: PASI_ASTEPTARE_MS la ratele de la 10 MSym/s in sus, mai mult la cele mici (nemasurat: pe
- * 19,2E si 13E nu e nicio purtatoare mica blocata), cel mult 1 s */
+/* termenul de baza (la 10 MS) scalat pentru rata r: la ratele mici blocarea tine mai mult (nemasurat: pe 19,2E si 13E nu
+ * e nicio purtatoare mica blocata), cel mult `plafon` */
+static long scalat_ms(long baza, uint32_t r, long plafon) {
+	long ms = baza;
+	if (r < 10000u) ms = baza * 10000L / (long)(r ? r : 1);
+	return ms < plafon ? ms : plafon;
+}
+
+/* cat se asteapta blocarea unei acordari din pas in pas: termenul de acum (pragul tunerului sau ce s-a masurat) */
 static long asteptare_ms(uint32_t r) {
-	long ms = pasi_ms;
-	if (r < 10000u) ms = pasi_ms * 10000L / (long)(r ? r : 1);
-	return ms < 1000 ? ms : 1000;
+	return scalat_ms(pasi_ms, r, PASI_ASTEPTARE_MAX_MS);
+}
+
+/* pragul tunerului (tabela ASTEPTARE_TUNER, dupa numele din nim_sockets, fara deosebire intre litere mari si mici) */
+static void asteptare_dupa_tuner(long port) {
+	if (citeste_nim(port, tuner_pasi, sizeof tuner_pasi)) tuner_pasi[0] = '\0';
+	for (char *p = tuner_pasi; *p; p++) if (*p == ' ' || *p == '\t') *p = '_';
+	if (pasi_ms_cerut) { sursa_asteptare = "cerut"; return; }
+	for (size_t i = 0; i < sizeof ASTEPTARE_TUNER / sizeof ASTEPTARE_TUNER[0]; i++) {
+		if (!*tuner_pasi || !strcasestr(tuner_pasi, ASTEPTARE_TUNER[i].tuner)) continue;
+		if (ASTEPTARE_TUNER[i].ms > pasi_ms) pasi_ms = ASTEPTARE_TUNER[i].ms;
+		sursa_asteptare = "tuner";
+	}
+	prag_pornire_ms = pasi_ms;
+}
+
+/* o blocare venita dupa t ms la rata r: termenul de baza ramane cel putin 1,3 x cea mai lunga blocare (de la 10 MS in sus)
+ * + 30 ms, cel mult PASI_CRESTERE_MAX x pragul de pornire si PASI_ASTEPTARE_MAX_MS */
+static void blocare_masurata(uint64_t t, uint32_t r) {
+	long tn = (long)t;
+	blocari_masurate++;
+	if (r < 10000u || tn <= blocare_max_ms) return;
+	blocare_max_ms = tn;
+	if (pasi_ms_cerut) return;
+	long nou = tn * 13 / 10 + 30;
+	if (nou > prag_pornire_ms * PASI_CRESTERE_MAX) nou = prag_pornire_ms * PASI_CRESTERE_MAX;
+	if (nou > PASI_ASTEPTARE_MAX_MS) nou = PASI_ASTEPTARE_MAX_MS;
+	if (nou <= pasi_ms) return;
+	linie("JURNAL pasi-asteptare-ms %ld masurat %ld rata %u", nou, tn, r);
+	pasi_ms = nou;
+	sursa_asteptare = "masurat";
+}
+
+/* termenul unei cunoscute: lung la primele (masoara tunerul), apoi ca la pasi, dar la ratele mici cu plafon dublu: sunt
+ * putine si fiecare e o singura acordare, iar o purtatoare de 1-2 MS pe un tuner lent poate cere peste 2 s */
+static long termen_cunoscuta(uint32_t r) {
+	if (!pasi_ms_cerut && !blocari_masurate && calibrari < PASI_CALIBRARI) {
+		calibrari++;
+		return scalat_ms(PASI_CALIBRARE_MS, r, 2 * PASI_CALIBRARE_MS);
+	}
+	return pasi_ms_cerut ? asteptare_ms(r) : scalat_ms(pasi_ms, r, 2 * PASI_ASTEPTARE_MAX_MS);
 }
 
 /* purtatoarea gasita (centrul IF, rata) ocupa lobul principal, +-rata/2 */
@@ -1147,19 +1247,71 @@ static int flux_implicit(int fe) {
 	return stiut;
 }
 
-/* o acordare: frecventa IF (kHz) si rata (kSym/s); 1 = blocat in timpul dat */
-static int acordeaza(int fe, uint32_t if_khz, uint32_t rata_ksym) {
+static uint64_t ultima_blocare_ms = 0;   /* cat a tinut ultima blocare (pentru --masoara) */
+static void citeste_acordarea(int fe, uint32_t *f, uint32_t *sr);
+
+/* BSC0512A: cautarea oarba a DRIVERULUI pe calea pasi. Pe Novaler 4K PRO (avl62x1, AS554) acordarea obisnuita cu rata 0 se
+ * blocheaza in ~850 ms si driverul citeste apoi frecventa si rata ADEVARATE (3729 L: IF 1422306 kHz, 16831836 Sym/s), pe cand
+ * pe pasi fereastra ratei e numai 99-101%. Poarta: socketul tunerului are „Supports_Blind_Scan: yes” si e de satelit
+ * (DVB-S) in /proc/bus/nim_sockets (pe H8.2H Plus randul e pe socketul DVB-T2, deci nu), iar o proba pe prima cunoscuta
+ * blocata a cautarii (rata 0 la IF-ul ei) se blocheaza si citeste rata ei +-3% si frecventa ei +-r/2. Atunci, dupa
+ * cunoscute, banda se strabate din PASI_DRIVER_PAS_KHZ in PASI_DRIVER_PAS_KHZ cu rata 0, iar purtatoarea citita se spune cu
+ * frecventa si rata ei; altfel ratele din pas in pas, ca pana acum. --fara-driver opreste calea. Raza in care driverul cauta
+ * in jurul frecventei date nu e masurata: pasul de 8 MHz e mic, iar dublurile le scoate gasita(). */
+#define PASI_DRIVER_PAS_KHZ 8000u
+#define PASI_DRIVER_MS      2500
+static int driver_oarba = 0;          /* 0 neincercat, 1 merge, -1 nu (sau oprit) */
+static int driver_poate = 0;          /* poarta din nim_sockets */
+static uint32_t ik_proba = 0, rata_proba = 0;   /* prima cunoscuta blocata: IF si rata, pentru proba */
+
+/* socketul `port` din nim_sockets e de satelit si spune „Supports_Blind_Scan: yes” */
+static int nim_cautare_oarba(long port) {
+	FILE *f = fopen(NIM_SOCKETS, "r");
+	if (!f) return 0;
+	char buf[256];
+	long cur = -1;
+	int sat = 0, oarba = 0;
+	while (fgets(buf, sizeof buf, f)) {
+		long x;
+		if (sscanf(buf, "NIM Socket %ld:", &x) == 1) { cur = x; continue; }
+		if (cur != port) continue;
+		if (strstr(buf, "Type:") && strstr(buf, "DVB-S")) sat = 1;
+		if (strstr(buf, "Supports_Blind_Scan:") && strstr(buf, "yes")) oarba = 1;
+	}
+	fclose(f);
+	return sat && oarba;
+}
+
+/* o acordare: frecventa IF (kHz) si rata (kSym/s); 1 = blocat in termen (ms; 0 = termenul de acum al pasilor, vezi
+ * asteptare_ms). Blocarea se citeste la 10 ms, iar timpul ei intra in masurarea tunerului (blocare_masurata). */
+/* codurile enigma2 -> Linux DVB (frontend.h); -1 sau necunoscut = automat */
+static uint32_t fec_linux(int f) {
+	static const uint32_t t[] = { FEC_AUTO, FEC_1_2, FEC_2_3, FEC_3_4, FEC_5_6, FEC_7_8, FEC_8_9, FEC_3_5, FEC_4_5, FEC_9_10,
+		FEC_6_7 };
+	if (f == 15) return FEC_NONE;
+	return f >= 0 && f < (int)(sizeof t / sizeof t[0]) ? t[f] : FEC_AUTO;
+}
+static int modulatie_linux(int m) {
+	return m == 1 ? QPSK : m == 2 ? PSK_8 : m == 4 ? APSK_16 : m == 5 ? APSK_32 : -1;
+}
+static uint32_t rolloff_linux(int r) { return r == 0 ? ROLLOFF_35 : r == 1 ? ROLLOFF_25 : r == 2 ? ROLLOFF_20 : ROLLOFF_AUTO; }
+static uint32_t pilot_linux(int p) { return p == 0 ? PILOT_OFF : p == 1 ? PILOT_ON : PILOT_AUTO; }
+
+static int acordeaza(int fe, uint32_t if_khz, uint32_t rata_ksym, long termen, uint32_t sr_sym, const ParamAcord *pa) {
 	struct dtv_property p[10];
 	memset(p, 0, sizeof p);
 	int n = 0;
+	int mod = pa ? modulatie_linux(pa->modulatie) : -1;
 	p[n++].cmd = DTV_CLEAR;
-	p[n].cmd = DTV_DELIVERY_SYSTEM; p[n++].u.data = SYS_DVBS2;
+	p[n].cmd = DTV_DELIVERY_SYSTEM; p[n++].u.data = pa && pa->sistem == 0 ? SYS_DVBS : SYS_DVBS2;
 	p[n].cmd = DTV_FREQUENCY; p[n++].u.data = if_khz;
-	p[n].cmd = DTV_SYMBOL_RATE; p[n++].u.data = rata_ksym * 1000u;
-	p[n].cmd = DTV_INNER_FEC; p[n++].u.data = FEC_AUTO;
-	p[n].cmd = DTV_INVERSION; p[n++].u.data = INVERSION_AUTO;
-	p[n].cmd = DTV_ROLLOFF; p[n++].u.data = ROLLOFF_AUTO;
-	p[n].cmd = DTV_PILOT; p[n++].u.data = PILOT_AUTO;
+	p[n].cmd = DTV_SYMBOL_RATE; p[n++].u.data = sr_sym;
+	p[n].cmd = DTV_INNER_FEC; p[n++].u.data = pa ? fec_linux(pa->fec) : FEC_AUTO;
+	/* BSC0512A: cu parametrii din catalog modulatia ia locul inversiunii (DTV_CLEAR o lasa oricum pe automat) */
+	if (mod >= 0) { p[n].cmd = DTV_MODULATION; p[n++].u.data = (uint32_t)mod; }
+	else { p[n].cmd = DTV_INVERSION; p[n++].u.data = INVERSION_AUTO; }
+	p[n].cmd = DTV_ROLLOFF; p[n++].u.data = pa ? rolloff_linux(pa->rolloff) : ROLLOFF_AUTO;
+	p[n].cmd = DTV_PILOT; p[n++].u.data = pa ? pilot_linux(pa->pilot) : PILOT_AUTO;
 	if (flux_implicit(fe)) { p[n].cmd = DTV_STREAM_ID; p[n++].u.data = 0x04000000u; }   /* AS236: fluxul 0, PLS Gold 0 (pe DM820 0xFFFFFFFF dadea tune timeout) */
 	p[n++].cmd = DTV_TUNE;
 	struct dtv_properties ps = { (uint32_t)n, p };
@@ -1172,19 +1324,27 @@ static int acordeaza(int fe, uint32_t if_khz, uint32_t rata_ksym) {
 		return 0;
 	}
 	pasi_caderi = 0;
+	ultima_blocare_ms = 0;
 	uint64_t t0 = ms_acum();
-	long ms = asteptare_ms(rata_ksym);
+	long ms = termen > 0 ? termen : asteptare_ms(rata_ksym);
 	while (!cerere_oprire) {
 		fe_status_t st = 0;
 		if (ioctl(fe, FE_READ_STATUS, &st) == 0 && (st & FE_HAS_LOCK)) {
+			ultima_blocare_ms = ms_acum() - t0;
 			ultimul_snr = 0;
 			ioctl(fe, FE_READ_SNR, &ultimul_snr);
+			if (rata_ksym) blocare_masurata(ultima_blocare_ms, rata_ksym);
 			return 1;
 		}
 		if (ms_acum() - t0 >= (uint64_t)ms) break;
 		dormi_ms(10);
 	}
 	return 0;
+}
+
+/* o acordare din pas in pas: rata ceruta, termenul de acum */
+static int acordeaza_pas(int fe, uint32_t if_khz, uint32_t rata_ksym) {
+	return acordeaza(fe, if_khz, rata_ksym, 0, rata_ksym * 1000u, NULL);
 }
 
 static uint32_t rata_obisnuita_peste(uint32_t r) {
@@ -1196,17 +1356,64 @@ static uint32_t rata_obisnuita_peste(uint32_t r) {
 	return ales;
 }
 
+/* BSC0512A (AS554, Novaler 4K PRO, 3,0E C): avl62x1 se blocheaza pe o purtatoare de la -9 la +12 MHz de centrul ei, mult
+ * peste raza presupusa de pasi, deci aceeasi purtatoare iesea de doua ori pe aceeasi polarizare (3722 R si 3733 R, 10,9 MHz
+ * departe, la 16,9 MS) si o data pe polarizarea pereche (3729 L vazut si pe R: scanarea a pus 56 de canale in plus).
+ * Pe aceeasi polarizare: doua purtatoare reale nu pot avea centrele mai apropiate de (r1 + r2) / 2 (fiecare ocupa r x
+ * (1 + rolloff)); cu rezerva pentru centrele masurate din pasi (+-3,5 MHz), una mai apropiata de 0,8 x (r1 + r2) / 2 e
+ * aceeasi. Pe polarizarea circulara pereche (L-R): la +-r/2 si rata +-2% e scurgerea celei gasite deja, daca SNR-ul ei nu
+ * e clar mai bun (PASI_SCURGERE_SNR, pe 0-255); una clar mai buna se spune si ea, iar interfata o tine pe cea mai buna.
+ * Numai L-R: la H-V (Ku liniar) exista transpondere reale pe aceeasi frecventa si rata pe ambele polarizari, iar un LNB
+ * liniar nu lasa scurgeri care sa se blocheze. O cunoscuta din catalog pe polarizarea ei se spune mereu. */
+#define PASI_SCURGERE_SNR 24
+
+static int dublura_fizica(uint32_t f, uint32_t rata, uint32_t pol) {
+	for (int i = 0; i < nr_gasite; i++) {
+		if (gasite[i].polarizare != pol) continue;
+		uint32_t d = gasite[i].frecventa_khz > f ? gasite[i].frecventa_khz - f : f - gasite[i].frecventa_khz;
+		if (10u * d < 4u * (rata + gasite[i].rata_ksym)) return i + 1;   /* d < 0,8 x (r1 + r2) / 2 */
+	}
+	return 0;
+}
+
+static int scurgere_pol(uint32_t f, uint32_t rata, uint32_t pol, unsigned snr) {
+	if (pol < 2u) return 0;           /* numai circulara (L-R) */
+	uint32_t pereche = pol ^ 1u;
+	for (int i = 0; i < nr_gasite; i++) {
+		if (gasite[i].polarizare != pereche) continue;
+		uint32_t r = gasite[i].rata_ksym > rata ? gasite[i].rata_ksym : rata;
+		uint32_t d = gasite[i].frecventa_khz > f ? gasite[i].frecventa_khz - f : f - gasite[i].frecventa_khz;
+		uint32_t dr = gasite[i].rata_ksym > rata ? gasite[i].rata_ksym - rata : rata - gasite[i].rata_ksym;
+		if (2u * d <= r && dr * 50u <= r && snr < (unsigned)gasite[i].snr + PASI_SCURGERE_SNR) return i + 1;
+	}
+	return 0;
+}
+
 /* o purtatoare blocata la (if_khz, rata): o spune o data (si cand o trecere vecina, peste pragul benzii, a vazut-o) */
 static void gasita(const Trecere *t, uint32_t if_khz, uint32_t rata, int din_lista) {
 	uint32_t f = real_din_if(if_khz, t);
+	unsigned snr = (unsigned)(ultimul_snr >> 8);
+	int k;
 	ocupa(if_khz, rata);
 	if (e_dublura(f, rata, t->polarizare) || nr_gasite >= MAX_GASITE) return;
+	if (!din_lista && (k = dublura_fizica(f, rata, t->polarizare))) {
+		linie("JURNAL pasi-dublura %u %u %c aceeasi-cu %u %u", f, rata, "HVLR"[t->polarizare], gasite[k - 1].frecventa_khz,
+		      gasite[k - 1].rata_ksym);
+		return;
+	}
+	if (!din_lista && (k = scurgere_pol(f, rata, t->polarizare, snr))) {
+		linie("JURNAL pasi-scurgere %u %u %c snr %u din %u %c snr %u", f, rata, "HVLR"[t->polarizare], snr,
+		      gasite[k - 1].frecventa_khz, "HVLR"[gasite[k - 1].polarizare], (unsigned)gasite[k - 1].snr);
+		return;
+	}
 	gasite[nr_gasite].frecventa_khz = f;
 	gasite[nr_gasite].rata_ksym = rata;
 	gasite[nr_gasite].polarizare = t->polarizare;
+	gasite[nr_gasite].snr = (uint16_t)snr;
+	gasite[nr_gasite].lista = (uint8_t)(din_lista ? 1 : 0);
 	nr_gasite++;
 	linie("JURNAL pasi-gasit %u %u %s", f, rata, din_lista ? "lista" : "noua");
-	linie("TP %u %u -1 %c %u %u", f, rata, "HVLR"[t->polarizare], if_khz, (unsigned)(ultimul_snr >> 8));
+	linie("TP %u %u -1 %c %u %u", f, rata, "HVLR"[t->polarizare], if_khz, snr);
 }
 
 /* purtatoare noua, blocata la c cu rata ceruta r: centrul din doua acordari la +-4/7 din raza de prindere (fiecare
@@ -1216,19 +1423,25 @@ static void gasita(const Trecere *t, uint32_t if_khz, uint32_t rata, int din_lis
 static void masoara_noua(int fe, const Trecere *t, uint32_t c, uint32_t r) {
 	uint16_t snr = ultimul_snr;
 	uint32_t p = prindere_khz(r), d = p * 4u / 7u;
-	int sus = c + d <= IF_MAX_KHZ ? !cerere_oprire && acordeaza(fe, c + d, r) : 1;
-	int jos = c >= IF_MIN_KHZ + d ? !cerere_oprire && acordeaza(fe, c - d, r) : 1;
+	int sus = c + d <= IF_MAX_KHZ ? !cerere_oprire && acordeaza_pas(fe, c + d, r) : 1;
+	int jos = c >= IF_MIN_KHZ + d ? !cerere_oprire && acordeaza_pas(fe, c - d, r) : 1;
 	uint32_t centru = c;
 	if (sus && !jos) centru = c + p - d / 2u;
 	else if (jos && !sus) centru = c - p + d / 2u;
 	if (centru < IF_MIN_KHZ) centru = IF_MIN_KHZ;
 	if (centru > IF_MAX_KHZ) centru = IF_MAX_KHZ;
 	uint32_t rata = r, sus_r = r * 1015u / 1000u;
-	if (!cerere_oprire && acordeaza(fe, centru, sus_r)) rata = sus_r;
+	if (!cerere_oprire && acordeaza_pas(fe, centru, sus_r)) rata = sus_r;
 	uint32_t o = rata_obisnuita_peste(rata);
-	if (o && !cerere_oprire && acordeaza(fe, centru, o)) rata = o;
+	if (o && !cerere_oprire && acordeaza_pas(fe, centru, o)) rata = o;
 	ultimul_snr = snr;
 	gasita(t, centru, rata, 0);
+}
+
+/* acordarile ramase pe trecerea t: strabaterea driverului cand merge, altfel ratele din pas in pas */
+static uint64_t plan_trecere(const Trecere *t) {
+	if (driver_oarba > 0) return (uint64_t)(t->if_stop - t->if_start) / PASI_DRIVER_PAS_KHZ + 1u;
+	return ramase_plan(t);
 }
 
 static void *lucru_pasi(void *arg) {
@@ -1239,8 +1452,10 @@ static void *lucru_pasi(void *arg) {
 	if (fe < 0) { linie("EROARE 1 frontend-deschidere"); cod_lucru = 1; lucru_terminat = 1; return NULL; }
 	uint64_t total = 0;
 	for (int i = 0; i < nr_treceri; i++) total += (uint64_t)cunoscute_pe_trecere(&treceri[i]) + ramase_plan(&treceri[i]);
+	if (driver_poate && driver_oarba == 0) linie("JURNAL pasi-driver poarta deschisa (nim_sockets: Supports_Blind_Scan)");
 	linie("JURNAL pasi rate %d cunoscute %d asteptare-ms %ld acordari %llu", nr_rate_pasi, nr_cunoscute, pasi_ms,
 	      (unsigned long long)total);
+	linie("JURNAL pasi-tuner %s sursa %s", *tuner_pasi ? tuner_pasi : "-", sursa_asteptare);
 	khz_total = total ? total : 1;
 	linie("PORNIT %d %llu", nr_treceri, (unsigned long long)khz_total);
 	uint64_t ramas_altele = total;
@@ -1250,8 +1465,10 @@ static void *lucru_pasi(void *arg) {
 		nr_ocupat = 0;
 		uint64_t tt = ms_acum(), facute0 = pasi_facute;
 		int n_cun = cunoscute_pe_trecere(t);
-		uint64_t plan_t = ramase_plan(t);
-		ramas_altele -= (uint64_t)n_cun + plan_t;
+		uint64_t plan_t = plan_trecere(t);
+		ramas_altele = 0;
+		for (int j = i + 1; j < nr_treceri; j++)
+			ramas_altele += (uint64_t)cunoscute_pe_trecere(&treceri[j]) + plan_trecere(&treceri[j]);
 		pune_lnb(fe, t, i == 0);
 		linie("TRECERE %d %c %u %u %u", i + 1, t->eticheta, t->ton22k, t->if_start, t->if_stop);
 		/* (1) cunoscutele satelitului, la frecventa si rata lor */
@@ -1259,17 +1476,77 @@ static void *lucru_pasi(void *arg) {
 			uint32_t ik;
 			if (!cunoscuta_pe_trecere(k, t, &ik)) continue;
 			n_cun--;
-			if (!e_dublura(cunoscute[k].f_khz, cunoscute[k].rata_ksym, t->polarizare) && liber(ik, ik + 1) &&
-			    acordeaza(fe, ik, cunoscute[k].rata_ksym * PASI_RATA_JOS / 1000u))
-				gasita(t, ik, cunoscute[k].rata_ksym, 1);
+			if (!e_dublura(cunoscute[k].f_khz, cunoscute[k].rata_ksym, t->polarizare) && liber(ik, ik + 1)) {
+				uint32_t rc = cunoscute[k].rata_ksym * PASI_RATA_JOS / 1000u;
+				/* BSC0512A: cu parametrii din catalog (ca enigma2) si rata exacta; apoi, daca nu s-a blocat, automat */
+				int b = 0;
+				if (cunoscute[k].are_pa)
+					b = acordeaza(fe, ik, cunoscute[k].rata_ksym, termen_cunoscuta(rc), cunoscute[k].rata_ksym * 1000u,
+						&cunoscute[k].pa);
+				if (!b && !cerere_oprire)
+					b = acordeaza(fe, ik, rc, cunoscute[k].are_pa ? asteptare_ms(rc) : termen_cunoscuta(rc), rc * 1000u, NULL);
+				if (b) {
+					gasita(t, ik, cunoscute[k].rata_ksym, 1);
+					if (ik_proba == 0) { ik_proba = ik; rata_proba = cunoscute[k].rata_ksym; }
+				}
+			}
 			progres_pasi(ramas_altele + (uint64_t)n_cun + plan_t);
+		}
+		/* (2a) BSC0512A: proba cautarii oarbe a driverului, o data, pe prima cunoscuta blocata */
+		if (driver_poate && driver_oarba == 0 && ik_proba && !cerere_oprire) {
+			uint32_t fc = 0, src = 0;
+			int b = acordeaza(fe, ik_proba, 0, PASI_DRIVER_MS, 0, NULL);
+			if (b) citeste_acordarea(fe, &fc, &src);
+			uint32_t rk = src / 1000u;
+			uint32_t dr = rk > rata_proba ? rk - rata_proba : rata_proba - rk;
+			uint32_t df = fc > ik_proba ? fc - ik_proba : ik_proba - fc;
+			driver_oarba = b && rk && dr * 100u <= 3u * rata_proba && 2u * df <= rata_proba ? 1 : -1;
+			linie("JURNAL pasi-driver proba %u %u blocat %d citit %u %u %s", ik_proba, rata_proba, b, fc, src,
+			      driver_oarba > 0 ? "merge" : "nu");
+			if (driver_oarba > 0) {
+				plan_t = plan_trecere(t);
+				ramas_altele = 0;
+				for (int j = i + 1; j < nr_treceri; j++)
+					ramas_altele += (uint64_t)cunoscute_pe_trecere(&treceri[j]) + plan_trecere(&treceri[j]);
+			}
+		}
+		/* (2b) cautarea oarba a driverului: rata 0 din PASI_DRIVER_PAS_KHZ in PASI_DRIVER_PAS_KHZ, purtatoarea citita */
+		if (driver_oarba > 0) {
+			uint64_t pasi_t = plan_trecere(t), facuti_t = 0;
+			for (uint32_t c = t->if_start + PASI_DRIVER_PAS_KHZ / 2u; c <= t->if_stop && !cerere_oprire; c += PASI_DRIVER_PAS_KHZ) {
+				facuti_t++;
+				if (liber(c, c + 1)) {
+					uint32_t fc = 0, src = 0;
+					if (acordeaza(fe, c, 0, PASI_DRIVER_MS, 0, NULL)) {
+						citeste_acordarea(fe, &fc, &src);
+						uint32_t rk = src / 1000u;
+						if (fc >= t->if_start && fc <= t->if_stop && rk >= 500u && rk <= 45000u) {
+							linie("JURNAL pasi-driver gasit %u %u la %u", fc, rk, c);
+							gasita(t, fc, rk, 0);
+							/* urmatoarea acordare dincolo de banda ocupata de ea (rolloff 0,35, plus rezerva) */
+							uint32_t sfarsit = fc + rk * 7u / 10u;
+							if (sfarsit > c + PASI_DRIVER_PAS_KHZ / 2u) {
+								uint32_t sar = (sfarsit - PASI_DRIVER_PAS_KHZ / 2u - c) / PASI_DRIVER_PAS_KHZ;
+								c += sar * PASI_DRIVER_PAS_KHZ;
+								facuti_t += sar;
+							}
+						} else {
+							linie("JURNAL pasi-driver citire-respinsa %u %u la %u", fc, src, c);
+						}
+					}
+				}
+				progres_pasi(ramas_altele + (facuti_t < pasi_t ? pasi_t - facuti_t : 0));
+			}
+			linie("JURNAL trecere %d ms %llu gasite %d acordari %llu", i + 1, (unsigned long long)(ms_acum() - tt), nr_gasite,
+			      (unsigned long long)(pasi_facute - facute0));
+			continue;
 		}
 		/* (2) ratele, din pas in pas, numai unde mai incape o purtatoare */
 		for (int k = 0; k < nr_rate_pasi && !cerere_oprire; k++) {
 			uint32_t r = rate_pasi[k], pas = pas_pasi(r);
 			for (uint32_t c = primul_pas(t, r); c <= t->if_stop + pas / 2u && c <= IF_MAX_KHZ && !cerere_oprire; c += pas) {
 				if (!merita(c, r, t)) continue;
-				if (acordeaza(fe, c, r)) masoara_noua(fe, t, c, r);
+				if (acordeaza_pas(fe, c, r)) masoara_noua(fe, t, c, r);
 				progres_pasi(ramas_altele + ramase(t, k, c + pas));
 			}
 		}
@@ -1277,6 +1554,105 @@ static void *lucru_pasi(void *arg) {
 		      (unsigned long long)(pasi_facute - facute0));
 	}
 	if (!cerere_oprire) { khz_facuti = khz_total; scrie_progres(0); }
+	linie("JURNAL pasi-sfarsit asteptare-ms %ld blocari %d cea-mai-lunga-ms %ld sursa %s driver %s", pasi_ms, blocari_masurate,
+	      blocare_max_ms, sursa_asteptare, driver_oarba > 0 ? "da" : driver_oarba < 0 ? "nu" : driver_poate ? "neprobat" : "fara");
+	close(fe);
+	lucru_terminat = 1;
+	return NULL;
+}
+
+/* ---------------------------------------------------------------- --masoara (calea "pasi", fara cautare)
+ * Pe un transponder stiut si prins (frecventa reala, rata, polarizarea), masoara purtarea tunerului, ca sa stim ce sa-i
+ * cerem la cautare fara sa ghicim (BSC0512A: pragurile de pe H8.2H Plus nu se potriveau pe avl62x1):
+ *   blocarea   timpul de blocare la frecventa si rata stiute (termen 3 s), de trei ori;
+ *   citit      ce spune driverul dupa blocare (DTV_FREQUENCY, DTV_SYMBOL_RATE): frecventa si rata reale sau cele cerute;
+ *   rata       blocarea cu rata ceruta intre 70% si 120% din cea adevarata (cat de lata e fereastra ratei);
+ *   frecventa  blocarea cu frecventa mutata cu 0,5-12 MHz (cat de departe de centru mai prinde);
+ *   oarba      acordari "oarbe": rata 0, apoi rata = latimea ferestrei / 1000 cu frecventa la marginea ei (cum cer unele
+ *              drivere cautarea lor), cu frecventa si rata citite dupa blocare.
+ * Randuri: "JURNAL masoara <fel> <valoare> <blocat 0/1> <ms> <frecventa_citita_khz> <rata_citita_sym>". */
+static void citeste_acordarea(int fe, uint32_t *f, uint32_t *sr) {
+	struct dtv_property p[2];
+	struct dtv_properties ps = { 2, p };
+	memset(p, 0, sizeof p);
+	p[0].cmd = DTV_FREQUENCY;
+	p[1].cmd = DTV_SYMBOL_RATE;
+	*f = *sr = 0;
+	if (ioctl(fe, FE_GET_PROPERTY, &ps) == 0) { *f = p[0].u.data; *sr = p[1].u.data; }
+}
+
+static struct { uint32_t f_khz, rata_ksym, pol; int cerut; } masurat = { 0, 0, 0, 0 };   /* cerut = --masoara dat */
+
+static void masoara_un(int fe, const char *fel, long valoare, uint32_t if_khz, uint32_t rata_ksym, uint32_t sr_sym, long termen) {
+	uint32_t f = 0, sr = 0;
+	pasi_caderi = 0;   /* o acordare refuzata de driver (rata 0, rata mica) e un raspuns, nu o cadere care opreste */
+	int b = !cerere_oprire && acordeaza(fe, if_khz, rata_ksym, termen, sr_sym, NULL);
+	if (b) citeste_acordarea(fe, &f, &sr);
+	linie("JURNAL masoara %s %ld %d %llu %u %u", fel, valoare, b, b ? (unsigned long long)ultima_blocare_ms : 0ull, f, sr);
+}
+
+static void *lucru_masoara(void *arg) {
+	(void)arg;
+	char cale[64];
+	snprintf(cale, sizeof cale, "/dev/dvb/adapter0/frontend%ld", port_tuner);
+	int fe = open(cale, O_RDWR | O_NONBLOCK);
+	if (fe < 0) { linie("EROARE 1 frontend-deschidere"); cod_lucru = 1; lucru_terminat = 1; return NULL; }
+	Trecere t;
+	memset(&t, 0, sizeof t);
+	t.polarizare = masurat.pol;
+	t.eticheta = "HVLR"[masurat.pol];
+	/* banda: un oscilator = una; doua (universal) = inalta de la 11,7 GHz */
+	t.ton22k = lo_jos_mhz != lo_sus_mhz && masurat.f_khz >= 11700000u;
+	t.if_start = IF_MIN_KHZ;
+	t.if_stop = IF_MAX_KHZ;
+	treceri[0] = t;
+	trecere_curenta = 0;
+	uint32_t ik = 0, r = masurat.rata_ksym;
+	if (if_din_real(masurat.f_khz, &t, &ik) || ik < IF_MIN_KHZ || ik > IF_MAX_KHZ) {
+		linie("EROARE 2 masoara-in-afara-benzii");
+		cod_lucru = 1;
+		close(fe);
+		lucru_terminat = 1;
+		return NULL;
+	}
+	pasi_ms_cerut = 1;   /* masuratorile nu schimba termenul */
+	linie("PORNIT 1 1");
+	pune_lnb(fe, &t, 1);
+	linie("JURNAL masoara-tinta %u %u %c if %u tuner %s", masurat.f_khz, r, t.eticheta, ik, *tuner_pasi ? tuner_pasi : "-");
+	long t0 = 0;
+	for (int k = 0; k < 3 && !cerere_oprire; k++) {
+		masoara_un(fe, "blocarea", k + 1, ik, r, r * 1000u, 3000);
+		if (ultima_blocare_ms && (long)ultima_blocare_ms > t0) t0 = (long)ultima_blocare_ms;
+	}
+	if (!t0) {
+		/* fara blocare la frecventa si rata stiute (stins, alt satelit, semnal slab): restul n-ar masura nimic */
+		linie("JURNAL masoara fara-blocare");
+		close(fe);
+		lucru_terminat = 1;
+		return NULL;
+	}
+	long termen = t0 * 3 > 1000 ? t0 * 3 : 1000;
+	static const int procente[] = { 70, 80, 85, 90, 94, 97, 99, 101, 103, 106, 110, 120 };
+	for (size_t k = 0; k < sizeof procente / sizeof procente[0] && !cerere_oprire; k++) {
+		uint32_t rc = r * (uint32_t)procente[k] / 100u;
+		masoara_un(fe, "rata", procente[k], ik, rc, rc * 1000u, scalat_ms(termen, rc, 6000));
+	}
+	static const int abateri[] = { 500, 1000, 2000, 3000, 5000, 7000, 9000, 12000 };
+	for (size_t k = 0; k < sizeof abateri / sizeof abateri[0] && !cerere_oprire; k++) {
+		for (int semn = -1; semn <= 1 && !cerere_oprire; semn += 2) {
+			long a = semn * abateri[k];
+			uint32_t fc = (uint32_t)((long)ik + a);
+			if (fc < IF_MIN_KHZ || fc > IF_MAX_KHZ) continue;
+			masoara_un(fe, "frecventa", a, fc, r, r * 1000u, scalat_ms(termen, r, 6000));
+		}
+	}
+	/* acordarile oarbe: rata 0 la frecventa stiuta; rata = latimea ferestrei / 1000 (40 MHz -> 40), frecventa la marginea
+	 * de jos sau de sus a ferestrei; termen lung (o cautare a driverului poate tine secunde) */
+	masoara_un(fe, "oarba-rata-0", 0, ik, 0, 0, 8000);
+	if (ik >= IF_MIN_KHZ + 20000u) masoara_un(fe, "oarba-latime-jos", 40, ik - 20000u, 0, 40, 8000);
+	if (ik + 20000u <= IF_MAX_KHZ) masoara_un(fe, "oarba-latime-sus", 40, ik + 20000u, 0, 40, 8000);
+	masoara_un(fe, "oarba-rata-mica", 1000, ik, 0, 1000000u, 8000);
+	masoara_un(fe, "blocarea", 4, ik, r, r * 1000u, 3000);
 	close(fe);
 	lucru_terminat = 1;
 	return NULL;
@@ -1354,13 +1730,38 @@ static int argument_diseqc(const char *a, const char *v) {
 static int citeste_cunoscut(const char *s) {
 	unsigned f = 0, r = 0;
 	char pol = 0, rest = 0;
-	if (!s || nr_cunoscute >= PASI_MAX_CUNOSCUTE || sscanf(s, "%u,%u,%c%c", &f, &r, &pol, &rest) != 3) return -1;
+	int sis = -1, mod = -1, fec = -1, rol = -1, pil = -1;
+	if (!s || nr_cunoscute >= PASI_MAX_CUNOSCUTE) return -1;
+	int n = sscanf(s, "%u,%u,%c,%d,%d,%d,%d,%d%c", &f, &r, &pol, &sis, &mod, &fec, &rol, &pil, &rest);
+	if (n != 3 && n != 6 && n != 8) return -1;
 	const char *p = strchr("HVLR", toupper((unsigned char)pol));
 	if (!p || !pol || f < 1000000u || f > 30000000u || r < 100u || r > 70000u) return -1;
+	if (n >= 6 && (sis < -1 || sis > 1 || mod < -1 || mod > 5 || fec < -1 || fec > 15 || rol < -1 || rol > 3 || pil < -1 || pil > 2))
+		return -1;
 	cunoscute[nr_cunoscute].f_khz = f;
 	cunoscute[nr_cunoscute].rata_ksym = r;
 	cunoscute[nr_cunoscute].pol = (uint32_t)(p - "HVLR");
+	cunoscute[nr_cunoscute].are_pa = n >= 6 && sis >= 0;
+	cunoscute[nr_cunoscute].pa.sistem = sis;
+	cunoscute[nr_cunoscute].pa.modulatie = mod;
+	cunoscute[nr_cunoscute].pa.fec = fec;
+	cunoscute[nr_cunoscute].pa.rolloff = rol;
+	cunoscute[nr_cunoscute].pa.pilot = pil;
 	nr_cunoscute++;
+	return 0;
+}
+
+/* --masoara F_KHZ,RATA_KSYM,POL: transponderul pe care se masoara tunerul (aceeasi forma ca --cunoscut) */
+static int citeste_masurat(const char *s) {
+	unsigned f = 0, r = 0;
+	char pol = 0, rest = 0;
+	if (!s || sscanf(s, "%u,%u,%c%c", &f, &r, &pol, &rest) != 3) return -1;
+	const char *p = strchr("HVLR", toupper((unsigned char)pol));
+	if (!p || !pol || f < 1000000u || f > 30000000u || r < 500u || r > 70000u) return -1;
+	masurat.f_khz = f;
+	masurat.rata_ksym = r;
+	masurat.pol = (uint32_t)(p - "HVLR");
+	masurat.cerut = 1;
 	return 0;
 }
 
@@ -1404,13 +1805,16 @@ int main(int argc, char **argv) {
 		else if (!strcmp(a, "--tuner") && !numar(v, &x) && x >= 0 && x <= 7) { port_tuner = x; i++; }
 		else if (!strcmp(a, "--lo-jos") && !numar(v, &x) && x > 0 && x < 30000) { lo_jos_mhz = (uint32_t)x; i++; }
 		else if (!strcmp(a, "--lo-sus") && !numar(v, &x) && x > 0 && x < 30000) { lo_sus_mhz = (uint32_t)x; i++; }
+		else if (!strcmp(a, "--lo-polarizare") && !numar(v, &x) && (x == 0 || x == 1)) { lo_polarizare = (int)x; i++; }
 		else if (!strcmp(a, "--felie") && !numar(v, &x) && x >= 0 && x <= 1200000) { felie_khz = (uint32_t)x; i++; }
 		else if (!strcmp(a, "--timp-max") && !numar(v, &x) && x > 0 && x < 86400) { timp_max = x; i++; }
 		else if (!strcmp(a, "--rata-min") && !numar(v, &x) && x >= 1 && x <= 45000) { rata_min_ceruta_ksym = (uint32_t)x; i++; }
 		else if (!strcmp(a, "--asteapta-frontend") && !numar(v, &x) && x >= 0 && x < 600) { asteapta_fe = x; i++; }
 		else if (!strcmp(a, "--lib") && v) { cale_lib = v; i++; }
 		else if (!strcmp(a, "--pasi")) pasi_cerut = 1;
-		else if (!strcmp(a, "--pasi-ms") && !numar(v, &x) && x >= 50 && x <= 2000) { pasi_ms = x; i++; }
+		else if (!strcmp(a, "--fara-driver")) driver_oarba = -1;
+		else if (!strcmp(a, "--pasi-ms") && !numar(v, &x) && x >= 50 && x <= 2000) { pasi_ms = x; pasi_ms_cerut = 1; i++; }
+		else if (!strcmp(a, "--masoara")) { if (citeste_masurat(v)) { linie("EROARE 2 masoara-gresit"); return 2; } i++; }
 		else if (!strcmp(a, "--cunoscut")) { if (citeste_cunoscut(v)) { linie("EROARE 2 cunoscut-gresit"); return 2; } i++; }
 		else if (!strcmp(a, "--rate")) { if (citeste_rate(v)) { linie("EROARE 2 rate-gresite"); return 2; } i++; }
 		else if ((x = argument_diseqc(a, v)) > 0) i += (int)x - 1;
@@ -1418,6 +1822,8 @@ int main(int argc, char **argv) {
 	}
 	if (diseqc_port >= 0 && diseqc_octet >= 0) { linie("EROARE 2 diseqc-dublu"); return 2; }
 	if ((lo_jos_mhz < 7500) != (lo_sus_mhz < 7500)) { linie("EROARE 2 lo-amestecat"); return 2; }
+	if (lo_polarizare) for (int i = 0; i < nr_treceri; i++)
+		if (treceri[i].polarizare > 1) { linie("EROARE 2 trecere-gresita"); return 2; }
 
 	RandProc r;
 	placa_aleasa = profil_placa(port_tuner, &r);
@@ -1448,6 +1854,12 @@ int main(int argc, char **argv) {
 		}
 	}
 
+	if (mod_pasi) {
+		asteptare_dupa_tuner(port_tuner);
+		driver_poate = driver_oarba == 0 && nim_cautare_oarba(port_tuner);
+		/* BSC0512A: termenul de pornire al pasilor (pragul tunerului); interfata isi socoteste din el durata cautarii */
+		linie("JURNAL pasi-asteptare-ms %ld tuner %s sursa %s", pasi_ms, *tuner_pasi ? tuner_pasi : "-", sursa_asteptare);
+	}
 	if (sonda && mod_pasi) {
 		linie("JURNAL frontend-tinut %d", cine_tine_frontend(port_tuner));
 		linie("SONDA 0 pasi");
@@ -1469,7 +1881,8 @@ int main(int argc, char **argv) {
 		return 0;
 	}
 
-	if (!nr_treceri) { linie("EROARE 2 fara-treceri"); return 2; }
+	if (masurat.cerut && !mod_pasi) { linie("EROARE 1 masoara-numai-pe-pasi"); return 1; }
+	if (!nr_treceri && !masurat.cerut) { linie("EROARE 2 fara-treceri"); return 2; }
 	if (!mod_hife && !mod_pasi && motiv_lib) { linie("EROARE 1 %s", motiv_lib); return 1; }
 	if (zavor_proces() < 0) { linie("EROARE 1 alt-proces"); return 1; }
 
@@ -1495,7 +1908,10 @@ int main(int argc, char **argv) {
 
 	uint64_t t0 = ms_acum();
 	pthread_t fir;
-	if (pthread_create(&fir, NULL, mod_pasi ? lucru_pasi : mod_hife ? lucru_hife : lucru, NULL)) { linie("EROARE 1 fir"); return 1; }
+	if (pthread_create(&fir, NULL, masurat.cerut ? lucru_masoara : mod_pasi ? lucru_pasi : mod_hife ? lucru_hife : lucru, NULL)) {
+		linie("EROARE 1 fir");
+		return 1;
+	}
 
 	while (!lucru_terminat) {
 		struct timespec astept = { 0, 250 * 1000 * 1000 };

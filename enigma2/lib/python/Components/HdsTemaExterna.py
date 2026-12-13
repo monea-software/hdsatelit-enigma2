@@ -1583,6 +1583,33 @@ def citesteActivare(cale=None):
 		return None
 
 
+def noteazaPornire(aleasa, incarcata, refuz=None, mod_sigur=False, cale=None):
+	"""Ultimele doua porniri observate, cu alegerea si motivul efectiv al rezervei."""
+	cale = (cale or ACTIVARE) + '.porniri'
+	if not _areUndeScrie(cale):
+		return False
+	vechi = citesteActivare(cale) or {}
+	porniri = vechi.get('porniri', [])
+	if not isinstance(porniri, list):
+		porniri = []
+	refuz = refuz or {}
+	motiv = 'mod_sigur' if mod_sigur else refuz.get('motiv', '')
+	# O alegere proprie sau o rezerva fara cauza observata nu devine o cadere atribuita temei.
+	porniri = porniri[-1:] + [{'aleasa': aleasa, 'incarcata': incarcata, 'motiv': motiv,
+		'detaliu': str(refuz.get('detaliu', ''))[:400], 'ora': int(time.time()), 'pid': os.getpid()}]
+	return scrieActivare({'porniri': porniri}, cale)
+
+
+def actualizeazaPornire(aleasa, incarcata, motiv, detaliu='', cale=None):
+	cale = (cale or ACTIVARE) + '.porniri'
+	date = citesteActivare(cale) or {}
+	porniri = date.get('porniri', [])
+	if isinstance(porniri, list) and porniri and porniri[-1].get('aleasa') == aleasa:
+		porniri[-1].update({'incarcata': incarcata, 'motiv': motiv, 'detaliu': str(detaliu)[:400]})
+		return scrieActivare({'porniri': porniri}, cale)
+	return False
+
+
 def scrieActivare(date, cale=None):
 	"""Scriere atomica, cu datele ajunse pe disc inainte de inlocuire. False cand nu se poate."""
 	cale = cale or ACTIVARE

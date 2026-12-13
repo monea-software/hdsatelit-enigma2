@@ -1,7 +1,9 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-# Catalogul ramane neaprobat pana la comparatia cu manifestul si pkgdata reale.
-# Nu se modifica portile smoke/vendor si nu se permite substituirea DM800SE.
+# DMC0812A (08.12.2026): pachetul inchis al DM800HD e numai driverul DVB (reteta recipes-dm800/dreambox-dvb-modules), cu toate
+# fisierele in catalogul files/hds-vendor/dm800.json. tpmd nu (n-are reteta pentru dm800), deci nici wdog (il porneste numai
+# /etc/init.d/tpmd); dreambox-secondstage-dm800 e gol (bbappend-ul V21B), deci in catalog la excluderi. --acoperire ramane
+# obligatoriu dupa prima constructie. Portile smoke/vendor nu se schimba si nu se permite substituirea DM800SE.
 HDS_VENDOR_CATALOG:dm800 = "${HDS_VENDOR_DIR}/dm800.json"
 HDS_VENDOR_REQUIRED_PACKAGES:dm800 = "dreambox-dvb-modules-dm800"
 # DHD0412A (04.12.2026): DM800HD numai cu sistemul pe stick/disc USB (HDS_VARIANTA=usb); in NAND sta pornirea mica.

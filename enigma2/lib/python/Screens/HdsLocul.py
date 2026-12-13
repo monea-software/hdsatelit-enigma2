@@ -3,12 +3,13 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsLocul.py (ecranul) - alegerea locului antenei pe televizor: locul aflat dupa internet (prima optiune, numai cand
-# receptorul are ruta spre internet, confirmat intai pe motor), tara si orasul din tabel, sau coordonatele scrise de
+# receptorul are ruta spre internet; din ANT0712A si pe motor fara intrebare), tara si orasul din tabel, sau coordonatele scrise de
 # mana. Locul il tine Components/HdsLocul.py (locul unic al motorului USALS); ecranul doar il arata si il schimba.
 # Tabelul e in imagine (GeoNames, CC BY 4.0; orasele in /usr/share/enigma2/hds-locuri.tsv.gz). Cererea pe internet o
 # face Components/HdsLoculInternet.py, spre serverul nostru. Din 0.8.0 (LOC2: implicit cat timp e internet)
 # locul dupa internet e cel implicit: cat omul nu a ales singur un oras sau coordonate, ecranul il afla din nou la
-# deschidere; cu motor cere confirmarea, fara motor il scrie singur. Fara internet ramane ultimul loc stiut.
+# deschidere si il scrie singur, cu sau fara motor (ANT0712A, cererea: "Mișcă ce vrei"; pe motor randul de sus
+# spune ca e aproximativ). Fara internet ramane ultimul loc stiut.
 #
 # Il deschid: meniul „Orientarea și setarea antenei" > „Locul antenei", Rotirea antenei („Mergi la satelit" cu locul
 # nestabilit si randul „Schimbă locul antenei"), Setari tuner (randul „Locul antenei"), Calculatorul de unghiuri si
@@ -309,7 +310,6 @@ class HdsLoculEcran(Screen):
 		self.mesajInitial = mesaj or ""
 		self.cautand = False
 		self._inchis = False
-		self._confirmareInternet = None
 		# True cat cautarea e cea pornita singura la deschidere (fara ferestre: numai randul de sus)
 		self.singur = False
 		self._orasDorit = None
@@ -340,7 +340,7 @@ class HdsLoculEcran(Screen):
 		L.laSchimbare(self._locSchimbat)
 		self.onClose.append(lambda: L.nuMaiAscultaLaSchimbare(self._locSchimbat))
 		self._arata()
-		# La deschidere se afla din nou; backendul cere confirmare pentru motor.
+		# La deschidere se afla din nou (numai cat locul e cel dupa internet) si se scrie, cu sau fara motor.
 		self.onLayoutFinish.append(self._cautaSingur)
 
 	def _mesajRepaus(self):
@@ -400,13 +400,10 @@ class HdsLoculEcran(Screen):
 	# ---- locul dupa internet (Components/HdsLoculInternet.py)
 
 	def internet(self):
-		"""Cerere explicita; pe motor, modul si coordonatele raman neatinse pana la confirmare."""
+		"""Cerere explicita: locul redevine cel dupa internet si se scrie, cu sau fara motor (ANT0712A)."""
 		if not self.cuInternet:
 			return
-		if self._confirmareInternet:
-			return
-		if not L.areMotor():
-			L.alegeInternet()
+		L.alegeInternet()
 		if self.cautand:
 			# cautarea pornita singura la deschidere continua; rezultatul se arata acum ca pentru o alegere a omului
 			self.singur = False
@@ -436,29 +433,12 @@ class HdsLoculEcran(Screen):
 		self._rezultat(st)
 
 	def _rezultat(self, st):
-		"""Pe motor se confirma propunerea; fara motor locul gasit e deja scris. Un refuz (antena se roteste, o
-		inregistrare) sau o eroare (fara internet, serverul nu raspunde): la cautarea pornita singura numai in randul de
-		sus, la cea ceruta de om fereastra, apoi lista, ca pana acum"""
+		"""Locul gasit e deja scris (si pe motor, ANT0712A). Un refuz (antena se roteste, o inregistrare) sau o eroare
+		(fara internet, serverul nu raspunde): la cautarea pornita singura numai in randul de sus, la cea ceruta de om
+		fereastra, apoi lista, ca pana acum"""
 		if self._inchis:
 			return
 		singur, self.singur = self.singur, False
-		if st.get("confirmare"):
-			if self._confirmareInternet:
-				return
-			semn = st["semn"]
-			self._confirmareInternet = semn
-
-			def raspuns(ales):
-				self._confirmareInternet = None
-				if self._inchis:
-					return
-				if ales is True:
-					self._dupa(*I.CAUTARE.foloseste(semn, actualizeaza_sec=self.actualizeaza_sec))
-				else:
-					I.CAUTARE.renunta(semn)
-					self._arata()
-			self.session.openWithCallback(raspuns, MessageBox, st["intrebare"], MessageBox.TYPE_YESNO, default=False)
-			return
 		if st["stare"] == I.GASIT and st.get("scris") is None:
 			# omul a ales intre timp singur locul: ramane al lui, fara nicio fereastra
 			self._arata()
@@ -526,11 +506,11 @@ class HdsLoculEcran(Screen):
 	def deMana(self):
 		self.session.openWithCallback(self._dinMana, HdsLoculDeMana, actualizeaza_sec=self.actualizeaza_sec)
 
-	def _dinMana(self, schimbat=False):
+	def _dinMana(self, schimbat=False, info=""):
 		if schimbat:
-			self._dupa(True, "")
+			self._dupa(True, "", info)
 
-	def _dupa(self, ok, text):
+	def _dupa(self, ok, text, info=""):
 		if not ok:
 			self.session.open(MessageBox, text, MessageBox.TYPE_ERROR)
 			return
@@ -538,7 +518,9 @@ class HdsLoculEcran(Screen):
 		self.mesajInitial = ""
 		self["mesaj"].setText(self._mesajRepaus())
 		self._arata()
-		self.session.open(MessageBox, _("Locul antenei este acum: %s") % L.textLoc(), MessageBox.TYPE_INFO, timeout=5)
+		text = _("Locul antenei este acum: %s") % L.textLoc()
+		# randul locului scris de mana (ANT0712A: varianta salvata singura sau varianta posibila), cu timp de citit
+		self.session.open(MessageBox, "%s\n%s" % (text, info) if info else text, MessageBox.TYPE_INFO, timeout=12 if info else 5)
 
 
 class HdsLoculDeMana(Screen, ConfigListScreen):
@@ -612,27 +594,18 @@ class HdsLoculDeMana(Screen, ConfigListScreen):
 			lat = -lat
 		if self.est.value == "west":
 			lon = -lon
-		# departe de tara receptorului, dar cu emisferele schimbate (sau latitudinea cu longitudinea) aproape: intai
-		# intrebarea; "Da" (primul rand) scrie varianta, al doilea rand ce s-a scris, Iesire nu scrie nimic si lasa
-		# coordonatele pe ecran (Components/HdsLocul.py, intrebareDeparte; aceeasi intrebare in web)
-		intrebare, propus = L.intrebareDeparte(lat, lon)
-		if intrebare:
-			def raspuns(ales):
-				if ales == "propus":
-					self._scrie(propus[0], propus[1])
-				elif ales == "scris":
-					self._scrie(lat, lon)
-			self.session.openWithCallback(raspuns, MessageBox, intrebare, MessageBox.TYPE_YESNO,
-				list=[(_("Da"), "propus"), (_("Nu, păstrează ce am scris"), "scris")])
-			return
-		self._scrie(lat, lon)
+		# departe de tara receptorului, dar cu emisferele schimbate (sau latitudinea cu longitudinea) aproape: fara
+		# intrebare (ANT0712A, cererea); varianta se salveaza singura numai cand e dovedita, altfel ce s-a scris,
+		# iar randul de informatie apare langa "Locul antenei este acum" (Components/HdsLocul.py, locScris; la fel in web)
+		lat, lon, info = L.locScris(lat, lon)
+		self._scrie(lat, lon, info)
 
-	def _scrie(self, lat, lon):
+	def _scrie(self, lat, lon, info=""):
 		ok, text = L.seteaza(lat, lon, "", "", L.SURSA_MANA, actualizeaza_sec=self.actualizeaza_sec)
 		if not ok:
 			self.session.open(MessageBox, text, MessageBox.TYPE_ERROR)
 			return
-		self.close(True)
+		self.close(True, info)
 
 
 def deschide(session, apoi=None, mesaj=None, actualizeaza_sec=True):

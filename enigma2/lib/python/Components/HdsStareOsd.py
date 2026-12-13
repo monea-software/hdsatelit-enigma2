@@ -14,7 +14,7 @@ try:
 except ImportError:  # Python 2.7
 	import thread as _fire_joase
 
-from Components.HdsHdmiDate import Perechi, evenimente
+from Components.HdsHdmiDate import Perechi, evenimente, are_amhdmi, citeste_amhdmi
 
 try:
 	_
@@ -101,31 +101,43 @@ def citeste(radacina='/'):
 	"""Citeste numai nodurile necesare; campurile absente raman necunoscute."""
 	inceput = time.monotonic()
 	proba = _gol(inceput)
+	def text(radacina, relativ):
+		# Un apel deja intrat in driver nu se poate anula. Dupa termen nu mai
+		# pornim alte citiri din acelasi lot; urmatorul lot incearca din nou.
+		if time.monotonic() - inceput > TIMP_LOT:
+			return None
+		return _text(radacina, relativ)
+	if are_amhdmi(radacina):
+		proba.update(citeste_amhdmi(radacina, text))
+		proba['sfarsit'] = time.monotonic()
+		proba['proaspat'] = proba['sfarsit'] - inceput <= TIMP_LOT
+		proba['complet'] = proba['complet'] and proba['proaspat']
+		return proba
 	proba['msp'] = os.path.isdir(os.path.join(radacina or '/', 'proc/msp'))
 	if proba['msp']:
-		hdmi = _text(radacina, 'proc/msp/hdmi0')
+		hdmi = text(radacina, 'proc/msp/hdmi0')
 		prima = _legatura(hdmi)
 		proba.update(prima)
 		proba['legatura_inceput'] = prima
 		perechi = Perechi(hdmi)
 		proba['out_color'] = _dinSectiune(perechi, 'OutColorSpace', 'APPAttr')
 		proba['tmds'] = _dinSectiune(perechi, 'TMDSMode', 'HWStatus')
-		disp = Perechi(_text(radacina, 'proc/msp/disp1'), una_pe_rand=True)
+		disp = Perechi(text(radacina, 'proc/msp/disp1'), una_pe_rand=True)
 		if 'HDMI0' not in (disp.val('Interface') or '').upper():
-			disp = Perechi(_text(radacina, 'proc/msp/disp0'), una_pe_rand=True)
+			disp = Perechi(text(radacina, 'proc/msp/disp0'), una_pe_rand=True)
 		if 'HDMI0' in (disp.val('Interface') or '').upper():
 			proba['disp'] = disp.val('Formt/DispMode') or disp.val('Formt') or disp.val('DispMode') or None
-		proba['gp0'] = _gp0(_text(radacina, 'proc/msp/hifb0'))
+		proba['gp0'] = _gp0(text(radacina, 'proc/msp/hifb0'))
 	else:
 		for nod in ('proc/stb/hdmi/hotplug', 'proc/stb/hdmi/connected', 'proc/stb/video/hdmi_hotplug'):
-			proba['conectat'] = _da(_text(radacina, nod))
+			proba['conectat'] = _da(text(radacina, nod))
 			if proba['conectat'] is not None:
 				break
 	for nume in MODURI:
-		valoare = _text(radacina, 'proc/stb/video/' + nume)
+		valoare = text(radacina, 'proc/stb/video/' + nume)
 		proba['moduri'][nume] = valoare.strip() if valoare is not None else None
 	if proba['msp']:
-		ultima_legatura = _legatura(_text(radacina, 'proc/msp/hdmi0'))
+		ultima_legatura = _legatura(text(radacina, 'proc/msp/hdmi0'))
 		proba['legatura_sfarsit'] = ultima_legatura
 		proba['tranzitie'] = prima != ultima_legatura
 		proba.update(ultima_legatura)
@@ -271,7 +283,8 @@ def textStare(proba):
 		return _('Starea ieșirii nu este disponibilă')
 	necunoscut = _('necunoscut')
 	legatura = {True: _('da'), False: _('nu'), None: necunoscut}
-	return _('mod %(mod)s | nod videomode %(nod)s | disp %(disp)s | OutColorSpace %(culoare)s | TMDS %(tmds)s | GP0 Output %(gp0)s | rate 50:%(hz50)s 60:%(hz60)s 24:%(hz24)s | hpd %(hpd)s | rsen %(rsen)s | proaspat %(proaspat)s complet %(complet)s tranzitie %(tranzitie)s | HPD %(HPD)s UnHPD %(UnHPD)s RsenCon %(RsenCon)s RsenDis %(RsenDis)s') % _dateStare(proba, necunoscut, legatura)
+	text = _('mod %(mod)s | nod videomode %(nod)s | disp %(disp)s | OutColorSpace %(culoare)s | TMDS %(tmds)s | GP0 Output %(gp0)s | rate 50:%(hz50)s 60:%(hz60)s 24:%(hz24)s | hpd %(hpd)s | rsen %(rsen)s | proaspat %(proaspat)s complet %(complet)s tranzitie %(tranzitie)s | HPD %(HPD)s UnHPD %(UnHPD)s RsenCon %(RsenCon)s RsenDis %(RsenDis)s') % _dateStare(proba, necunoscut, legatura)
+	return text + _textAmhdmi(proba, necunoscut)
 
 
 def textJurnal(proba):
@@ -280,4 +293,16 @@ def textJurnal(proba):
 		return 'Starea ieșirii nu este disponibilă'
 	necunoscut = 'necunoscut'
 	legatura = {True: 'da', False: 'nu', None: necunoscut}
-	return 'mod %(mod)s | nod videomode %(nod)s | disp %(disp)s | OutColorSpace %(culoare)s | TMDS %(tmds)s | GP0 Output %(gp0)s | rate 50:%(hz50)s 60:%(hz60)s 24:%(hz24)s | hpd %(hpd)s | rsen %(rsen)s | proaspat %(proaspat)s complet %(complet)s tranzitie %(tranzitie)s | HPD %(HPD)s UnHPD %(UnHPD)s RsenCon %(RsenCon)s RsenDis %(RsenDis)s' % _dateStare(proba, necunoscut, legatura)
+	text = 'mod %(mod)s | nod videomode %(nod)s | disp %(disp)s | OutColorSpace %(culoare)s | TMDS %(tmds)s | GP0 Output %(gp0)s | rate 50:%(hz50)s 60:%(hz60)s 24:%(hz24)s | hpd %(hpd)s | rsen %(rsen)s | proaspat %(proaspat)s complet %(complet)s tranzitie %(tranzitie)s | HPD %(HPD)s UnHPD %(UnHPD)s RsenCon %(RsenCon)s RsenDis %(RsenDis)s' % _dateStare(proba, necunoscut, legatura)
+	return text + _textAmhdmi(proba, necunoscut)
+
+
+def _textAmhdmi(proba, necunoscut):
+	if proba.get('backend') != 'amhdmitx':
+		return ''
+	audio = proba.get('sunet') or {}
+	return ' | backend=amhdmitx VIC=%s biti=%s audio=%s/%s/%sHz EDID=%s moduri_tv=%d' % (
+		proba.get('vic') or necunoscut, proba.get('adancime') or necunoscut,
+		audio.get('format') or necunoscut, audio.get('canale') or necunoscut,
+		audio.get('frecventa') or necunoscut, proba.get('edid', {}).get('nume') or necunoscut,
+		len(proba.get('moduri_tv') or ()))

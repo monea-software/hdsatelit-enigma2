@@ -54,9 +54,10 @@ UID_NAVIGATOR_APLICATIE = 0
 
 TERMEN_CAUTARE_S = 10      # cautarea interfetei camului (HdsInterfeteCam: cel mult 8 s)
 PAS_CAUTARE_MS = 250
+_panouri_cam = {}          # o singura deschidere pe sesiune, inclusiv cat asteapta HTTP
 # modul cam: motivele pentru care nu se arata codul QR spre /interfaces-cam (nu ruleaza niciun cam, camul n-are pagina
 # web): acolo n-ar fi nimic de deschis, deci ramane numai mesajul, pe ecranul de progres (OK sau EXIT il inchid)
-MOTIVE_FARA_REZERVA = ("fara-cam", "fara-web")
+MOTIVE_FARA_REZERVA = ("fara-cam", "fara-web", "web-nu-raspunde", "modul-schimbat")
 
 
 def _scara(latime, inaltime):
@@ -237,6 +238,10 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 		self.nav = None
 		self.cautare = None
 		self.pornit_cautare = 0
+		self._panou_reincercari = 0
+		self._panou_reia_la = None
+		self._panou_procese = None
+		self._panou_generatie = None
 		self.inchis = False
 		self.eroare = None
 		self.gata = False
@@ -288,6 +293,12 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 	# ------------------------------------------------ inceputul
 
 	def _incepe(self):
+		if self.mod == L.MOD_CAM:
+			vechi = _panouri_cam.get(id(self.session))
+			if vechi is not None and vechi is not self and not vechi.inchis:
+				self.close()
+				return
+			_panouri_cam[id(self.session)] = self
 		cale = L.CALE_LANSATOR
 		if self.mod == L.MOD_APLICATIE:
 			from Components import HdsAplicatii as A
@@ -317,14 +328,31 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 	# ------------------------------------------------ interfata camului
 
 	def _cautaCam(self):
-		from Components import HdsInterfeteCam as C
+		from Components import HdsModuleAcces as M
 		self._pas(_("Se caută interfața web a modulului..."), 10)
-		self.cautare = C.cautare(reincarca=True)
+		if self._panou_generatie is None:
+			self._panou_generatie = M.generatie()
+		self.cautare = M.CautarePanou()
+		self._panou_reia_la = None
 		self.pornit_cautare = 0
 		self.ceas.start(PAS_CAUTARE_MS, False)
 
 	def _verificaCautarea(self):
-		if self.inchis or self.cautare is None:
+		if self.inchis or self.eroare is not None:
+			self.ceas.stop()
+			return
+		if self._panou_generatie is not None:
+			from Components import HdsModuleAcces as M
+			if self._panou_generatie != M.generatie():
+				self.cautare = None
+				self.ceas.stop()
+				self._faraNavigator("modul-schimbat")
+				return
+		if self._panou_reia_la is not None:
+			if M._ceas_monoton() >= self._panou_reia_la:
+				self._cautaCam()
+			return
+		if self.cautare is None:
 			self.ceas.stop()
 			return
 		self.pornit_cautare += 1
@@ -336,6 +364,14 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 			return
 		self.ceas.stop()
 		rezultat, self.cautare = self.cautare.rezultat or {}, None
+		if rezultat.get("result") is False:
+			self._faraNavigator("cautare")
+			return
+		procese = rezultat.get("panou_procese")
+		if rezultat.get("panou_schimbat") or (self._panou_procese is not None and procese != self._panou_procese):
+			self._faraNavigator("modul-schimbat")
+			return
+		self._panou_procese = procese
 		interfete = []
 		pornite = 0
 		for cam in rezultat.get("cam_uri") or []:
@@ -345,7 +381,16 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 				if i.get("web"):
 					interfete.append((cam.get("nume") or _("Modulul"), i))
 		if not interfete:
-			self._faraNavigator("fara-cam" if not pornite else "fara-web")
+			# Patru reluari la 4 s, numai dupa lipsa HTTP a unui proces recent. PID-ul nu dovedeste HTTP.
+			if pornite and (rezultat.get("panou_recent") or self._panou_reincercari) and self._panou_reincercari < 4:
+				self._panou_reincercari += 1
+				self._panou_reia_la = M._ceas_monoton() + 4
+				self._pas(_("Se așteaptă pornirea interfeței web a modulului..."), 10)
+				self.ceas.start(PAS_CAUTARE_MS, False)
+				return
+			fara_raspuns = any(i.get("stare") == "nu_raspunde" for cam in rezultat.get("cam_uri") or []
+				for i in cam.get("interfete") or [])
+			self._faraNavigator("fara-cam" if not pornite else "web-nu-raspunde" if fara_raspuns else "fara-web")
 			return
 		alese = [i for _n, i in interfete if self.port and i.get("port") == self.port]
 		if len(interfete) == 1 or alese:
@@ -363,6 +408,8 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 		self._pornesteCam(ales[1])
 
 	def _pornesteCam(self, interfata):
+		if self.inchis or self.nav is not None:
+			return
 		adresa, gazda, schema = adresaCam(interfata)
 		self.interfata = interfata
 		self.nav = L.Navigator(self, L.MOD_CAM, adresa, setari=setariCurente(),
@@ -781,6 +828,8 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 			"cautare": _("Căutarea interfeței web a modulului nu s-a terminat la timp."),
 			"fara-cam": _("Niciun modul nu rulează acum."),
 			"fara-web": _("Modulul nu are interfață web."),
+			"web-nu-raspunde": _("Interfața web a modulului nu răspunde."),
+			"modul-schimbat": _("Modulul a fost oprit sau schimbat. Deschide din nou interfața web."),
 		}
 		text = texte.get(motiv) or L.textEroare(motiv, _)
 		if motiv == "asistenta":
@@ -845,9 +894,13 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 
 	def _laInchidere(self):
 		self.inchis = True
+		if _panouri_cam.get(id(self.session)) is self:
+			del _panouri_cam[id(self.session)]
+		self._panou_reia_la = None
 		if getattr(self, "_ceas_pastrare", None) is not None:
 			self._ceas_pastrare.stop()
 		self.ceas.stop()
+		del self.ceas.callback[:]
 		self.cautare = None
 		if self.nav is not None and self.nav.stare != L.OPRIT:
 			self.nav.opreste()

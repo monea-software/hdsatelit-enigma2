@@ -90,6 +90,8 @@ TYPES = {
 	# 0.8.0 (FX1, tamiciav7): "CPU 23% · RAM 61% · 52 °C" in the channel bar, only with "Procesorul, memoria și
 	# temperatura în bara canalului" (config.usage.hds_bara_sistem); read only while the bar is visible
 	"SysBar": ("_sys_bar", False, 2000),
+	# SysBarOn = randul e pornit din meniu (fundalul lui in tema Pro, ca EcmLineOn); numai alegerea, fara citiri
+	"SysBarOn": ("_sys_bar_on", True, 2000),
 	"SysCpu": ("_sys_cpu", False, 2000),
 	"SysMem": ("_sys_mem", False, 2000),
 	"SysTemp": ("_sys_temp", False, 2000),
@@ -698,6 +700,9 @@ class HdsSignal(Poll, Converter):
 		if t:
 			parti.append(t)
 		return (C.join(parti), 0)
+
+	def _sys_bar_on(self):
+		return C.optiune_usage("hds_bara_sistem", False) and not C.optiune_usage("hds_bara_sistem_compact", False)
 
 	def _sys_compact(self):
 		return C.optiune_usage("hds_bara_sistem", False) and C.optiune_usage("hds_bara_sistem_compact", False)

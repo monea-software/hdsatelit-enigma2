@@ -74,6 +74,24 @@ HDS_REZERVA_LENT=${HDS_REZERVA_LENT:-40}
 HDS_REZERVA_COD=${HDS_REZERVA_COD:-75}
 HDS_REZERVA_INIT_LENT=${HDS_REZERVA_INIT_LENT:-40}
 HDS_REZERVA_INIT_COD=${HDS_REZERVA_INIT_COD:-90}
+# SPK0912A (09.12.2026, Galaxy Innovations S 8120, tester Wlad #175): pe receptoarele cu memorie mica (sub
+# HDS_REZERVA_MEMORIE_MICA_MB, de pilda S 8120 cu 141 MiB vazuti de Linux, DM800SE, DM800HD) pornirea Python a interfetei
+# ia ~206 s (masurat in jurnalul serial al testerului: prima bataie dupa 206 s, prima pornire ~7 minute). Cu pragurile
+# de mai sus fereastra E305 aparea degeaba la 75 s, iar dupa o cadere de curent oprirea de la 300 s putea opri o pornire
+# buna. Acolo toate asteptarile se inmultesc cu HDS_REZERVA_MEMORIE_MICA_X (75 -> 300 s, 300 -> 1200 s); valorile date
+# din mediu (probele de pe PC) raman cum sunt.
+HDS_REZERVA_MEMORIE_MICA_MB=${HDS_REZERVA_MEMORIE_MICA_MB:-300}
+HDS_REZERVA_MEMORIE_MICA_X=${HDS_REZERVA_MEMORIE_MICA_X:-4}
+rz_mem_kb=$(sed -n 's/^MemTotal:[ \t]*\([0-9]*\).*/\1/p' "$HDS_PAZA_RADACINA/proc/meminfo" 2>/dev/null | head -n 1)
+case $rz_mem_kb in ''|*[!0-9]*) rz_mem_kb=0 ;; esac
+if [ "$rz_mem_kb" -gt 0 ] && [ "$rz_mem_kb" -lt $((HDS_REZERVA_MEMORIE_MICA_MB * 1024)) ]; then
+	rz_x=$HDS_REZERVA_MEMORIE_MICA_X
+	[ "$HDS_REZERVA_COD" = 75 ] && HDS_REZERVA_COD=$((75 * rz_x))
+	[ "$HDS_REZERVA_ASTEPTARE" = 300 ] && HDS_REZERVA_ASTEPTARE=$((300 * rz_x))
+	[ "$HDS_REZERVA_LENT" = 40 ] && HDS_REZERVA_LENT=$((40 * rz_x))
+	[ "$HDS_REZERVA_INIT_LENT" = 40 ] && HDS_REZERVA_INIT_LENT=$((40 * rz_x))
+	[ "$HDS_REZERVA_INIT_COD" = 90 ] && HDS_REZERVA_INIT_COD=$((90 * rz_x))
+fi
 HDS_REZERVA_LOAD=${HDS_REZERVA_LOAD:-}
 # the pid of tools/hds-actualizare-intrerupta.py while it finishes an update cut in the middle, before enigma2 (0.7.4)
 HDS_REZERVA_ACTUALIZARE=${HDS_REZERVA_ACTUALIZARE:-/tmp/hds-actualizare-intrerupta.ruleaza}

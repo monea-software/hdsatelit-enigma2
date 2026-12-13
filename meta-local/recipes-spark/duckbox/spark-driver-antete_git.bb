@@ -14,7 +14,9 @@ SRC_URI = "git://github.com/Duckbox-Developers/driver.git;protocol=https;branch=
 SRCREV = "275789899034e6bef5b81a0c4b44407908137ac2"
 PV = "1.0+git"
 PR = "r0"
-S = "${UNPACKDIR}/git"
+# RST0812A (08.12.2026): fara S = "${UNPACKDIR}/git". openembedded-core de acum (insane.bbclass do_qa_unpack) opreste do_unpack
+# pentru S = ${WORKDIR}/git sau ${UNPACKDIR}/git (gis8120, coada 08.12 11:27); git despacheteaza in ${UNPACKDIR}/${BP}
+# (BB_GIT_DEFAULT_DESTSUFFIX din bitbake.conf), exact unde arata S implicit.
 do_configure[noexec] = "1"
 do_compile[noexec] = "1"
 do_install() {

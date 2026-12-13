@@ -570,7 +570,8 @@ $("alta-ascunde").addEventListener("click", function(){
   cerere("/api/import-other-image?raspuns=ascunde", "POST").then(function(d){ mesajAlta(""); desenAlta(d.alta_imagine); }).catch(function(){});
 });
 $("alta-reporneste").addEventListener("click", function(){
-  if(!confirm("Interfața repornește acum, ca să intre setările antenei. Continui?")){ return; }
+  // ANT0712A: fara intrebare; butonul reporneste interfata, iar randul spune ce se intampla
+  mesajAlta("Interfața repornește acum, ca să intre setările antenei.");
   cerere("/api/settings-from-backup-restart", "POST").then(function(d){ mesajAlta(d.message || "", !d.result); }).catch(function(){ mesajAlta("Interfața repornește..."); });
 });
 $("cauta").addEventListener("click", function(){ asteapta = "cauta"; mesaj(""); $("surse").textContent = "Se caută..."; citeste(true); });
@@ -661,7 +662,7 @@ TEXTE_PAGINA = {
 		N_("Receptorul nu răspunde."),
 		N_("Receptorul nu a putut citi sursele."),
 		N_("Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."),
-		N_("Interfața repornește acum, ca să intre setările antenei. Continui?"),
+		N_("Interfața repornește acum, ca să intre setările antenei."),
 		N_("Interfața repornește..."),
 		N_("Se caută..."),
 		N_("Canalele și setările alese se înlocuiesc cu cele din:"),

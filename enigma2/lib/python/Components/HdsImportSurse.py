@@ -85,6 +85,7 @@
 # mai dă nimănui. Fișierul nu importă nimic din enigma2 la încărcare: probele de pe PC îl folosesc direct.
 
 import glob
+import hashlib
 import json
 import os
 import posixpath
@@ -95,6 +96,7 @@ import subprocess
 import sys
 import threading
 import time
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 CALE_ETC = "/etc/enigma2"
 CALE_MOUNTS = "/proc/mounts"
@@ -260,6 +262,9 @@ CHEI_SATELIT = ("diseqcMode", "diseqcA", "diseqcB", "diseqcC", "diseqcD", "simpl
 # semnele din settings ale imaginilor cu diseqcMode implicit "single": una se recunoaște după cheile copiei, ale
 # imaginilor salvate și ale asistentului de restaurare, alta după "dvbs."
 SEMNE_SINGLE = ("config.backupmanager.", "config.imagemanager.", "config.misc.restorewizardrun")
+SEMNE_MOD_SIMPLU = ("config.plugins.autobackup.",)
+METADATE_ANTENA = ("etc/image-version", "etc/os-release")
+MAX_METADATE_ANTENA = 8192
 
 ORDINE_MEDIU = {"calculator": -1, "stick": 0, "disc": 1, "intern": 2, "memorie": 3, "receptor": 4}
 # alegerile importului: (cheia, câmpul sursei care trebuie să fie adevărat ca alegerea să aibă sens)
@@ -565,6 +570,7 @@ def cuprins_dosar(nume_fisiere):
 	return {
 		"canale": canale,
 		"lamedb": "lamedb" in nume,
+		"lamedb5": "lamedb5" in nume,
 		"setari": setari,
 		"temporizatoare": bool(nume & set(FISIERE_TEMPORIZATOARE)),
 		"buchete": len([n for n in nume if TIPAR_BUCHET.match(n) or buchet_latin1(n)]),
@@ -1014,6 +1020,7 @@ def _sursa(mediu, cale, fel, cuprins, timp, rel, imagine="", dosar_arhiva=""):
 		"timp": timp,
 		"canale": cuprins["canale"],
 		"lamedb": cuprins.get("lamedb", cuprins["canale"]),
+		"lamedb5": bool(cuprins.get("lamedb5")),
 		"setari": cuprins["setari"],
 		"temporizatoare": cuprins["temporizatoare"],
 		"buchete": cuprins["buchete"],
@@ -1848,6 +1855,16 @@ def _scoate_din_arhiva(tarfile, cale, dosar_arhiva, lucru, max_membri, max_octet
 				norm = _normalizat(m.name)
 				if norm is None or not m.isreg():
 					continue
+				# Identitatea ramane legata de aceeasi radacina ca settings, inclusiv in arhive imbricate.
+				rel_meta = norm[len(rad) + 1:] if rad and norm.startswith(rad + "/") else norm if not rad else ""
+				if rel_meta in METADATE_ANTENA and 0 < m.size <= MAX_METADATE_ANTENA:
+					f = t.extractfile(m)
+					if f is not None:
+						tinta = os.path.join(lucru, ".identitate-antena", *rel_meta.split("/"))
+						os.makedirs(os.path.dirname(tinta), mode=0o700, exist_ok=True)
+						with open(tinta, "wb") as g:
+							g.write(f.read(MAX_METADATE_ANTENA))
+					continue
 				dosar, nume = posixpath.split(norm)
 				rel_acces = None
 				if cu_acces and (not rad or norm.startswith(rad + "/")):
@@ -1959,6 +1976,95 @@ def lamedb_intreg(cale, nume="lamedb"):
 
 
 # ---------------------------------------------------------------- copia de siguranță dinaintea importului
+
+def lamedb5_in_4(cale):
+	"""Converteste contractul textual v5 in v4, fara a schimba copia sursa.
+	Formele necunoscute sunt refuzate integral, nu pierd parametri in tacere."""
+	with open(cale, "rb") as f:
+		date = f.read(MAX_OCTETI + 1)
+	if len(date) > MAX_OCTETI:
+		raise ValueError("marime")
+	text = date.decode("utf-8").replace("\r\n", "\n")
+	if not text.startswith("eDVB services /5/\n"):
+		raise ValueError("antet")
+	transpondere, servicii, referinte = {}, [], set()
+	final = re.search(r"(?m)^# done\. (\d+) channels and (\d+) services\s*$", text)
+	if final is None or text[final.end():].strip():
+		raise ValueError("final incomplet")
+	cap = re.compile(r"[0-9a-fA-F]+:[0-9a-fA-F]+:[0-9a-fA-F]+\Z")
+	ref = re.compile(r"[0-9a-fA-F]+:[0-9a-fA-F]+:[0-9a-fA-F]+:[0-9a-fA-F]+:\d+:\d+:[0-9a-fA-F]+\Z")
+	for rand in text.splitlines()[1:]:
+		if not rand or rand.startswith("#"):
+			continue
+		if rand.startswith("t:"):
+			identitate, separator, parametri = rand[2:].partition(",")
+			if not separator or not cap.fullmatch(identitate) or identitate in transpondere:
+				raise ValueError("transponder")
+			bucati = parametri.split(",")
+			fel, sep, valori = bucati[0].partition(":")
+			if not sep or fel not in ("s", "c", "t", "a") or not re.fullmatch(r"-?\d+(?::-?\d+)+", valori):
+				raise ValueError("parametri")
+			if len(bucati) > 1:
+				if fel != "s" or len(valori.split(":")) != 11:
+					raise ValueError("optiuni")
+				optiuni = {}
+				for bucata in bucati[1:]:
+					k, sep, v = bucata.partition(":")
+					if not sep or k in optiuni or k not in ("MIS/PLS", "T2MI") or not re.fullmatch(r"-?\d+(?::-?\d+)+", v):
+						raise ValueError("optiune necunoscuta")
+					if len(v.split(":")) != (3 if k == "MIS/PLS" else 2):
+						raise ValueError("optiune incompleta")
+					optiuni[k] = v
+				valori += ":" + optiuni.get("MIS/PLS", "-1:0:1")
+				if "T2MI" in optiuni:
+					valori += ":" + optiuni["T2MI"]
+			transpondere[identitate] = "\t%s %s" % (fel, valori)
+		elif rand.startswith("s:"):
+			m = re.fullmatch(r's:([^,]+),"(.*)",(.*)', rand)
+			if not m or not ref.fullmatch(m.group(1)) or m.group(1) in referinte:
+				raise ValueError("serviciu")
+			identitate, nume, atribute = m.groups()
+			referinte.add(identitate)
+			servicii.append((identitate, nume, atribute or "p:"))
+		else:
+			raise ValueError("rand necunoscut")
+	if (int(final.group(1)), int(final.group(2))) != (len(transpondere), len(servicii)):
+		raise ValueError("numar incomplet")
+	if any(":".join(s[0].split(":")[1:4]) not in transpondere for s in servicii):
+		raise ValueError("transponder lipsa")
+	randuri = ["eDVB services /4/", "transponders"]
+	for identitate, parametri in transpondere.items():
+		randuri.extend((identitate, parametri, "/"))
+	randuri.extend(("end", "services"))
+	for serviciu in servicii:
+		randuri.extend(serviciu)
+	randuri.append("end")
+	return "\n".join(randuri) + "\n"
+
+
+def servicii_lamedb(cale):
+	"""Referintele aduse, citite pe firul importului. Nucleul nu inlocuieste un serviciu deja prezent."""
+	rez = []
+	with open(cale, "r", encoding="utf-8", errors="replace") as f:
+		servicii, rand_serviciu = False, 0
+		for rand in f:
+			rand = rand.rstrip("\r\n")
+			if not servicii:
+				servicii = rand == "services"
+				continue
+			if rand == "end":
+				break
+			if rand_serviciu == 0:
+				campuri = rand.split(":")
+				if len(campuri) >= 6:
+					try:
+						sid, spatiu, tsid, onid = (int(v, 16) for v in campuri[:4])
+						rez.append("1:0:%X:%X:%X:%X:%X:0:0:0:" % (int(campuri[4]), sid, tsid, onid, spatiu))
+					except ValueError:
+						pass
+			rand_serviciu = (rand_serviciu + 1) % 3
+	return rez
+
 
 def text_setari_acum(dosar_etc=CALE_ETC):
 	"""settings pentru copia de siguranță: arborele config de acum (config.pickle(), ce ar scrie enigma2 la ieșire),
@@ -2097,7 +2203,50 @@ def _litera_tuner(slot):
 	return chr(ord("A") + n) if 0 <= n < 26 else slot
 
 
-def chei_tuner_imagine(chei, toate=None, radacini=(), legate_fbc=()):
+def schema_antena(dosar, sursa=None):
+	"""Profil verificat din metadatele copiei, niciodata din eticheta afisata sau din model."""
+	if (sursa or {}).get("fel") == "arhiva":
+		rad = os.path.join(dosar, ".identitate-antena")
+	elif os.path.basename(dosar) == "enigma2" and os.path.basename(os.path.dirname(dosar)) == "etc":
+		rad = os.path.dirname(os.path.dirname(dosar))
+	else:
+		return {}
+	dovezi = []
+	identitati = set()
+	for rel in METADATE_ANTENA:
+		cale = os.path.join(rad, *rel.split("/"))
+		try:
+			if os.path.islink(cale) or os.path.getsize(cale) > MAX_METADATE_ANTENA:
+				continue
+			with open(cale, "rb") as f:
+				date = f.read(MAX_METADATE_ANTENA + 1)
+			if len(date) > MAX_METADATE_ANTENA:
+				continue
+		except OSError:
+			continue
+		info = dict(rand.split("=", 1) for rand in date.decode("utf-8", "replace").splitlines() if "=" in rand)
+		# Campurile de producator hardware nu identifica distributia.
+		for k in ("distro", "creator") if rel.endswith("image-version") else ("ID",):
+			v = info.get(k, "").strip().strip("\"'").lower()
+			if v:
+				identitati.add("dream" if v in ("dreambox", "dreambox os", "dreambox image", "opendreambox",
+					"dream property gmbh", "dream multimedia") else "alta")
+		dovezi.append({"fisier": rel, "sha256": hashlib.sha256(date).hexdigest()})
+	if identitati == {"dream"}:
+		return {"id": "dream-flat-1", "provenienta": dovezi}
+	return {}
+
+
+def _sloturi_alese(tunere):
+	"""None = toate, multimea goala = niciunul. Nu transforma o alegere partiala in True."""
+	if tunere is True:
+		return None
+	if isinstance(tunere, (list, tuple, set)):
+		return {str(s) for s in tunere if type(s) is int and s >= 0 or isinstance(s, str) and s.isdigit()}
+	return set()
+
+
+def chei_tuner_imagine(chei, toate=None, radacini=(), legate_fbc=(), schema=None, alese=None, raport=None):
 	"""Cheile tunerelor din settings-ul altei imagini, aduse la forma acestei imagini. ({cheie: valoare}, note).
 	- unele imagini pun satelitul sub config.Nims.N.dvbs.* (cablul, terestrul, ATSC sub dvbc., dvbt., atsc.);
 	  imaginea și altele îl țin direct sub config.Nims.N. "dvbs." se scoate (cheia scrisă direct câștigă, dacă sunt
@@ -2105,12 +2254,15 @@ def chei_tuner_imagine(chei, toate=None, radacini=(), legate_fbc=()):
 	- settings are numai valorile diferite de cele implicite ale imaginii care l-a scris, iar acelea diferă: configMode
 	  e "simple" la celelalte imagini cunoscute, "nothing" aici (afară de primul tuner de satelit, "simple");
 	  diseqcMode e "single" la unele (cele cu "dvbs." și cele cu SEMNE_SINGLE), "diseqc_a_b" la altele și aici.
-	  Pe un tuner cu chei de satelit fără configMode se pune "simple", iar fără diseqcMode (în modul simplu, la o
-	  copie a unei imagini cu "single") se pune "single": valoarea pe care o avea tunerul.
+	  Numai semnele de schema recunoscute completeaza modul. O sursa necunoscuta pastreaza cheile explicite.
+	  Profilul cu metadate verificate rezolva separat modul satelit, porturile si coordonatele.
 	  O copie HD Satelit (are chei config.hds*) nu se completează: valorile ei implicite sunt ale acestei imagini.
 	`toate`: toate cheile din settings-ul sursei (semnele imaginii); implicit `chei`.
 	`radacini`: intrarile fizice de satelit dovedite de topologia receptorului."""
 	toate = chei if toate is None else toate
+	chei = {k: v for k, v in chei.items() if alese is None or
+		(TIPAR_CHEIE_NIMS.match(k) and TIPAR_CHEIE_NIMS.match(k).group(1) in alese)}
+	radacini = tuple(s for s in radacini if alese is None or str(s) in alese)
 	note = []
 	rez = {}
 	alte_tunere = 0
@@ -2136,6 +2288,67 @@ def chei_tuner_imagine(chei, toate=None, radacini=(), legate_fbc=()):
 		note.append(_("Setările tunerelor de cablu și terestre din copie nu se aduc (sunt scrise altfel)."))
 	if any(k.startswith("config.hds") for k in toate):
 		return rez, note
+	dream = (schema or {}).get("id") == "dream-flat-1" and not cu_dvbs
+	if dream:
+		implicite, coordonate = [], []
+		sloturi = {TIPAR_CHEIE_NIMS.match(k).group(1) for k in rez if TIPAR_CHEIE_NIMS.match(k)}
+		sloturi.update(str(s) for s in radacini)
+		for slot in sorted(sloturi, key=int):
+			prefix = "config.Nims.%s." % slot
+			if str(slot) in {str(s) for s in legate_fbc}:
+				continue
+			mod_sat = rez.pop(prefix + "sat.configMode", None)
+			if rez.get(prefix + "configMode") in (None, "multi"):
+				rez[prefix + "configMode"] = mod_sat or "nothing"
+				if mod_sat is None:
+					implicite.append(prefix + "configMode")
+			for k in list(rez):
+				if k.startswith((prefix + "cable.", prefix + "terrest.")):
+					del rez[k]
+			# Numai valori de contract verificate. Cheile motorului nu activeaza un tuner oprit.
+			if rez.get(prefix + "configMode") != "simple" and not any(k.startswith(prefix) and
+					k[len(prefix):].split(".", 1)[0] in CHEI_SATELIT for k in rez):
+				continue
+			mod = rez.get(prefix + "diseqcMode", "diseqc_a_b")
+			campuri = {"diseqcMode": "diseqc_a_b"}
+			if mod in ("single", "toneburst_a_b", "diseqc_a_b", "diseqc_a_b_c_d"):
+				campuri["diseqcA"] = "192"
+			if mod in ("toneburst_a_b", "diseqc_a_b", "diseqc_a_b_c_d"):
+				campuri["diseqcB"] = "130"
+			if mod in ("positioner", "positioner_select"):
+				campuri.update(longitude="5.100", latitude="50.767")
+			for camp, valoare in campuri.items():
+				if prefix + camp not in rez:
+					rez[prefix + camp] = valoare
+					implicite.append(prefix + camp)
+			for k in list(rez):
+				if not k.startswith(prefix) or k.rsplit(".", 1)[-1] not in ("latitude", "longitude"):
+					continue
+				v = rez[k].strip()
+				try:
+					if not re.fullmatch(r"\d{1,3}(?:\.\d{1,9})?", v):
+						raise ValueError()
+					valoare = Decimal(v)
+					latitudine = k.endswith(".latitude")
+					if not (0 <= valoare <= 90 if latitudine else 0 <= valoare < 360):
+						raise ValueError()
+					valoare = valoare.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+					if not latitudine and valoare >= 360:
+						raise ValueError()
+					rez[k] = format(valoare, ".3f")
+					coordonate.append(k)
+				except (ValueError, InvalidOperation):
+					del rez[k]
+					note.append(_("Tunerul %s: o coordonată din copie nu este validă; nu am aplicat-o.") % _litera_tuner(slot))
+		if implicite:
+			note.append(_("Am păstrat valorile implicite verificate ale sursei pentru antenă: %d.") % len(implicite))
+		if coordonate:
+			note.append(_("Am convertit coordonatele zecimale ale antenei la precizia receptorului: %d.") % len(coordonate))
+		if raport is not None:
+			raport.update(schema=schema["id"], provenienta=schema["provenienta"],
+				implicite={k: rez[k] for k in implicite}, coordonate={k: rez[k] for k in coordonate},
+				tunere=sorted(sloturi, key=int))
+		return rez, note
 	single = cu_dvbs or any(k.startswith(SEMNE_SINGLE) for k in toate)
 	sloturi = {}
 	legate = {str(slot) for slot in legate_fbc}
@@ -2152,7 +2365,7 @@ def chei_tuner_imagine(chei, toate=None, radacini=(), legate_fbc=()):
 		if slot in legate:
 			continue
 		cheie_mod = "config.Nims.%s.configMode" % slot
-		if cheie_mod not in rez:
+		if (single or any(k.startswith(SEMNE_MOD_SIMPLU) for k in toate)) and cheie_mod not in rez:
 			rez[cheie_mod] = "simple"
 			note.append(_("Tunerul %s: modul lui lipsea din copie; am pus modul simplu, cel implicit în imaginea "
 				"veche.") % _litera_tuner(slot))
@@ -2173,6 +2386,9 @@ def chei_tuner_imagine(chei, toate=None, radacini=(), legate_fbc=()):
 				prefix + "diseqcA": "192"})
 			note.append(_("Tunerul %s: copia nu avea chei salvate; am păstrat valorile implicite ale sursei: "
 				"mod simplu, un LNB, 19,2°E.") % _litera_tuner(str(slot)))
+	if not single and any(TIPAR_CHEIE_NIMS.match(k) and
+			TIPAR_CHEIE_NIMS.match(k).group(2).split(".", 1)[0] in CHEI_SATELIT for k in rez):
+		note.append(_("Implicitele sursei nu sunt verificate; am adus numai setările explicite ale tunerelor."))
 	return rez, note
 
 
@@ -2188,7 +2404,7 @@ def _citeste_settings(cale):
 	return toate
 
 
-def chei_setari_cu_note(cale, tunere, generale, radacini=(), legate_fbc=()):
+def chei_setari_cu_note(cale, tunere, generale, radacini=(), legate_fbc=(), schema=None, raport=None):
 	"""({cheie: valoare}, note) din settings-ul sursei, numai cheile tunerelor (trecute prin chei_tuner_imagine).
 	Setările generale nu mai vin de aici, ci din lista albă HdsImportExtra.CHEI_SIGURE (_importa); `generale` a rămas
 	pentru apelanții vechi și nu mai adaugă nimic."""
@@ -2201,7 +2417,7 @@ def chei_setari_cu_note(cale, tunere, generale, radacini=(), legate_fbc=()):
 		return chei, []
 	tuner = dict((k, v) for k, v in chei.items() if k.startswith(CHEI_TUNERE))
 	restul = dict((k, v) for k, v in chei.items() if not k.startswith(CHEI_TUNERE))
-	tuner, note = chei_tuner_imagine(tuner, toate, radacini, legate_fbc)
+	tuner, note = chei_tuner_imagine(tuner, toate, radacini, legate_fbc, schema, _sloturi_alese(tunere), raport)
 	restul.update(tuner)
 	return restul, note
 
@@ -2599,7 +2815,7 @@ def _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa=
 			cale = os.path.join(dosar, nume)
 			if not os.path.isfile(cale):
 				continue
-			if nume in ANTET_LAMEDB and not lamedb_valid(cale, nume):
+			if nume in ANTET_LAMEDB and (not lamedb_valid(cale, nume) or nume == "lamedb" and not lamedb_intreg(cale)):
 				mesaje.append(_("Sărit: %s nu este o listă de canale bună.") % nume)
 				continue
 			if _copiaza(cale, os.path.join(dest, nume), mesaje):
@@ -2607,7 +2823,24 @@ def _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa=
 				lamedb_copiat = lamedb_copiat or nume == "lamedb"
 				if nume in INDEXURI_BUCHETE:
 					indexuri_copiate.append(nume)
+		if not lamedb_copiat and os.path.isfile(os.path.join(dosar, "lamedb5")):
+			try:
+				text4 = lamedb5_in_4(os.path.join(dosar, "lamedb5"))
+				cale4 = os.path.join(dest, "lamedb")
+				with open(cale4 + ".nou", "w", encoding="utf-8", newline="\n") as f:
+					f.write(text4)
+					f.flush()
+					os.fsync(f.fileno())
+				os.replace(cale4 + ".nou", cale4)
+				lamedb_copiat = True
+				copiate += 1
+				rez["baza_canale"] = "lamedb5"
+				mesaje.append(_("Lista lamedb5 a fost convertită în formatul receptorului."))
+			except (OSError, UnicodeError, ValueError):
+				mesaje.append(_("Lista lamedb5 are o formă necunoscută sau incompletă; baza de canale a rămas cea de dinainte."))
+		rez.setdefault("baza_canale", "lamedb4" if lamedb_copiat else "neschimbata")
 		if lamedb_copiat:
+			rez["_servicii_inlocuite"] = servicii_lamedb(os.path.join(dest, "lamedb"))
 			_noteaza_originea(dest, dosar, pozitii_inainte, sursa)
 		neluate = []
 		for cale in sorted(glob.glob(os.path.join(dosar, "userbouquet.*"))):
@@ -2640,7 +2873,7 @@ def _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa=
 			if fara_fisier:
 				_jurnal("randuri scoase din index (fisierul buchetului nu e in copie sau nu s-a putut lua): %s"
 					% ", ".join(fara_fisier))
-			if not os.path.isfile(os.path.join(dosar, "lamedb")) and os.path.isfile(os.path.join(dosar, "lamedb5")):
+			if not lamedb_copiat and os.path.isfile(os.path.join(dosar, "lamedb5")):
 				mesaje.append(_("Copia are numai lamedb5, pe care această imagine nu îl citește: lista de canale a "
 					"rămas cea de dinainte."))
 		else:
@@ -2658,18 +2891,17 @@ def _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa=
 	if importate:
 		mesaje.append(_("Importate: %s.") % ", ".join(importate))
 	if rez["canale"] and reincarca is not None:
-		try:
-			if reincarca():
-				mesaje.append(_("Lista de canale s-a reîncărcat."))
-		except Exception as eroare:
-			_jurnal("reîncărcarea listei: %s" % eroare)
-		rez["reincarcat"] = True
+		_aplica_baza_vie(rez, reincarca)
 	cale_setari = _fisier_setari(dosar)
 	if (alegeri.get("tunere") or alegeri.get("generale")) and cale_setari:
+		raport_antena = {"schema": "neidentificata", "provenienta": [], "implicite": [], "coordonate": []}
 		chei, note_tunere = chei_setari_cu_note(cale_setari, alegeri.get("tunere"), False,
-			(context or {}).get("radacini_satelit", ()), (context or {}).get("legate_fbc", ()))
+			(context or {}).get("radacini_satelit", ()), (context or {}).get("legate_fbc", ()),
+			schema_antena(dosar, sursa), raport_antena)
 		mesaje.extend(note_tunere)
-		rez["setari_antena"] = len(chei)
+		n_antena = len(chei)
+		raport_antena["chei"] = sorted(chei)
+		rez["note_tunere"] = note_tunere
 		if alegeri.get("generale"):
 			sigure, lasate = _extra().chei_sigure(_citeste_settings(cale_setari), (context or {}).get("setari"))
 			rez["setari_generale"] = len(sigure)
@@ -2682,6 +2914,8 @@ def _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa=
 					"neschimbate.") % eroare)
 			else:
 				rez["setari"] = len(chei)
+				rez["setari_antena"] = n_antena
+				rez["antena"] = raport_antena
 				rez["note_tunere"] = note_tunere
 				mesaje.append(_("Setări pregătite: %d. Se aplică după repornirea interfeței.") % len(chei))
 				if in_asteptare > len(chei):
@@ -2692,6 +2926,9 @@ def _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa=
 	rez["ok"] = bool(rez["canale"] or rez["setari"] or rez.get("temporizatoare") or rez.get("picon")
 		or rez.get("_retea") or (rez.get("pachete") or {}).get("total") or acces.get("copiate")
 		or acces.get("puse"))
+	if rez.get("canale_aplicate") is False:
+		rez["_ok_inainte_reincarcare"] = rez["ok"]
+		rez["ok"] = False
 	if not rez["ok"]:
 		mesaje.append(_("Nu s-a importat nimic."))
 	return rez
@@ -2824,15 +3061,39 @@ def _noteaza_originea(dest, dosar, inainte, sursa):
 		_jurnal("originea pozitiilor: %s" % eroare.__class__.__name__)
 
 
-def reincarca_canale():
+def reincarca_canale(servicii=()):
 	"""Reîncarcă lista de canale și buchetele din /etc/enigma2 (firul enigma2)."""
 	from enigma import eDVBDB
 	db = eDVBDB.getInstance()
 	if not db:
 		return False
+	if servicii:
+		from enigma import eServiceReference
+		for ref in servicii:
+			db.removeService(eServiceReference(ref))
 	db.reloadServicelist()
 	db.reloadBouquets()
 	return True
+
+
+def _aplica_baza_vie(rez, reincarca):
+	"""Confirma memoria vie inainte de callback, salvare sau repornire. Poate fi reluata la esec."""
+	try:
+		reusit = bool(reincarca())
+	except Exception as eroare:
+		_jurnal("reîncărcarea listei: %s" % eroare.__class__.__name__)
+		reusit = False
+	rez["reincarcat"] = reusit
+	rez["canale_aplicate"] = reusit
+	if reusit:
+		rez.setdefault("mesaje", []).append(_("Lista de canale s-a reîncărcat."))
+		if "_ok_inainte_reincarcare" in rez:
+			rez["ok"] = rez.pop("_ok_inainte_reincarcare")
+	else:
+		rez.setdefault("_ok_inainte_reincarcare", rez.get("ok", False))
+		rez["ok"] = False
+		rez.setdefault("mesaje", []).append(_("Fișierele canalelor sunt copiate, dar lista nu s-a încărcat în memorie. Reia importul înainte de repornire."))
+	return reusit
 
 
 def pregateste_si_importa(sursa, alegeri, text_setari=None, anulat=None, dest_tmp=DOSAR_TMP, dest=CALE_ETC,
@@ -2893,11 +3154,16 @@ def incheie_importul(rez, eroare=None, reincarca=None, incarca=None, dest=CALE_E
 	if not isinstance(rez, dict):
 		rez = {"ok": False, "mesaje": [_("Importul s-a oprit: %s.") % (eroare or _("eroare necunoscută"))]}
 	if rez.get("canale") and not rez.get("reincarcat"):
-		try:
-			if (reincarca or reincarca_canale)():
-				rez.setdefault("mesaje", []).append(_("Lista de canale s-a reîncărcat."))
-		except Exception as e:
-			_jurnal("reîncărcarea listei: %s" % e)
+		servicii = rez.get("_servicii_inlocuite") or ()
+		if reincarca is None:
+			reincarca = (lambda: reincarca_canale(servicii)) if servicii else reincarca_canale
+		if not _aplica_baza_vie(rez, reincarca):
+			# Niciun callback de succes care ar salva ori reporni cu baza veche.
+			elibereaza(rez)
+			if dupa is not None:
+				dupa(rez)
+			return rez
+	rez.pop("_servicii_inlocuite", None)
 	if rez.get("temporizatoare"):
 		try:
 			n = (incarca or incarca_temporizatoarele)(os.path.join(dest, "timers.xml"))
@@ -3011,7 +3277,10 @@ def elibereaza(rezultat=None):
 
 def alegeri_efective(alegeri, sursa):
 	"""Alegerile de import, fără cele pe care sursa nu le poate da."""
-	return dict((cheie, bool(alegeri.get(cheie)) and bool(sursa and sursa.get(camp))) for cheie, camp in ALEGERI)
+	rez = dict((cheie, bool(alegeri.get(cheie)) and bool(sursa and sursa.get(camp))) for cheie, camp in ALEGERI)
+	if rez.get("tunere") and isinstance(alegeri.get("tunere"), (list, tuple, set)):
+		rez["tunere"] = sorted(_sloturi_alese(alegeri["tunere"]), key=int)
+	return rez
 
 
 def sursa_dupa_id(id_sursa, surse=None):

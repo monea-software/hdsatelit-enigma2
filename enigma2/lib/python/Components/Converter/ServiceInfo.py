@@ -32,6 +32,9 @@ class ServiceInfo(Converter, object):
 		Converter.__init__(self, type)
 		# gama imaginii (sGamma, evVideoGammaChanged): cu getattr, ca un binar enigma2 mai vechi sa nu opreasca skinul
 		gamma_ev = getattr(iPlayableService, "evVideoGammaChanged", iPlayableService.evVideoSizeChanged)
+		self._gamma_nav = None
+		gamma_events = (iPlayableService.evStart, iPlayableService.evEnd, iPlayableService.evUpdatedInfo,
+			iPlayableService.evVideoSizeChanged, gamma_ev)
 		self.type, self.interesting_events = {
 				"HasTelext": (self.HAS_TELETEXT, (iPlayableService.evUpdatedInfo,)),
 				"IsMultichannel": (self.IS_MULTICHANNEL, (iPlayableService.evUpdatedInfo,)),
@@ -50,14 +53,33 @@ class ServiceInfo(Converter, object):
 				"Sid": (self.SID, (iPlayableService.evUpdatedInfo,)),
 				"Framerate": (self.FRAMERATE, (iPlayableService.evVideoSizeChanged,iPlayableService.evUpdatedInfo,)),
 				"TransferBPS": (self.TRANSFERBPS, (iPlayableService.evUpdatedInfo,)),
-				# numele si evenimentele dupa enigma2 (GPLv2)
-				"IsHDR": (self.IS_HDR, (iPlayableService.evVideoSizeChanged, gamma_ev)),
-				"IsHDR10": (self.IS_HDR10, (iPlayableService.evVideoSizeChanged, gamma_ev)),
-				"IsHLG": (self.IS_HLG, (iPlayableService.evVideoSizeChanged, gamma_ev)),
-				"IsSDR": (self.IS_SDR, (iPlayableService.evVideoSizeChanged, gamma_ev)),
+				"IsHDR": (self.IS_HDR, gamma_events),
+				"IsHDR10": (self.IS_HDR10, gamma_events),
+				"IsHLG": (self.IS_HLG, gamma_events),
+				"IsSDR": (self.IS_SDR, gamma_events),
 				# canalul redat e descifrat in software (CSA-ALT, SoftCSA): starea vine cu evUpdatedInfo, la trecerea pe bucla
 				"IsSoftCSA": (self.IS_SOFTCSA, (iPlayableService.evUpdatedInfo, iPlayableService.evStart)),
 			}[type]
+
+	def connectUpstream(self, upstream):
+		Converter.connectUpstream(self, upstream)
+		if self.type in (self.IS_HDR, self.IS_HDR10, self.IS_HLG, self.IS_SDR):
+			gamma_ev = getattr(iPlayableService, "evVideoGammaChanged", None)
+			nav = getattr(upstream, "navcore", None)
+			# Unele surse CurrentService nu retransmit gama; abonarea apartine converterului.
+			if gamma_ev is not None and nav is not None and gamma_ev not in getattr(upstream, "eventmap", {}):
+				self._gamma_nav = nav
+				nav.event.append(self._gammaChanged)
+
+	def _gammaChanged(self, event):
+		if event == getattr(iPlayableService, "evVideoGammaChanged", None):
+			self.changed((self.CHANGED_SPECIFIC, event))
+
+	def destroy(self):
+		if self._gamma_nav is not None:
+			self._gamma_nav.event.remove(self._gammaChanged)
+			self._gamma_nav = None
+		Converter.destroy(self)
 
 	def getServiceInfoString(self, info, what, convert = lambda x: "%d" % x):
 		v = info.getInfo(what)
@@ -102,20 +124,16 @@ class ServiceInfo(Converter, object):
 			subservices = service.subServices()
 			return subservices and subservices.getNumberOfSubservices() > 0
 		elif self.type in (self.IS_HDR, self.IS_HDR10, self.IS_HLG, self.IS_SDR):
-			# conditiile dupa enigma2 (GPLv2; numai imagine UHD, ca skinurile
-			# facute pentru alte imagini sa arate aceeasi sigla); gama: 0 SDR, 1 HDR, 2 HDR10, 3 HLG, -1 necunoscuta
+			# Gama serviciului nu depinde de rezolutie: 0 SDR, 1 HDR, 2 HDR10, 3 HLG.
 			s_gamma = getattr(iServiceInformation, "sGamma", None)
 			gamma = info.getInfo(s_gamma) if s_gamma is not None else -1
-			width = info.getInfo(iServiceInformation.sVideoWidth)
-			if not (2160 < width <= 3840):
-				return False
 			if self.type == self.IS_HDR:
 				return gamma == 1
 			if self.type == self.IS_HDR10:
 				return gamma == 2
 			if self.type == self.IS_HLG:
 				return gamma == 3
-			return gamma < 1
+			return gamma == 0
 
 	boolean = property(getBoolean)
 	

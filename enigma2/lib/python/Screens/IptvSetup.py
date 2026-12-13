@@ -29,6 +29,7 @@ from Components import HdsIptvSurse as I
 from Components import HdsIptvClient as C
 from Components import HdsIptvLucru as L
 from Components import HdsVod as V
+from Components import HdsIptvBucheteExistente as B
 
 
 def N_(text):
@@ -295,6 +296,9 @@ class IptvSetup(_EcranCartele):
 			"right": self._paginaJos,
 		}, -2)
 		self._surse = []
+		self._bucheteExistente = {'buchete': [], 'gata': False, 'versiune': -1}
+		self._ceasBuchete = eTimer()
+		self._ceasBuchete.callback.append(self._verificaBuchete)
 		self._ceasStare = eTimer()
 		self._ceasStare.callback.append(self._arata)
 		# 0.7.5 (IPI): starea contului Xtream, ceruta pe un fir numai cat ecranul e deschis (config.usage.hds_iptv_cont)
@@ -303,10 +307,12 @@ class IptvSetup(_EcranCartele):
 		self._ceasCont.callback.append(self._ghid)
 		self.onLayoutFinish.append(self._pregatesteLista)
 		self.onLayoutFinish.append(self._arata)
+		self.onLayoutFinish.append(self._verificaBuchete)
 		L.asculta(self._laRezultat)
 		self.onClose.append(self._laInchidere)
 
 	def _laInchidere(self):
+		self._ceasBuchete.stop()
 		self._ceasStare.stop()
 		self._ceasCont.stop()
 		L.nuAsculta(self._laRezultat)
@@ -339,23 +345,28 @@ class IptvSetup(_EcranCartele):
 		self._arata()
 
 	def _arata(self):
-		ales = self._aleasa()
+		curent = self["lista"].getCurrent()
+		cheie_aleasa = curent[0] if curent else None
 		self._surse = I.citesteSursePublic()
 		rand = []
 		a = (self._latimeRand, self._inaltimeRand, self._scaraRand, self._culoriRand, self._margineRand)
 		c = self._culoriRand
 		index = 0
 		for i, p in enumerate(self._surse):
-			if ales and p["id"] == ales["id"]:
+			if p["id"] == cheie_aleasa:
 				index = i
 			eticheta, culoare = stareSursa(p, L.inLucru(p["id"]))
 			rand.append(_randCartela(p["id"], p["nume"] or _(I.NUME_FEL.get(p["fel"], "IPTV")), detaliuSursa(p), eticheta.upper(), c[culoare], *a,
 				pe_eticheta=c["alb"] if culoare in ("lucru",) else c["inchis"]))
+		st = self._bucheteExistente
+		detaliu = _("%d buchete în Favorite") % len(st['buchete']) if st['buchete'] else _(B.T_GOL if st['gata'] else B.T_CITESTE)
+		rand.append(_randCartela("buchete_existente", _(B.T_TITLU), detaliu, "", c["chenar_ales"], *a))
 		rand.append(_randCartela("adauga", _("Adaugă o listă, un cont sau un portal"), "", "", c["chenar_ales"], *a))
 		# space71 (19.11.2026): preluarea automata a listelor M3U gasite si cererile in asteptare (IptvPreluare)
 		rand.append(_randCartela("liste_m3u", _("Liste M3U găsite"), "", "", c["chenar_ales"], *a))
 		rand.append(_randCartela("legal_online_tv", "Legal Online TV Channels", _("Canale gratuite din Aplicații, verificate la două zile."), "", c["chenar_ales"], *a))
 		self["lista"].setList(rand)
+		index = next((i for i, r in enumerate(rand) if r[0] == cheie_aleasa), index)
 		self["lista"].moveToIndex(index)
 		self._ghid()
 		if any(p.get("epg_stare") == "lucreaza" for p in self._surse):
@@ -372,18 +383,22 @@ class IptvSetup(_EcranCartele):
 		"""Cursorul pe randul listelor M3U gasite (cel de dupa randul de adaugare)."""
 		try:
 			lista = self["lista"]
-			return lista.instance is not None and lista.getSelectionIndex() == len(self._surse) + 1
+			return lista.instance is not None and lista.getSelectionIndex() == len(self._surse) + 2
 		except (KeyError, TypeError, AttributeError):
 			return False
 
 	def _peLegalOnline(self):
 		try:
 			lista = self["lista"]
-			return lista.instance is not None and lista.getSelectionIndex() == len(self._surse) + 2
+			return lista.instance is not None and lista.getSelectionIndex() == len(self._surse) + 3
 		except (KeyError, TypeError, AttributeError):
 			return False
 
 	def _ghid(self):
+		curent = self["lista"].getCurrent()
+		if curent and curent[0] == "buchete_existente":
+			self["ghid"].setText(_(B.T_ZERO) if not self._surse else _("OK: vezi buchetele IPTV din Favorite."))
+			return
 		if self._peLegalOnline():
 			self["ghid"].setText(_("OK: deschide Legal Online TV Channels din Aplicații."))
 			return
@@ -409,7 +424,14 @@ class IptvSetup(_EcranCartele):
 		elif self._surse:
 			self["ghid"].setText(_("MENU: importă sau exportă surse IPTV.") + " " + _("Canalele apar în lista de canale, la Sateliți, pe rândul IPTV."))
 		else:
-			self["ghid"].setText(_("MENU: importă sau exportă surse IPTV.") + " " + _("Adaugă lista sau contul primit de la furnizorul tău. Canalele apar singure în lista de canale."))
+			self["ghid"].setText(_(B.T_ZERO) + " " + _("Adaugă lista sau contul primit de la furnizorul tău. Canalele apar singure în lista de canale."))
+
+	def _verificaBuchete(self):
+		st = B.stare()
+		if st['versiune'] != self._bucheteExistente['versiune']:
+			self._bucheteExistente = st
+			self._arata()
+		self._ceasBuchete.start(1000, True)
 
 	def _sus(self):
 		self["lista"].up()
@@ -428,6 +450,10 @@ class IptvSetup(_EcranCartele):
 		self._ghid()
 
 	def _ok(self):
+		curent = self["lista"].getCurrent()
+		if curent and curent[0] == "buchete_existente":
+			self.session.openWithCallback(self._dupaCont, IptvBucheteExistente)
+			return
 		if self._peLegalOnline():
 			from Screens.HdsAplicatii import HdsAplicatii
 			ecran = self.session.open(HdsAplicatii)
@@ -1124,6 +1150,120 @@ def sectiuniSursa(p):
 		# dupa fisierul filmelor (un playlist adus inainte de 0.7.7 isi are inca filmele in lista de canale, pana la aducere)
 		rez.append({"cheie": V.FILME, "titlu": _(T_FILME), "numar": str(I.numarFilme(p))})
 	return rez
+
+
+class IptvBucheteExistente(Screen):
+	"""Buchetele locale raman distincte de conturi si nu sunt reimportate."""
+	skin = """
+	<screen name="IptvBucheteExistente" resolution="1920,1080" position="center,center" size="1500,800" title="IPTV">
+		<widget name="ghid" position="30,20" size="1440,100" font="Regular;26" />
+		<widget name="lista" position="30,130" size="1440,570" font="Regular;30" itemHeight="52" scrollbarMode="showOnDemand" />
+		<widget name="key_red" position="30,730" size="340,50" font="Regular;24" />
+	</screen>
+	"""
+
+	def __init__(self, session):
+		Screen.__init__(self, session)
+		from enigma import eTimer
+		self.setTitle(_(B.T_TITLU))
+		self['ghid'] = Label(_(B.T_CITESTE))
+		self['lista'] = MenuList([])
+		self['key_red'] = Button(_("Înapoi"))
+		self['actiuni'] = ActionMap(['OkCancelActions', 'ColorActions', 'DirectionActions'], {
+			'ok': self._ok, 'cancel': self.close, 'red': self.close,
+			'up': self['lista'].up, 'down': self['lista'].down,
+			'left': self['lista'].pageUp, 'right': self['lista'].pageDown}, -2)
+		self._versiune = -1
+		self._ceas = eTimer()
+		self._ceas.callback.append(self._arata)
+		self.onLayoutFinish.append(self._arata)
+		self.onClose.append(self._ceas.stop)
+
+	def _arata(self):
+		st = B.stare()
+		if st['versiune'] != self._versiune:
+			curent = self['lista'].getCurrent()
+			fisier = curent[1]['fisier'] if curent else None
+			randuri = [("%s  ·  %s  ·  %d IPTV" % (b['nume'], _("Radio") if b['tip'] == 'radio' else 'TV', b['ip']), b)
+				for b in st['buchete']]
+			self['lista'].setList(randuri)
+			self['lista'].moveToIndex(next((i for i, r in enumerate(randuri) if r[1]['fisier'] == fisier), 0))
+			self._versiune = st['versiune']
+		text = B.T_CITESTE if not st['gata'] else (B.T_DESCHIDE if st['buchete'] else B.T_GOL)
+		self['ghid'].setText(_(text) + (' ' + _(B.T_LIMITA) if st.get('incomplet') else ''))
+		self._ceas.start(1000, True)
+
+	def _ok(self):
+		curent = self['lista'].getCurrent()
+		if curent:
+			deschideBuchetExistent(self.session, curent[1], self._canalAles)
+
+	def _canalAles(self, ref=None):
+		if ref is not None:
+			try:
+				self.session.nav.playService(ref)
+			except Exception:
+				self['ghid'].setText(_("Canalul nu a pornit. Încearcă din nou."))
+				return
+			self.close(True)
+
+
+def deschideBuchetExistent(session, buchet, callback):
+	"""API-ul public Dreambox: alegere simpla, mod, clearPath si enterPath dupa layout."""
+	from Screens.ChannelSelection import SimpleChannelSelection
+	from enigma import eServiceReference
+	ref = B.referinta(buchet['fisier'], buchet['tip'])
+
+	class ListaBuchet(SimpleChannelSelection):
+		def __init__(self, session):
+			SimpleChannelSelection.__init__(self, session, buchet['nume'])
+			from enigma import eTimer
+			self._citireTimer = eTimer()
+			self._citireTimer.callback.append(self._citestePas)
+			self._citire = None
+			self.onClose.append(self._citireTimer.stop)
+			self.skinName = ['HdsListaCanaleSimpla', 'SimpleChannelSelection']
+			self.onLayoutFinish.append(self._laBuchet)
+
+		def setRoot(self, root, justSet=False):
+			if hasattr(self, '_citireTimer'):
+				self._citireTimer.stop()
+				self._citire = None
+			# Numele implicit al unui flux fara descriere poate fi chiar URL-ul cu parola.
+			# Copiile pentru acest ecran primesc nume publice, in felii scurte, fara scriere in buchet.
+			if root.toString() != ref or justSet:
+				return SimpleChannelSelection.setRoot(self, root, justSet)
+			from enigma import eServiceCenter
+			self.servicelist.l.setRoot(root, True)
+			self.servicelist.l.FillFinished()
+			SimpleChannelSelection.setRoot(self, root, True)
+			self.servicelist.l.FillFinished()
+			self._citire = eServiceCenter.getInstance().list(root)
+			self._citireTimer.start(1, True)
+
+		def _citestePas(self):
+			inceput = time.monotonic()
+			for _nr in range(128):
+				s = self._citire.getNext() if self._citire is not None else None
+				if s is None or not s.valid():
+					self._citire = None
+					self.servicelist.l.FillFinished()
+					return
+				if s.type != 1 or s.getName() or B.caleIP(s.getPath()):
+					s.setName(B.numePublic(s.getName()) or _("Canal IPTV"))
+				self.servicelist.l.addService(s)
+				if time.monotonic() - inceput >= .004:
+					break
+			self._citireTimer.start(1, True)
+
+		def _laBuchet(self):
+			if buchet['tip'] == 'radio':
+				self.setModeRadio()
+			self.clearPath()
+			self.enterPath(self.bouquet_root)
+			self.enterPath(eServiceReference(ref))
+
+	session.openWithCallback(callback, ListaBuchet)
 
 
 class IptvCont(Screen):

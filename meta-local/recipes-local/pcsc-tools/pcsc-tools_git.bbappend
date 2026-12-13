@@ -1,18 +1,49 @@
-# PCS1 (25.11.2026): pcsc_scan pentru cititoarele de carduri USB, in feedul extern (feed-070), pe toate arhitecturile.
-# Reteta OE-Alliance (meta-oe-alliance pcsc-tools_git.bb) are SRCREV = AUTOREV: fixam eticheta 1.7.5 (aceeasi comitere
-# ca reteta pcsc-tools_1.7.5 din meta-openembedded), ca pachetul sa iasa la fel la fiecare constructie.
-# Scripturile perl (ATR_analysis, scriptor, gscriptor) cer perl si Chipcard::PCSC (libpcsc-perl), care nu sunt in feedurile
-# noastre si n-au reteta in straturi; le scoatem, deci pachetul cere numai pcsc-lite (ca reteta OE-Alliance).
-# pcsc_scan chema ATR_analysis la fiecare card introdus: --disable-ATRparser il compileaza fara el (ca pcsc_scan -n),
-# altfel omul ar vedea "ATR_analysis: not found" la fiecare card. Lipseste numai descrierea cardului dupa ATR.
+# Utilitarele originale 1.7.5, inclusiv parserul apelat de pcsc_scan.
 SRCREV = "fbd5649502ebcc2d4d0ad1a88c5ae2cde7ecc39f"
-PR = "r0.hds3"
-EXTRA_OECONF += "--disable-ATRparser"
+PV = "1.7.5"
+PKGV = "${PV}"
+PR = "r0.hds5"
+LICENSE = "GPL-2.0-or-later"
 
+EXTRA_OECONF:remove = "--disable-ATRparser"
+EXTRA_OECONF += "--enable-ATRparser=${bindir}/ATR_analysis"
+
+# Pachetul principal contine scanarea, analiza ATR si scriptor. Interfata
+# grafica originala foloseste Gtk3/Glib, nu Tk, si are dependinte separate.
+PACKAGES =+ "${PN}-gscriptor"
+FILES:${PN} = "${bindir}/pcsc_scan ${bindir}/ATR_analysis ${bindir}/scriptor ${datadir}/pcsc/smartcard_list.txt"
+FILES:${PN}-gscriptor = "${bindir}/gscriptor ${datadir}/pcsc/gscriptor.png ${datadir}/applications/gscriptor.desktop"
+
+RDEPENDS:${PN} += "libpcsc-perl libintl-perl perl-module-getopt-std perl-module-file-stat perl-module-posix perl-module-io-handle wget ca-certificates"
+RDEPENDS:${PN}-gscriptor = "${PN} (= ${EXTENDPKGV}) libgtk3-perl libglib-perl gdk-pixbuf-loader-png perl-module-file-basename perl-module-carp"
+
+# Profilul text nu trage inchiderea GTK in cache-ul de dependinte OE.
+# Profilul grafic se integreaza din hds-pcsc-gtk.inc la nivel de configuratie.
+inherit gobject-introspection-data
+PACKAGECONFIG ??= ""
+PACKAGECONFIG[gscriptor] = ",,,"
+
+python __anonymous() {
+    gui = d.getVar('PN') + '-gscriptor'
+    if 'gscriptor' not in (d.getVar('PACKAGECONFIG') or '').split():
+        d.setVar('PACKAGES', ' '.join(p for p in d.getVar('PACKAGES').split() if p != gui))
+        d.delVar('RDEPENDS:' + gui)
+    else:
+        backend = d.getVar('HDS_PCSC_GTK_BACKEND') or ''
+        features = (d.getVar('DISTRO_FEATURES') or '').split()
+        if backend not in ('x11', 'wayland') or backend not in features or d.getVar('GI_DATA_ENABLED') != 'True':
+            bb.fatal('gscriptor necesita profil GTK3 X11/Wayland si date GI target; vezi hds-pcsc-gtk.inc')
+}
+
+# Selectie prin variabilele Automake originale, fara stergerea programelor
+# sau modificarea surselor. gscriptor ramane disponibil in profilul GTK3.
+EXTRA_OEMAKE += "${@'' if 'gscriptor' in (d.getVar('PACKAGECONFIG') or '').split() else "PERL_BINS='ATR_analysis.in scriptor' PERL_MANPAGES='ATR_analysis.1p.in scriptor.1' pcsc_DATA='smartcard_list.txt' desktop_DATA=''"}"
+
+# Un split grafic cerut trebuie sa contina chiar programul si resursele lui.
 do_install:append() {
-	for f in ATR_analysis scriptor gscriptor; do
-		rm -f ${D}${bindir}/$f ${D}${mandir}/man1/$f.1 ${D}${mandir}/man1/$f.1p
-	done
-	rm -f ${D}${datadir}/pcsc/gscriptor.png ${D}${datadir}/pcsc/smartcard_list.txt ${D}${datadir}/applications/gscriptor.desktop
-	rmdir --ignore-fail-on-non-empty ${D}${datadir}/pcsc ${D}${datadir}/applications 2>/dev/null || true
+    if ${@'true' if 'gscriptor' in (d.getVar('PACKAGECONFIG') or '').split() else 'false'}; then
+        for item in ${bindir}/gscriptor ${datadir}/pcsc/gscriptor.png ${datadir}/applications/gscriptor.desktop; do
+            test -s "${D}$item" || bbfatal "Pachet gscriptor incomplet: $item"
+        done
+    fi
 }

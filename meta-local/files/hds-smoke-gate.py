@@ -34,6 +34,18 @@ PLUGIN_BASE = 'usr/lib/enigma2/python/Plugins/'
 SOURCE_MARK = 'usr/share/hdsatelit/enigma-source'
 PACKAGE_STATUS = 'var/lib/opkg/status'
 MAX_ENTRY = 4 * 1024 * 1024
+# SMK1212B (12.12.2026): varianta nand-mica a placilor Dreambox V1 (clasa hds-nand-mica) livreaza un .nfi cu radacina JFFS2 care
+# are hds/sistem.sqsh, iar sursa .py a fiecarui modul e inlocuita cu acest cap (programul sta in .pyc-ul de alaturi).
+# Identic cu CAP_PY din files/hds-nand-mica.py (probat in teste/test_smk1212b_smoke_nfi.py).
+NAND_CAP_HEAD = (b'# HD Satelit, DM500HD varianta B (tot sistemul in memoria interna): programul acestui fisier e in fisierul\n'
+                 b'# compilat de alaturi (acelasi nume, .pyc); fisierul ramane ca sa mearga si pornirea si incarcarea lui dupa cale.\n'
+                 b'import marshal as _hds_m\n'
+                 b'with open(__file__ + "c", "rb") as _hds_f:\n'
+                 b'\t_hds_c = _hds_m.loads(_hds_f.read()[16:])\n'
+                 b'del _hds_m, _hds_f\n'
+                 b'exec(_hds_c, globals())\n'
+                 b'del _hds_c\n')
+NFI_SECTOR, NFI_DATA, NFI_MAX = 528, 512, 64 * 1024 * 1024 * 528 // 512 + 4096
 
 
 def entry_name(name, directory):
@@ -129,15 +141,110 @@ def root_entries(root):
     return rows
 
 
-def archive_entries(artifact, ubi_reader='ubireader_extract_files', jffs2_reader='jefferson'):
+def jffs2_diagnostics_fatal(completed):
+    """Aceeasi regula ca la rootfs.jffs2: erorile jefferson, chiar cu iesire zero, opresc poarta."""
+    diagnostics = completed.stdout + completed.stderr
+    diagnostics = re.sub(rb'^writing S_IS[A-Z]+ .*$', b'', diagnostics, flags=re.M)
+    return bool(re.search(rb'\b(?:error|warn|failed|corrupt)\b|crc.*(?:mismatch|does not match)', diagnostics, re.I))
+
+
+def nfi_root_partition(archive, info, target):
+    """Scrie in `target` partitia a treia (radacina JFFS2) a unui .nfi (antet NFI2 + masina, lungime BE32, tabel cu trei
+    capete, apoi trei partitii de sectoare 512+16, ca in hds-dm500hd-size.py); orice abatere de la forma opreste poarta."""
+    import struct
+    if not 32 < info.file_size <= NFI_MAX:
+        raise ValueError('NFI cu marime imposibila')
+    with archive.open(info) as stream:
+        def read_exact(count):
+            data = stream.read(count)
+            if len(data) != count:
+                raise ValueError('NFI trunchiat')
+            return data
+        header = read_exact(32)
+        if header[:4] != b'NFI2' or not re.fullmatch(rb'[a-z0-9]{3,24}\x00*', header[4:]) or not header[4:5].strip(b'\x00'):
+            raise ValueError('antetul NFI nu este NFI2 cu numele unei masini')
+        total, table = struct.unpack('>2I', read_exact(8))
+        ends = struct.unpack('>3I', read_exact(12))
+        if total != info.file_size - 36 or table != 12 or not 0 < ends[0] < ends[1] < ends[2]:
+            raise ValueError('lungimea globala sau tabela NFI este gresita')
+        with open(target, 'wb') as out:
+            for index in range(3):
+                length = struct.unpack('>I', read_exact(4))[0]
+                if not length or length % NFI_SECTOR:
+                    raise ValueError('lungime NFI gresita pentru partitia %d' % index)
+                remaining = length
+                while remaining:
+                    raw = read_exact(min(remaining, NFI_SECTOR * 2048))
+                    remaining -= len(raw)
+                    if index == 2:
+                        out.write(b''.join(raw[i:i + NFI_DATA] for i in range(0, len(raw), NFI_SECTOR)))
+        if stream.read(1):
+            raise ValueError('date suplimentare dupa partitiile NFI')
+
+
+def nfi_entries(archive, info, jffs2_reader='jefferson', unsquashfs='unsquashfs'):
+    """NFI (hdsnfi): radacina JFFS2 -> hds/sistem.sqsh (squashfs xz cu radacina imaginii) -> aceleasi intrari ca la tar."""
+    with tempfile.TemporaryDirectory(prefix='hds-smoke-nfi-') as temporary:
+        base = Path(temporary).resolve()
+        image, output, system = base / 'root.jffs2', base / 'jffs2', base / 'system'
+        nfi_root_partition(archive, info, image)
+        completed = subprocess.run([str(jffs2_reader), str(image), '-d', str(output)],
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180, check=True)
+        if jffs2_diagnostics_fatal(completed):
+            raise ValueError('extractorul JFFS2 a raportat date neconcludente')
+        image.unlink()
+        squashes = [path for path in output.rglob('sistem.sqsh') if path.as_posix().endswith('/hds/sistem.sqsh')]
+        if len(squashes) != 1 or squashes[0].is_symlink() or not squashes[0].resolve().is_relative_to(base):
+            raise ValueError('radacina din NFI nu are un singur hds/sistem.sqsh')
+        wanted = [SOURCE_MARK, PACKAGE_STATUS] + [PLUGIN_BASE + directory for directory in OWN_PLUGINS]
+        listed = subprocess.run([str(unsquashfs), '-no-progress', '-ll', str(squashes[0])],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180, check=True).stdout
+        names = {line.split(b' squashfs-root', 1)[1].decode().lstrip('/') for line in listed.splitlines()
+                 if b' squashfs-root' in line}
+        wanted = [name for name in wanted if name in names]
+        if SOURCE_MARK not in wanted:
+            raise ValueError('sistem.sqsh din NFI nu are marcajul sursei')
+        # extractie fara root: nodurile de dispozitiv nu se creeaza, de aceea se cer numai caile cautate
+        subprocess.run([str(unsquashfs), '-no-progress', '-no-xattrs', '-f', '-d', str(system), str(squashes[0])] + wanted,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180, check=True)
+        return root_entries(system.resolve())
+
+
+def tar_entries(stream, rows, ancestors):
+    with tarfile.open(fileobj=stream, mode='r|') as tar:
+        for member in tar:
+            name = member.name
+            while name.startswith('./'):
+                name = name[2:]
+            if name.startswith('/') or '..' in PurePosixPath(name).parts:
+                raise ValueError('cale nesigura in arhiva')
+            canonical = PurePosixPath(name).as_posix()
+            if name and name != canonical and not (member.isdir() and name == canonical + '/'):
+                raise ValueError('cale necanonica in arhiva')
+            if name in ancestors and not member.isdir():
+                raise ValueError('stramosul intrarii proprii nu este dosar in arhiva: ' + name)
+            relevant = (name in (SOURCE_MARK, PACKAGE_STATUS)
+                        or any(entry_name(name, directory) for directory in OWN_PLUGINS))
+            if not relevant:
+                continue
+            if name in rows or not member.isfile() or not 0 <= member.size <= MAX_ENTRY:
+                raise ValueError('intrare lipsita de unicitate/tip/marime valida in arhiva: ' + name)
+            rows[name] = tar.extractfile(member).read(MAX_ENTRY + 1)
+    return rows
+
+
+def archive_entries(artifact, ubi_reader='ubireader_extract_files', jffs2_reader='jefferson', unsquashfs='unsquashfs'):
     """Citeste numai intrarile proprii, in flux, fara extragere pe disc."""
     rows = {}
     with zipfile.ZipFile(artifact) as archive:
         tar_names = ('rootfs.tar.bz2', 'rootfs.tar.gz', 'rootfs.tar.xz', 'rootfs.tar')
         ubi_names = ('rootfs.ubi', 'rootfs.ubifs', 'root_cfe_auto.bin', 'rootfs.bin')
-        jffs2_names = ('rootfs.jffs2', 'root_cfe_auto.jffs2')
+        jffs2_names = ('rootfs.jffs2', 'root_cfe_auto.jffs2', 'e2jffs2.img')  # e2jffs2.img: Spark (GI S8120), arhiva USB
         payloads = [info for info in archive.infolist() if info.filename.rsplit('/', 1)[-1] in tar_names + ubi_names + jffs2_names]
-        if len(payloads) != 1:
+        nfis = [info for info in archive.infolist() if '/' not in info.filename and info.filename.endswith('.nfi')]
+        if not payloads and len(nfis) == 1:
+            return nfi_entries(archive, nfis[0], jffs2_reader, unsquashfs), nfis[0].filename
+        if len(payloads) != 1 or nfis:
             raise ValueError('arhiva nu are un singur rootfs verificabil')
         payload_name = payloads[0].filename.rsplit('/', 1)[-1]
         if payload_name in ubi_names + jffs2_names:
@@ -163,6 +270,10 @@ def archive_entries(artifact, ubi_reader='ubireader_extract_files', jffs2_reader
                     # Tipurile speciale nu sunt intrari Python. Fara root pot
                     # lipsi numai aceste noduri, niciodata surse/directoare.
                     diagnostics = re.sub(rb'^.*\bWarn:\s+(?:DEV|FIFO|SOCK) Fail:.*$', b'', diagnostics, flags=re.M)
+                if not is_ubi:
+                    # jefferson tipareste cate o linie „writing S_ISREG cale” pe intrare; numele fisierelor (pam_warn.so,
+                    # error.pyc) nu sunt erori. Restul iesirii (avertizari, erori de CRC) ramane verificat.
+                    diagnostics = re.sub(rb'^writing S_IS[A-Z]+ .*$', b'', diagnostics, flags=re.M)
                 if re.search(rb'\b(?:error|warn|failed|corrupt)\b|crc.*(?:mismatch|does not match)', diagnostics, re.I):
                     raise ValueError('extractorul NAND a raportat date neconcludente')
                 marks = list(output.rglob('enigma-source'))
@@ -175,26 +286,22 @@ def archive_entries(artifact, ubi_reader='ubireader_extract_files', jffs2_reader
         for directory in OWN_PLUGINS:
             for name in (PLUGIN_BASE + directory + '/plugin.py', PLUGIN_BASE + directory + '/__pycache__/plugin.pyc'):
                 ancestors.update(str(parent) for parent in PurePosixPath(name).parents)
-        with archive.open(payloads[0]) as stream, tarfile.open(fileobj=stream, mode='r|*') as tar:
-            for member in tar:
-                name = member.name
-                while name.startswith('./'):
-                    name = name[2:]
-                if name.startswith('/') or '..' in PurePosixPath(name).parts:
-                    raise ValueError('cale nesigura in arhiva')
-                canonical = PurePosixPath(name).as_posix()
-                if name and name != canonical and not (member.isdir() and name == canonical + '/'):
-                    raise ValueError('cale necanonica in arhiva')
-                if name in ancestors and not member.isdir():
-                    raise ValueError('stramosul intrarii proprii nu este dosar in arhiva: ' + name)
-                relevant = (name in (SOURCE_MARK, PACKAGE_STATUS)
-                            or any(entry_name(name, directory) for directory in OWN_PLUGINS))
-                if not relevant:
-                    continue
-                if name in rows or not member.isfile() or not 0 <= member.size <= MAX_ENTRY:
-                    raise ValueError('intrare lipsita de unicitate/tip/marime valida in arhiva: ' + name)
-                rows[name] = tar.extractfile(member).read(MAX_ENTRY + 1)
-    return rows, payloads[0].filename
+        # SMK1212C (12.12.2026): bz2/gz/xz cu mai multe fluxuri (pbzip2, pigz paralel) cad in tarfile 'r|*' cu End of stream already
+        # reached (dm500hd usb, 0.8.1); BZ2File/GzipFile/LZMAFile citesc toate fluxurile concatenate.
+        with archive.open(payloads[0]) as raw:
+            if payload_name.endswith('.bz2'):
+                import bz2
+                stream = bz2.BZ2File(raw)
+            elif payload_name.endswith('.gz'):
+                import gzip
+                stream = gzip.GzipFile(fileobj=raw)
+            elif payload_name.endswith('.xz'):
+                import lzma
+                stream = lzma.LZMAFile(raw)
+            else:
+                stream = raw
+            return tar_entries(stream, rows, ancestors), payloads[0].filename
+
 
 
 def committed_source(repo, revision, directory):
@@ -205,7 +312,7 @@ def committed_source(repo, revision, directory):
 
 
 def check_plugins(root, artifact, revision, source_repo=None, pyc_python=None,
-                  ubi_reader='ubireader_extract_files', jffs2_reader='jefferson'):
+                  ubi_reader='ubireader_extract_files', jffs2_reader='jefferson', unsquashfs='unsquashfs'):
     status_path = root / PACKAGE_STATUS
     status = status_path.read_bytes() if status_path.is_file() else b''
     packages = set()
@@ -213,7 +320,7 @@ def check_plugins(root, artifact, revision, source_repo=None, pyc_python=None,
         fields = dict(line.split(b':', 1) for line in paragraph.splitlines() if b':' in line)
         if fields.get(b'Status', b'').strip().split()[-1:] == [b'installed']:
             packages.add(fields.get(b'Package', b'').strip().decode('ascii'))
-    packed, payload = archive_entries(artifact, ubi_reader, jffs2_reader)
+    packed, payload = archive_entries(artifact, ubi_reader, jffs2_reader, unsquashfs)
     actual = root_entries(root)
     if packed.get(SOURCE_MARK, b'').strip() != revision.encode('ascii'):
         raise ValueError('revizia sursei din arhiva difera de rootfs')
@@ -233,7 +340,14 @@ def check_plugins(root, artifact, revision, source_repo=None, pyc_python=None,
         source = None
         if source_repo is not None:
             source = committed_source(source_repo, revision, directory)
-        validate_entries(entries, source_name, source, pyc_python)
+        checked = entries
+        if entries.get(source_name) == NAND_CAP_HEAD:
+            # nand-mica: .py e capul exact, programul e in .pyc; .pyc-ul se verifica fata de sursa comisa, ca la o imagine obisnuita
+            if source is None or not any(name.endswith('.pyc') for name in entries):
+                raise ValueError('capul nand-mica fara sursa comisa sau fara .pyc: ' + directory)
+            checked = dict(entries)
+            checked[source_name] = source
+        validate_entries(checked, source_name, source, pyc_python)
         rows.append(dict(plugin=directory, package=package, result='BUN',
                          files={name: hashlib.sha256(data).hexdigest() for name, data in entries.items()}))
     if not rows:
@@ -290,7 +404,7 @@ def verify(report, artifact, revision, model):
 
 
 def run(root, artifact, pc_enigma, qemu, revision, model, report, timeout=90, source_repo='/hds/hdsatelit-image',
-        pyc_python=None, ubi_reader='ubireader_extract_files', jffs2_reader='jefferson'):
+        pyc_python=None, ubi_reader='ubireader_extract_files', jffs2_reader='jefferson', unsquashfs='unsquashfs'):
     root, artifact, pc_enigma = Path(root).resolve(), Path(artifact).resolve(), Path(pc_enigma).resolve()
     result = dict(format=2, result='RESPINS', revision=revision, model=model, checks=[])
     # Invalidate an old successful report before any prerequisite or process can fail.
@@ -314,7 +428,7 @@ def run(root, artifact, pc_enigma, qemu, revision, model, report, timeout=90, so
         result['rootfs_sha256'] = initial_tree
         result['pc_binary_sha256'] = digest(pc_enigma)
         result['target_binary_sha256'] = digest(target)
-        result['plugins'] = check_plugins(root, artifact, revision, source_repo, pyc_python, ubi_reader, jffs2_reader)
+        result['plugins'] = check_plugins(root, artifact, revision, source_repo, pyc_python, ubi_reader, jffs2_reader, unsquashfs)
         base = dict(os.environ, HDS_SMOKE_ROOT=str(root), HDS_SMOKE_EXPECTED_REV=revision,
                     PYTHONPATH=str(root / 'usr/lib/enigma2/python'), PYTHONDONTWRITEBYTECODE='1', PSEUDO_UNLOAD='1')
         for kind, command in [('pc', [str(pc_enigma), '--hds-smoke']),
@@ -361,6 +475,7 @@ def main():
     parser.add_argument('--pyc-python')
     parser.add_argument('--ubi-reader', default='ubireader_extract_files')
     parser.add_argument('--jffs2-reader', default='jefferson')
+    parser.add_argument('--unsquashfs', default='unsquashfs')
     args = parser.parse_args()
     if args.verify:
         verify(args.report, args.artifact, args.revision, args.model)
@@ -368,7 +483,7 @@ def main():
         if not all((args.rootfs, args.pc_enigma, args.qemu)):
             parser.error('--rootfs, --pc-enigma and --qemu are required')
         run(args.rootfs, args.artifact, args.pc_enigma, args.qemu, args.revision, args.model, args.report,
-            source_repo=args.source_repo, pyc_python=args.pyc_python, ubi_reader=args.ubi_reader, jffs2_reader=args.jffs2_reader)
+            source_repo=args.source_repo, pyc_python=args.pyc_python, ubi_reader=args.ubi_reader, jffs2_reader=args.jffs2_reader, unsquashfs=args.unsquashfs)
     print('BUN: smoke PC/QEMU pentru artefactul exact')
 
 

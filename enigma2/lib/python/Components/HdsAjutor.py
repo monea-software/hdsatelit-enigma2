@@ -386,12 +386,15 @@ def actualizeaza_taste(pg, context=None, dialog=None, config=None, pagina_key=No
 	context = context_ajutor(dialog) if dialog is not None else context
 	pagina_key = pagina_key or (pg or {}).get("taste_pagina") or ""
 	if pagina_key and pg is not None and not pg.get("taste_acces_corectat"):
+		lista_lung = (T.actiune_efectiva("subtitle_short", config) != "subtitle"
+			and T.actiune_efectiva("subtitle_long", config) == "subtitle")
 		def acces(e):
 			if isinstance(e, list):
 				return [acces(x) for x in e]
 			if (isinstance(e, str) and not pagina_key.endswith("/telecomanda-televizorului")
 				and "Pornește-o cu SUBT" not in e):
-				return re.sub(r"\b(SUBT(?:ITLE)?)\b(?! \()", lambda m: m.group(1) + " " + _("(apăsare lungă)"), e)
+				return re.sub(r"\b(SUBT(?:ITLE)?)\b(?! \()",
+					lambda m: m.group(1) + (" " + _("(apăsare lungă)") if lista_lung else ""), e)
 			return e
 		pg = dict(pg, p=acces(pg.get("p", [])), taste_acces_corectat=True)
 	if context is None:

@@ -66,6 +66,25 @@ _originalFaraSursa = None
 _pornit = False
 _generatie = 0
 _lacat_cache = allocate_lock()
+_codPregatit = None
+_invalidare = None
+_lacatInstalare = allocate_lock()
+
+
+def invalideaza():
+	global _generatie, _octeti
+	with _lacat_cache:
+		_generatie += 1
+		_cache.clear()
+		_octeti = 0
+
+
+class _Invalidare:
+	def find_spec(self, fullname, path=None, target=None):
+		return None
+
+	def invalidate_caches(self):
+		invalideaza()
 
 
 def _pregatesteDirectoare(radacina):
@@ -97,7 +116,12 @@ def _citesteCu(loader, path, original):
 			_octeti = max(0, _octeti - len(r[1]))
 	if r is not None:
 		try:
-			if _semn(path) == r[0]:
+			if len(r) > 2:
+				acelasi = r[2] is not None and _codPregatit is not None and _codPregatit._proaspat(r[2])
+			else:
+				# Compatibilitate cu intrarile vechi din aceeasi sesiune Python.
+				acelasi = _semn(path) == r[0]
+			if acelasi:
 				return r[1]
 		except OSError:
 			pass
@@ -113,8 +137,13 @@ def _citesteFaraSursa(loader, path):
 
 
 def _pregateste(radacina, generatie):
-	global _cache, _octeti
+	global _cache, _octeti, _codPregatit
 	from importlib.util import cache_from_source
+	try:
+		from Components import HdsCodPregatit
+		_codPregatit = HdsCodPregatit
+	except ImportError:
+		pass
 	cache, octeti, module_fisiere = {}, 0, {}
 	for nume in MODULE:
 		modul = nume[:-9] if nume.endswith('.__init__') else nume
@@ -142,6 +171,7 @@ def _pregateste(radacina, generatie):
 			if generatie != _generatie:
 				return
 			try:
+				jeton = _codPregatit._paza((path,)) if _codPregatit is not None else None
 				semn = _semn(path)
 				if not 0 < semn[2] <= min(MAX_FISIER, MAX_TOTAL-octeti):
 					continue
@@ -149,9 +179,11 @@ def _pregateste(radacina, generatie):
 					date = f.read(MAX_FISIER+1)
 				if len(date) != semn[2] or _semn(path) != semn:
 					continue
+				if jeton is not None and not _codPregatit._proaspat(jeton):
+					continue
 				if modul in sys.modules:
 					break
-				cache[path] = (semn, date)
+				cache[path] = (semn, date, jeton)
 				module_fisiere[path] = modul
 				octeti += len(date)
 				# Bytecode-ul valid evita citirea sursei; o singura forma pregatita este suficienta.
@@ -164,6 +196,30 @@ def _pregateste(radacina, generatie):
 				_cache = {p: v for p, v in cache.items() if module_fisiere[p] not in sys.modules}
 				_octeti = sum(len(v[1]) for v in _cache.values())
 		_pregatesteDirectoare(radacina)
+		_pregatesteCod(radacina, generatie)
+
+
+def _pregatesteCod(radacina, generatie):
+	"""Aceiasi octeti devin cod pe lucrator; obiectele modulului se fac la import."""
+	if generatie != _generatie:
+		return
+	try:
+		from Components import HdsCodPregatit
+	except ImportError:
+		return
+	cereri, vazute = [], set()
+	for nume in MODULE:
+		nume = nume[:-9] if nume.endswith('.__init__') else nume
+		if nume in sys.modules or nume in vazute:
+			continue
+		vazute.add(nume)
+		pachet = nume.rpartition('.')[0]
+		cai = getattr(sys.modules.get(pachet), '__path__', None)
+		if cai is None:
+			cai = (os.path.join(radacina, *pachet.split('.')),)
+		cereri.append((nume, tuple(cai)))
+	# O singura lucrare, in firul deja pornit, fara importarea modulelor tinta.
+	HdsCodPregatit.pregateste(cereri, peFir=False, verifica=True)
 
 
 def pregateste(radacina=None):
@@ -190,11 +246,15 @@ def pregateste(radacina=None):
 
 
 def instaleaza():
-	global _original, _originalFaraSursa
-	if _original is None:
-		from importlib.machinery import SourceFileLoader, SourcelessFileLoader
-		_original = SourceFileLoader.get_data
-		SourceFileLoader.get_data = _citeste
-		_originalFaraSursa = SourcelessFileLoader.get_data
-		SourcelessFileLoader.get_data = _citesteFaraSursa
+	global _original, _originalFaraSursa, _invalidare
+	with _lacatInstalare:
+		if _invalidare is None:
+			_invalidare = _Invalidare()
+			sys.meta_path.insert(0, _invalidare)
+		if _original is None:
+			from importlib.machinery import SourceFileLoader, SourcelessFileLoader
+			_original = SourceFileLoader.get_data
+			SourceFileLoader.get_data = _citeste
+			_originalFaraSursa = SourcelessFileLoader.get_data
+			SourcelessFileLoader.get_data = _citesteFaraSursa
 	pregateste()

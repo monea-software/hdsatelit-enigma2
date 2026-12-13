@@ -59,6 +59,8 @@ eSubtitleWidget::eTextStyle eSubtitleWidget::s_style = { "", "", 0, 100, -1, 2, 
 std::list<eSubtitleWidget*> eSubtitleWidget::s_widgets;
 /* OCR-ul paginilor DVB: functia din Python (Components/HdsOcrSubtitrari.py, pentruNucleu), numaratoarea paginilor
    trimise (una pentru toate widgeturile) si cat se asteapta textul unei pagini afisate inainte sa se arate poza */
+ePyObject eSubtitleWidget::s_content_handler;
+eSubtitleWidget *eSubtitleWidget::s_content_widget = 0;
 ePyObject eSubtitleWidget::s_ocr_handler;
 int eSubtitleWidget::s_ocr_generation = 0;
 int eSubtitleWidget::s_ocr_wait_ms = 500;
@@ -128,6 +130,8 @@ eSubtitleWidget::eSubtitleWidget(eWidget *parent)
 
 eSubtitleWidget::~eSubtitleWidget()
 {
+	if (s_content_widget == this)
+		setSubtitleContentHandler(0, ePyObject());
 	s_widgets.remove(this);
 	while (!m_ocr_prefetch.empty())
 		dropPrefetch(m_ocr_prefetch.begin());
@@ -237,6 +241,7 @@ void eSubtitleWidget::setPage(const eDVBTeletextSubtitlePage &p)
 
 void eSubtitleWidget::setPage(const eDVBSubtitlePage &p)
 {
+	notifySubtitleContent(0, (int)p.m_regions.size(), false);
 	eDebug("setPage");
 	if (s_translation_handler)
 	{
@@ -367,6 +372,7 @@ void eSubtitleWidget::showTranslationSample(const std::string &original, const s
 /* everything off the screen now, the display queue too (servicemp3: a jump in the film, the end; the preview) */
 void eSubtitleWidget::clearPage()
 {
+	notifySubtitleContent(-1, 0, false);
 	eDebug("subtitle timeout... hide");
 	queueClear();
 	m_dvb_page_ok = 0;
@@ -1725,6 +1731,36 @@ static const unsigned int OCR_PREFETCH_MAX = 8;
 /* peste atat, momentul afisarii nu e de crezut (serviciul DVB arata atunci pagina pe loc) */
 static const int OCR_PREFETCH_MAX_DELAY_MS = 20000;
 
+void eSubtitleWidget::setSubtitleContentHandler(eWidget *parent, ePyObject handler)
+{
+	ePyObject next;
+	eSubtitleWidget *target = 0;
+	if (parent && handler && (PyObject*)handler != Py_None && PyCallable_Check(handler))
+		for (auto *w : s_widgets)
+			if (w->getParent() == parent || w->getParent() == parent->child())
+			{
+				target = w;
+				next = handler;
+				break;
+			}
+	if (next) Py_INCREF(next);
+	if (s_content_handler) Py_DECREF(s_content_handler);
+	s_content_handler = next;
+	s_content_widget = target;
+}
+
+void eSubtitleWidget::notifySubtitleContent(int kind, int regions, bool text)
+{
+	if (s_content_widget != this || !s_content_handler) return;
+	/* Keep the callback alive if it changes the current subtitle selection. */
+	ePyObject handler = s_content_handler;
+	Py_INCREF(handler);
+	ePyObject result = PyObject_CallFunction((PyObject*)handler, (char*)"iii", kind, regions, text ? 1 : 0);
+	Py_DECREF(handler);
+	if (result) Py_DECREF(result);
+	else PyErr_Print();
+}
+
 void eSubtitleWidget::setOcrHandler(ePyObject handler)
 {
 	ePyObject nou;
@@ -2591,6 +2627,7 @@ void eSubtitleWidget::queueOriginal(eQueuedPage &q, bool mark, long long now)
 	q.state = Q_READY;
 	q.content = Q_TEXT;
 	q.shown = q.original;
+	if (q.translation_required) q.shown.clear();
 	if (mark && !s_translation_mark.empty() && !q.shown.empty())
 		q.shown[0].text = s_translation_mark + " " + q.shown[0].text;
 	q.ready_at = now;
@@ -2627,7 +2664,10 @@ bool eSubtitleWidget::queueTranslated(eQueuedPage &q, ePyObject texts, long long
 		}
 		std::string text(utf8, (size_t)lungime);
 		if (text.find_first_not_of(" ") == std::string::npos)
+		{
+			if (q.translation_required) return false;
 			continue;
+		}
 		eTextElement e = q.original[i];
 		e.text = text;
 		/* in locul originalului: culorile elementului (ale teletextului) raman; sub original: culoarea traducerii */
@@ -2642,7 +2682,7 @@ bool eSubtitleWidget::queueTranslated(eQueuedPage &q, ePyObject texts, long long
 	}
 	q.state = Q_READY;
 	q.content = Q_TEXT;
-	if (s_translation_under)
+	if (s_translation_under && !q.translation_required)
 	{
 		q.shown = q.original;
 		q.shown.insert(q.shown.end(), traduse.begin(), traduse.end());
@@ -2748,6 +2788,15 @@ void eSubtitleWidget::queueTextKnown(int id, const std::vector<eTextElement> &el
 	}
 	if (rezultat)
 		Py_DECREF(rezultat);
+}
+
+void eSubtitleWidget::requireTranslation(int generation)
+{
+ if (!generation) return;
+ for (auto *widget : s_widgets)
+  for (auto &page : widget->m_queue)
+   if (page.translation_generation == generation && page.state == Q_TRANSLATION)
+    page.translation_required = true;
 }
 
 void eSubtitleWidget::setTranslation(int generation, ePyObject texts)

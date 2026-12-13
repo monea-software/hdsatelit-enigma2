@@ -10,6 +10,7 @@
 #include <poll.h>
 #include <time.h>
 #include <atomic>
+#include <lib/dvb/csaengine.h>
 
 // #define FUZZING 1
 
@@ -67,6 +68,7 @@ typedef enum {
 #include <lib/base/filepush.h>
 #include <lib/dvb/idvb.h>
 #include <lib/dvb/demux.h>
+#include <lib/dvb/hdsvorbirets.h>
 #include <mutex>
 #include <lib/dvb/esection.h>
 #include <lib/dvb/decoder.h>
@@ -105,6 +107,18 @@ int eDVBDemux::openDVR(int flags)
 	return ::open(filename, flags);
 }
 
+#if defined(__sh__)
+int eDVBDemux::openDVRLast(int flags, int count)
+{
+	if (count < 1)
+		return -1;
+	char path[128];
+	snprintf(path, sizeof(path), "/dev/dvb/adapter%d/dvr%d", adapter, count - 1);
+	eDebug("[hdsdemux] playback write %s", path);
+	return ::open(path, flags);
+}
+#endif
+
 DEFINE_REF(eDVBDemux)
 
 RESULT eDVBDemux::setSourceFrontend(int fenum)
@@ -113,6 +127,11 @@ RESULT eDVBDemux::setSourceFrontend(int fenum)
 	int fd = openDemux();
 	int n = DMX_SOURCE_FRONT0 + fenum;
 	int res = ::ioctl(fd, DMX_SET_SOURCE, &n);
+#if defined(__sh__)
+	const int saved_errno = errno;
+	eDebug("[hdsdemux] demux%d source=%d DMX_SET_SOURCE result=%d errno=%d", demux, n, res, res < 0 ? saved_errno : 0);
+	errno = saved_errno;
+#endif
 	if (res)
 		eDebug("DMX_SET_SOURCE failed! - %m");
 	else
@@ -183,6 +202,11 @@ RESULT eDVBDemux::setSourcePVR(int pvrnum)
 	int offset = hdsDvrSourceOffset();
 	int n = hdsDvrSourceNumber(pvrnum, offset);
 	int res = ::ioctl(fd, DMX_SET_SOURCE, &n);
+#if defined(__sh__)
+	const int saved_errno = errno;
+	eDebug("[hdsdemux] demux%d source=%d DMX_SET_SOURCE result=%d errno=%d", demux, n, res, res < 0 ? saved_errno : 0);
+	errno = saved_errno;
+#endif
 	if (n != DMX_SOURCE_DVR0 + pvrnum)
 	{
 		/* one line per allocation, only on the boards with the offset: the log of one zap says what the driver got */
@@ -192,6 +216,11 @@ RESULT eDVBDemux::setSourcePVR(int pvrnum)
 				demux, pvrnum, n, offset, DMX_SOURCE_DVR0 + pvrnum);
 			n = DMX_SOURCE_DVR0 + pvrnum;
 			res = ::ioctl(fd, DMX_SET_SOURCE, &n);
+#if defined(__sh__)
+			const int retry_errno = errno;
+			eDebug("[hdsdemux] demux%d source=%d DMX_SET_SOURCE retry result=%d errno=%d", demux, n, res, res < 0 ? retry_errno : 0);
+			errno = retry_errno;
+#endif
 		}
 		else
 			eDebug("[eDVBDemux] demux%d from dvr%d: DMX_SET_SOURCE %d (dvr_source_offset %d)", demux, pvrnum, n, offset);
@@ -1025,12 +1054,16 @@ RESULT eDVBPESReader::connectRead(const sigc::slot<void(const __u8*, int)> &r, e
 class eDVBRecordFileThread: public eFilePushThread
 {
 public:
+	eDVBStreamObservation m_stream_observation;
 	eDVBRecordFileThread();
+	const std::shared_ptr<HdsVorbireTs> speech = std::make_shared<HdsVorbireTs>();
 	void setTimingPID(int pid, int type);
 		/* SoftCSA: descramble in place before parsing and writing (iDVBTSRecorder::setDescrambler) */
 	void setDescrambler(ePtr<iServiceScrambled> descrambler)
 	{
 		std::lock_guard<std::mutex> lock(m_descrambler_lock);
+		if ((iServiceScrambled*)m_descrambler != (iServiceScrambled*)descrambler)
+			m_stream_observation.engine(0);
 		m_descrambler = descrambler;
 	}
 	
@@ -1145,6 +1178,9 @@ void eDVBRecordFileThread::countPIDs(const unsigned char *data, int len)
 
 int eDVBRecordFileThread::filterRecordData(const unsigned char *data, int len, size_t &current_span_remaining)
 {
+	// Before descrambling: includes encrypted input held while waiting for a CW.
+	m_stream_observation.input(len);
+	eDVBStreamObservationScope observation(m_stream_observation);
 	/* SoftCSA: the packets are in our own buffer (eFilePushThread::m_buffer), whole and aligned; descrambled in place, so
 	   the parser below sees the clear stream (access points of a recording) */
 	if (len > 0)
@@ -1153,6 +1189,8 @@ int eDVBRecordFileThread::filterRecordData(const unsigned char *data, int len, s
 		if (m_descrambler)
 			m_descrambler->descramble(const_cast<unsigned char*>(data), len);
 	}
+	// The passive speech copy sees only payload whose scrambling bits are clear.
+	speech->feed(data, len);
 	/* the bitrate of a live service (setCountPID): the payload of one or two PIDs, nothing written */
 	if (len > 0)
 		countPIDs(data, len);
@@ -1172,6 +1210,18 @@ int eDVBRecordFileThread::filterRecordData(const unsigned char *data, int len, s
 
 DEFINE_REF(eDVBTSRecorder);
 
+// Only known native recorders are queried; no downcast of a plugin recorder.
+static std::mutex s_stream_observers_mutex;
+static std::map<iDVBTSRecorder*, eDVBStreamObservation*> s_stream_observers;
+
+bool hdsRecorderStreamHealth(iDVBTSRecorder *recorder, eDVBStreamHealth &health)
+{
+	health = eDVBStreamHealth();
+	std::lock_guard<std::mutex> lock(s_stream_observers_mutex);
+	auto found = s_stream_observers.find(recorder);
+	return found != s_stream_observers.end() && found->second->snapshot(health);
+}
+
 eDVBTSRecorder::eDVBTSRecorder(eDVBDemux *demux): m_demux(demux)
 {
 	m_running = 0;
@@ -1179,6 +1229,10 @@ eDVBTSRecorder::eDVBTSRecorder(eDVBDemux *demux): m_demux(demux)
 	m_source_fd = -1;
 	m_buffer_size = 1024*1024; /* HDSatelit 0.7.4: setBufferSize before start keeps another size */
 	m_thread = new eDVBRecordFileThread();
+	{
+		std::lock_guard<std::mutex> lock(s_stream_observers_mutex);
+		s_stream_observers[this] = &m_thread->m_stream_observation;
+	}
 	CONNECT(m_thread->m_event, eDVBTSRecorder::filepushEvent);
 #ifndef HAVE_ADD_PID
 	m_demux->m_dvr_busy = 1;
@@ -1187,6 +1241,10 @@ eDVBTSRecorder::eDVBTSRecorder(eDVBDemux *demux): m_demux(demux)
 
 eDVBTSRecorder::~eDVBTSRecorder()
 {
+	{
+		std::lock_guard<std::mutex> lock(s_stream_observers_mutex);
+		s_stream_observers.erase(this);
+	}
 	stop();
 	delete m_thread;
 #ifndef HAVE_ADD_PID
@@ -1572,4 +1630,9 @@ void eDVBTSRecorder::filepushEvent(int event)
 		m_event(eventDvrAccepted);
 		break;
 	}
+}
+
+std::shared_ptr<HdsVorbireTs> eDVBTSRecorder::speechAudio()
+{
+	return m_thread->speech;
 }

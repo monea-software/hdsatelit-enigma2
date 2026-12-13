@@ -89,6 +89,9 @@ class InfoBarUnhandledKey:
 		# HDSatelit: tasta Inapoi fara rost pe ecranul de acum face EXIT (actionInapoi); chiar inaintea lui actionB
 		eActionMap.getInstance().bindAction('', 0x7FFFFFFF - 1, self.actionInapoi)
 		self.inapoiNefolosita = None
+		# Numai lista/playerul YouTube: Back poate fi consumat de o harta a pluginului inaintea rezervei.
+		eActionMap.getInstance().bindAction('', -0x7FFFFFFF + 1, self.actionInapoiYouTube)
+		self.inapoiYouTube = None
 		self.flags = (1<<1);
 		self.uflags = 0;
 
@@ -117,6 +120,46 @@ class InfoBarUnhandledKey:
 	TASTE_INAPOI = (158, 405)  # KEY_BACK, KEY_LAST
 	KEY_EXIT = 174
 	DISPOZITIV_INAPOI = "dreambox advanced remote control (native)"
+
+	def actionInapoiYouTube(self, key, flag):
+		if flag == 0:
+			self.inapoiYouTube = None
+		if key != 158:
+			return 0
+		if flag == 0:
+			ecran = getattr(self.session, "current_dialog", None)
+			if (type(ecran).__module__ != "Plugins.Extensions.YouTube.YouTubeUi"
+					or type(ecran).__name__ not in ("YouTubeMain", "YouTubePlayer")
+					or not getattr(ecran, "execing", False) or getattr(ecran, "closing", False)):
+				return 0
+			# Refolosim contractul de revenire al listei si oprirea playerului (inclusiv confirmarea lui).
+			# Cautarea/tastatura si navigatorul nu intra aici; Back ramane editare/istoric la ele.
+			context, actiune = (("WizardActions", "back") if type(ecran).__name__ == "YouTubeMain"
+				else ("MoviePlayerActions", "leavePlayer"))
+			iesiri = []
+			for harta in ecran.values():
+				if not isinstance(harta, ActionMap) or not harta.enabled or not harta.exec_active or not harta.bound:
+					continue
+				if context in harta.contexts and actiune in harta.actions and actiune not in harta.disbledActions:
+					iesiri.append((harta.prio, harta))
+			if not iesiri:
+				return 0
+			self.inapoiNefolosita = None
+			self.inapoiYouTube = (ecran, min(iesiri, key=lambda x: x[0])[1], context, actiune)
+			return 1
+		apasare = self.inapoiYouTube
+		if apasare is None:
+			return 0
+		if flag == 1:
+			# Stergem inainte de apel: acesta poate inchide ecranul sau deschide un dialog.
+			self.inapoiYouTube = None
+			ecran, harta, context, actiune = apasare
+			if (getattr(self.session, "current_dialog", None) is ecran and getattr(ecran, "execing", False)
+					and not getattr(ecran, "closing", False) and harta.enabled and harta.exec_active
+					and harta.bound and any(harta is h for h in ecran.values())
+					and actiune in harta.actions and actiune not in harta.disbledActions):
+				harta.action(context, actiune)
+		return 1
 
 	def actionInapoi(self, key, flag):
 		if key not in self.TASTE_INAPOI:
@@ -167,10 +210,17 @@ class InfoBarShowHide:
 		self.__state = self.STATE_SHOWN
 		self.__locked = 0
 
-		self.secondInfoBarScreen = self.session.instantiateDialog(SecondInfoBar)
-		# HDSatelit: proprietarul barei (InfoBar sau MoviePlayer), pentru alegerea subtitrarii din afisaj
-		self.secondInfoBarScreen.hdsProprietar = self
-		self.secondInfoBarScreen.hide()
+		self.secondInfoBarScreen = None
+		self._hdsSecondaLucrare = None
+		self._hdsSecondaEcran = None
+		self._hdsSecondaCheie = None
+		self._hdsSecondaEsecuri = 0
+		self._hdsSecondaCeruta = False
+		self._hdsSecondaOprita = False
+		self._hdsSecondaCeas = eTimer()
+		self._hdsSecondaCeas.callback.append(self._hdsSecondaPregateste)
+		# Porneste automat la prima tura GUI, inclusiv pentru MoviePlayer si teme externe.
+		self._hdsSecondaCeas.start(1, True)
 
 		self.hideTimer = eTimer()
 		self.hideTimer.callback.append(self.doTimerHide)
@@ -181,17 +231,99 @@ class InfoBarShowHide:
 		# API1 (0.8.0): functiile pluginurilor chemate la aratarea (True) si ascunderea (False) barei, ca in OE-Alliance
 		# (Bitrate si pluginurile de setari ale temelor: connectShowHideNotifier / disconnectShowHideNotifier)
 		self.onShowHideNotifiers = []
-		# instantiateDialog(SecondInfoBar) de mai sus
-		# ruleaza in acest mixin, folosit si de MoviePlayer (Screens/InfoBar.py) -- instantiat DIN
-		# NOU la fiecare redare de inregistrare, niciodata sters (lipsea perechea deleteDialog),
-		# scurgere reala de memorie la redari succesive. InfoBar-ul principal nu se inchide
-		# niciodata (onClose nu ruleaza practic acolo), deci reparatia nu-l afecteaza.
+		# Mixinul apartine si MoviePlayer: inchiderea lui anuleaza pregatirea si elibereaza dialogul.
 		self.onClose.append(self.__hdsCuratenieSecondInfoBar)
 
+	def _hdsSecondaSemn(self):
+		from Tools import HdsCautareTema
+		s = self.session.desktop.size()
+		return (HdsCautareTema._generatie, config.skin.primary_skin.value,
+			config.osd.language.value, s.width(), s.height())
+
+	def _hdsSecondaElibereaza(self):
+		lucrare, self._hdsSecondaLucrare = self._hdsSecondaLucrare, None
+		ecran, self._hdsSecondaEcran = self._hdsSecondaEcran, None
+		if lucrare is not None:
+			lucrare["anuleaza"]()
+		if ecran is not None:
+			self.session.deleteDialog(ecran)
+		vechi, self.secondInfoBarScreen = self.secondInfoBarScreen, None
+		if vechi is not None:
+			self.session.deleteDialog(vechi)
+
+	def _hdsSecondaPregateste(self):
+		if self._hdsSecondaOprita:
+			return
+		semn = self._hdsSecondaSemn()
+		if semn != self._hdsSecondaCheie:
+			vizibila = self._hdsSecondaVizibila()
+			self._hdsSecondaCeruta |= vizibila
+			self._hdsSecondaElibereaza()
+			if vizibila and self.execing:
+				self.show()
+				self.hideTimer.stop()
+			self._hdsSecondaCheie = semn
+			self._hdsSecondaEsecuri = 0
+		if self.secondInfoBarScreen is None and self._hdsSecondaLucrare is None:
+			from Tools.HdsRaspunsTaste import cedeaza_interfata
+			if cedeaza_interfata(self._hdsSecondaCeas, fundal=not self._hdsSecondaCeruta):
+				return
+			import skin
+			ecran = None
+			try:
+				# Session pastreaza fabrica ecranelor; readSkin sincron nu este apelat.
+				ecran = self.session.create(SecondInfoBar, ())
+				if ecran is None:
+					raise RuntimeError("SecondInfoBar: fabrica fara ecran")
+				ecran.hdsProprietar = self
+				self._hdsSecondaEcran = ecran
+				self._hdsSecondaLucrare = skin.pregatesteEcranInEtape(ecran, self.session.desktop,
+					lambda gata: self._hdsSecondaGata(gata, semn), self._hdsSecondaEsuata)
+			except Exception as eroare:
+				self._hdsSecondaEsuata(ecran, eroare)
+				return
+		# Observa si schimbarea temei/limbii fara o prima tasta de declansare.
+		self._hdsSecondaCeas.start(1000, True)
+
+	def _hdsSecondaGata(self, ecran, semn):
+		if ecran is not self._hdsSecondaEcran:
+			return
+		self._hdsSecondaLucrare = None
+		if self._hdsSecondaOprita or semn != self._hdsSecondaSemn():
+			self._hdsSecondaElibereaza()
+			if not self._hdsSecondaOprita:
+				self._hdsSecondaCeas.start(1, True)
+			return
+		self._hdsSecondaEcran = None
+		self.secondInfoBarScreen = ecran
+		self._hdsSecondaEsecuri = 0
+		ecran.hide()
+		if self._hdsSecondaCeruta:
+			self.hdsArataADoua()
+
+	def _hdsSecondaEsuata(self, ecran, eroare):
+		if ecran is not None and ecran is not self._hdsSecondaEcran:
+			return
+		self._hdsSecondaEsecuri += 1
+		if self._hdsSecondaEsecuri == 1:
+			print("[SecondInfoBar] pregatirea: %s" % type(eroare).__name__)
+		self._hdsSecondaLucrare = None
+		if ecran is not None and ecran is self._hdsSecondaEcran:
+			import skin
+			if getattr(ecran, "hdsSursaTema", None) in getattr(skin, "dosareSkinStraine", ()):
+				# Aceeasi rezerva ca Session, dar construita din nou prin felii.
+				skin.ecranFaraTema(ecran)
+			self._hdsSecondaEcran = None
+			self.session.deleteDialog(ecran)
+		# Reluare cooperanta, fara readSkin sincron ascuns in prima tasta.
+		if not self._hdsSecondaOprita:
+			self._hdsSecondaCeas.start(min(30000, 1000 * (2 ** min(5, self._hdsSecondaEsecuri - 1))), True)
+
 	def __hdsCuratenieSecondInfoBar(self):
-		if getattr(self, "secondInfoBarScreen", None) is not None:
-			self.session.deleteDialog(self.secondInfoBarScreen)
-			self.secondInfoBarScreen = None
+		self._hdsSecondaOprita = True
+		self._hdsSecondaCeruta = False
+		self._hdsSecondaCeas.stop()
+		self._hdsSecondaElibereaza()
 
 	# HDSatelit: a doua bara (pagina tehnica, SecondInfoBar) nu mai are durata. Sta pe ecran pana la
 	# OK sau EXIT (tastele ei, Screens/SecondInfoBar.py) sau pana se deschide alt ecran (Session.execEnd ascunde
@@ -278,6 +410,7 @@ class InfoBarShowHide:
 				self.hide()
 
 	def hide(self):
+		self._hdsSecondaCeruta = False
 		if hasattr(self, "secondInfoBarScreen") and self.secondInfoBarScreen and self.secondInfoBarScreen.shown:
 			self.secondInfoBarScreen.hide()
 		Screen.hide(self)
@@ -344,15 +477,13 @@ class InfoBarShowHide:
 		iptv = getattr(self, "_hdsIptvClasic", None)
 		if iptv is not None and iptv(mini=True):
 			return
+		if getattr(self, "_hdsSecondaCeruta", False):
+			self._hdsSecondaCeruta = False
+			self.hide()
+			self.hideTimer.stop()
+			return
 		if self.__state == self.STATE_SHOWN:
-			if hasattr(self, "secondInfoBarScreen") and self.secondInfoBarScreen:
-				Screen.hide(self)
-				self.__state = self.STATE_HIDDEN
-				self.secondInfoBarScreen.show()
-				self.hideTimer.stop()  # fara durata: sta pana la OK / EXIT
-			else:
-				self.hide()
-				self.hideTimer.stop()
+			self.hdsArataADoua()
 		elif hasattr(self, "secondInfoBarScreen") and self.secondInfoBarScreen and self.secondInfoBarScreen.shown:
 			self.secondInfoBarScreen.hide()
 			self.hideTimer.stop()
@@ -362,9 +493,16 @@ class InfoBarShowHide:
 	def hdsArataADoua(self):
 		"""Arata a doua bara fara prima, ca OK din prima bara. Chemat de a doua bara dupa un ecran deschis din ea
 		(temporizator, ghid, meniul emisiunii): Session.execEnd a ascuns bara, iar execBegin arata doar prima."""
-		second = getattr(self, "secondInfoBarScreen", None)
-		if not self.execing or second is None:
+		if not self.execing or getattr(self, "_hdsSecondaOprita", False):
 			return False
+		if hasattr(self, "_hdsSecondaCheie") and self._hdsSecondaCheie != self._hdsSecondaSemn():
+			self._hdsSecondaPregateste()
+		second = getattr(self, "secondInfoBarScreen", None)
+		if second is None:
+			self._hdsSecondaCeruta = True
+			self._hdsSecondaCeas.start(1, True)
+			return True
+		self._hdsSecondaCeruta = False
 		Screen.hide(self)
 		self.__state = self.STATE_HIDDEN
 		if not second.shown:
@@ -780,7 +918,13 @@ class InfoBarChannelSelection:
 		except Exception as e:
 			print("[InfoBar] sageata sus:", e)
 
-		if config.misc.initialchannelselection.value and not config.tv.lastservice.value:
+		from os import environ as _hdsMediu
+		if _hdsMediu.get("HDS_MOD_SIGUR") == "1":
+			# HBC1112A: modul sigur (dupa 5 opriri in 10 minute): ultimul canal nu se porneste singur; poate fi chiar cel la
+			# care a cazut interfata, iar omul trebuie sa ajunga la ecranul modului sigur si la asistenta. Canalul se
+			# alege cu mana (lista de canale) sau revine cu „Pornește normal”.
+			print('[InfoBar] pornire: modul sigur -> niciun canal pornit singur')
+		elif config.misc.initialchannelselection.value and not config.tv.lastservice.value:
 			print('[InfoBar] pornire: config.tv.lastservice gol -> firstRun (deschide lista, fara auto-play)')
 			self.onShown.append(self.firstRun)
 		else:
@@ -1459,16 +1603,223 @@ class InfoBarChannelSelection:
 			self.servicelist.moveDown()
 		self.servicelist.zap()
 
+class _HdsMeniuInPregatire(Screen):
+	"""Primul cadru al meniului ramane operabil cat se pregatesc elementele."""
+	def __init__(self, session, nod):
+		from xml.etree.ElementTree import Element, SubElement, tostring
+		import skin
+		nume = "MenuDale" if config.skin.layout_meniu.value == "dale" else "Menu"
+		element, _cale = skin.lookupScreen(nume, 0)
+		atribute = dict(element.attrib) if element is not None else dict(position="72,40", size="1000,1000", flags="wfNoBorder", backgroundColor="hdsPanelDialog")
+		atribute["name"] = "HdsMeniuInPregatire"
+		cadru = Element("screen", atribute)
+		SubElement(cadru, "widget", dict(source="Title", render="Label", position="32,24", size="900,56", font="HdsRegular;36", transparent="1"))
+		self.skin = tostring(cadru, encoding="unicode")
+		Screen.__init__(self, session)
+		self.setTitle(_(nod.get("title") or nod.get("text") or ""))
+		self["actions"] = ActionMap(["OkCancelActions", "MenuActions"], {"cancel": lambda: self.close(False), "menu": lambda: self.close(False)})
+
+
 class InfoBarMenu:
 	""" Handles a menu action, to open the (main) menu """
+	_hdsMeniuOprit = True
 	def __init__(self):
 		self["MenuActions"] = HelpableActionMap(self, "InfobarMenuActions",
 			{
 				"mainMenu": (self.mainMenu, _("Enter main menu...")),
 			})
 		self.session.infobar = None
+		self._hdsMeniuPregatit = None
+		self._hdsMeniuLucrare = None
+		self._hdsMeniuParinte = None
+		self._hdsMeniuCerut = False
+		self._hdsMeniuCadru = None
+		self._hdsMeniuEsec = False
+		self._hdsMeniuOprit = False
+		self._hdsMeniuCeas = eTimer()
+		self._hdsMeniuCeas.callback.append(self._hdsMeniuConstruieste)
+		self.onLayoutFinish.append(self._hdsMeniuPorneste)
+		self.onClose.append(self._hdsMeniuInchide)
+
+	@staticmethod
+	def _hdsMeniuNod():
+		menu = mdom.getroot()
+		if menu.tag == "menuxml":
+			gasit = menu.find(".//menu[@key='mainmenu']")
+			if gasit is None:
+				gasit = menu.find("./menu")
+			menu = gasit if gasit is not None else menu[0]
+		return menu
+
+	def _hdsMeniuSemn(self):
+		from Components import HdsMeniuOrdine
+		from Components.HdsPluginPolicy import extensionConfig
+		from Screens.Menu import menuupdater
+		from Tools import HdsCautareTema
+		c = HdsMeniuOrdine.setari()
+		extensii = extensionConfig()
+		return (id(mdom.getroot()), HdsCautareTema._generatie,
+			config.usage.setup_level.index, config.skin.layout_meniu.value, config.osd.language.value,
+			getattr(getattr(config.usage, "hds_pluginuri_meniu_principal", None), "value", True),
+			extensii.ascunse.value if extensii is not None else "",
+			c.ordine.value if c else "", c.ascunse.value if c else "", HdsMeniuOrdine.sortareAZ(),
+			HdsMeniuOrdine._STARE["arata"],
+			tuple(SystemInfo.get(k) for k in ("HdsSportPrincipal", "HdsFilmePrincipal", "HdsCautarePrincipal")),
+			tuple(id(p) for p in plugins.getPlugins(PluginDescriptor.WHERE_MENU)),
+			repr(menuupdater.getUpdatedMenu("mainmenu")) if menuupdater.updatedMenuAvailable("mainmenu") else "")
+
+	def _hdsMeniuPorneste(self):
+		if not self._hdsMeniuOprit and not self._hdsMeniuEsec:
+			self._hdsMeniuCeas.start(1, True)
+
+	def _hdsMeniuConstruieste(self):
+		if self._hdsMeniuOprit or self._hdsMeniuLucrare is not None:
+			return
+		from Tools.HdsRaspunsTaste import cedeaza_interfata
+		if cedeaza_interfata(self._hdsMeniuCeas, fundal=not self._hdsMeniuCerut):
+			return
+		import skin
+		if skin.altSkinActiv():
+			return
+		vechi = self._hdsMeniuPregatit
+		if vechi is not None and self._hdsMeniuCheie == self._hdsMeniuSemn():
+			return
+		self._hdsMeniuPregatit = None
+		if vechi is not None:
+			self.session.deleteDialog(vechi)
+		try:
+			self._hdsMeniuCheie = self._hdsMeniuSemn()
+			meniu = MainMenu(self.session, self._hdsMeniuNod())
+			self._hdsMeniuLucrare = skin.pregatesteEcranInEtape(meniu, self.session.desktop, self._hdsMeniuGata, self._hdsMeniuEsuat)
+		except Exception as eroare:
+			self._hdsMeniuEsuat(None, eroare)
+
+	def _hdsMeniuGata(self, meniu):
+		self._hdsMeniuLucrare = None
+		if self._hdsMeniuOprit:
+			meniu.session.deleteDialog(meniu)
+			return
+		if self._hdsMeniuCheie != self._hdsMeniuSemn():
+			self.session.deleteDialog(meniu)
+			self._hdsMeniuPorneste()
+			return
+		pregatesteRezumat = getattr(self.session, "hdsPregatesteRezumat", None)
+		if callable(pregatesteRezumat) and not getattr(meniu, "_hdsRezumatIncercat", False):
+			# Nici rezumatul afisajului mic nu se construieste pe tasta.
+			# Folosim acelasi contract al sesiunii ca lista permanenta.
+			meniu._hdsRezumatIncercat = True
+			rezumat = None
+			try:
+				import skin
+				clasa = meniu.createSummary()
+				rezumat = clasa(self.session, meniu)
+				meniu._hdsRezumat = rezumat
+				nume = getattr(meniu, "skinName", ())
+				meniu._hdsRezumatSemn = (clasa, tuple(nume) if isinstance(nume, list) else nume,
+					getattr(meniu, "skinSummary", None), meniu.__dict__.get("skin_summary"), self.session.summary_desktop)
+				sesiune = self.session
+				def inchideRezumat():
+					actual = getattr(meniu, "_hdsRezumat", None)
+					meniu._hdsRezumat = None
+					if actual is not None:
+						sesiune.deleteDialog(actual)
+				meniu.onClose.append(inchideRezumat)
+				self._hdsMeniuParinte = meniu
+				self._hdsMeniuLucrare = skin.pregatesteEcranInEtape(rezumat, self.session.summary_desktop,
+					lambda gata: self._hdsMeniuRezumatGata(meniu), self._hdsMeniuRezumatEsuat)
+				return
+			except Exception as eroare:
+				self._hdsMeniuParinte = None
+				meniu._hdsRezumat = None
+				meniu.hdsPastreazaRezumat = False
+				if rezumat is not None:
+					self.session.deleteDialog(rezumat)
+				print("[HdsTemaFelii] pregatirea rezumatului: %s" % type(eroare).__name__)
+		self._hdsMeniuPregatit = meniu
+		cadru = self._hdsMeniuCadru
+		if self._hdsMeniuCerut and self.session.current_dialog is cadru and cadru is not None:
+			cadru.close(True)
+
+	def _hdsMeniuRezumatGata(self, meniu):
+		self._hdsMeniuParinte = None
+		meniu.hdsPastreazaRezumat = True
+		self._hdsMeniuGata(meniu)
+
+	def _hdsMeniuRezumatEsuat(self, rezumat, eroare):
+		meniu = self._hdsMeniuParinte
+		self._hdsMeniuParinte = None
+		meniu._hdsRezumat = None
+		meniu.hdsPastreazaRezumat = False
+		self.session.deleteDialog(rezumat)
+		print("[HdsTemaFelii] pregatirea rezumatului: %s" % type(eroare).__name__)
+		self._hdsMeniuGata(meniu)
+
+	def _hdsMeniuEsuat(self, meniu, eroare):
+		print("[HdsTemaFelii] pregatirea meniului: %s" % type(eroare).__name__)
+		self._hdsMeniuEsec = True
+		self._hdsMeniuLucrare = None
+		if meniu is not None:
+			try:
+				self.session.deleteDialog(meniu)
+			except Exception:
+				pass
+		cadru = self._hdsMeniuCadru
+		if self._hdsMeniuCerut and cadru is not None and self.session.current_dialog is cadru:
+			cadru.close(True)
+
+	def _hdsMeniuArata(self):
+		meniu = self._hdsMeniuPregatit
+		self._hdsMeniuCerut = False
+		self.session.infobar = self
+		# Obiectul si rezumatul raman gata intre deschideri, ca lista canalelor.
+		alege = getattr(meniu, "_listaAlege", None)
+		if callable(alege) and not getattr(meniu, "_modDale", False):
+			alege()
+		self.session.execDialog(meniu)
+		meniu.isTmp = False
+		meniu.callback = self.mainMenuClosed
+
+	def _hdsMeniuDupaCadru(self, continua=False):
+		self._hdsMeniuCadru = None
+		self._hdsMeniuCerut = False
+		if self._hdsMeniuOprit or not continua:
+			self.mainMenuClosed()
+			return
+		if self._hdsMeniuPregatit is not None:
+			self._hdsMeniuArata()
+		else:
+			self.session.openWithCallback(self.mainMenuClosed, MainMenu, self._hdsMeniuNod())
+
+	def _hdsMeniuInchide(self):
+		self._hdsMeniuOprit = True
+		self._hdsMeniuCeas.stop()
+		lucrare = self._hdsMeniuLucrare
+		self._hdsMeniuLucrare = None
+		parinte = getattr(self, "_hdsMeniuParinte", None)
+		self._hdsMeniuParinte = None
+		if lucrare is not None:
+			ecran = lucrare["anuleaza"]()
+			if parinte is not None and getattr(parinte, "_hdsRezumat", None) is ecran:
+				parinte._hdsRezumat = None
+			self.session.deleteDialog(ecran)
+		if parinte is not None:
+			self.session.deleteDialog(parinte)
+		meniu = self._hdsMeniuPregatit
+		self._hdsMeniuPregatit = None
+		if meniu is not None:
+			self.session.deleteDialog(meniu)
 
 	def mainMenu(self):
+		import skin
+		if not skin.altSkinActiv() and not self._hdsMeniuEsec:
+			self.session.infobar = self
+			if self._hdsMeniuPregatit is not None and self._hdsMeniuCheie == self._hdsMeniuSemn():
+				self._hdsMeniuArata()
+			else:
+				self._hdsMeniuCerut = True
+				self._hdsMeniuCadru = self.session.openWithCallback(self._hdsMeniuDupaCadru, _HdsMeniuInPregatire, self._hdsMeniuNod())
+				self._hdsMeniuPorneste()
+			return
 		print("loading mainmenu XML...")
 		menu = mdom.getroot()
 		if menu.tag == "menuxml":
@@ -1492,6 +1843,7 @@ class InfoBarMenu:
 
 	def mainMenuClosed(self, *val):
 		self.session.infobar = None
+		self._hdsMeniuPorneste()
 
 class InfoBarSimpleEventView:
 	""" Opens the Eventview for now/next """
@@ -3253,7 +3605,7 @@ class InfoBarAudioSelection:
 		from Components.AVSwitch import toggleAC3Downmix
 		downmix = toggleAC3Downmix()
 		if downmix is None:
-			return
+			return self.audioSelection()
 		print("[InfoBarAudioSelection] AC3 downmix is now %s" % (downmix and "on" or "off"))
 		if downmix:
 			text = _("AC3 downmix on: AC3 sound goes out as stereo.")
@@ -3888,6 +4240,9 @@ class InfoBarFilmRefuz:
 			self.__filmSpus = False
 			print("[InfoBarFilmRefuz] software video: %s" % type(error).__name__)
 		self.__filmSpus = True if verdict.refuza else "sunet"
+		if peCanal and verdict.fel in ("fisier", "eroare") and verdict.tehnic == "stream-error dns":
+			verdict.titlu = _("Numele serverului canalului nu se găsește (DNS).")
+			verdict.detaliu = ""
 		print("[InfoBarFilmRefuz] %s, se opreste: %s (%s)" % (verdict.fel, verdict.refuza, verdict.tehnic))
 		if peCanal:
 			# pe un canal nu se asteapta OK: mesajul pleaca singur (si la canalul urmator, __filmPornit); cel cu DRM, mai lung
@@ -4035,14 +4390,24 @@ class InfoBarTeletextPlugin:
 	def startTeletext(self):
 		service = self.session.nav.getCurrentService()
 		info = service.info() if service is not None else None
-		if info is None or info.getInfo(iServiceInformation.sTXTPID) < 0:
-			from Screens.MessageBox import MessageBox
-			self.session.open(MessageBox, _("This channel does not broadcast teletext."), MessageBox.TYPE_INFO, timeout=5)
-		elif self.teletext_plugin is None:
-			from Screens.MessageBox import MessageBox
-			self.session.open(MessageBox, _("No teletext viewer is installed."), MessageBox.TYPE_INFO, timeout=5)
-		else:
+		are_ttx = info is not None and info.getInfo(iServiceInformation.sTXTPID) >= 0
+		if are_ttx and self.teletext_plugin is not None:
 			self.teletext_plugin(session=self.session, service=service)
+			return
+		# TTX1012A (Eduard 10.12 13:25, Zgemma H8: „nu exista vizualizator de teletext”): fara plugin de teletext
+		# instalat, vizualizatorul imaginii (Screens/HdsTeletext.py, ca hdsTeletextSauMesaj din Screens/InfoBar.py);
+		# el arata si copiile salvate pe un canal fara teletext. Mesajele de mai jos raman numai cand nici el nu e.
+		try:
+			from Screens.HdsTeletext import deschide
+		except ImportError:
+			deschide = None
+		if deschide is not None and deschide(self.session):
+			return
+		from Screens.MessageBox import MessageBox
+		if not are_ttx:
+			self.session.open(MessageBox, _("This channel does not broadcast teletext."), MessageBox.TYPE_INFO, timeout=5)
+		else:
+			self.session.open(MessageBox, _("No teletext viewer is installed."), MessageBox.TYPE_INFO, timeout=5)
 
 def _hdsOcr(nume, *argumente):
 	# HDSatelit: subtitrarile DVB citite ca text (Components/HdsOcrSubtitrari.py): limba pistei alese
@@ -4095,11 +4460,11 @@ class InfoBarSubtitleSupport(object):
 		self.__selected_subtitle = None
 		self.__semn_sunet = None
 		self.__semn_subtitrare = None
-		_hdsOcr("urmaresteOprirea")
+		self.hdsPistePornire = None
 		self.hdsVorbire = None
 		try:
-			from Components.HdsVorbireTV import Legatura
-			self.hdsVorbire = Legatura(self)
+			from Components.HdsPistePornire import Legatura
+			self.hdsPistePornire = Legatura(self)
 		except Exception:
 			pass
 		if not isinstance(self, InfoBarSubtitleSelection) and callable(getattr(self, "subtitleSelection", None)):
@@ -4153,10 +4518,14 @@ class InfoBarSubtitleSupport(object):
 		if self.hdsVorbire and self.hdsVorbire.lucrator:
 			self.hdsVorbire.opreste()
 			self.hdsNoteazaAlegerea(None)
+			Notifications.AddPopup(text=_("Subtitrarea din vorbire oprită"), type=MessageBox.TYPE_INFO,
+				timeout=2, id="HdsSubtitleToggle")
 			return
 		if self.subtitles_enabled:
 			self.setSubtitlesEnable(False)
 			self.hdsNoteazaAlegerea(None)
+			Notifications.AddPopup(text=_("Subtitrare oprită"), type=MessageBox.TYPE_INFO,
+				timeout=2, id="HdsSubtitleToggle")
 			return
 		ref = self.session.nav.getCurrentlyPlayingServiceReference()
 		cheie = ref.toString() if ref is not None else ""
@@ -4172,10 +4541,27 @@ class InfoBarSubtitleSupport(object):
 		self.setSelectedSubtitle(pista)
 		self.setSubtitlesEnable(True)
 		self.hdsNoteazaAlegerea(pista)
+		if not self.subtitles_enabled:
+			return
+		nume = _("Pista %d") % (lista.index(pista) + 1)
+		try:
+			from Components.HdsPisteLimbi import subtitrareDinTuplu, numeLimba
+			detalii = subtitrareDinTuplu(pista)
+			if detalii:
+				nume = {"dvb": _("DVB"), "ttx": _("Teletext"), "fisier": _("Text")}.get(detalii["fel"], nume)
+				if detalii.get("pagina"):
+					nume += " " + detalii["pagina"]
+				limba = ", ".join(numeLimba(c) for c in detalii.get("limbi", [])) or detalii.get("text", "")
+				if limba:
+					nume += " (%s)" % limba
+		except Exception as eroare:
+			print("[InfoBarSubtitleSupport] eticheta subtitrarii: %s" % eroare)
+		Notifications.AddPopup(text=_("Subtitrare pornită: %s") % nume, type=MessageBox.TYPE_INFO,
+			timeout=2, id="HdsSubtitleToggle")
 
 	def __serviceStopped(self):
-		if self.hdsVorbire:
-			self.hdsVorbire.suspenda()
+		if getattr(self, "hdsPistePornire", None):
+			self.hdsPistePornire.suspenda()
 		self.cached_subtitle_checked = False
 		self.__semn_sunet = None
 		self.__semn_subtitrare = None
@@ -4183,10 +4569,13 @@ class InfoBarSubtitleSupport(object):
 			self.subtitle_window.hide()
 			self.__subtitles_enabled = False
 			self.__selected_subtitle = None
-			_hdsOcr("pistaOprita")
+			if getattr(self, "hdsPistePornire", None):
+				self.hdsPistePornire.pistaOprita()
 			_hdsSubtitrareLipsa("opreste")
 
 	def __updatedInfo(self):
+		if getattr(self, "hdsPistePornire", None):
+			self.hdsPistePornire.serviciuActualizat()
 		try:
 			from Components import HdsPisteLimbi
 		except ImportError:
@@ -4234,7 +4623,8 @@ class InfoBarSubtitleSupport(object):
 					subtitle.enableSubtitles(self.subtitle_window.instance, self.selected_subtitle)
 					self.subtitle_window.show()
 					self.__subtitles_enabled = True
-					_hdsOcr("pistaAleasa", self.selected_subtitle)
+					if getattr(self, "hdsPistePornire", None):
+						self.hdsPistePornire.pistaAleasa(self.selected_subtitle)
 					ref = self.session.nav.getCurrentlyPlayingServiceReference()
 					_hdsSubtitrareLipsa("pazeste", self.selected_subtitle, ref.toString() if ref is not None else "")
 		else:
@@ -4245,7 +4635,8 @@ class InfoBarSubtitleSupport(object):
 			self.__selected_subtitle = False
 			self.__subtitles_enabled = False
 			self.subtitle_window.hide()
-			_hdsOcr("pistaOprita")
+			if getattr(self, "hdsPistePornire", None):
+				self.hdsPistePornire.pistaOprita()
 			_hdsSubtitrareLipsa("opreste")
 
 	def setSelectedSubtitle(self, subtitle):

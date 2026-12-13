@@ -66,6 +66,8 @@ playService a alocat deja (fara succes) tunerul pentru serviciul nou. De aceea:
 """
 import json
 import os
+import signal
+import errno
 import sys
 import threading
 import time
@@ -75,6 +77,13 @@ from . import profil as profil_mod
 from .limba import _
 
 STAT_T2 = '/tmp/hdst2mi-stat.json'      # statisticile binarului T2 (t2/motor/releu_t2.py STAT_BINAR, t2mi_decap -j)
+
+
+def text_flux_criptat(feed):
+    nume = (feed or {}).get('nume') or (feed or {}).get('id') or ''
+    if str((feed or {}).get('acces') or '').upper() == 'BISS':
+        return _('Fluxul %s ajunge încă criptat. Verifică modulul de acces și datele BISS locale.') % nume
+    return _('Fluxul %s ajunge încă criptat. Verifică modulul de acces și datele lui locale.') % nume
 
 
 def flux_criptat(cale=STAT_T2, prag=1):
@@ -300,6 +309,7 @@ class Controlor(object):
         self.releu = proces.Supraveghetor(self.et, self._releu_repornit, self._releu_renunta)
         self.fundal = fundal.Fundal(self.et)
         self.fundal_disc = fundal.Fundal(self.et + '-disc')   # scrieri pe disc; nu se opreste la zap
+        self.fundal_rece = fundal.Fundal(self.et + '-rece')   # inventarul poate fi anulat fara a pierde scrieri
         self.zapuri_din_alt_fir = 0
         self.stare = 'oprit'          # oprit / pregatire / canta
         self.mod = None               # zap / invata
@@ -337,11 +347,18 @@ class Controlor(object):
         self._ultimul_strain = None
         self._marcaj_la = None
         self._timer_protectie = None
-        self._boot = marcaj.boot_id()
+        self._boot = None
+        self._marcaj_verificat = True
+        self._prima_alegere = False
+        self._zap_rece = None
+        self._inventar = None
+        self._releu_dupa_inventar = None
+        self._epoca_rece = 0
         self._receptie_la = 0.0
         self._receptie_scrisa = False
         self._servicii_cache = {}
         self._ref_purtator = None
+        self._cerere_purtator = None
         self._purtator_jurnal = ''    # felul purtatorului si PID-ul de date tinut minte, pentru randul "renunt" din jurnal
         self._amanat = None           # (feed, tp, playref, text): zap pe un feed 8001 nou, pornit dupa intarziere
         self._timer_amanat = None
@@ -386,13 +403,26 @@ class Controlor(object):
     def instaleaza(self, sesiune):
         fir.marcheaza_principal()
         fir.porneste_plasa()
+        controlori = getattr(self.coord, 'controlori', {})
+        vechi = controlori.get(self.nume)
+        protectie = getattr(vechi, '_protectie', None) or self._protectie
+        if protectie is not None and protectie.get('pana', 0) <= marcaj.compat.monoton():
+            protectie = None
+        if vechi is not None and vechi is not self:
+            vechi.dezinstaleaza()
+        self._epoca_rece += 1
+        self.fundal_rece.opreste()
         self.sesiune = sesiune
         self.coord.inregistreaza_controlor(self.nume, self)
-        self.fundal_disc.lanseaza(self._curata_orfani, None)
+        self._prima_alegere = True
+        self._protectie = protectie
+        self._zap_rece = None
+        self._releu_dupa_inventar = None
         try:
-            self._verifica_marcajul()
+            self._pregateste_marcajul()
         except Exception:
             jurnal.eroare(self.et, 'marcajul de pornire la sesiune')
+        self._inventar = self.fundal_rece.lanseaza_pasi(self._curata_orfani(self._epoca_rece), self._inventar_gata)
         zap = self._eticheta(lambda nav, playref, *rest: self.extensie_zap(nav, playref, *rest))
         inreg = self._eticheta(lambda nav, ref, *rest: self.extensie_inregistrare(nav, ref, *rest))
         ev = self._eticheta(lambda e: self._eveniment(e))
@@ -435,6 +465,14 @@ class Controlor(object):
             lista.append(functie)
 
     def dezinstaleaza(self):
+        self._epoca_rece += 1
+        self.fundal_rece.opreste()
+        oprire_disc = getattr(self.fundal_disc, 'opreste', None)
+        if oprire_disc is not None:
+            oprire_disc()
+        self._inventar = None
+        self._zap_rece = None
+        self._releu_dupa_inventar = None
         self.opreste('dezinstalare')
         self._anuleaza_reluarea()
         self._anuleaza_eliberarea()
@@ -452,29 +490,108 @@ class Controlor(object):
                         lista.remove(f)
         except Exception:
             pass
+        controlori = getattr(self.coord, 'controlori', {})
+        if controlori.get(self.nume) is self:
+            controlori.pop(self.nume, None)
+        self.sesiune = None
 
-    def _curata_orfani(self):
-        """Un releu ramas dintr-o enigma2 cazuta ar tine portul. Se cauta dupa numele scriptului in /proc."""
-        tinte = [('motor/%s' % self.profil.releu).encode()]
-        if self.profil.tip == 't2':
-            tinte.append(b'/bin/t2mi_decap')      # binarul serveste singur fluxul; ramas orfan ar tine 8889 si 8001
+    def _curata_orfani(self, epoca=None):
+        """Inventar pe lucrator, cate un PID pe pas; numai procese proprii adoptate de init."""
+        intrari = None
+        epoca = self._epoca_rece if epoca is None else epoca
+        copii, parinti = [], []
         try:
-            for pid in os.listdir('/proc'):
-                if not pid.isdigit():
-                    continue
+            # scandir nu materializeaza un /proc mare dintr-un singur apel.
+            scaneaza = getattr(os, 'scandir', None)
+            intrari = scaneaza('/proc') if scaneaza is not None else iter(os.listdir('/proc'))
+            for intrare in intrari:
+                if epoca != self._epoca_rece:
+                    return
+                pid = getattr(intrare, 'name', intrare)
                 try:
-                    with open('/proc/%s/cmdline' % pid, 'rb') as f:
-                        linie = f.read(1024)
-                except (IOError, OSError):
-                    continue
-                if any(t in linie for t in tinte) and int(pid) != os.getpid():
+                    if pid.isdigit() and int(pid) != os.getpid():
+                        identitate = self._identitate_orfan(pid)
+                        if identitate is not None:
+                            (parinti if identitate[2] == 1 else copii).append((pid, identitate))
+                except (IOError, OSError, ValueError, IndexError):
+                    pass                       # proces disparut sau schimbat intre citiri
+                yield None
+            # Binarul poate fi inca fiul releului orfan. Copiii verificati
+            # sunt opriti intai, independent de ordinea PID-urilor din proc.
+            for grup in (copii, parinti):
+                for pid, identitate in grup:
+                    if epoca != self._epoca_rece:
+                        return
                     try:
-                        os.kill(int(pid), 15)
-                        jurnal.noteaza(self.et, 'releu orfan oprit, pid %s' % pid)
-                    except OSError:
+                        self._opreste_orfan(pid, identitate, epoca)
+                    except (IOError, OSError, ValueError, IndexError):
                         pass
+                    yield None
         except OSError:
             pass
+        finally:
+            if hasattr(intrari, 'close'):
+                intrari.close()
+
+    def _identitate_orfan(self, pid, verifica_parinte=True):
+        with open('/proc/%s/cmdline' % pid, 'rb') as f:
+            argv = f.read(4096).split(b'\0')
+        args = [compat.text_nativ(a.decode('utf-8', 'replace')) for a in argv if a]
+        if not args:
+            return None
+        executabil = os.path.basename(args[0])
+        propriu, copil = False, False
+        if len(args) > 1 and executabil.startswith('python'):
+            script = os.path.realpath(os.path.join(self.cale_plugin, 'motor', self.profil.releu))
+            propriu = os.path.realpath(args[1]) == script
+        if self.profil.tip == 't2' and (executabil == 't2mi_decap' or executabil.startswith('t2mi_decap.')):
+            binar = os.path.realpath(os.path.join(self.cale_plugin, 'bin'))
+            copil = os.path.dirname(os.path.realpath(args[0])) == binar
+            propriu = propriu or copil
+        if not propriu:
+            return None
+        with open('/proc/%s/stat' % pid, 'rb') as f:
+            campuri = f.read(4096).rsplit(b')', 1)[1].split()
+        # Dupa comm: state, ppid, ..., starttime (campul22 din proc/stat).
+        ppid = int(campuri[1])
+        if ppid != 1:
+            if not (copil and verifica_parinte and ppid != int(pid) and
+                    self._identitate_orfan(str(ppid), False) is not None):
+                return None
+        return tuple(args), int(campuri[19]), ppid
+
+    def _opreste_orfan(self, pid, identitate, epoca):
+        fd = None
+        try:
+            deschide = getattr(os, 'pidfd_open', None)
+            trimite = getattr(signal, 'pidfd_send_signal', None)
+            if deschide is not None and trimite is not None:
+                try:
+                    fd = deschide(int(pid), 0)
+                except OSError as e:
+                    if e.errno not in (errno.ENOSYS, errno.EINVAL):
+                        raise
+            noua = self._identitate_orfan(pid)
+            if noua is None or noua[:2] != identitate[:2] or epoca != self._epoca_rece:
+                return
+            if fd is not None:
+                trimite(fd, 15, None, 0)
+            else:
+                # Nucleele vechi nu au pidfd: revalidare imediat inainte de kill.
+                os.kill(int(pid), 15)
+            jurnal.noteaza(self.et, 'releu orfan oprit, pid %s' % pid)
+        finally:
+            if fd is not None:
+                os.close(fd)
+
+    def _inventar_gata(self, ok, rez):
+        self._inventar = None
+        if not ok:
+            jurnal.noteaza(self.et, 'inventarul proceselor: %s' % rez)
+        asteptat, self._releu_dupa_inventar = self._releu_dupa_inventar, None
+        if (asteptat is not None and self.sesiune is not None and self.stare == 'pregatire'
+                and self.feed is not None and self.feed.get('id') == asteptat[0]):
+            self._lanseaza_releul(asteptat[1])
 
     # ------------------------------------------------------------ lista de feed-uri, tinuta in memorie
     def _semn_lista(self):
@@ -892,6 +1009,14 @@ class Controlor(object):
                 jurnal.noteaza(self.et, 'post din lista altei imagini, redat prin releul nostru: %s' % strain[:100])
                 playref, text = _ref_dupa_text(playref, strain), strain
         parti = buchete.desparte_ref(self.profil, text)
+        if not getattr(self, '_marcaj_verificat', True):
+            if parti is not None:
+                self._zap_rece = (nav, playref, text)
+                if self.stare == 'oprit':
+                    self.stare, self.mod = 'pregatire', 'zap'
+                return playref, True
+            self._zap_rece = None
+            self._prima_alegere = False
         protectie, self._protectie = self._protectie, None      # doar primul zap dupa pornirea sesiunii
         if (protectie is not None and parti is not None and buchete.cheie_ref(text) == protectie['cheie']
                 and marcaj.compat.monoton() < protectie['pana']):
@@ -1334,17 +1459,61 @@ class Controlor(object):
         except Exception:
             jurnal.eroare(self.et, 'stergerea marcajului de pornire')
 
-    def _verifica_marcajul(self):
-        """La pornirea sesiunii. Marcaj ramas si recent = enigma2 a murit cat pornea un serviciu al nostru."""
+    def _pregateste_marcajul(self):
+        """Porneste imediat citirea marcajului; firul interfetei nu atinge discul."""
+        self._marcaj_verificat = False
+        n = marcaj._urmatorul(self.profil.director)
+        if not self.fundal_rece.lanseaza(self._citeste_marcajul, self._marcaj_citit, n):
+            self._marcaj_citit(False, None)
+
+    def _citeste_marcajul(self, n):
+        # Rezervarea ordinii e facuta in firul principal, inaintea oricarei
+        # scrieri de zap. Citirea lenta nu tine zavorul numerelor FRD.
+        boot = marcaj.boot_id()
+        if not marcaj._ultimul(self.profil.director, n):
+            return None, boot, n
         m = marcaj.citeste(self.profil.director)
+        if not marcaj._ultimul(self.profil.director, n):
+            m = None
+        return m, boot, n
+
+    def _sterge_marcajul_citit(self, n):
+        # Numai dupa acceptarea rezultatului in interfata. O reinstalare
+        # inainte de callback trebuie sa poata citi inca marcajul de pe disc.
+        with marcaj._zavor_disc:
+            if marcaj._ultimul(self.profil.director, n):
+                try:
+                    os.remove(marcaj.cale(self.profil.director))
+                except OSError:
+                    pass
+
+    def _marcaj_citit(self, ok, rez):
+        self._marcaj_verificat = True
+        m, self._boot, n = rez if ok else (None, None, None)
+        if not ok:
+            jurnal.noteaza(self.et, 'marcajul de pornire nu a putut fi citit')
+        self._verifica_marcajul(m)
+        if m is not None:
+            self.fundal_rece.lanseaza(self._sterge_marcajul_citit, None, n)
+        asteptat, self._zap_rece = self._zap_rece, None
+        if asteptat is not None and self.feed is None and self.stare == 'pregatire' and self.mod == 'zap':
+            self.stare, self.mod = 'oprit', None
+        if asteptat is not None and self.sesiune is not None:
+            nav, playref, text = asteptat
+            if aceeasi_ref(nav.getCurrentlyPlayingServiceReference(), text):
+                nav.playService(playref, checkParentalControl=False, forceRestart=True)
+
+    def _verifica_marcajul(self, m):
+        """Numai aplicarea in interfata. Marcaj recent = cadere in timpul pornirii."""
         if m is None:
             return
-        marcaj.sterge(self.profil.director)
         if not marcaj.recent(m, time.time(), marcaj.compat.monoton(), self._boot):
             jurnal.noteaza(self.et, 'marcaj de pornire vechi, sters: %s' % m.get('ref'))
             return
         self._protectie = {'cheie': buchete.cheie_ref(m['ref']), 'inainte': m.get('inainte'),
                            'pana': marcaj.compat.monoton() + 300, 'ref': m['ref']}
+        if not self._prima_alegere:
+            self._protectie = None
         text_ref = compat.text_nativ(m['ref']) if compat.e_text(m['ref']) else str(m['ref'])   # 2.7: nume ne-ASCII
         nume = text_ref.split(':', 10)[-1].split(':', 1)[-1] if text_ref.count(':') > 10 else text_ref
         jurnal.noteaza(self.et, 'PROTECTIE: enigma2 a murit cat pornea %s (marcaj de acum %d s); nu il pornesc automat'
@@ -1393,7 +1562,8 @@ class Controlor(object):
         except Exception:
             jurnal.eroare(self.et, 'extensia de inregistrare (portul vechi)')
         try:
-            tine = self.tuner.tinut() or (self._prin_8001() and self.releu.ruleaza())
+            tine = (self.tuner.tinut() or (self._prin_8001() and self.releu.ruleaza())
+                    or self._pregatire_rece_pendenta())
             if tine and not self._simulare():
                 text = _ref_text(ref)
                 if '%3a//' not in text and '://' not in text:
@@ -1407,6 +1577,10 @@ class Controlor(object):
         except Exception:
             jurnal.eroare(self.et, 'extensia de inregistrare')
         return ref
+
+    def _pregatire_rece_pendenta(self):
+        return (getattr(self, '_zap_rece', None) is not None or
+                getattr(self, '_releu_dupa_inventar', None) is not None)
 
     def extensie_grup(self, nav, grup, liber, inregistrare=False):
         """Navigation.grupFaraTuner (0.7.7): niciuna dintre alternativele unui grup n-are tuner, deci zap-ul si
@@ -1436,7 +1610,8 @@ class Controlor(object):
         felul tunerului purtatorului: altfel tunerul releului nu i-ar folosi, iar canalul de pe televizor s-ar opri degeaba.
         Fara releu pornit, alternativele nici nu se citesc. -> True daca releul s-a oprit."""
         if inregistrare:
-            if not (self.tuner.tinut() or (self._prin_8001() and self.releu.ruleaza())):
+            if not (self.tuner.tinut() or (self._prin_8001() and self.releu.ruleaza())
+                    or self._pregatire_rece_pendenta()):
                 return False
         elif self.stare == 'oprit':
             return False
@@ -1532,6 +1707,7 @@ class Controlor(object):
                 and self.releu.ruleaza() and (self.tuner.prins_pe(tp) or self._prin_8001(feed)))
 
     def _pregateste(self, feed, tp, playref, mod):
+        self._cerere_purtator = None
         self._anuleaza_reluarea()
         if self.feed is not None and self.feed.get('id') != feed.get('id'):
             for abonament in self._abonamente_web:
@@ -1606,6 +1782,7 @@ class Controlor(object):
             # Amandoua merg in fundal (FRD, pachetul 2186: la felul abertis aflarea citeste tot lamedb-ul, 8-11 s pe
             # firul principal cu o lista mare); releul porneste din callback, in firul principal.
             feed_id = self.feed.get('id')
+            self._cerere_purtator = date
             if not self.fundal_disc.lanseaza(_sub_zavor, lambda ok, r: self._purtator_scris(ok, r, feed_id, date),
                                              _purtator_si_lamedb, self.lista(), self.tp, self.feed,
                                              self.feeduri_active(plus=self.feed), self.profil.tip):
@@ -1614,8 +1791,10 @@ class Controlor(object):
         self._lanseaza_releul(date)
 
     def _purtator_scris(self, ok, rez, feed_id, date):
-        if self.stare != 'pregatire' or self.feed is None or self.feed.get('id') != feed_id:
+        if (date is not getattr(self, '_cerere_purtator', None) or self.stare != 'pregatire'
+                or self.feed is None or self.feed.get('id') != feed_id):
             return
+        self._cerere_purtator = None
         purtator, r = rez if ok and isinstance(rez, tuple) and len(rez) == 2 else (False, None)
         if purtator is None:
             self._esec(_('Eroare interna.'))
@@ -1660,6 +1839,11 @@ class Controlor(object):
         self.fundal.lanseaza(fundal.cere_json, gata, self.profil.url_releu('/sunet/%s' % valoare))
 
     def _lanseaza_releul(self, date):
+        inventar = getattr(self, '_inventar', None)
+        if inventar is not None:
+            self._releu_dupa_inventar = (self.feed.get('id'), date)
+            inventar.cere_prioritate()
+            return
         if self.profil.tip == 'dab':
             date['sunet'] = self._setare_sunet()
         try:
@@ -1723,13 +1907,13 @@ class Controlor(object):
             pornit_la = getattr(self, '_releu_pornit_la', None)
             if (self.profil.tip == 't2' and self.mod == 'invata' and pornit_la is not None
                     and _monoton() - pornit_la >= CRIPTAT_DUPA_S and flux_criptat(prag=CRIPTATE_SIGUR)):
-                self._esec(_('Fluxul %s e criptat si nu se poate desface.') % (self.feed.get('nume') or self.feed.get('id')))
+                self._esec(text_flux_criptat(self.feed))
                 return
             if _monoton() > self._termen:
                 nume = self.feed.get('nume') or self.feed.get('id')
                 if self.profil.tip == 't2' and flux_criptat():
                     # datele vin, dar toate pachetele PID-ului au bitii de criptare: nu e o lipsa de semnal
-                    self._esec(_('Fluxul %s e criptat si nu se poate desface.') % nume)
+                    self._esec(text_flux_criptat(self.feed))
                     return
                 # zap prin 8001 (DAB+ asteapta aici lista posturilor, deci datele): antena nu se mai roteste (rotirea
                 # muta termenul mai sus), deci canalul se reia singur dupa o pauza
@@ -1994,7 +2178,7 @@ class Controlor(object):
                 self._criptat_spus = True
                 nume = self.feed.get('nume') or self.feed.get('id') if self.feed else ''
                 jurnal.noteaza_criptat(self.et, nume)
-                self._popup(_('Fluxul %s e criptat si nu se poate desface.') % nume)
+                self._popup(text_flux_criptat(self.feed))
             if self.stare == 'canta' and self.fundal.in_curs() == 0 and acum - self._stare_la >= PAZA_STARE_S:
                 self._stare_la = acum
                 self.fundal.lanseaza(fundal.cere_json, self._stare_paza, self.profil.url_releu('/stare'))
@@ -2343,6 +2527,9 @@ class Controlor(object):
         self._timer_oprire = None
 
     def opreste(self, motiv=''):
+        self._zap_rece = None
+        self._releu_dupa_inventar = None
+        self._cerere_purtator = None
         for abonament in self._abonamente_web:
             abonament['mesaj'] = motiv
             abonament['oprit'].set()

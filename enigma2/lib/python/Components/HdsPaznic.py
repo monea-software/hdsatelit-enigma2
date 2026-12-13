@@ -2009,8 +2009,8 @@ def scrieRandCaderi(text, cheie, cale=None, cale_semn=None):
 
 def _asteaptaFireleLaIesire():
 	"""threading._thread_shutdown cat iese enigma2 (chemat de threading._shutdown din Py_Finalize): firele non-daemon
-	asteptate cu termen (ale imaginii pana aproape de paza); cele ramase scrise si lasate. Fara fire ramase (sau la o
-	eroare inainte de hotarare), pasul de dinainte. Hotararea nu depinde de scrierea in jurnale."""
+	asteptate cu termen (ale imaginii pana aproape de paza); cele ramase scrise si lasate.
+	Hotararea nu depinde de scrierea in jurnale."""
 	# 0.7.8 (SSO): aici s-au terminat salvarile C++ (~eMain: lista de canale, ghidul); randul iesirii le masoara
 	_pasiIesire["fire"] = monotonic()
 	if _pazaFire[0] is None:
@@ -2030,9 +2030,14 @@ def _asteaptaFireleLaIesire():
 				_opkgOcupat)
 	except Exception as e:
 		_jurnal("firele la iesire: %r" % (e,))
-		return vechi()
+		ramase = []
+	# Instalarea poate avea un copil nativ fara fir Python enumerabil. Iesirea nu-i taie scrierile.
+	while _opkgOcupat():
+		time.sleep(PAS_FIRE_S)
 	if not ramase:
-		return vechi()
+		# _thread.start_joinable_thread poate crea fire care nu apar in threading.enumerate().
+		# Dupa asteptarea cu termen nu revenim la _thread_shutdown, care le-ar astepta fara termen.
+		return None
 	try:
 		cheie, text = textFireRamase(ramase)
 		jurnalPaznic(text)

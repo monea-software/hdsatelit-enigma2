@@ -36,6 +36,11 @@ AJUTOR = "hdsatelit-ajutor"
 # recunoasterea textului: programul (cu tesseract si leptonica, ca dependinte) si modelele celor 8 limbi
 OCR = ("hds-ocr", "hds-ocr-modele-lista")
 _MODELE_OCR = set()
+# SUB0512A (05.12.2026): traducerea subtitrarilor pe receptor (Components/HdsTraducereLocala.cereModel): procesul
+# hds-traducator si modelul OPUS-MT al limbii omului, cerute numai cand omul a ales serviciul „Pe receptor”; ~80 MB pe
+# model, deci pe stick cand nu incap in memoria interna (ca navigatorul)
+_TRADUCERE_LOCALA = set()
+_PACHET_TRADUCERE = re.compile(r"^(?:hds-traducator|hds-traducere-model-[a-z]{2}-[a-z]{2})\Z")
 BINAR_OCR = "usr/bin/hds-ocr"
 # navigatorul web (NVM, 0.7.7; Eduard 15.11.2026 23:10-23:12: navigatorul si pe Vu+ Solo SE si pe celelalte receptoare MIPS):
 # pe receptoarele unde nu e in imagine (memoria interna mica: Solo SE, Solo2, Zero, Zgemma Star S) omul il cere din meniul
@@ -251,8 +256,9 @@ def lipsa(rad="/", limba=None, ocr=False, navigator=False):
 	nav = [n for n in NAVIGATOR if n not in inst] if navigator and navigatorLipsa(rad) else []
 	ocr_lipsa = [n for n in OCR if n not in inst] if (
 		ocr and not os.access(_c(rad, BINAR_OCR), os.X_OK) and not _peStick(rad)) else []
+	trad = [n for n in _TRADUCERE_LOCALA if n not in inst]
 	if not _LIMBA.fullmatch(limba):
-		return sorted(set(nav + ocr_lipsa))
+		return sorted(set(nav + ocr_lipsa + trad))
 	cod = _cod(limba)
 	po = PREFIX_PO + cod
 	automata = _politica().optiuni(rad)["hds_limbi_feed"]
@@ -268,7 +274,7 @@ def lipsa(rad="/", limba=None, ocr=False, navigator=False):
 	# UNI0212B: modelele OCR cerute separat (ocr adevarat) raman, ca in unire-083; LMB1 nu le cere la schimbarea limbii
 	if ocr:
 		rez += [n for n in _MODELE_OCR if n not in inst]
-	return sorted(set(rez + nav))
+	return sorted(set(rez + nav + trad))
 
 
 def _oricare(nume):
@@ -371,7 +377,23 @@ def _desfacut(strofa, marime):
 		return LOC_FACTOR * marime
 
 
-def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False, verifica_feed=None):
+def _cacheStick(rad, pe_stick):
+	"""Tine directorul destinatiei deschis: scoaterea stickului nu redirectioneaza descarcarea in flash."""
+	S = _stick()
+	if S.destinatieGata(rad):
+		raise OSError('stocarea externa nu mai este montata')
+	cale = _c(rad, pe_stick.lstrip('/'))
+	fd = os.open(cale, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+	try:
+		if S.destinatieGata(rad) or os.fstat(fd).st_dev != os.stat(cale).st_dev:
+			raise OSError('stocarea externa s-a schimbat')
+		return '/proc/%d/fd/%d/hds-cache-completari' % (os.getpid(), fd), fd
+	except Exception:
+		os.close(fd)
+		raise
+
+
+def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False, verifica_feed=None, destinatie_stick=False):
 	"""Aceeasi semnatura si aceleasi fisiere verificate ca la actualizari, cu dependintele din indexurile semnate.
 	Intoarce {"puse": [...], "finale": [...] (nu se mai incearca pana la pornirea urmatoare), "amanat": True cand
 	merita reincercat (fara retea, opkg ocupat), "loc": (trebuie, liber) in octeti cand n-a incaput, "stick": motivul
@@ -381,6 +403,12 @@ def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False, verifica_feed=None
 	pachetul cerut nu face nimic final: pachetele asteapta internetul sau alt stick.
 	reinstaleaza=True reface fisiere sterse chiar daca versiunea figureaza deja in opkg; toate verificarile raman."""
 	rez = {"puse": [], "finale": [], "amanat": False, "loc": None, "stick": None}
+	if not destinatie_stick:
+		try:
+			from Components.HdsCompletariAutomate import pachete as completariAutomate
+			destinatie_stick = bool(set(pachete) & set(completariAutomate(rad)))
+		except ImportError:
+			pass
 
 	def final(nume):
 		rez["finale"] = sorted(set(rez["finale"]) | set(nume))
@@ -419,6 +447,7 @@ def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False, verifica_feed=None
 		return amanat()
 	dosar = _c(rad, "tmp/hds-limba-restaurare")
 	stick = None
+	cache_fd = None
 	try:
 		adresa = A.adresa_stare(canal, baza).rsplit("/", 1)[0]
 		deschide = None
@@ -472,6 +501,8 @@ def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False, verifica_feed=None
 				rez["stick"] = "fișierul nu are pachetele cerute"
 			return rez
 		inst = dict(A.instalate(rad, pc))
+		if destinatie_stick:
+			inst.update(_stick().instalate(rad))
 		if verifica_feed is not None and not verifica_feed(feed, inst, A):
 			return refuzat('setul de pachete cerut nu este complet in feed')
 		if reinstaleaza:
@@ -491,26 +522,47 @@ def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False, verifica_feed=None
 			{"server": server, "pachete": plan})
 		if eroare or A.pachete_straine(intrari, pc.arhitecturi):
 			return refuzat(eroare or "pachete pentru alt model")
+		if destinatie_stick and any(_stick().numaiIntern(x['nume']) for x in intrari):
+			# Driverele si firmware-ul trebuie sa existe inaintea montarii stocarii externe.
+			return refuzat('dependinta necesara in memoria interna')
 		nevoie = sum(_desfacut(feed.get(x["nume"]) or {}, x["marime"]) for x in intrari) + LOC_REZERVA
+		if destinatie_stick:
+			nevoie += sum(x['marime'] for x in intrari)
 		liber = A.loc_liber(rad or "/")
 		# NAV8 (0.8.0): navigatorul care nu incape in memoria interna merge pe stick sau pe discul USB (opkg -d, apoi
 		# legaturile din /usr spre stick); acolo se socoteste si locul
 		S = _stick()
 		pe_stick = None
-		if any(n in NAVIGATOR for n in pachete):
-			loc = S.planLoc(max(nevoie - LOC_REZERVA, NAVIGATOR_NEVOIE), rad)
+		if destinatie_stick or any(n in NAVIGATOR or n in _TRADUCERE_LOCALA for n in pachete):
+			if destinatie_stick:
+				# Lista scoasa din imagine pentru loc merge exclusiv pe stick, chiar daca flash-ul pare liber.
+				loc = S.planLoc(nevoie - LOC_REZERVA, rad, liber_intern=0)
+			else:
+				minim = NAVIGATOR_NEVOIE if any(n in NAVIGATOR for n in pachete) else 0
+				loc = S.planLoc(max(nevoie - LOC_REZERVA, minim), rad)
 			if loc["unde"] == S.STICK:
 				ok, pe_stick = S.leaga(loc["punct"], rad)
 				if not ok:
 					rez["loc"] = (nevoie, liber or 0)
-					return final(pachete)
+					return amanat() if destinatie_stick else final(pachete)
 				liber = S.liberMib(_c(rad, pe_stick.lstrip("/"))) * 1024 * 1024
+			elif destinatie_stick:
+				rez['asteapta_stick'] = True
+				return amanat()
 			elif loc["unde"] in (S.STICK_LIPSA, S.FARA_STICK) and S.idLegat(rad):
 				rez["loc"] = (nevoie, liber or 0)
 				return final(pachete)
 		if liber is not None and liber < nevoie:
 			rez["loc"] = (nevoie, liber)
+			if destinatie_stick:
+				rez['asteapta_stick'] = True
+				return amanat()
 			return final(pachete)
+		if destinatie_stick:
+			try:
+				dosar, cache_fd = _cacheStick(rad, pe_stick)
+			except OSError:
+				return amanat()
 		cai, eroare = A.descarca_pachete(intrari, adresa, credentiale, dosar, deschide)
 		if eroare:
 			if stick:
@@ -542,6 +594,8 @@ def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False, verifica_feed=None
 		return final([n for n in pachete if n not in dupa])
 	finally:
 		A.goleste_dosarul(dosar)
+		if cache_fd is not None:
+			os.close(cache_fd)
 		P.elibereazaOperatia(lacat)
 		if stick is not None:
 			stick.inchide()
@@ -695,6 +749,11 @@ def _probabilLipsa(limba, ocr, rad="/", navigator=False):
 			_c(rad, "usr/share/hds-ocr/tessdata/" + n[len("hds-ocr-modele-"):].replace("-", "_") + ".traineddata"))]
 	if navigator and navigatorLipsa(rad) and not (set(NAVIGATOR) & _FINALE):
 		rez += list(NAVIGATOR)
+	for n in _TRADUCERE_LOCALA:
+		fisier = "usr/bin/hds-traducator" if n == "hds-traducator" else \
+			"usr/share/hds-traducere/" + n[len("hds-traducere-model-"):] + "/model.bin"
+		if n not in _FINALE and not os.path.isfile(_c(rad, fisier)):
+			rez.append(n)
 	return rez
 
 
@@ -899,6 +958,8 @@ def porneste(session=None, rezultat_copie=None):
 	# NAND mic: setul FFmpeg complet vine prin acelasi instalator semnat.
 	from Components import HdsCodecuriFeed
 	HdsCodecuriFeed.porneste()
+	from Components import HdsCompletariAutomate
+	HdsCompletariAutomate.porneste()
 
 
 def cereAcum(session=None, spus=False):
@@ -929,6 +990,19 @@ def cereModelOcr(model):
 		return False
 	_MODELE_OCR.add(pachet)
 	_CERERI["ocr"] = True
+	_porneste_sau_grabeste()
+	return True
+
+
+def cereTraducereLocala(pachete):
+	"""Omul a ales traducerea subtitrarilor pe receptor: procesul si modelul limbii lui din feedul semnat, cu socoteala
+	locului (stick cand nu incap), fara alta intrebare. Deduplicat; un refuz ramane pana la pornirea urmatoare.
+	True daca s-a cerut ceva nou."""
+	noi = [n for n in pachete if isinstance(n, str) and _PACHET_TRADUCERE.fullmatch(n)
+		and n not in _TRADUCERE_LOCALA and n not in _FINALE]
+	if not noi:
+		return False
+	_TRADUCERE_LOCALA.update(noi)
 	_porneste_sau_grabeste()
 	return True
 
@@ -1111,6 +1185,8 @@ def stickMontat():
 	"""dupa montare: daca stickul are fisierul de completari, limba (si ce mai lipseste) si driverul stickului Wi-Fi"""
 	# NAV8: stickul cu aplicatii (navigatorul) pus la loc, oriunde l-a montat sistemul: legaturile duc iar la el
 	_stick().repara()
+	from Components import HdsCompletariAutomate
+	HdsCompletariAutomate.stickMontat()
 	# NAV10: un stick ext4 pus pe un receptor fara navigator (Solo SE V1): navigatorul se instaleaza singur pe el
 	navigatorAutomat(grabeste=True)
 	gasit = bool(candidatiStick())

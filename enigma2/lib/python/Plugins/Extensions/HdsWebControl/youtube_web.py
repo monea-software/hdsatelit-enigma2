@@ -18,6 +18,8 @@ import re
 
 
 def _t(text):
+	if not text:
+		return ""
 	try:
 		return _(text)
 	except NameError:
@@ -26,6 +28,15 @@ def _t(text):
 
 def N_(text):
 	return text
+
+
+def _account_state(state):
+	state = dict(state)
+	for key in ("message", "limitations"):
+		state[key] = _t(state.get(key) or "")
+	for key in ("steps", "page_steps"):
+		state[key] = [_t(text) for text in state.get(key, [])]
+	return state
 
 
 _ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
@@ -92,9 +103,10 @@ def liste(fel, q="", id_="", cont="", capat="browse", Y=None, yt=None, fila="vid
 		e, c, capat = yt.stare.vazute(), None, "browse"
 	elif fel == "coada":
 		e, c, capat = yt.stare.coada(), None, "browse"
-	elif fel in ("subscriptions", "my-playlists"):
+	elif fel in ("subscriptions", "my-playlists", "account-history", "watch-later"):
 		from Components.HdsYouTubeCont import account
-		e, c = account().lista("subscriptions" if fel == "subscriptions" else "playlists")
+		e, c = account().lista({"subscriptions":"subscriptions", "my-playlists":"playlists",
+			"account-history":"history", "watch-later":"watch-later"}[fel])
 		capat = "browse"
 	elif fel == "canal" and _ID_LISTA.match(id_):
 		if fila not in ("videos", "playlists", "streams"):
@@ -163,7 +175,7 @@ def rute(baza, resource):
 	class AccountResource(baza):
 		def render_GET(self, request):
 			from Components.HdsYouTubeCont import account
-			return self._raspunde(request, {"result":True, "account":account().status()})
+			return self._raspunde(request, {"result":True, "account":_account_state(account().status())})
 
 		def render_POST(self, request):
 			from twisted.internet.threads import deferToThread
@@ -176,7 +188,7 @@ def rute(baza, resource):
 			request.notifyFinish().addErrback(lambda error:closed.__setitem__(0,True))
 			def work():
 				try:
-					return {"result":True, "account":getattr(account(),action)()}
+					return {"result":True, "account":_account_state(getattr(account(),action)())}
 				except Error as error:
 					return {"result":False,"message":_t(str(error))}
 			def done(result):
@@ -294,7 +306,11 @@ h1{font-size:1.6rem;margin:0 0 6px;}
 .bara{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px;}
 button{font:inherit;color:var(--text);background:var(--panou);border:1px solid var(--bordura);border-radius:8px;
  padding:8px 14px;min-height:44px;cursor:pointer;}
-button.ales{background:#c4302b;border-color:#c4302b;color:#fff;}
+button.ales{background:var(--panou);border-color:var(--accent);box-shadow:inset 0 -3px var(--accent);color:var(--text);}
+.bara button.ales:focus,.bara button.ales:hover{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:none;}
+#googlePanel{border:1px solid var(--bordura);border-radius:8px;padding:14px;margin:0 0 14px;}
+#googleConnect{margin:0 0 14px;background:var(--accent);color:#fff;}
+.cont-icon{width:1.1em;height:1.1em;vertical-align:middle;fill:currentColor;}
 button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px;}
 form{display:flex;gap:8px;margin:0 0 12px;}
 input[type=search]{flex:1;font:inherit;color:var(--text);background:var(--panou);border:1px solid var(--bordura);border-radius:8px;padding:8px 12px;min-height:44px;}
@@ -328,9 +344,11 @@ input[type=search]{flex:1;font:inherit;color:var(--text);background:var(--panou)
 <body>
 <main id="yt">
 <h1>YouTube</h1>
-<p class="intro">Cauți aici și pornești filmul pe televizor. Fără cont.</p>
+<p class="intro">Cauți aici și pornești filmul pe receptor. Poți conecta contul Google cu un cod.</p>
+<button type="button" id="googleConnect">Conectează contul Google</button>
 <div class="bara">
 <button type="button" data-fel="acasa" class="ales">Acasă</button>
+<button type="button" id="contulMeu"><svg class="cont-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 22v-4a8 8 0 0 1 16 0v4z"/></svg> Contul meu</button>
 <button type="button" data-fel="muzica">Muzică</button>
 <button type="button" data-fel="jocuri">Jocuri</button>
 <button type="button" data-fel="stiri">Știri</button>
@@ -340,23 +358,31 @@ input[type=search]{flex:1;font:inherit;color:var(--text);background:var(--panou)
 <button type="button" data-fel="cauta">Caută</button>
 <button type="button" data-fel="vazute">Văzute</button>
 <button type="button" data-fel="coada">Queue</button>
-<button type="button" data-fel="subscriptions">Subscriptions</button>
-<button type="button" data-fel="my-playlists">My playlists</button>
 <button type="button" id="redaCoada">Play queue</button>
 <button type="button" id="golesteCoada">Clear queue</button>
 <button type="button" id="stergeVazute">Clear watched videos</button>
 </div>
+<div class="bara" id="googleTabs" hidden>
+<button type="button" data-fel="subscriptions">Abonamente</button>
+<button type="button" data-fel="account-history">Istoricul contului</button>
+<button type="button" data-fel="watch-later">Vizionez mai târziu</button>
+<button type="button" data-fel="my-playlists">Playlisturile mele</button>
+</div>
+<section id="googlePanel" hidden aria-label="Contul meu">
+<p id="googleState" dir="auto" role="status" aria-live="polite"></p><div id="googleSteps" dir="auto"></div><p><a id="googleUrl" target="_blank" rel="noopener noreferrer"></a> <strong id="googleCode"></strong></p>
+<button type="button" id="googleLink" disabled>Conectează contul Google</button><button type="button" id="googleDisconnect" disabled>Disconnect</button>
+<canvas id="googleQr" width="264" height="264" hidden aria-label="Cod QR pentru conectarea Google"></canvas>
+<p id="googleLimits"></p>
+</section>
 <form id="forma" hidden><input type="search" id="q" placeholder="Ce cauți pe YouTube?" aria-label="Ce cauți pe YouTube?"><button type="submit">Caută</button></form>
 <div class="cautari" id="cautari"></div>
 <div class="stare" id="stare" role="status" aria-live="polite" hidden></div>
 <h2 id="titlu"></h2>
 <p><a href="/tracks">Audio and subtitles</a></p>
 <details><summary>Google account</summary>
-<p id="googleState"></p><p><a id="googleUrl" target="_blank" rel="noopener noreferrer"></a> <strong id="googleCode"></strong></p>
-<button type="button" id="googleLink">Link account</button><button type="button" id="googleDisconnect">Disconnect</button>
-<p id="googleLimits"></p>
+<button type="button" id="googleUnlink" disabled>Deconectează contul nativ</button>
 <p>Pagina oficială folosește contul conectat în navigatorul receptorului.</p>
-<button type="button" data-cont="account">Deschide contul în pagina YouTube</button>
+<button type="button" data-cont="account" style="background:#185db0;color:white">Deschide contul în pagina YouTube</button>
 <button type="button" data-cont="home">Recomandările contului</button>
 <button type="button" data-cont="history">Istoricul contului</button>
 <button type="button" data-cont="watch-later">Vizionează mai târziu</button>
@@ -381,7 +407,8 @@ async function cere(cale,post){
  return d;
 }
 function eroare(e){return e&&e.message&&e.name!=="TypeError"?e.message:"Receptorul nu răspunde. Verifică legătura și încearcă din nou.";}
-var googleTimer,googleLinked=false;
+var googleTimer,googleLinked=false,googleAccount=null,googleBusy=false,googleWaiting=false,chosenTab=null,chosenMainTab=null;
+var ACCOUNT_KINDS=["subscriptions","my-playlists","account-history","watch-later"];
 var CONT_PAGINA=false;
 async function deschideCont(action,id){
  try{var d=await cere("/api/youtube-account-page?action="+encodeURIComponent(action)+"&id="+encodeURIComponent(id||""),true);mesaj(d.message,false);}
@@ -389,15 +416,37 @@ async function deschideCont(action,id){
 }
 document.querySelectorAll("button[data-cont]").forEach(function(b){b.addEventListener("click",function(){deschideCont(b.getAttribute("data-cont"));});});
 function googleState(d){
- var a=d.account;el("googleState").textContent=a.message||(a.linked?"Google account linked.":"No Google account is linked.");
- el("googleCode").textContent=a.code;el("googleUrl").textContent=a.url;
- if(a.url){el("googleUrl").href=a.url;}else{el("googleUrl").removeAttribute("href");}
- el("googleLimits").textContent=a.limitations;googleLinked=!!a.linked;el("googleLink").disabled=googleLinked&&!(typeof CONT_PAGINA!=="undefined"&&CONT_PAGINA);
- clearTimeout(googleTimer);if(a.pending){googleTimer=setTimeout(function(){googleAction("poll");},Math.max(1000,(a.poll_after||0)*1000));}
+ var a=d.account,wasLinked=googleLinked;googleAccount=a;googleLinked=!!a.linked;
+ el("googleConnect").hidden=googleLinked;el("googleTabs").hidden=!googleLinked;
+ el("googleUnlink").disabled=!googleLinked;
+ el("googleState").textContent=a.message||(a.linked?"Google account linked.":"No Google account is linked.");
+ var steps=a.pending?["Pe telefon deschide google.com/device și scrie codul afișat.","Alege contul Google și confirmă. Abonamentele apar automat pe receptor."]:a.steps;el("googleSteps").textContent="";
+ (steps||[]).forEach(function(t){var li=document.createElement("p");li.dir="auto";li.textContent=t;el("googleSteps").appendChild(li);});
+ var pending=!!(a.pending&&a.seconds>0);
+ el("googleCode").textContent=pending?a.code:"";el("googleUrl").textContent=pending?a.url:"";
+ if(pending&&a.url){el("googleUrl").href=a.url;}else{el("googleUrl").removeAttribute("href");}
+ var qr=el("googleQr"),matrix=pending?a.qr:null;qr.hidden=!(matrix&&matrix.length);
+ if(!qr.hidden){var ctx=qr.getContext("2d"),step=Math.floor(qr.width/(matrix.length+8));ctx.fillStyle="white";ctx.fillRect(0,0,qr.width,qr.height);ctx.fillStyle="black";
+ matrix.forEach(function(row,y){row.forEach(function(v,x){if(v){ctx.fillRect((x+4)*step,(y+4)*step,step,step);}});});}
+ el("googleLimits").textContent=a.limitations||"";
+ el("googleLink").disabled=googleBusy||!a.client_available||a.linked||a.pending;
+ el("googleDisconnect").disabled=!a.linked&&!a.pending;
+ clearTimeout(googleTimer);if(pending){googleTimer=setTimeout(function(){googleAction("poll");},Math.max(1000,Math.min(a.seconds,a.poll_after||1)*1000));}
+ if(pending){googleWaiting=true;el("googlePanel").hidden=false;}
+ if(googleLinked&&!wasLinked&&googleWaiting){googleWaiting=false;el("googlePanel").hidden=true;alegeFila(document.querySelector('[data-fel="subscriptions"]'));}
 }
-async function googleAction(action){try{googleState(await cere("/api/youtube-account?action="+action,true));if(action==="disconnect"){incarca("acasa","","","Acasă");}}catch(e){mesaj(eroare(e),true);}}
-el("googleLink").addEventListener("click",function(){if(CONT_PAGINA){deschideCont("account");}else{googleAction("start");}});
-el("googleDisconnect").addEventListener("click",function(){if(CONT_PAGINA){deschideCont("disconnect");}else{googleAction("disconnect");}});
+async function googleAction(action){
+ if(googleBusy){return;}googleBusy=true;el("googleLink").disabled=true;el("googleConnect").disabled=true;
+ try{var d=await cere("/api/youtube-account?action="+action,true);googleBusy=false;googleState(d);if(action==="disconnect"){googleWaiting=false;el("googlePanel").hidden=true;alegeFila(document.querySelector('[data-fel="acasa"]'));}}
+ catch(e){mesaj(eroare(e),true);googleBusy=false;try{googleState(await cere("/api/youtube-account"));}catch(ignore){el("googleLink").disabled=false;}}
+ finally{googleBusy=false;el("googleConnect").disabled=false;}
+}
+function conecteazaGoogle(){googleWaiting=true;el("googlePanel").hidden=false;googleAction("start");}
+el("googleConnect").addEventListener("click",conecteazaGoogle);
+el("contulMeu").addEventListener("click",function(){if(googleLinked){alegeFila(document.querySelector('[data-fel="subscriptions"]'));}else{conecteazaGoogle();}});
+el("googleLink").addEventListener("click",conecteazaGoogle);
+el("googleDisconnect").addEventListener("click",function(){googleAction("disconnect");});
+el("googleUnlink").addEventListener("click",function(){googleAction("disconnect");});
 cere("/api/youtube-account").then(googleState).catch(function(){});
 function buton(text,f){var b=document.createElement("button");b.type="button";b.textContent=text;b.addEventListener("click",f);return b;}
 function card(e){
@@ -452,22 +501,28 @@ function arata(d,titlu,adauga){
  if(FEL==="cauta"){(d.cautari||[]).forEach(function(t){cs.appendChild(buton(t,function(){el("q").value=t;incarca("cauta",t);}));});}
 }
 async function incarca(fel,q,id,titlu,fila){
- if(CONT_PAGINA&&(fel==="subscriptions"||fel==="my-playlists")){await deschideCont(fel==="subscriptions"?"subscriptions":"playlists");return;}
+ if(ACCOUNT_KINDS.indexOf(fel)>=0&&!googleLinked){conecteazaGoogle();return;}
  var generation=++LIST_GEN;
  mesaj("Se încarcă...",false);
  try{var d=await cere("/api/youtube?fel="+fel+"&q="+encodeURIComponent(q||"")+"&id="+encodeURIComponent(id||"")+"&fila="+encodeURIComponent(fila||"videos"));if(generation===LIST_GEN){arata(d,titlu||(q?"Caută: "+q:""));}}
  catch(e){mesaj(eroare(e),true);}
 }
 function deschide(fel,q,id,titlu,fila){incarca(fel,q,id,titlu,fila);}
-document.querySelectorAll(".bara button[data-fel]").forEach(function(b){b.addEventListener("click",function(){
+function alegeFila(b){
+ if(!b){return;}
  FEL=b.getAttribute("data-fel");
- document.querySelectorAll(".bara button[data-fel]").forEach(function(x){x.className=x===b?"ales":"";});
+ if(chosenTab&&chosenTab!==b){chosenTab.classList.remove("ales");chosenTab.setAttribute("aria-selected","false");}
+ b.classList.add("ales");b.setAttribute("aria-selected","true");chosenTab=b;
+ var main=ACCOUNT_KINDS.indexOf(FEL)>=0?el("contulMeu"):b;
+ if(chosenMainTab&&chosenMainTab!==main){chosenMainTab.classList.remove("ales");}
+ main.classList.add("ales");chosenMainTab=main;
  el("forma").hidden=!(FEL==="cauta"||FEL==="live");
  if(FEL!=="cauta"&&FEL!=="live"){el("q").value="";}
  el("lista").textContent="";el("titlu").textContent="";el("mai").hidden=true;
  if(FEL==="cauta"||FEL==="live"){el("q").focus();}
  incarca(FEL,el("q").value,"",b.textContent);
-});});
+}
+document.querySelectorAll(".bara button[data-fel]").forEach(function(b){if(b.classList.contains("ales")){chosenTab=chosenMainTab=b;}b.addEventListener("click",function(){alegeFila(b);});});
 el("forma").addEventListener("submit",function(ev){ev.preventDefault();var q=el("q").value.trim();if(q){incarca(FEL,q);}});
 el("mai").addEventListener("click",async function(){
  if(!CONT){return;}
@@ -475,8 +530,7 @@ el("mai").addEventListener("click",async function(){
  try{var d=await cere("/api/youtube?cont="+encodeURIComponent(CONT)+"&capat="+CAPAT);if(generation===LIST_GEN){arata(d,el("titlu").textContent,true);}}catch(e){mesaj(eroare(e),true);}
 });
 function setari(d){
- el("googleLink").disabled=googleLinked&&!(d.setari.cont_pagina&&d.setari.cont_pagina.valoare==="da");
- CONT_PAGINA=!!(d.setari.cont_pagina&&d.setari.cont_pagina.valoare==="da");["calitate","deschide","tara","aspect","date_bara","redare_auto","urmeaza","repetare","amestecare","subtitrari","piste_audio","multicanal","formate_avansate","hdr","cont_pagina","bara_completa"].forEach(function(k){if(!d.setari[k]){return;}var s=el(k);s.textContent="";d.setari[k].alegeri.forEach(function(a){var o=document.createElement("option");o.value=a[0];o.textContent=a[1];o.selected=a[0]===d.setari[k].valoare;s.appendChild(o);});});}
+ CONT_PAGINA=!!(d.setari.cont_pagina&&d.setari.cont_pagina.valoare==="da");["calitate","deschide","tara","aspect","date_bara","redare_auto","urmeaza","repetare","amestecare","subtitrari","piste_audio","multicanal","formate_avansate","hdr","cont_pagina","bara_completa"].forEach(function(k){if(!d.setari[k]){return;}var s=el(k);s.textContent="";d.setari[k].alegeri.forEach(function(a){var o=document.createElement("option");o.value=a[0];o.textContent=a[1];o.selected=a[0]===d.setari[k].valoare;s.appendChild(o);});});if(typeof googleAccount!=="undefined"&&googleAccount){googleState({account:googleAccount});}}
 ["calitate","deschide","tara","aspect","date_bara","redare_auto","urmeaza","repetare","amestecare","subtitrari","piste_audio","multicanal","formate_avansate","hdr","cont_pagina","bara_completa"].forEach(function(k){el(k).addEventListener("change",async function(){try{setari(await cere("/api/youtube-settings?"+k+"="+encodeURIComponent(el(k).value),true));mesaj("Setarea s-a salvat.",false);}catch(e){mesaj(eroare(e),true);}});});
 cere("/api/youtube-settings").then(setari).catch(function(){});
 incarca("acasa","","","Acasă");
@@ -486,22 +540,27 @@ incarca("acasa","","","Acasă");
 
 
 TEXTE_PAGINA = {"html": (
+ N_('Contul meu'), N_('Conectează contul Google'), N_('Abonamente'), N_('Playlisturile mele'), N_('Deconectează contul nativ'),
  N_('A doua bară cu toate componentele imaginii'),
  N_('Pentru cont folosește pagina YouTube'), N_('Deschide contul în pagina YouTube'),
  N_('Recomandările contului'), N_('Istoricul contului'), N_('Vizionează mai târziu'),
  N_('Disconnect pagina contului YouTube'), N_('Deschide clipul în pagina contului YouTube'),
  N_('Pagina oficială folosește contul conectat în navigatorul receptorului.'),
- N_('Google account'), N_('Link account'), N_('Disconnect'), N_('Subscriptions'), N_('My playlists'),
+ N_('Google account'), N_('Disconnect'),
+ N_('Istoricul contului'), N_('Vizionez mai târziu'), N_('Cod QR pentru conectarea Google'),
  N_('Multichannel sound (5.1, next video)'), N_('Hardware VP9/AV1 (next video)'), N_('HDR on supported hardware (next video)'),
  N_('Additional audio tracks (next video)'),
  N_('Subtitles'), N_('Audio and subtitles'),
  N_('Queue'), N_('Play queue'), N_('Clear queue'), N_('Clear watched videos'), N_('Repeat'), N_('Shuffle'),
  N_("YouTube"),
- N_("Cauți aici și pornești filmul pe televizor. Fără cont."),
+ N_("Cauți aici și pornești filmul pe receptor. Poți conecta contul Google cu un cod."),
  N_("Acasă"), N_("Caută"), N_("În direct"), N_("Văzute"), N_("Ce cauți pe YouTube?"), N_("Mai multe"),
  N_("Calitatea"), N_("YouTube din Aplicații"), N_("Muzică"), N_("Jocuri"), N_("Știri"), N_("Sport"),
  N_("Podcasturi"), N_("Țara"), N_("Aspect"), N_("Datele detaliate în bara de redare"), N_("Redare automată"), N_("Anunțul clipului următor"),
  ), "js": (
+ N_('Pe telefon deschide google.com/device și scrie codul afișat.'),
+ N_('Alege contul Google și confirmă. Abonamentele apar automat pe receptor.'),
+ N_('Deschide contul în pagina YouTube'),
  N_('Google account linked.'), N_('No Google account is linked.'),
  N_('Videos'), N_('Playlists'), N_('Live streams'),
  N_('Queue'), N_('Add to queue'), N_('Remove from queue'), N_('Play all'),

@@ -245,6 +245,15 @@ def stare(cale=None):
 	return copy.deepcopy(_dateCititor(cale or CALE_STARE))
 
 
+def aplicatiiHbbtv(sursa, cale=None):
+	"""Numai adresele aplicatiei canalului cerut, fara copierea tuturor canalelor la fiecare eveniment TV."""
+	stare = _dateCititor(cale or CALE_STARE)
+	legaturi = stare.get("hbbtv", {})
+	urluri = legaturi.get(sursa, []) if isinstance(legaturi, dict) else []
+	# O lista noua: apelantul nu poate modifica fotografia comuna a cititorilor.
+	return list(urluri[:8]) if isinstance(urluri, list) else []
+
+
 def canale(cale=None):
 	return copy.deepcopy(_dateCititor(cale or CALE_STARE).get("canale") or [])
 

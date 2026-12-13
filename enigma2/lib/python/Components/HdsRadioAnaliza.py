@@ -33,6 +33,7 @@
 
 import math
 import os
+import platform
 import re
 import struct
 import threading
@@ -41,12 +42,28 @@ from collections import deque
 
 # ---------------------------------------------------------------- API-ul Linux DVB (linux/dvb/dmx.h)
 
-_IOC_NONE = 0
-_IOC_WRITE = 1
+def _abi_ioctl():
+	"""Familia procesului, nu a nucleului (un proces pe 32 biti poate rula pe unul de 64)."""
+	try:
+		with open("/proc/self/exe", "rb") as f:
+			h = f.read(20)
+		if len(h) == 20 and h[:4] == b"\x7fELF" and h[4] in (1, 2) and h[5] in (1, 2):
+			masina = struct.unpack(("<" if h[5] == 1 else ">") + "H", h[18:20])[0]
+			# e_machine din linux/elf-em.h: SPARC, MIPS, SPARC32PLUS, PPC, PPC64, SPARCV9, Alpha.
+			return masina in (2, 8, 18, 20, 21, 43, 0x9026)
+	except (IOError, OSError):
+		pass
+	return platform.machine().lower().startswith(("mips", "ppc", "powerpc", "sparc", "alpha"))
+
+
+# Linux UAPI asm-generic/ioctl.h si exceptiile familiilor de mai sus. SPARC suprapune
+# bitul NONE cu al 14-lea bit de marime; constructorul nu trunchiaza campul de marime.
+_IOC_SIZEBITS, _IOC_DIRBITS, _IOC_NONE, _IOC_READ, _IOC_WRITE = (
+	(13, 3, 1, 2, 4) if _abi_ioctl() else (14, 2, 0, 2, 1))
 
 
 def _IOC(directie, tip, nr, marime):
-	return (directie << 30) | (marime << 16) | (ord(tip) << 8) | nr
+	return (directie << (16 + _IOC_SIZEBITS)) | (marime << 16) | (ord(tip) << 8) | nr
 
 
 # struct dmx_pes_filter_params { __u16 pid; enum input; enum output; enum pes_type; __u32 flags; }: 20 de octeti,

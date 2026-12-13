@@ -269,6 +269,14 @@ def aplica(g):
 			g[nume] = valoare
 			puse.append(nume)
 
+	widget = g.get("eWidget")
+	if widget is not None:
+		for name in ("GRADIENT_OFF", "GRADIENT_VERTICAL", "GRADIENT_HORIZONTAL",
+			"RADIUS_TOP_LEFT", "RADIUS_TOP_RIGHT", "RADIUS_TOP", "RADIUS_BOTTOM_LEFT",
+			"RADIUS_BOTTOM_RIGHT", "RADIUS_BOTTOM", "RADIUS_LEFT", "RADIUS_RIGHT", "RADIUS_ALL"):
+			if hasattr(widget, name):
+				pune(name, getattr(widget, name))
+
 	pune("eAVControl", _faAVControl(g))
 	versiune = g.get("getEnigmaVersionString")
 	pune("getE2Rev", (lambda: versiune()) if versiune else (lambda: ""))

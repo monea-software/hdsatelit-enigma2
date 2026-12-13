@@ -12,6 +12,8 @@ memoria pozelor si a filmelor. Monea Software pentru HD Satelit. Detalii si dova
 STADIU-PROIECT-IMAGINE.md, sectiunea 21.09.2026; paza rutei: securitate-showiframe/REPARARE.md (L1, L3)."
 LICENSE = "CLOSED"
 PV = "0.1.0"
+# JRK1012A: rapoartele fatale cu simbolul DVB sunt recunoscute si cand modulul placii are alt nume.
+PR:append = ".jrk1012a1"
 # r1 (24.09.2026): nivelul 4, paza rutei hds-netguard
 # r2: nivelul 3 nu mai reporneste interfata numai pe tacerea web: bataia enigma2
 # (Components/HdsPaznic.py, /var/run/hds-paznic.bataie, ceas monoton) si semnul „ocupat” (scanare, citirea pistelor,
@@ -124,7 +126,7 @@ PV = "0.1.0"
 # Fara importuri noi.
 # r31.teh1.tdn1 (02.12.2026, UNI0212B, unirea rundei 6): r31 TEH0212B peste r30.tdn0212f.prf1 (TDN0212F, PRF0212A, TDN1811,
 # AVH0112A), toate schimbarile impreuna; PR peste r31.teh1 si peste r30.tdn0212f.prf1.
-PR = "r31.teh1.tdn1"
+PR = "r31.teh1.tdn1.spf1"
 
 SRC_URI = "file://hds-watchdog.py file://hds-servicii-pregateste file://hds-oprire-paza"
 S = "${UNPACKDIR}"

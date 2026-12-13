@@ -322,7 +322,10 @@ def sursa(sursa_id, surse=None):
 
 def citesteCanale(sursa_id):
 	"""[[cheie, nume, grupa, adresa], ...], [] fara fisier."""
-	return canaleDinOcteti(octetiCanale(sursa_id))
+	versiune = _generatii_epg.get((DOSAR, sursa_id), 0)
+	canale = canaleDinOcteti(octetiCanale(sursa_id))
+	_retineIdentitatiEpg(sursa_id, canale, versiune)
+	return canale
 
 
 def octetiCanale(sursa_id):
@@ -349,7 +352,14 @@ def canaleDinOcteti(octeti):
 def scrieCanale(sursa_id, canale):
 	with _LACAT:
 		_asiguraDosar()
+		pastrate = pastreazaIdentitatiEpg(sursa_id, canale, citesteCanale(sursa_id))
+		if isinstance(canale, list):
+			canale[:] = pastrate
+		else:
+			canale = pastrate
 		_scrie(_caleCanale(sursa_id), json.dumps(canale, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 0o600)
+		invalideazaIdentitatiEpg(sursa_id)
+		_retineIdentitatiEpg(sursa_id, canale)
 
 
 # ------------------------------------------------------------------ filmele unui playlist (0.7.7, FLM2)
@@ -822,12 +832,185 @@ def _codeaza(text):
 	return text.translate(_CODARE)
 
 
-def numereCanal(sursa_id, cheie):
+def _numereStabile(sursa_id, cheie):
 	"""(SID, TSID, ONID, NS): din sursa si cheie, la fel la orice refacere. NS are in partea de sus 0xFFFE, locul 'IPTV' din
 	lista pe sateliti (Screens/ChannelSelection.HDS_POZ_IPTV)."""
 	h = zlib.crc32(("%s/%s" % (sursa_id, cheie)).encode("utf-8")) & 0xFFFFFFFF
 	s = int(sursa_id[:8], 16)
 	return (h & 0xFFFF) or 1, (h >> 16) or 1, (s & 0xFFFF) or 1, 0xFFFE0000 | ((s >> 16) & 0xFFFF)
+
+
+def identitateEpg(ref):
+	"""Antet nativ importabil, fara adresa/nume; None pentru referinte defecte sau fara identitate."""
+	if not isinstance(ref, str):
+		return None
+	p = ref.split(":", 10)
+	if len(p) != 11 or p[0] not in ("1", "4097", "5001", "5002") or p[1] != "0":
+		return None
+	try:
+		if any(not re.fullmatch(r"[0-9a-fA-F]{1,8}", x) for x in p[2:10]):
+			return None
+		v = [int(x, 16) for x in p[2:10]]
+		if not v[1] or not (v[2] or v[3]) or any(x > 65535 for x in v[:4]):
+			return None
+	except ValueError:
+		return None
+	return "1:0:" + ":".join("%X" % x for x in v) + ":"
+
+
+def numeEpg(nume):
+	"""Cheie de rezerva, folosita numai intre canalele aceleiasi surse."""
+	import unicodedata
+	t = unicodedata.normalize("NFKD", str(nume or "")[:256]).encode("ascii", "ignore").decode("ascii").casefold()
+	t = re.sub(r"\b(?:sd|hd|fhd|uhd|4k|8k|hevc|h264|h265)\b", " ", t)
+	return re.sub(r"[^a-z0-9]", "", t)
+
+
+def pastreazaIdentitatiEpg(sursa_id, canale, vechi=()):
+	"""Refacerea aceleiasi surse: ID explicit, cheia existenta, apoi nume neambiguu.
+
+	Nu foloseste alte surse, URL-uri ori pozitia randului drept identitate. O identitate
+	nativa valida primita acum are prioritate. Nu modifica lista primita.
+	"""
+	def meta(c):
+		return c[4] if len(c) > 4 and isinstance(c[4], dict) else {}
+	def tvg(c):
+		v = meta(c).get("tvg_id")
+		return v.strip() if isinstance(v, str) else ""
+	def index(lista, functie):
+		rez = {}
+		for c in lista:
+			k = functie(c)
+			if k:
+				rez.setdefault(k, []).append(c)
+		return rez
+	valide = [c for c in vechi if isinstance(c, (list, tuple)) and len(c) >= 4 and cheieBuna(c[0])
+		and meta(c).get("epg_sursa", sursa_id) == sursa_id]
+	noi = [c for c in canale if isinstance(c, (list, tuple)) and len(c) >= 4]
+	ind = [index(valide, f) for f in (tvg, lambda c: c[0], lambda c: numeEpg(c[1]))]
+	counts = [index(noi, f) for f in (tvg, lambda c: c[0], lambda c: numeEpg(c[1]))]
+	rez = []
+	for c in canale:
+		if not isinstance(c, (list, tuple)) or len(c) < 4:
+			rez.append(c)
+			continue
+		r, m = list(c), dict(meta(c))
+		ref = identitateEpg(m.get("epg_ref"))
+		ales = None
+		for i, k in enumerate((tvg(c), c[0], numeEpg(c[1]))):
+			if not k:
+				continue
+			candidati = ind[i].get(k, [])
+			if candidati:
+				if len(candidati) == 1 and len(counts[i].get(k, [])) == 1:
+					posibil = candidati[0]
+					if not tvg(c) or not tvg(posibil) or tvg(c) == tvg(posibil):
+						ales = posibil
+				break
+		if ales is not None:
+			anterior = identitateEpg(meta(ales).get("epg_ref"))
+			if not ref or ref == anterior:
+				# Cheia veche trebuie sa ramana libera si in lista noua.
+				if ales[0] == c[0] or ales[0] not in counts[1]:
+					r[0] = ales[0]
+					ref = ref or anterior
+					if not tvg(c) and tvg(ales):
+						m["tvg_id"] = tvg(ales)
+		if ref:
+			m.update(epg_ref=ref, epg_sursa=sursa_id)
+		if m:
+			if len(r) < 5:
+				r.append(m)
+			else:
+				r[4] = m
+		rez.append(r)
+	return rez
+
+
+_identitati_epg = {}
+_generatii_epg = {}
+_lacat_identitati_epg = threading.Lock()
+
+
+def invalideazaIdentitatiEpg(sursa_id):
+	k = (DOSAR, sursa_id)
+	with _lacat_identitati_epg:
+		_generatii_epg[k] = _generatii_epg.get(k, 0) + 1
+		_identitati_epg.pop(k, None)
+
+
+def _retineIdentitatiEpg(sursa_id, canale, versiune=None):
+	refs = {}
+	for c in canale:
+		if isinstance(c, (list, tuple)) and len(c) > 4 and isinstance(c[4], dict):
+			ref = identitateEpg(c[4].get("epg_ref"))
+			if ref:
+				refs[c[0]] = ref
+	k = (DOSAR, sursa_id)
+	with _lacat_identitati_epg:
+		if versiune is None or versiune == _generatii_epg.get(k, 0):
+			_identitati_epg[k] = refs
+
+
+def _identitateCanal(sursa_id, cheie, meta=None):
+	if meta is not None:
+		return identitateEpg(meta.get("epg_ref"))
+	if (DOSAR, sursa_id) not in _identitati_epg:
+		citesteCanale(sursa_id)
+	return _identitati_epg.get((DOSAR, sursa_id), {}).get(cheie)
+
+
+def numereCanal(sursa_id, cheie):
+	"""Identitatea nativa pastrata la import, altfel identificatorii proprii stabili."""
+	ref = _identitateCanal(sursa_id, cheie)
+	return tuple(int(x, 16) for x in ref.split(":")[3:7]) if ref else _numereStabile(sursa_id, cheie)
+
+
+def refaceBuchetEpg(text, sursa_id, cunoscute):
+	"""Adaptor pur pentru un producator extern; apelantul stabileste provenienta buchetului.
+
+	cunoscute: dictionare cu tvg_id, nume/alias si epg_ref optional, din aceeasi sursa.
+	Returneaza (text, {tvg_id: [referinte intregi]}). Nu citeste/scrie fisiere.
+	"""
+	from Components.HdsIptvClient import citesteBuchet
+	if not isinstance(sursa_id, str) or not _ID_SURSA.fullmatch(sursa_id):
+		return text, {}
+	alias = {}
+	for c in cunoscute:
+		if c.get("epg_sursa", sursa_id) != sursa_id or not c.get("tvg_id"):
+			continue
+		for n in [c.get("nume", "")] + list(c.get("alias", ())):
+			k = numeEpg(n)
+			if k:
+				alias.setdefault(k, {})[c["tvg_id"]] = c
+	linii, gasite = text.splitlines(keepends=True), {}
+	for i, linie in enumerate(linii):
+		if not linie.startswith("#SERVICE "):
+			continue
+		fragment = linie + (linii[i + 1] if i + 1 < len(linii) and linii[i + 1].startswith("#DESCRIPTION ") else "")
+		canale = citesteBuchet(fragment)[0]
+		if not canale:
+			continue
+		candidati = alias.get(numeEpg(canale[0]["nume"]), {})
+		if len(candidati) != 1:
+			continue
+		c = next(iter(candidati.values()))
+		ref = linie[9:].rstrip("\r\n")
+		p = ref.split(":", 10)
+		# O referinta defecta nu este acelasi lucru cu o identitate zero reparabila.
+		if len(p) != 11 or p[0] not in PLAYERE or p[1] != "0" or any(not re.fullmatch(r"[0-9a-fA-F]{1,8}", x) for x in p[2:10]):
+			continue
+		if not identitateEpg(ref):
+			if int(p[4], 16) or int(p[5], 16):
+				continue
+			ident = identitateEpg(c.get("epg_ref"))
+			if ident is None:
+				ident = "1:0:1:%X:%X:%X:%X:0:0:0:" % _numereStabile(sursa_id, c["tvg_id"])
+			p[2:7] = ident.split(":")[2:7]
+			ref = ":".join(p)
+			linii[i] = "#SERVICE " + ref + linie[len(linie.rstrip("\r\n")):]
+		gasite.setdefault(c["tvg_id"], []).append(ref)
+	return "".join(linii), gasite
 
 
 PLAYERE = ("4097", "5001", "5002")
@@ -890,11 +1073,13 @@ def playerInBuchete(s, director=None):
 	return None
 
 
-def refCanal(sursa_id, cheie, adresa_directa=None, player="4097"):
+def refCanal(sursa_id, cheie, adresa_directa=None, player="4097", meta=None):
 	"""Referinta canalului, fara nume (numele sta in #DESCRIPTION). adresa_directa: numai pentru un flux care nu se poate
 	redirectiona (rtsp, rtmp, mms, udp) si nu are parola in el (adresaDirecta)."""
-	sid, tsid, onid, ns = numereCanal(sursa_id, cheie)
-	return "%s:0:1:%X:%X:%X:%X:0:0:0:%s:" % (playerSursa({"player": player}), sid, tsid, onid, ns, _codeaza(adresa_directa or caleCanal(sursa_id, cheie)))
+	ident = _identitateCanal(sursa_id, cheie, meta)
+	if ident is None:
+		ident = "1:0:1:%X:%X:%X:%X:0:0:0:" % _numereStabile(sursa_id, cheie)
+	return playerSursa({"player": player}) + ident[1:] + _codeaza(adresa_directa or caleCanal(sursa_id, cheie)) + ":"
 
 
 def adresaDirecta(adresa):

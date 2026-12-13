@@ -123,6 +123,12 @@ class About(Screen):
 
 		full_about_text = "\n".join(clean_lines)
 		self["AboutScrollLabel"] = ScrollLabel(full_about_text)
+		try:
+			from Components import HdsProcesor
+			self.procesorVii = HdsProcesor.InformatiiVii(self, nume_text="AboutScrollLabel", numai_temperaturi=True)
+			self["AboutScrollLabel"].setText(self.procesorVii.text(clean_lines, []))
+		except Exception as e:
+			print("[About] temperaturile: %r" % (e,))
 		self["HintText"] = StaticText(_("Folosește săgețile Sus / Jos pentru derulare. Apasă OK sau Ieșire pentru a închide."))
 
 		self["key_red"] = StaticText(_("Închide"))

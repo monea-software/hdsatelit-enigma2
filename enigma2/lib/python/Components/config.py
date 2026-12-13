@@ -6,6 +6,7 @@ from Components.Harddisk import harddiskmanager
 from copy import copy as copy_copy, deepcopy as _hdsCopie
 from ast import literal_eval as _hdsLiteral
 import os
+import marshal
 import threading
 from os import path as os_path
 from time import localtime, strftime
@@ -35,6 +36,33 @@ MEDIA_NAME_RX = re_compile(r"^/media/(hdd|usb[0-9]*)/?$")
 #            or invalid.
 #
 class ConfigElement(object):
+	_hdsGeneratieSalvate = 0
+
+	class _DictionarViu(dict):
+		"""Mutatiile structurii invalideaza fotografia, inclusiv pop/update native."""
+		def _muta(self, metoda, *args, **kw):
+			try:
+				return getattr(dict, metoda)(self, *args, **kw)
+			finally:
+				ConfigElement._hdsGeneratieSalvate += 1
+		def __setitem__(self, k, v): return self._muta('__setitem__', k, v)
+		def __delitem__(self, k): return self._muta('__delitem__', k)
+		def clear(self): return self._muta('clear')
+		def pop(self, *a): return self._muta('pop', *a)
+		def popitem(self): return self._muta('popitem')
+		def setdefault(self, *a): return self._muta('setdefault', *a)
+		def update(self, *a, **kw): return self._muta('update', *a, **kw)
+		def __ior__(self, other): return self._muta('__ior__', other)
+
+	def _hdsCitesteSalvata(self):
+		return self.__dict__.get('saved_value')
+
+	def _hdsPuneSalvata(self, valoare):
+		self.__dict__['saved_value'] = valoare
+		ConfigElement._hdsGeneratieSalvate += 1
+
+	saved_value = property(_hdsCitesteSalvata, _hdsPuneSalvata)
+
 	def __init__(self):
 		self.saved_value = None
 		self.save_forced = False
@@ -1575,8 +1603,45 @@ class ConfigNothing(ConfigSelection):
 # config.saved_value == {"foo": {"bar": "True"}, "foobar": "False"}
 #
 
+
+class _DictionarSalvat(ConfigElement._DictionarViu):
+	"""Cheile necunoscute participa la aceeasi generatie ca valorile incarcate."""
+	def __init__(self, values=()):
+		dict.__init__(self)
+		for k, v in dict(values).items():
+			dict.__setitem__(self, k, self._valoare(v))
+
+	@staticmethod
+	def _valoare(v):
+		return _DictionarSalvat(v) if isinstance(v, dict) and not isinstance(v, _DictionarSalvat) else v
+
+	def __setitem__(self, k, v):
+		return super().__setitem__(k, self._valoare(v))
+
+	def update(self, *args, **kw):
+		for k, v in dict(*args, **kw).items():
+			self[k] = v
+
+	def setdefault(self, k, default=None):
+		if k not in self:
+			self[k] = default
+		return self[k]
+
+	def __ior__(self, other):
+		self.update(other)
+		return self
+
+
 class ConfigSubsectionContent(object):
-	pass
+	@property
+	def stored_values(self):
+		return self._stored_values
+
+	@stored_values.setter
+	def stored_values(self, values):
+		self._stored_values = _DictionarSalvat(values)
+		ConfigElement._hdsGeneratieSalvate += 1
+
 
 # we store a backup of the loaded configuration
 # data in self.stored_values, to be able to deploy
@@ -1589,6 +1654,23 @@ class ConfigSubsectionContent(object):
 # config.dipswitches.append(ConfigYesNo())
 # config.dipswitches.append(ConfigYesNo())
 class ConfigSubList(list, object):
+	def _muta(self, metoda, *args, **kw):
+		try:
+			return getattr(list, metoda)(self, *args, **kw)
+		finally:
+			ConfigElement._hdsGeneratieSalvate += 1
+	def __setitem__(self, k, v): return self._muta('__setitem__', k, v)
+	def __delitem__(self, k): return self._muta('__delitem__', k)
+	def clear(self): return self._muta('clear')
+	def pop(self, *a): return self._muta('pop', *a)
+	def insert(self, *a): return self._muta('insert', *a)
+	def extend(self, *a): return self._muta('extend', *a)
+	def remove(self, *a): return self._muta('remove', *a)
+	def reverse(self): return self._muta('reverse')
+	def sort(self, *a, **kw): return self._muta('sort', *a, **kw)
+	def __iadd__(self, other): return self._muta('__iadd__', other)
+	def __imul__(self, other): return self._muta('__imul__', other)
+
 	def __init__(self):
 		list.__init__(self)
 		self.stored_values = {}
@@ -1606,14 +1688,15 @@ class ConfigSubList(list, object):
 			x.cancel()
 
 	def getSavedValue(self):
-		res = { }
+		res = _DictionarSalvat()
 		for i, val in enumerate(self):
 			sv = val.saved_value
 			if sv is not None:
-				res[str(i)] = sv
+				dict.__setitem__(res, str(i), sv)
 		return res
 
 	def setSavedValue(self, values):
+		ConfigElement._hdsGeneratieSalvate += 1
 		self.stored_values = dict(values)
 		for (key, val) in list(self.stored_values.items()):
 			if int(key) < len(self):
@@ -1622,6 +1705,7 @@ class ConfigSubList(list, object):
 	saved_value = property(getSavedValue, setSavedValue)
 
 	def append(self, item):
+		ConfigElement._hdsGeneratieSalvate += 1
 		i = str(len(self))
 		list.append(self, item)
 		if i in self.stored_values:
@@ -1635,7 +1719,7 @@ class ConfigSubList(list, object):
 # care must be taken that the 'key' has a proper
 # str() method, because it will be used in the config
 # file.
-class ConfigSubDict(dict, object):
+class ConfigSubDict(ConfigElement._DictionarViu):
 	def __init__(self):
 		dict.__init__(self)
 		self.stored_values = {}
@@ -1653,14 +1737,15 @@ class ConfigSubDict(dict, object):
 			x.cancel()
 
 	def getSavedValue(self):
-		res = {}
+		res = _DictionarSalvat()
 		for (key, val) in list(self.items()):
 			sv = val.saved_value
 			if sv is not None:
-				res[str(key)] = sv
+				dict.__setitem__(res, str(key), sv)
 		return res
 
 	def setSavedValue(self, values):
+		ConfigElement._hdsGeneratieSalvate += 1
 		self.stored_values = dict(values)
 		for (key, val) in list(self.items()):
 			if str(key) in self.stored_values:
@@ -1669,6 +1754,7 @@ class ConfigSubDict(dict, object):
 	saved_value = property(getSavedValue, setSavedValue)
 
 	def __setitem__(self, key, item):
+		ConfigElement._hdsGeneratieSalvate += 1
 		dict.__setitem__(self, key, item)
 		if str(key) in self.stored_values:
 			item.saved_value = self.stored_values[str(key)]
@@ -1697,13 +1783,14 @@ class SetareLipsa(AttributeError, KeyError):
 class ConfigSubsection(object):
 	def __init__(self):
 		self.__dict__["content"] = ConfigSubsectionContent()
-		self.content.items = { }
+		self.content.items = ConfigElement._DictionarViu()
 		self.content.stored_values = { }
 
 	def __setattr__(self, name, value):
 		if name == "saved_value":
 			return self.setSavedValue(value)
 		assert isinstance(value, (ConfigSubsection, ConfigElement, ConfigSubList, ConfigSubDict)), "ConfigSubsections can only store ConfigSubsections, ConfigSubLists, ConfigSubDicts or ConfigElements"
+		ConfigElement._hdsGeneratieSalvate += 1
 		content = self.content
 		content.items[name] = value
 		x = content.stored_values.get(name, None)
@@ -1723,13 +1810,14 @@ class ConfigSubsection(object):
 		for (key, val) in list(self.content.items.items()):
 			sv = val.saved_value
 			if sv is not None:
-				res[key] = sv
+				dict.__setitem__(res, key, _DictionarSalvat._valoare(sv))
 			elif key in res:
-				del res[key]
+				dict.__delitem__(res, key)
 		return res
 
 	def setSavedValue(self, values):
 		values = dict(values)
+		ConfigElement._hdsGeneratieSalvate += 1
 		self.content.stored_values = values
 		for (key, val) in list(self.content.items.items()):
 			value = values.get(key, None)
@@ -1782,6 +1870,88 @@ class Config(ConfigSubsection):
 		result = []
 		self.pickle_this("config", self.saved_value, result)
 		return ''.join(result)
+
+	def textInEtape(self):
+		"""Numai valori salvate, inclusiv cheile necunoscute, fara fotografia recursiva.
+		Fiecare yield este un checkpoint chiar si pentru o ramura fara valori.
+		Se consuma exclusiv pe interfata; lucratorul primeste numai siruri.
+		"""
+		def salvate(obiect):
+			if isinstance(obiect, ConfigSubsection):
+				res = obiect.content.stored_values
+				for key, val in obiect.content.items.items():
+					yield ''
+					sv = yield from salvate(val)
+					if sv is None:
+						dict.pop(res, key, None)
+					else:
+						dict.__setitem__(res, key, sv)
+				return res
+			if isinstance(obiect, (ConfigSubList, ConfigSubDict)):
+				res = _DictionarSalvat()
+				perechi = enumerate(obiect) if isinstance(obiect, ConfigSubList) else obiect.items()
+				for key, val in perechi:
+					yield ''
+					sv = yield from salvate(val)
+					if sv is not None:
+						dict.__setitem__(res, str(key), sv)
+				return res
+			return obiect.saved_value
+		def ramura(prefix, dictionar):
+			for key, val in dictionar.items():
+				yield ''
+				nume = prefix + '.' + key
+				if isinstance(val, dict):
+					yield from ramura(nume, val)
+				else:
+					if isinstance(val, tuple):
+						val = val[0]
+					yield nume + '=' + val + '\n'
+		fotografie = yield from salvate(self)
+		yield from ramura('config', fotografie)
+
+	def fotografieInEtape(self):
+		"""Valori salvate cooperant, apoi tokenuri primitive, fara format pe GUI.
+		Actualizarea stored_values pastreaza contractul descarcarii pluginurilor.
+		"""
+		def salvate(obiect):
+			if isinstance(obiect, ConfigSubsection):
+				res = obiect.content.stored_values
+				for key, val in obiect.content.items.items():
+					yield ''
+					sv = yield from salvate(val)
+					if sv is None:
+						dict.pop(res, key, None)
+					else:
+						dict.__setitem__(res, key, sv)
+				return res
+			if isinstance(obiect, (ConfigSubList, ConfigSubDict)):
+				res = _DictionarSalvat()
+				perechi = enumerate(obiect) if isinstance(obiect, ConfigSubList) else obiect.items()
+				for key, val in perechi:
+					yield ''
+					sv = yield from salvate(val)
+					if sv is not None:
+						dict.__setitem__(res, str(key), sv)
+				return res
+			return obiect.saved_value
+		def ramura(dictionar):
+			for key, value in dictionar.items():
+				yield None
+				if not isinstance(key, str):
+					raise TypeError('Invalid settings key')
+				if isinstance(value, dict):
+					yield ('jos', key)
+					yield from ramura(value)
+					yield ('sus',)
+				else:
+					if isinstance(value, tuple):
+						value = value[0]
+					if not isinstance(value, str):
+						raise TypeError('Invalid saved settings value')
+					yield ('v', key, value)
+		fotografie = yield from salvate(self)
+		yield from ramura(fotografie)
 
 	def unpickle(self, lines, base_file=True):
 		tree = { }
@@ -2034,6 +2204,18 @@ def _scrieSigurDirect(filename, data):
 config = Config()
 config.misc = ConfigSubsection()
 
+class _FotografiaConfig:
+	def __init__(self, loturi, generatie):
+		self.loturi = loturi
+		self.generatie = generatie
+		self.anulata = threading.Event()
+		self.terminata = threading.Event()
+		self.bine = False
+
+	def valida(self):
+		return not self.anulata.is_set() and self.generatie == ConfigElement._hdsGeneratieSalvate
+
+
 class ConfigFile:
 	CONFIG_FILE = resolveFilename(SCOPE_CONFIG, "settings")
 	# HDSatelit: the text last written to (or found in) CONFIG_FILE, so the settings saved since then can be written by
@@ -2053,6 +2235,7 @@ class ConfigFile:
 			return None
 
 	def load(self):
+		self._hashScris = None
 		try:
 			config.loadFromFile(self.CONFIG_FILE, True)
 		except IOError as e:
@@ -2060,6 +2243,10 @@ class ConfigFile:
 
 	def save(self):
 #		config.save()
+		self._anuleazaFotografie()
+		retry = getattr(self, '_ceasScriereFundal', None)
+		if retry is not None:
+			retry.stop()
 		# Salvarea ceruta explicit (inclusiv la iesire) asteapta scrierea deja pornita.
 		fundal = getattr(self, "_salvareFundal", None)
 		if fundal is not None:
@@ -2068,6 +2255,14 @@ class ConfigFile:
 			self._scris = None
 			self._semnScris = None
 			return
+		# Procesul confirma octetii si semnul, fara sa retrimita textul mare pe GUI.
+		if getattr(self, '_hashScris', None) is not None and self._semnScris is not None and self._semnScris == self._semnFisier(self.CONFIG_FILE):
+			from hashlib import sha256
+			text = config.pickle()
+			if sha256(_octetiSetari(text)).digest() == self._hashScris:
+				self._scris = text
+				self._eroareScriere = False
+				return
 		# OPT1 (0.8.0, Eduard 28.11.2026 08:58): iesirea din orice meniu (Menu.menuClosedWithConfigFlush) scria si sincroniza
 		# fisierul pe flash (doua fsync) si cand nu se schimbase nimic; in jurnalele receptoarelor firul interfetei statea acolo
 		# pana la 37 s. Cand textul e chiar cel scris ultima data de noi si fisierul e neatins de atunci (acelasi semn: inode,
@@ -2075,23 +2270,126 @@ class ConfigFile:
 		if self._semnScris is not None and self._scris is not None and self._semnScris == self._semnFisier(self.CONFIG_FILE) \
 				and config.pickle() == self._scris:
 			return
-		self._semnScris = None
+		self._semnScris = self._hashScris = None
 		text = config.saveToFile(self.CONFIG_FILE)
+		if text is not None and getattr(self, '_hdsProcesFolosit', False):
+			try:
+				with open(self.CONFIG_FILE, 'rb') as f:
+					if f.read() != _octetiSetari(text):
+						text = None
+			except OSError:
+				text = None
+		self._eroareScriere = text is None
 		if text is not None:
 			self._scris = text
+			self._hashScris = None
 			self._semnScris = self._semnFisier(self.CONFIG_FILE)
 
 	def saveInBackground(self, pastreazaCanal=False):
-		"""Salvarea din meniu: fotografia valorilor pe interfata, numai octeti pe lucrator.
+		"""Salvarea din meniu: fotografia valorilor in felii pe interfata.
 		Scrierile simultane se strang intr-una; save() ramane bariera sincrona la iesire.
 		Rezerva scrierii impiedica o tranzactie de profil sa intre peste ea."""
-		global _scrieriActive, _scrieriFundal
 		if _amanaScriereSetari(self.CONFIG_FILE, canal=pastreazaCanal):
 			self._scris = self._semnScris = None
 			return False
+		# Compatibilitate pentru consumatorii fara bucla GUI sau configuratie nativa.
+		if hasattr(config, 'textInEtape') and threading.current_thread() is threading.main_thread():
+			try:
+				from enigma import eTimer
+				ceas = getattr(self, '_ceasFotografie', None)
+				if ceas is None:
+					ceas = self._ceasFotografie = eTimer()
+					ceas.callback.append(self._ticFotografie)
+			except (ImportError, AttributeError):
+				pass
+			else:
+				veche = getattr(self, '_fotografie', None)
+				canal = pastreazaCanal and (veche['canal'] if veche is not None else True)
+				if veche is not None and veche['generatie'] == ConfigElement._hdsGeneratieSalvate and ('job' not in veche or canal == veche['canal']):
+					veche['canal'] = canal
+					return True
+				self._anuleazaFotografie()
+				self._fotografie = {'iter': config.fotografieInEtape(), 'bucati': [], 'loturi': [], 'canal': canal,
+					'generatie': ConfigElement._hdsGeneratieSalvate}
+				ceas.start(1, True)
+				return True
 		text = config.pickle()
-		if pastreazaCanal and self._scris is not None:
-			text = _canalDinBaza(text, self._scris)
+		return self._pornesteScriereFundal(text, pastreazaCanal)
+
+	def _anuleazaFotografie(self):
+		stare, self._fotografie = getattr(self, '_fotografie', None), None
+		if stare is not None:
+			self._ceasFotografie.stop()
+			stare['iter'].close()
+			if 'job' in stare:
+				stare['job'].anulata.set()
+
+	def _ticFotografie(self):
+		stare = getattr(self, '_fotografie', None)
+		if stare is None:
+			return
+		if 'job' in stare:
+			job = stare['job']
+			if not job.terminata.is_set():
+				self._ceasFotografie.start(10, True)
+				return
+			if not job.valida():
+				self._fotografie = None
+				self.saveInBackground(pastreazaCanal=stare['canal'])
+			elif not job.bine:
+				self._fotografie = None
+				self._reincearcaFundal(stare['canal'])
+			else:
+				self._fotografie = None
+			return
+		if stare['generatie'] != ConfigElement._hdsGeneratieSalvate:
+			self.saveInBackground(pastreazaCanal=stare['canal'])
+			return
+		from time import monotonic
+		from Tools.HdsRaspunsTaste import cedeaza_interfata, limita_s
+		if cedeaza_interfata(self._ceasFotografie, fundal=True):
+			return
+		pana = monotonic() + limita_s()
+		try:
+			for _i in range(128):
+				bucata = next(stare['iter'])
+				if bucata:
+					stare['bucati'].append(bucata)
+				if monotonic() >= pana:
+					break
+		except StopIteration:
+			if stare['generatie'] != ConfigElement._hdsGeneratieSalvate:
+				self.saveInBackground(pastreazaCanal=stare['canal'])
+				return
+			if _amanaScriereSetari(self.CONFIG_FILE, canal=stare['canal']):
+				self._fotografie = None
+				self._scris = self._semnScris = None
+				return
+			if stare['bucati']:
+				stare['loturi'].append(marshal.dumps(tuple(stare['bucati']), 4))
+				stare['bucati'] = []
+			job = stare['job'] = _FotografiaConfig(stare['loturi'], stare['generatie'])
+			if not self._pornesteScriereFundal(job, stare['canal']):
+				job.terminata.set()
+			self._ceasFotografie.start(10, True)
+			return
+		except RuntimeError:
+			# Structura schimbata intre ticuri: nu scriem o fotografie incompleta.
+			self._anuleazaFotografie()
+			self.saveInBackground(pastreazaCanal=stare['canal'])
+			return
+		except Exception:
+			self._anuleazaFotografie()
+			self._eroareScriere = True
+			self._reincearcaFundal(stare['canal'])
+			return
+		if stare['bucati']:
+			stare['loturi'].append(marshal.dumps(tuple(stare['bucati']), 4))
+			stare['bucati'] = []
+		self._ceasFotografie.start(1, True)
+
+	def _pornesteScriereFundal(self, text, pastreazaCanal):
+		global _scrieriActive, _scrieriFundal
 		with _stareScrieri:
 			fundal = getattr(self, "_salvareFundal", None)
 			if fundal is not None:
@@ -2147,29 +2445,58 @@ class ConfigFile:
 					cerere, fundal["cerere"] = fundal["cerere"], None
 				if cerere is not None:
 					text, canal = cerere
-					egalCitit = False
-					if canal:
+					if isinstance(text, globals().get('_FotografiaConfig', ())):
 						try:
-							inainte = self._semnFisier(self.CONFIG_FILE)
-							with open(self.CONFIG_FILE, "rb") as f:
-								baza = f.read().decode("utf-8", "surrogateescape")
-						except FileNotFoundError:
-							baza = ""
-						text = _canalDinBaza(text, baza)
-					semn = self._semnFisier(self.CONFIG_FILE)
-					if canal:
-						egalCitit = (semn is not None and semn == inainte and text == baza)
-					bine = egalCitit or (text == self._scris and semn is not None and semn == self._semnScris)
-					if not bine:
-						bine = _scrieSigurDirect(self.CONFIG_FILE, _octetiSetari(text))
-					self._eroareScriere = not bine
-					if bine:
-						self._scris = text
-						self._semnScris = self._semnFisier(self.CONFIG_FILE)
-						self._verificatFundal = text
+							self._hdsProcesFolosit = True
+							from Tools.HdsConfigProces import proces
+							rezultat = proces().scrie(self.CONFIG_FILE, text.loturi, canal, text.valida)
+							self._timpiProces = rezultat
+							text.bine = rezultat is not None
+							self._eroareScriere = not text.bine
+							self._scris = self._verificatFundal = None
+							self._semnScris = rezultat['semn'] if rezultat else None
+							self._hashScris = rezultat['sha256'] if rezultat else None
+						finally:
+							# Eliberarea fotografiei este si ea marginita, in afara GUI.
+							from time import sleep
+							while text.loturi:
+								text.loturi.pop()
+								sleep(0)
+							text.terminata.set()
 					else:
-						self._verificatFundal = None
-						print("Config: Couldn't write settings in background; retry on next save")
+						# Cedarea se face inainte de orice lucru CPU, nu sub lacatul starii.
+						try:
+							from Tools.HdsFereastraZap import cedeaza
+						except ImportError:
+							pass
+						else:
+							cedeaza()
+						if isinstance(text, list):
+							text = ''.join(text)
+						egalCitit = False
+						if canal:
+							try:
+								inainte = self._semnFisier(self.CONFIG_FILE)
+								with open(self.CONFIG_FILE, "rb") as f:
+									baza = f.read().decode("utf-8", "surrogateescape")
+							except FileNotFoundError:
+								baza = ""
+							text = _canalDinBaza(text, baza)
+						semn = self._semnFisier(self.CONFIG_FILE)
+						if canal:
+							egalCitit = (semn is not None and semn == inainte and text == baza)
+						bine = egalCitit or (text == self._scris and semn is not None and semn == self._semnScris)
+						if not bine:
+							bine = _scrieSigurDirect(self.CONFIG_FILE, _octetiSetari(text))
+						self._eroareScriere = not bine
+						if bine:
+							self._scris = text
+							self._hashScris = None
+							self._semnScris = self._semnFisier(self.CONFIG_FILE)
+							self._verificatFundal = text
+						else:
+							self._verificatFundal = None
+							print("Config: Couldn't write settings in background; retry on next save")
 				with _stareScrieri:
 					if fundal["cerere"] is None:
 						self._salvareFundal = None
@@ -2200,6 +2527,10 @@ class ConfigFile:
 		60 s on screen, so a channel on which the interface stopped answering within a minute is not the channel of
 		the next start; the whole writes (configfile.save()) write it as before. The first time, the text on disk is
 		read, so a start alone does not write the file. -> True if written now."""
+		# Configuratia reala are acum si fotografia in felii. Valoarea True inseamna
+		# cerere acceptata; confirmarea scrierii ramane _verificatFundal/save().
+		if hasattr(config, 'textInEtape') and threading.current_thread() is threading.main_thread():
+			return self.saveInBackground(pastreazaCanal=True)
 		# During a profile transaction even the initial read must stay off main.
 		if _amanaScriereSetari(self.CONFIG_FILE, canal=True):
 			self._scris = None
@@ -2220,6 +2551,7 @@ class ConfigFile:
 			self._eroareScriere = True
 			return False
 		self._scris = text
+		self._hashScris = None
 		self._semnScris = self._semnFisier(self.CONFIG_FILE)
 		self._eroareScriere = False
 		return True

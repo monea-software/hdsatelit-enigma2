@@ -180,7 +180,7 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 	</menu>
 
 	<!-- 1. Înregistrări & Timere -->
-	<item level="0" text="Timers &amp; Recordings" entryID="timer_edit" description="Programezi înregistrarea emisiunilor și verifici programările existente." pictograma="programari" web="/timers" weight="5">
+	<item level="0" text="Timers &amp; Recordings" entryID="timer_edit" submeniuPrincipal="timer_edit_grup" description="Programezi înregistrarea emisiunilor și verifici programările existente." pictograma="programari" web="/timers" weight="5">
 		<screen module="TimerEdit" screen="TimerEditList" />
 	</item>
 
@@ -250,7 +250,7 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 	<!-- 3. Extensii (in engleza "Plugins"): extensiile instalate, sursele lor, instalarea si stergerea pachetelor.
 	     Intrarile puse de extensii in meniul principal se deschid de aici, nu din meniul principal
 	     (Components/HdsPluginuriImagine.MENIU_PRINCIPAL). -->
-	<item level="0" text="Plugins" entryID="plugin_selection" description="Găsești programele suplimentare disponibile pe receptor." pictograma="extensii" web="/extensions" weight="15">
+	<item level="0" text="Plugins" entryID="plugin_selection" submeniuPrincipal="plugin_selection_grup" description="Găsești programele suplimentare disponibile pe receptor." pictograma="extensii" web="/extensions" weight="15">
 		<screen module="PluginBrowser" screen="PluginBrowser" />
 	</item>
 
@@ -926,11 +926,11 @@ self.session.openWithCallback(msgClosed, FactoryReset)
 	<!-- 0.8.0 (FX1, Maumixio): "Sport azi" also in the main menu, right after Media, only with OSD Preferences >
 	     "Sport azi în meniul principal" (config.usage.hds_sport_principal, SystemInfo HdsSportPrincipal); off by default,
 	     so the digits of the main menu stay as they were. Same screen as Media > Sport azi; web: /sports-today -->
-	<item level="0" text="Sport azi" entryID="hds_sport_azi_principal" description="Vezi meciurile și cursele de astăzi din ghid și canalele care le transmit." copie="hds_sport_azi" requires="HdsSportPrincipal" pictograma="programe" weight="46" web="/sports-today">
+	<item level="0" text="Sport azi" entryID="hds_sport_azi_principal" submeniuPrincipal="hds_sport_azi_principal_grup" description="Vezi meciurile și cursele de astăzi din ghid și canalele care le transmit." copie="hds_sport_azi" requires="HdsSportPrincipal" pictograma="programe" weight="46" web="/sports-today">
 		<screen module="HdsSportAzi" screen="HdsSportAzi" />
 	</item>
 
-	<item level="0" text="Aplicații" entryID="hds_aplicatii" description="Deschizi servicii de internet dintr-o grilă de pictograme pe receptor." pictograma="tv-internet" weight="47" web="/tv-apps">
+	<item level="0" text="Aplicații" entryID="hds_aplicatii" submeniuPrincipal="hds_aplicatii_grup" description="Deschizi servicii de internet dintr-o grilă de pictograme pe receptor." pictograma="tv-internet" weight="47" web="/tv-apps">
 		<screen module="HdsAplicatii" screen="HdsAplicatii" />
 	</item>
 
@@ -940,7 +940,7 @@ self.session.openWithCallback(msgClosed, FactoryReset)
 	<!-- 0.8.1 (TDN0212F, Maumixio): hidden only with OSD Preferences > "Movies and series in Media"
 	     (config.usage.hds_filme_in_media, off by default); then the same screen is the last row of Media
 	     (hds_filme_seriale_media) -->
-	<item level="0" text="Filme și seriale" entryID="hds_filme_seriale_principal" description="Alegi ce vrei să urmărești din catalogul contului tău de televiziune prin internet." copie="hds_filme_seriale" requires="HdsFilmePrincipal" pictograma="lista-redare" web="/movies-series" weight="48">
+	<item level="0" text="Filme și seriale" entryID="hds_filme_seriale_principal" submeniuPrincipal="hds_filme_seriale_principal_grup" description="Alegi ce vrei să urmărești din catalogul contului tău de televiziune prin internet." copie="hds_filme_seriale" requires="HdsFilmePrincipal" pictograma="lista-redare" web="/movies-series" weight="48">
 		<screen module="HdsFilmeSeriale" screen="HdsFilmeSeriale" />
 	</item>
 
@@ -950,7 +950,7 @@ self.session.openWithCallback(msgClosed, FactoryReset)
 	     cautarea nu se gaseste pe ea insasi (Components/HdsCautaSetari.ID_PROPRIU). In web: /search-settings si campul de
 	     cautare din capul paginilor. -->
 	<!-- 0.7.5 (CTM): pe televizor intrarea nu se mai arata, fiindca „Caută în meniu” e primul rand din orice meniu (Screens/Menu.py); ramane aici pentru interfata web si pentru index. -->
-	<item level="0" text="Caută în meniu" entryID="hds_cauta_setari_principal" requires="HdsCautarePrincipal" description="Cauți o opțiune după cuvinte și deschizi direct ecranul găsit." pictograma="cauta" weight="50" web="/search-settings">
+	<item level="0" text="Caută în meniu" entryID="hds_cauta_setari_principal" submeniuPrincipal="hds_cauta_meniu" requires="HdsCautarePrincipal" description="Cauți o opțiune după cuvinte și deschizi direct ecranul găsit." pictograma="cauta" weight="50" web="/search-settings">
 		<screen module="HdsCautaSetari" screen="HdsCautaSetari" />
 	</item>
 
@@ -999,4 +999,87 @@ self.session.openWithCallback(msgClosed, FactoryReset)
 		</item>
 	</menu>
 </menu>
+	<hdsPreferinte>
+		<menu parent="gui_menu" key="hds_aspect_grup" text="Teme, fonturi și ecran" level="0" weight="10" pictograma="setari-generale" idNou="hds_aspect_grup">
+			<muta ref="skin_setup" />
+			<muta ref="hds_tema_interfata" />
+			<muta ref="hds_fundal_pro" />
+			<muta ref="hds_skin_setari" />
+			<muta ref="hds_font_setup" />
+			<muta ref="hds_font_interfata" />
+			<muta ref="hds_fonturi_google" />
+			<muta ref="hds_ecran_pornire" />
+			<muta ref="hds_screensaver" />
+		</menu>
+		<menu parent="system_menu" key="hds_comenzi_grup" text="Telecomenzi și tastaturi" level="0" weight="10" pictograma="setari-generale" idNou="hds_comenzi_grup">
+			<muta ref="input_device_setup" />
+			<muta ref="hds_cod_telecomanda" />
+			<muta ref="hds_bluetooth" />
+			<muta ref="hds_telecomenzi" />
+			<muta ref="hds_remote_ir" />
+			<muta ref="keyboard_setup" />
+			<muta ref="hds_button_setup" />
+		</menu>
+		<menu parent="harddisk" key="hds_disc_ram_grup" text="Disc și RAM" level="0" weight="10" pictograma="setari-generale" idNou="hds_disc_ram_grup">
+			<muta ref="hds_montare_discuri" />
+			<muta ref="harddisk_init" />
+			<muta ref="harddisk_check" />
+			<muta ref="harddisk_setup" />
+		</menu>
+		<menu parent="gui_menu" key="hds_osd_grup" text="Preferințe OSD pe subiecte" level="0" weight="30" pictograma="setari-generale" idNou="usage_setup">
+			<item text="Meniuri și pornire" level="0" weight="0" web="/settings?id=hds_osd_general" idNou="hds_osd_general">
+				<setup id="hds_osd_general" />
+			</item>
+			<item text="Bara canalului" level="0" weight="10" web="/settings?id=hds_osd_bara" idNou="hds_osd_bara">
+				<setup id="hds_osd_bara" />
+			</item>
+			<item text="Lista de canale" level="0" weight="20" web="/settings?id=hds_osd_lista" idNou="hds_lista_canale_setup">
+				<setup id="hds_osd_lista" />
+			</item>
+			<item text="Preferințele ghidului TV" level="0" weight="30" web="/settings?id=hds_osd_ghid" idNou="hds_osd_ghid">
+				<setup id="hds_osd_ghid" />
+			</item>
+			<item text="Redarea filmelor" level="0" weight="40" web="/settings?id=hds_osd_filme" idNou="hds_osd_filme">
+				<setup id="hds_osd_filme" />
+			</item>
+			<item text="Preferințele înregistrărilor" level="0" weight="50" web="/settings?id=hds_osd_inregistrari" idNou="hds_osd_inregistrari">
+				<setup id="hds_osd_inregistrari" />
+			</item>
+			<item text="Indicatoare de semnal și antenă" level="0" weight="60" web="/settings?id=hds_osd_semnal" idNou="hds_osd_semnal">
+				<setup id="hds_osd_semnal" />
+			</item>
+			<item text="Aplicații și extensii" level="0" weight="90" web="/settings?id=hds_osd_aplicatii" idNou="hds_osd_aplicatii">
+				<setup id="hds_osd_aplicatii" />
+			</item>
+			<item text="Afișare și animații" level="0" weight="100" web="/settings?id=hds_osd_aspect" idNou="hds_osd_aspect">
+				<setup id="hds_osd_aspect" />
+			</item>
+		</menu>
+		<adauga parent="hds_comenzi_grup">
+			<item text="Taste la vizionare" level="0" weight="50" web="/settings?id=hds_osd_taste" idNou="hds_osd_taste">
+				<setup id="hds_osd_taste" />
+			</item>
+		</adauga>
+		<adauga parent="hds_disc_ram_grup">
+			<item text="Memorie și diagnostic" level="0" weight="50" web="/settings?id=hds_osd_sistem" idNou="hds_osd_sistem">
+				<setup id="hds_osd_sistem" />
+			</item>
+		</adauga>
+		<adauga parent="hds_standby_grup">
+			<item text="Pornire, oprire și standby" level="0" weight="36" web="/settings?id=hds_osd_standby" idNou="hds_osd_standby">
+				<setup id="hds_osd_standby" />
+			</item>
+		</adauga>
+		<eticheta text="Discul pentru înregistrări" ref="hds_loc_inregistrari" />
+		<eticheta text="Dosare pentru înregistrări și timeshift" ref="RecordPaths" />
+		<alias tinta="hds_montare_discuri" ref="hds_sistem_montare_discuri" />
+		<compatibil ref="usage_setup" />
+		<compatibil ref="hds_lista_canale_setup" />
+		<menu parent="system_menu" key="hds_standby_grup" text="Standby și TV" level="0" weight="36" pictograma="standby-tv" idNou="hds_standby_grup">
+			<muta ref="hds_standby_tv" />
+		</menu>
+	</hdsPreferinte>
+
+
+
 </menuxml>

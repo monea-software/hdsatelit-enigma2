@@ -108,7 +108,10 @@ def stare(sesiune=None, O=None, argumente=None):
 		valori[CHEIE_POZITIE] = "" if a.get("pozitie") is None else str(a.get("pozitie"))
 	if doua:
 		campuri.append({"cheie": "banda", "eticheta": _t("Banda"), "optiuni": O.alegeri_traduse("banda")})
-	campuri.append({"cheie": "polarizari", "eticheta": _t("Polarizările"), "optiuni": O.alegeri_traduse("polarizari")})
+	# BSC0512A: ca pe televizor, pe un satelit circular randul spune stanga/dreapta (aceleasi valori)
+	alegeri_pol = getattr(O, "alegeri_polarizari", None)
+	optiuni_pol = alegeri_pol(a) if alegeri_pol is not None else O.alegeri_traduse("polarizari")
+	campuri.append({"cheie": "polarizari", "eticheta": _t("Polarizările"), "optiuni": optiuni_pol})
 	campuri.append({"cheie": "curata", "eticheta": _t("Căutare oarbă curată, fără catalog"), "optiuni": O.alegeri_traduse("curata")})
 	campuri.append({"cheie": "trepte", "eticheta": _t("Treptele căutării"), "optiuni": O.alegeri_traduse("trepte")})
 	campuri.append({"cheie": "rata_min", "eticheta": _t("Rata minimă"), "optiuni": O.alegeri_traduse("rata_min")})
@@ -289,11 +292,23 @@ def satbase(SB=None):
 	SB = _sb(SB)
 	d, se_incarca = SB.contributii()
 	return {"result": True, "trimite": SB.trimite_pornit(), "se_incarca": bool(se_incarca and d is None),
-		"randuri": SB.randuri_contributii(d), "adresa": SB.ADRESA_SATBASE}
+		"randuri": SB.randuri_contributii(d), "adresa": SB.ADRESA_SATBASE, "lista": SB.stare_lista()}
 
 
 def satbase_pune(request_args, SB=None):
 	SB = _sb(SB)
+	def arg(nume):
+		v = (request_args.get(nume.encode("ascii")) or request_args.get(nume) or [b""])[0]
+		return v.decode("ascii", "replace") if isinstance(v, bytes) else v
+	if arg("lista_acum") or arg("lista_automat") or arg("lista_perioada"):
+		acum, automat, perioada = arg("lista_acum"), arg("lista_automat"), arg("lista_perioada")
+		if acum == "1" and not automat and not perioada:
+			SB.actualizeaza_lista(fortat=True)
+		elif not acum and automat in ("0", "1") and perioada in ("zilnic", "saptamanal"):
+			SB.pune_lista(automat == "1", perioada)
+		else:
+			return {"result": False, "message": _t("Cerere greșită.")}
+		return dict(satbase(SB), message=_t("Salvat."))
 	v = (request_args.get(b"trimite") or request_args.get("trimite") or [b""])[0]
 	if isinstance(v, bytes):
 		v = v.decode("ascii", "replace")
@@ -526,6 +541,11 @@ PAGINA = """<!DOCTYPE html>
     </table>
   </section>
   <section class="card" id="satbase">
+    <div class="rand"><label for="sbListaAutomat">Actualizez automat lista sateliților de pe SatBase</label><select id="sbListaAutomat"><option value="0">Nu</option><option value="1">Da</option></select></div>
+    <div class="rand"><label for="sbListaPerioada">Perioada actualizării listei</label><select id="sbListaPerioada"><option value="saptamanal">Săptămânal</option><option value="zilnic">Zilnic</option></select></div>
+    <p class="nota">Descarci lista publică fără să trimiți date. Se adaugă numai noutățile, cu copie înainte; alegerile și ștergerile tale rămân.</p>
+    <div class="butoane"><button type="button" id="sbListaAcum">Actualizează lista sateliților de pe SatBase</button></div>
+    <p id="sbListaStare" class="nota" role="status"></p>
     <div class="rand"><label for="sbTrimite">Trimit ce găsesc la SatBase</label><select id="sbTrimite"><option value="1">Da</option><option value="0">Nu</option></select></div>
     <p class="nota">Ajuți lista comună de frecvențe pentru toți. Pleacă numai frecvențele găsite și țara, fără date despre tine. Dacă ești beta tester și ți-ai dat numele, el apare pe SatBase la ce trimiți primul sau corectezi; altfel contribuția e anonimă.</p>
     <p class="acum"><b>Contribuțiile mele la SatBase</b></p>
@@ -674,16 +694,31 @@ document.addEventListener("change", function(e){
 });
 function deseneazaSatbase(d){
   if(!d || !d.result){ return; }
+  if(d.lista){
+    if(document.activeElement !== $("sbListaAutomat")){ $("sbListaAutomat").value = d.lista.automat ? "1" : "0"; }
+    if(document.activeElement !== $("sbListaPerioada")){ $("sbListaPerioada").value = d.lista.perioada; }
+    $("sbListaStare").textContent = d.lista.mesaj;
+    $("sbListaAcum").disabled = !!d.lista.in_curs;
+  }
   if(document.activeElement !== $("sbTrimite")){ $("sbTrimite").value = d.trimite ? "1" : "0"; }
   var r = $("sbRanduri"); r.textContent = "";
   (d.randuri || []).forEach(function(t){ r.appendChild(el("div", "", t)); });
-  if(d.se_incarca){ setTimeout(citesteSatbase, 1500); }
+  if(d.se_incarca || (d.lista && d.lista.in_curs)){ setTimeout(citesteSatbase, 1500); }
 }
 function citesteSatbase(){ return cerere("/api/blind-satbase").then(deseneazaSatbase).catch(function(){}); }
 $("sbTrimite").addEventListener("change", function(){
   var q = new URLSearchParams(); q.set("trimite", $("sbTrimite").value);
   cerere("/api/blind-satbase-apply", "POST", q).then(function(d){ mesaj(d.message, !d.result); deseneazaSatbase(d); }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
+function puneLista(acum){
+  var q = new URLSearchParams();
+  if(acum){ q.set("lista_acum", "1"); }
+  else { q.set("lista_automat", $("sbListaAutomat").value); q.set("lista_perioada", $("sbListaPerioada").value); }
+  cerere("/api/blind-satbase-apply", "POST", q).then(function(d){ mesaj(d.message, !d.result); deseneazaSatbase(d); }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
+}
+$("sbListaAcum").addEventListener("click", function(){ puneLista(true); });
+$("sbListaAutomat").addEventListener("change", function(){ puneLista(false); });
+$("sbListaPerioada").addEventListener("change", function(){ puneLista(false); });
 citeste();
 citesteSatbase();
 </script>
@@ -716,6 +751,10 @@ TEXTE_PAGINA = {
 		N_("Sistemul"),
 		N_("Starea"),
 		N_("Trimit ce găsesc la SatBase"),
+		N_("Actualizez automat lista sateliților de pe SatBase"),
+		N_("Perioada actualizării listei"), N_("Săptămânal"), N_("Zilnic"),
+		N_("Actualizează lista sateliților de pe SatBase"),
+		N_("Descarci lista publică fără să trimiți date. Se adaugă numai noutățile, cu copie înainte; alegerile și ștergerile tale rămân."),
 		N_("Da"), N_("Nu"), N_("Contribuțiile mele la SatBase"),
 		N_("SatBase în navigator"), N_("Se încarcă..."),
 		N_("Ajuți lista comună de frecvențe pentru toți. Pleacă numai frecvențele găsite și țara, fără date despre tine. Dacă ești beta tester și ți-ai dat numele, el apare pe SatBase la ce trimiți primul sau corectezi; altfel contribuția e anonimă."),

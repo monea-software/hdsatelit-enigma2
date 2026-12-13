@@ -358,8 +358,12 @@ def _m3u(flux, info):
 			antete.update(anteteCurate(dict(parse_qsl(coada, keep_blank_values=True))))
 			adresa = I.fluxBun(url)
 			if adresa:
-				yield {"nume": nume or atribute.get("tvg-name") or "", "grupa": atribute.get("group-title") or grupa,
+				canal = {"nume": nume or atribute.get("tvg-name") or "", "grupa": atribute.get("group-title") or grupa,
 					"tvg_id": atribute.get("tvg-id") or "", "logo": atribute.get("tvg-logo") or "", "antete": antete, "adresa": adresa}
+				ident = I.identitateEpg(atribute.get("hds-epg-ref"))
+				if ident:
+					canal["epg_ref"] = ident
+				yield canal
 			else:
 				info["sarite"] = info.get("sarite", 0) + 1
 			atribute, nume, grupa, antete = {}, "", "", {}
@@ -427,6 +431,9 @@ def citesteBuchet(text):
 				sarite += 1
 				continue
 			ultimul = {"nume": _decodeazaRef(":".join(parti[11:])).strip(), "grupa": grupa, "tvg_id": "", "adresa": adresa}
+			ident = I.identitateEpg(rand[9:])
+			if ident:
+				ultimul["epg_ref"] = ident
 			canale.append(ultimul)
 		elif rand.startswith("#DESCRIPTION "):
 			if ultimul == "marcaj":
@@ -523,7 +530,8 @@ def canaleDinM3U(octeti, filtru=None, filme=None):
 			if filtru.primeste(grupa, cheie, False, film=True):
 				filme.scrie([cheie, nume, grupa, c["adresa"], {}])
 		elif filtru.primeste(grupa, cheie, len(rez) >= I.MAX_CANALE):
-			rez.append([cheie, nume, grupa, c["adresa"]])
+			meta = {k: c[k] for k in ("tvg_id", "epg_ref") if c.get(k)}
+			rez.append([cheie, nume, grupa, c["adresa"]] + ([meta] if meta else []))
 	if not rez and not filme.scrise and not filtru.grupe:
 		raise EroareIptv(E_FARA_CANALE)
 	return rez, filtru.taiate + filme.taiate, sarite
@@ -548,6 +556,8 @@ def _playlistFlux(flux, filtru=None, filme=None, canale_gata=None):
 		cheie = I.cheieDinNume(c["tvg_id"], nume, vazute)
 		grupa = I.numeCurat(c["grupa"])
 		meta = {"tvg_id": c["tvg_id"][:256], "logo": c["logo"][:I.MAX_ADRESA], "antete": c["antete"]}
+		if c.get("epg_ref"):
+			meta["epg_ref"] = c["epg_ref"]
 		if canale_gata and vii and (not trimise or time.monotonic() - ultima_salvare >= 30) and len(vii) != trimise and (_eFilm(c["adresa"]) or len(vii) % 500 == 0):
 			canale_gata(vii)
 			trimise, ultima_salvare = len(vii), time.monotonic()
@@ -1587,6 +1597,7 @@ def aduce(s, canale_gata=None):
 	info.setdefault("taiate_filme", 0)
 	info.setdefault("filme", 0)
 	info.setdefault("vii", len(canale) - info["filme"])
+	canale = I.pastreazaIdentitatiEpg(s["id"], canale, I.citesteCanale(s["id"]))
 	return canale, info
 
 

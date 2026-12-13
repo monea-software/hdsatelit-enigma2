@@ -61,6 +61,7 @@ public:
 	int markedQueryNext(eServiceReference &ref);
 
 	int lookupService(const eServiceReference &ref);
+	void invalidateService(const eServiceReference &ref);
 	void setCurrent(const eServiceReference &ref);
 
 	enum {
@@ -155,6 +156,7 @@ public:
 	void setPiconResolver(SWIG_PYOBJECT(ePyObject) resolver);
 	void setPiconsEnabled(bool enabled);
 	void invalidatePicons();
+	void invalidatePicons(bool repaint);
 	std::string takePiconRequests();
 		/* marks at the right end of a DVB service row, when the row has no other label (complex mode): markCrypted, the
 		   text `crypted` on a scrambled service (CAIDs known in lamedb or the dxIsScrambledPMT flag of the scan), and
@@ -221,6 +223,12 @@ private:
 	typedef std::list<eServiceReference> list;
 	
 	list m_list;
+	/* A manual fill is private until FillFinished; another setRoot cancels it. */
+	list m_fill_list;
+	list::iterator m_fill_cursor;
+	bool m_filling;
+	eServiceReference m_fill_root;
+	std::map<const eServiceReference*, int> m_fill_hidden;
 	list::iterator m_cursor, m_saved_cursor;
 	
 	int m_cursor_number, m_saved_cursor_number;

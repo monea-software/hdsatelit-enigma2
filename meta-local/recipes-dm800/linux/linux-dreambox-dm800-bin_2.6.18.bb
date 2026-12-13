@@ -25,7 +25,7 @@ SRC_URI = " \
 SRC_URI[nfi.sha256sum] = "2ae0e488d7095c38d4e0196699fdb836d0fbcdf10c4c355fae014ba13b58505a"
 S = "${UNPACKDIR}"
 
-inherit python3native kernel-module-split
+inherit python3native kernel-module-split deploy
 
 do_configure[noexec] = "1"
 
@@ -50,6 +50,16 @@ do_install() {
 	rm -f ${D}/lib/modules/${KERNEL_VERSION}/modules.*
 }
 
+# DMC0812A (08.12.2026): image.bbclass (KERNEL_DEPLOY_DEPEND: do_build[depends] += "virtual/kernel:do_deploy") si
+# classes/hds-usb-image.bbclass (do_image_complete[depends] la HDS_VARIANTA=usb) cer sarcina do_deploy a nucleului; fara ea
+# bitbake hdsatelit-image s-a oprit pe 08.12 10:48 la „depends upon non-existent task do_deploy”. Ca la nucleele OE si la
+# nucleul binar spark: nucleul ajunge si in DEPLOY_DIR_IMAGE (in imagine el sta in /boot, pachetul kernel-image-*).
+do_deploy() {
+	install -m 0644 ${B}/nfi/boot/vmlinux-${KERNEL_VERSION}.gz ${DEPLOYDIR}/vmlinux-${KERNEL_VERSION}.gz
+	ln -sf vmlinux-${KERNEL_VERSION}.gz ${DEPLOYDIR}/vmlinux-${MACHINE}.gz
+}
+addtask deploy after do_install before do_build
+
 PACKAGES =+ "kernel-image kernel-image-${KERNEL_VERSION} kernel-base kernel-modules"
 FILES:kernel-image = ""
 ALLOW_EMPTY:kernel-image = "1"
@@ -65,7 +75,30 @@ INSANE_SKIP:${PN} += "already-stripped arch"
 INSANE_SKIP:kernel-image-${KERNEL_VERSION} += "already-stripped arch"
 KERNEL_MODULE_PACKAGE_PREFIX = ""
 KERNEL_MODULE_PACKAGE_SUFFIX = ""
+# DMC0812A (08.12.2026), ca SPK0712A la nucleul binar spark:
+# - dreambox-dvb-modules-dm800 si fiecare kernel-module-* facut aici (kernel-module-split, extra_depends) cer
+#   kernel-${KERNEL_VERSION}; la nucleele OE il da kernel-base (kernel.bbclass: RPROVIDES), aici la fel;
+# - BitBake cere furnizor pentru orice kernel-module-* din RDEPENDS si RRECOMMENDS (masina cere kernel-module-stv0299,
+#   dreambox.inc recomanda cifs, fuse, nfsd ...); nucleele OE il dau prin PACKAGES_DYNAMIC, nucleul binar nu mosteneste
+#   kernel.bbclass. Un modul recomandat care nu exista nu se instaleaza (opkg sare peste Recommends lipsa);
+# - post_strip_kernel_modules_signing (kernel-module-split) ruleaza ${STAGING_KERNEL_DIR}/scripts/config, care nu exista fara
+#   sursa nucleului: sub set -e ar opri do_package. Nucleul 2.6.18 nu are semnarea modulelor.
+RPROVIDES:kernel-base = "kernel-${KERNEL_VERSION}"
+PACKAGES_DYNAMIC += "^kernel-module-.*"
+PACKAGESPLITFUNCS:remove = "post_strip_kernel_modules_signing"
 
 python populate_packages:prepend() {
     d.setVar('KERNEL_VERSION', '2.6.18-7.4-dm800')
 }
+
+# RST0812A (08.12.2026): modules.dep la rootfs. Imaginea din 08.12 19:00 avea /lib/modules/2.6.18-7.4-dm800 cu extra/*.ko si
+# kernel/..., dar fara modules.dep: do_install sterge modules.* din NFI, iar rootfs.py (_generate_kernel_module_deps) ruleaza
+# depmodwrapper numai pentru nucleele care au in PKGDATA_DIR <pachet>-depmod/<pachet>-abiversion; acela il scrie
+# emit_depmod_pkgdata din kernel.bbclass, pe care nucleul binar nu-l mosteneste (dm800se/dm500hd au nucleu din sursa, cu
+# kernel.bbclass). Ca acolo, fara System.map: depmodwrapper ruleaza atunci "depmod -a -b <rootfs> <versiune>" simplu.
+# Probat pe PC pe modulele din _stick.zip (kmod 34.2): modules.dep corect (bcm7401 -> stb-core, dvb-core, stv0299, lnb_ctrl ...).
+emit_depmod_pkgdata() {
+	install -d ${PKGDESTWORK}/kernel-depmod
+	echo "${KERNEL_VERSION}" > ${PKGDESTWORK}/kernel-depmod/kernel-abiversion
+}
+PACKAGEFUNCS += "emit_depmod_pkgdata"

@@ -38,8 +38,12 @@
 # Fisierul nu importa nimic din enigma la incarcare: probele de pe PC folosesc direct partea fara efecte.
 
 import os
+import hashlib
+import json
 import pickle
 import re
+import tempfile
+import threading
 import xml.etree.ElementTree as ET
 
 DOSAR_SURSE = "/etc/epgimport"
@@ -51,6 +55,9 @@ PACHET_SURSE = "epgimport-sources"
 DOSAR_PLUGIN = "/usr/lib/enigma2/python/Plugins/Extensions/EPGImport"
 MODUL_PLUGIN = "Plugins.Extensions.EPGImport.plugin"
 MARIME_MAX_SURSE = 2 * 1024 * 1024
+_CHEIE_IDENTITATI = "hds_surse_v1"
+_SUFIX_IDENTITATI = ".hds-identitati"
+_LACAT_ALEGERE = threading.RLock()
 
 
 def N_(text):
@@ -162,7 +169,7 @@ def citesteSurse(dosar=None):
 		fisiere = sorted(f for f in os.listdir(dosar) if f.endswith(".sources.xml"))
 	except OSError:
 		return []
-	surse = []
+	surse, documente, aliasuri = [], [], {}
 	for f in fisiere:
 		cale = os.path.join(dosar, f)
 		try:
@@ -171,6 +178,11 @@ def citesteSurse(dosar=None):
 			radacina = ET.parse(cale).getroot()
 		except (OSError, ET.ParseError):
 			continue
+		documente.append((f, cale, radacina))
+		for element in radacina.iter("channel"):
+			if element.get("name"):
+				aliasuri.setdefault(element.get("name"), []).append((radacina, element))
+	for f, cale, radacina in documente:
 		for cat in [radacina] + list(radacina.iter("sourcecat")):
 			nume_cat = cat.get("sourcecatname", "")
 			copii = cat.findall("source") if cat is radacina else cat.iter("source")
@@ -178,8 +190,31 @@ def citesteSurse(dosar=None):
 				d = s.findtext("description")
 				if d and d.strip():
 					surse.append({"descriere": d, "categorie": nume_cat, "fisier": f,
-						"channels": s.get("channels", "")})
+						"channels": s.get("channels", ""),
+						"identitate": _identitateSursa(s, cale, radacina, aliasuri)})
 	return surse
+
+
+def _identitateSursa(sursa, cale, radacina, aliasuri):
+	"""Identitate de continut, independenta de eticheta, categorie si ordinea oglinzilor."""
+	urluri = sorted(set((u.text or "").strip() for u in sursa.findall("url") if (u.text or "").strip()))
+	if not urluri:
+		return ""
+	channels = sursa.get("channels") or os.path.basename(cale).split(".", 1)[0] + ".channels.xml"
+	definitii = aliasuri.get(channels, [])
+	if definitii:
+		# Aliasurile externe, duplicate sau definite dupa sursa depind de ordinea/cache-ul importatorului.
+		if len(definitii) != 1 or definitii[0][0] is not radacina:
+			return ""
+		definitie = definitii[0][1]
+		ordine = list(radacina.iter())
+		if ordine.index(definitie) > ordine.index(sursa):
+			return ""
+		legatura = [channels, sorted(set((u.text or "").strip() for u in definitie.findall("url")))]
+	else:
+		legatura = channels if "://" in channels else os.path.normpath(os.path.join(os.path.dirname(cale), channels))
+	date = [sursa.get("type", "gen_xmltv"), sursa.get("format", "xml"), urluri, legatura]
+	return hashlib.sha256(json.dumps(date, ensure_ascii=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
 def pozitieSursa(descriere, channels=""):
@@ -282,36 +317,190 @@ def pozitiiDinTunere(tunere, cu_canale=()):
 
 # ---------------------------------------------------------------- alegerea EPG Import
 
-def citesteAlegerea(cale=None):
+def _containerAlegere(cale):
 	try:
-		with open(cale or FISIER_ALEGERE, "rb") as f:
-			d = pickle.load(f)
-		s = d.get("sources") if isinstance(d, dict) else None
-		return [x for x in s if isinstance(x, str)] if isinstance(s, (list, tuple, set)) else []
-	except Exception:
-		return []
+		with open(cale, "rb") as f:
+			raw = f.read()
+	except FileNotFoundError:
+		return {}, None
+	d = pickle.loads(raw)
+	if not isinstance(d, dict):
+		raise ValueError("epgimport.conf: container invalid")
+	return d, raw
+
+
+def _descrieri(d):
+	s = d.get("sources")
+	return list(dict.fromkeys(x for x in s if isinstance(x, str))) if isinstance(s, (list, tuple, set)) else []
+
+
+def _registru(d, cale):
+	r = d.get(_CHEIE_IDENTITATI)
+	if not isinstance(r, dict):
+		try:
+			with open(cale + _SUFIX_IDENTITATI, "rb") as f:
+				r = pickle.load(f)
+		except (OSError, ValueError, EOFError, pickle.PickleError):
+			return {}
+	if not isinstance(r, dict) or r.get("versiune") != 1:
+		return {}
+	if not isinstance(r.get("alese"), list) or not isinstance(r.get("publicate"), list):
+		return {}
+	if any(not isinstance(x, dict) or not isinstance(x.get("id"), str) or not isinstance(x.get("descriere"), str)
+		for x in r["alese"]) or any(not isinstance(x, str) for x in r["publicate"]):
+		return {}
+	return r
+
+
+def _reconciliaza(d, cale, surse, explicite=None):
+	"""Registrul retine intentia; pluginul primeste numai etichete care nu adauga alte surse."""
+	raw = _descrieri(d) if explicite is None else list(dict.fromkeys(explicite))
+	r = _registru(d, cale) if explicite is None else {}
+	dupa_id, dupa_nume = {}, {}
+	for s in surse:
+		i, nume = s.get("identitate"), s["descriere"]
+		if i:
+			dupa_id.setdefault(i, set()).add(nume)
+		dupa_nume.setdefault(nume, set()).add(i)
+	publicate = r.get("publicate", [])
+	extern = raw != publicate or bool(r) and _CHEIE_IDENTITATI not in d
+	vechi = r.get("alese", [])
+	alese = {x["id"]: dict(x) for x in vechi if not extern or x["descriere"] in raw}
+	legate = {x["descriere"] for x in vechi}
+	libere = []
+	for nume in raw:
+		if nume in legate:
+			continue
+		ids = dupa_nume.get(nume, set())
+		if len(ids) == 1 and "" not in ids:
+			i = next(iter(ids))
+			alese[i] = {"id": i, "descriere": nume}
+		else:
+			libere.append(nume)
+	rez = []
+	for i, x in alese.items():
+		nume = dupa_id.get(i, set())
+		# O identitate cu doua etichete distincte este tot ambigua pentru alegerea istorica.
+		if len(nume) == 1:
+			n = next(iter(nume))
+			if dupa_nume[n] <= set(alese):
+				x["descriere"] = n
+				rez.append(n)
+	rez = list(dict.fromkeys(rez + libere))
+	nou = dict(d)
+	nou["sources"] = rez
+	nou[_CHEIE_IDENTITATI] = {"versiune": 1, "alese": list(alese.values()), "publicate": rez}
+	return nou
+
+
+def _scrieAtomic(cale, date, verifica=None):
+	fd, tmp = tempfile.mkstemp(prefix=os.path.basename(cale) + ".hds-", dir=os.path.dirname(os.path.abspath(cale)))
+	try:
+		with os.fdopen(fd, "wb") as f:
+			pickle.dump(date, f, pickle.HIGHEST_PROTOCOL)
+			f.flush()
+			os.fsync(f.fileno())
+		if verifica is not None:
+			verifica()
+		os.replace(tmp, cale)
+	finally:
+		if os.path.exists(tmp):
+			os.unlink(tmp)
+
+
+def _salveazaAlegerea(cale, vechi, raw, nou):
+	def incaActual():
+		if _containerAlegere(cale)[1] != raw:
+			raise OSError("epgimport.conf: alegere schimbata intre timp")
+
+	if nou != vechi:
+		# Nu suprascrie o salvare straina facuta in timpul citirii XML.
+		incaActual()
+		copie = cale + SUFIX_COPIE
+		if raw is not None and not os.path.exists(copie):
+			with open(copie, "xb") as f:
+				f.write(raw)
+				f.flush()
+				os.fsync(f.fileno())
+		_scrieAtomic(cale, nou, incaActual)
+	# Pluginul poate rescrie numai sources. Copia proprie pastreaza identitatile.
+	try:
+		with open(cale + _SUFIX_IDENTITATI, "rb") as f:
+			identic = pickle.load(f) == nou[_CHEIE_IDENTITATI]
+	except (OSError, ValueError, EOFError, pickle.PickleError):
+		identic = False
+	if not identic:
+		_scrieAtomic(cale + _SUFIX_IDENTITATI, nou[_CHEIE_IDENTITATI])
+
+
+def citesteAlegerea(cale=None):
+	cale = cale or FISIER_ALEGERE
+	with _LACAT_ALEGERE:
+		try:
+			d, raw = _containerAlegere(cale)
+			if raw is None:
+				return []
+			if cale.endswith(SUFIX_COPIE):
+				return _descrieri(d)
+			nou = _reconciliaza(d, cale, citesteSurse())
+			_salveazaAlegerea(cale, d, raw, nou)
+			return _descrieri(nou)
+		except Exception as e:
+			print("[HdsGhidInternet] reconcilierea alegerii: %s" % type(e).__name__)
+			try:
+				return _descrieri(_containerAlegere(cale)[0])
+			except Exception:
+				return []
+
+
+def pregatesteImport():
+	"""Bariera stricta pentru import: o eroare de scriere nu permite folosirea etichetei vechi."""
+	with _LACAT_ALEGERE:
+		d, raw = _containerAlegere(FISIER_ALEGERE)
+		if raw is None:
+			return []
+		nou = _reconciliaza(d, FISIER_ALEGERE, citesteSurse())
+		_salveazaAlegerea(FISIER_ALEGERE, d, raw, nou)
+		return _descrieri(nou)
 
 
 def scrieAlegerea(descrieri, cale=None):
 	"""scrie alegerea EPG Import (acelasi format ca EPGConfig.storeUserSettings), prin fisier temporar si mutare; prima
 	data pastreaza alegerea de dinainte in <cale>.inainte-hds"""
 	cale = cale or FISIER_ALEGERE
-	copie = cale + SUFIX_COPIE
-	if os.path.exists(cale) and not os.path.exists(copie):
-		try:
-			with open(cale, "rb") as a, open(copie, "wb") as b:
-				b.write(a.read())
-		except OSError as e:
-			print("[HdsGhidInternet] copia alegerii de dinainte: %s" % e)
-	tmp = cale + ".hds-tmp"
-	with open(tmp, "wb") as f:
-		pickle.dump({"sources": list(descrieri)}, f, pickle.HIGHEST_PROTOCOL)
-		f.flush()
-		try:
-			os.fsync(f.fileno())
-		except OSError:
-			pass
-	os.replace(tmp, cale)
+	with _LACAT_ALEGERE:
+		d, raw = _containerAlegere(cale)
+		nou = _reconciliaza(d, cale, citesteSurse(), explicite=list(descrieri))
+		_salveazaAlegerea(cale, d, raw, nou)
+
+
+def adapteazaImportator(plugin):
+	"""Adaptorul imaginii pentru citirile automate; fisierele pluginului raman intacte."""
+	cfg = getattr(plugin, "EPGConfig", None)
+	if cfg is None or getattr(cfg, "_hds_identitati", False):
+		return cfg is not None
+	citire = getattr(cfg, "loadUserSettings", None)
+	scriere = getattr(cfg, "storeUserSettings", None)
+	if not callable(citire) or not callable(scriere):
+		return False
+	from functools import wraps
+
+	@wraps(citire)
+	def incarca(*args, **kwargs):
+		cale = args[0] if args else kwargs.get("filename", getattr(cfg, "SETTINGS_FILE", FISIER_ALEGERE))
+		with _LACAT_ALEGERE:
+			if os.path.abspath(cale) == os.path.abspath(FISIER_ALEGERE):
+				pregatesteImport()
+			return citire(*args, **kwargs)
+
+	@wraps(scriere)
+	def salveaza(*args, **kwargs):
+		with _LACAT_ALEGERE:
+			return scriere(*args, **kwargs)
+
+	cfg.loadUserSettings, cfg.storeUserSettings = incarca, salveaza
+	cfg._hds_identitati = True
+	return True
 
 
 # ---------------------------------------------------------------- tara omului (fara efecte)
@@ -389,13 +578,14 @@ _HU_IMPORT_PORNIT = False
 _HU_TIMER = None
 
 
-def _completeazaSurse():
+def _completeazaSurse(gata):
 	try:
 		from Components import HdsGhidCompletari
 		import sys
-		return HdsGhidCompletari.completeaza(sys.modules[__name__])
+		return HdsGhidCompletari.completeazaInFundal(sys.modules[__name__], gata)
 	except Exception as e:
 		print("[HdsGhidInternet] completarea surselor: %s" % type(e).__name__)
+		gata(False)
 		return False
 
 
@@ -420,8 +610,13 @@ def pornesteImportAles(session):
 			print("[HdsGhidInternet] regional_start_failed")
 		if _HU_IMPORT_PORNIT:
 			return
+		_completeazaSurse(dupaCompletare)
+
+	def dupaCompletare(completat):
+		global _HU_IMPORT_PORNIT
+		if _HU_IMPORT_PORNIT:
+			return
 		try:
-			completat = _completeazaSurse()
 			descrieri = sursePentru("HU", citesteSurse())
 			if not completat and (not any(d in citesteAlegerea() for d in descrieri) or not instalat()):
 				return
@@ -443,6 +638,7 @@ def pornesteImportAles(session):
 			timer.update()
 			imp = getattr(p, "epgimport", None)
 			if imp is None or not imp.isImportRunning():
+				pregatesteImport()
 				timer.runImport()
 			_HU_IMPORT_PORNIT = True
 			print("[HdsGhidInternet] sursa HU aleasa: import automat si programare zilnica")
@@ -792,6 +988,7 @@ def descarcaAcum(session=None):
 			timer = getattr(p, "autoStartTimer", None)
 		if timer is None:
 			return _t("The guide importer is not ready yet.")
+		pregatesteImport()
 		timer.runImport()
 		return None
 	except Exception as e:
@@ -821,7 +1018,11 @@ def _aplica(tara, session):
 		return
 	# instalat acum, sau mai demult din Extensii fara repornirea interfetei: pluginul amanat porneste acum
 	activeazaPlugin(session)
-	_completeazaSurse()
+	_completeazaSurse(lambda _completat: _pornesteImportCompletat(tara, session))
+
+
+def _pornesteImportCompletat(tara, session):
+	"""Pe interfata, dupa ce lucratorul a terminat fisierele surselor."""
 	try:
 		import importlib
 		P = importlib.import_module(MODUL_PLUGIN)
@@ -841,6 +1042,7 @@ def _aplica(tara, session):
 		if imp is not None and imp.isImportRunning():
 			text = _t("Importul era deja în lucru.")
 		else:
+			pregatesteImport()
 			temporizator.runImport()
 			text = _t("Importul a început.")
 	except Exception as e:

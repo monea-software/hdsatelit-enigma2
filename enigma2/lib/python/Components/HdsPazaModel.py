@@ -180,6 +180,7 @@ REFUZ_ALT_RECEPTOR = "alt-receptor"
 REFUZ_NECITIT = "necitit"
 REFUZ_SUMA = "suma"
 REFUZ_SCHIMBAT = "schimbat"
+REFUZ_ORM = "orm"
 # Arhivele Vu+ 4K de pe site au nucleul in vuplus/<model>/kernel_auto.bin, nu in kernel.bin. Ambele instalari (de pe stick si
 # de pe internet) le recunosc; scriereVuplusPermisa admite numai modelul si locul confirmate. Nucleul se copiaza cu
 # numele kernel.bin (programul de scriere ia drept nucleu orice nume care contine kernel si .bin), deci sumele, semnul fisierelor
@@ -192,7 +193,9 @@ MODELE_SCRIERE_VUPLUS = ("vuduo4k", "vuduo4kse", "vuduo4klite", "vusolo4k", "vuu
 
 # tipuri de placa din eticheta si un receptor cunoscut de acel tip (oe-alliance, u571.conf); numai pentru mesaj
 EXEMPLU_TIP = {"u571": "Amiko Viper 4K V40", "sf8008": "Octagon SF8008 4K UHD", "sf8008m": "Octagon SF8008 MINI 4K",
-	"viper4k": "Amiko Viper 4K V10", "ustym4kpro": "Uclan Ustym 4K PRO", "gbmv200": "GigaBlue UHD TRIO 4K"}
+	"viper4k": "Amiko Viper 4K V10", "ustym4kpro": "Uclan Ustym 4K PRO", "gbmv200": "GigaBlue UHD TRIO 4K",
+	"dual": "Qviart DUAL 4K UHD", "dagsmv200": "Qviart DUAL 4K UHD",
+	"pulse4k": "AB-COM PULSe 4K", "pulse4kmini": "AB-COM PULSe 4K MINI"}
 # masinile Octagon: recuperarea e din meniul de pornire al receptorului (Recovery From USB), nu Maintenance Mode
 MASINI_OCTAGON = ("sf8008", "sf8008m")
 # Ustym 4K PRO are buton RECOVERY in spate (manualul producatorului); textul spune numai butonul: secventa de pornire nu e probata aici
@@ -223,23 +226,24 @@ CHEIE_FAMILIE = "familie"
 # chip=- in regulile Broadcom: cipul nu se citeste si nu se compara (AX HD51, nodul chipset nesigur; MHD 12.11.2026)
 FARA_CIP = "-"
 FAMILIE_BROADCOM = "broadcom"
-FAMILII = (FAMILIE_BROADCOM, "hisilicon")
+FAMILIE_MESON64 = "meson64"
+FAMILII = (FAMILIE_BROADCOM, "hisilicon", "amlogic-sm1", FAMILIE_MESON64)
 
 # Startup evidence only. Unknown values remain visible as warnings; package checks stay strict.
 # Values from our hardware profiles, not a guess based on a receiver name.
-TIPURI_CUNOSCUTE = frozenset("H9Combo H9Twin h9combo h9twin H9TwinSE H9ComboSE h9combose h9twinse "
+TIPURI_CUNOSCUTE = frozenset("gtcombo gtxcombo H9Combo H9Twin h9combo h9twin H9TwinSE H9ComboSE h9combose h9twinse "
 	"H9.2H.SE H9S.SE H9.S.SE H9.2S.SE H9SE H9SSE h9.2h.se h9s.se h9.s.se h9.2s.se h9se h9sse zgemmah92hse zgemmah9sse H9.2H H9.2S H9.S H9.T H9.SPLUS H9.S.PLUS H9 h9.2h h9.2s h9.s h9.t h9.splus h9.s.plus h9 zgemmah92h zgemmah92s zgemmah9s zgemmah9splus zgemmah9t "
-	"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 duo2 duo4k duo4kse gbmv200 "
+	"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 dreamone dreamtwo et11000 ET11000 duo2 duo4k duo4kse gbmv200 "
 	"gigablue h7 H7 zgemmah7 sf4008 SF4008 h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 multiboxpro novaler4kpro "
-	"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini sf8008 sf8008m sh1 zgemmass "
+	"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini PULSe4KMINI PULSE4KMINI Pulse4KMini dual dagsmv200 sf8008 sf8008m sh1 lc h3 zgemmass zgemmas2s zgemmash1 zgemmash2 zgemmaslc zgemmahs zgemmah2s zgemmah2h zgemmah2splus zgemmah3ac zgemmah32tc "
 	"solo2 solo4k solose sx88v2 sx988 u57 u571 ultimo4k uno4kse ustym4kpro viper4k vuplus zero zero4k".split())
-CIPURI_CUNOSCUTE = frozenset("7241 7251s 7252s 72604 7278 7356 7376 7424 7444s hi3716mv430 hi3796mv200 hi3798mv200 hi3798mv300 hi3798cv200".split())
+CIPURI_CUNOSCUTE = frozenset("7241 7251s 7252s 72604 7278 7356 7358 7362 7581 7376 7424 7444s hi3716mv430 hi3796mv200 hi3798mv200 hi3798mv300 hi3798cv200".split())
 PLACI_CUNOSCUTE = frozenset(("00000001", "U5SLIM", "U5TWIN"))
 
 # Modelul placii (cheia model_id, cifra 08 a codurilor E108 si E208). Numele scurte ale modelelor cunoscute, cum le dau
 # arborele dispozitivului (DT) si nodurile driverului, fara "vu" in fata, in ordine alfabetica (garda din enigma2.sh le
 # scrie in aceeasi ordine). Un nume generic al cipului (brcm,bcm7252s) sau unul necunoscut nu numeste niciun model.
-MODELE_CUNOSCUTE = ("duo4k", "duo4klite", "duo4kse", "gbmv200", "gbquad4k", "gbquad4kpro", "gbtrio4k", "gbue4k", "gbx34k", "h8", "h8se",
+MODELE_CUNOSCUTE = ("dm900", "dm920", "dreamone", "dreamtwo", "gtcombo", "gtxcombo", "duo4k", "duo4klite", "duo4kse", "gbmv200", "gbquad4k", "gbquad4kpro", "gbtrio4k", "gbue4k", "gbx34k", "h8", "h8se",
 	"protek4k", "sf8008", "sf8008m", "solo4k", "ultimo4k", "uno4k", "uno4kse", "ustym4kpro", "viper4k", "viper4kv20",
 	"viper4kv30", "viper4kv40", "zero4k")
 # alt nume al aceleiasi placi (/proc/stb/info/gbmodel pe GigaBlue UHD Quad 4K Pro)
@@ -247,6 +251,10 @@ ALIAS_MODELE = {"quad4kpro": "gbquad4kpro"}
 # placile cu nume pentru om si pagina pe site; model_id= din reguli poate fi numai una din ele. Tipul din driver al
 # placilor GigaBlue (gigablue) e comun mai multor modele: regulile lor cer modelul exact prin model_id=.
 MODELE_PLACI = {
+	"gtcombo": ("GT Media GT Combo C20", "gtmedia-gt-combo"),
+	"gtxcombo": ("GT Media GTX Combo C21", "gtmedia-gtx-combo"),
+	"dreamone": ("Dreambox One", "dreambox-dreamone"),
+	"dreamtwo": ("Dreambox Two", "dreambox-dreamtwo"),
 	"h8": ("ZGEMMA H8.2H PLUS", "zgemma-h8-2h-plus"),
 	"h8se": ("ZGEMMA H8.2H SE", "zgemma-h8-2h-se"),
 	"gbx34k": ("GigaBlue UHD X3 4K", "gigablue-uhd-x3-4k"),
@@ -263,6 +271,10 @@ MODELE_PLACI = {
 PAGINA_MODEL = "https://stb.hdsatelit.com/receptoare/%s/"
 # Bootloader names are only hints for recovery, never evidence that permits writing.
 MODELE_PORNIRE = {
+	"dual": ("Qviart DUAL 4K UHD", "qviart-dual-4k-uhd"),
+	"dagsmv200": ("Qviart DUAL 4K UHD", "qviart-dual-4k-uhd"),
+	"pulse4k": ("AB-COM PULSe 4K", "ab-com-pulse-4k"),
+	"pulse4kmini": ("AB-COM PULSe 4K MINI", "ab-com-pulse-4k-mini"),
 	"sf8008": ("Octagon SF8008 4K UHD", "octagon-sf8008-4k-uhd"),
 	"sf8008m": ("Octagon SF8008 MINI 4K", "octagon-sf8008-mini-4k"),
 }
@@ -284,6 +296,7 @@ def modeleDinTexte(*texte):
 		if isinstance(text, bytes):
 			text = text.decode("ascii", "replace")
 		text = (text or "").encode("ascii", "replace").decode("ascii")
+		text = text.replace("gtmedia,gt-combo", "gtcombo").replace("gtmedia,gtx-combo", "gtxcombo")
 		# Denumirea SE nu trebuie despartita intr-un model h8 fals.
 		text = text.lower().replace("h8.2h.se", "h8se")
 		for cuvant in re.split(r"[^a-z0-9]+", text.lower()):
@@ -327,7 +340,8 @@ def paginaModel(a):
 
 def broadcom(reguli):
 	"""True pentru regulile unui receptor Broadcom („familie=broadcom”)"""
-	return (reguli or {}).get(CHEIE_FAMILIE) == FAMILIE_BROADCOM
+	# Both families expose the model nodes and an eMMC root in cmdline.
+	return (reguli or {}).get(CHEIE_FAMILIE) in (FAMILIE_BROADCOM, FAMILIE_MESON64)
 
 
 def radacinaImplicita():
@@ -412,11 +426,17 @@ def reguliValide(reguli, cu_sume=False):
 		return False
 	if CHEIE_FAMILIE in reguli and reguli[CHEIE_FAMILIE] not in FAMILII:
 		return False
+	gtmedia = reguli.get("machinebuild") in ("gtcombo", "gtxcombo")
+	if gtmedia != (reguli.get(CHEIE_FAMILIE) == "amlogic-sm1"):
+		return False
+	if gtmedia and (reguli.get("model_id") != reguli["machinebuild"] or
+			reguli.get("boxtype") != reguli["machinebuild"] or reguli.get("chip") != "sm1"):
+		return False
 	if reguli.get(CHEIE_FAMILIE) == "hisilicon" and reguli.get("model_id") not in ("h8", "h8se"):
 		return False
 	if "model_id" in reguli and reguli["model_id"] not in MODELE_PLACI:
 		return False
-	if not (broadcom(reguli) and reguli.get("partitions") == "-") and partitiiDinReguli(reguli.get("partitions")) is None:
+	if not ((broadcom(reguli) or reguli.get("familie") == "amlogic-sm1") and reguli.get("partitions") == "-") and partitiiDinReguli(reguli.get("partitions")) is None:
 		return False
 	if not reguli.get("kernel_kib", "").isdigit():
 		return False
@@ -912,12 +932,22 @@ def amprenta(radacina=None, reguli=None):
 			tip=_citesteText(_cale(radacina, "proc/stb/info/type"), 64), compatibil=dt, cmdline=cmdline,
 			partitions=_citesteText(_cale(radacina, "proc/partitions"), 65536), model_placa=model_placa,
 			gbmodel=gbmodel)
-		if broadcom(fam) and fam.get("machinebuild", "").startswith("dm") and model_placa and \
-				(a["boxtype"] in ("", "ultimo") or a["boxtype"].startswith("dm")):
+		if broadcom(fam) and fam.get("machinebuild", "").startswith(("dm", "dream")) and model_placa and \
+				(a["boxtype"] in ("", "ultimo") or a["boxtype"].startswith(("dm", "dream"))):
 			a["boxtype"] = _simplu(model_placa.split("\n")[0]) or a["boxtype"]
 		# H8 native model nodes are measured; the display boxtype uses a different spelling.
 		if (model_placa or "").strip() in ("h8", "h8se") and a["boxtype"] not in TIPURI_CUNOSCUTE:
 			a["boxtype"] = model_placa.strip()
+		return a
+	if (fam or {}).get("familie") == "amlogic-sm1":
+		a = amprentaDinTexte(compatibil=dt, cmdline=cmdline,
+			partitions=_citesteText(_cale(radacina, "proc/partitions"), 65536),
+			nim_sockets=_citesteText(_cale(radacina, "proc/bus/nim_sockets"), 8192))
+		text_dt = dt.decode("ascii", "replace").lower()
+		a["boxtype"] = a["model_id"] if a["model_id"] in ("gtcombo", "gtxcombo") else ""
+		# DTS-ul BSP SM1 declara familia generica G12A; modelul exact de placa o restrange.
+		a["cip"] = "sm1" if a["boxtype"] and "amlogic,g12a" in text_dt.replace("amlogic, g12a", "amlogic,g12a") else ""
+		a["multiboot"] = True
 		return a
 	antet = eticheta = None
 	di = _indexDeviceinfo(blkdevpartsBrut(cmdline))
@@ -944,8 +974,8 @@ def amprenta(radacina=None, reguli=None):
 		gbmodel=gbmodel,
 		kernel_part=(fam or {}).get("kernel_part") if broadcom(fam) else None)
 	# Dream's native node takes precedence over compatibility nodes such as vumodel=ultimo.
-	if broadcom(fam) and (fam or {}).get("machinebuild", "").startswith("dm") and model_placa and \
-			(a["boxtype"] in ("", "ultimo") or a["boxtype"].startswith("dm")):
+	if broadcom(fam) and (fam or {}).get("machinebuild", "").startswith(("dm", "dream")) and model_placa and \
+			(a["boxtype"] in ("", "ultimo") or a["boxtype"].startswith(("dm", "dream"))):
 		a["boxtype"] = _simplu(model_placa.split("\n")[0]) or a["boxtype"]
 	if (model_placa or "").strip() in ("h8", "h8se") and a["boxtype"] not in TIPURI_CUNOSCUTE:
 		a["boxtype"] = model_placa.strip()
@@ -1048,6 +1078,13 @@ def _diferente(reguli, a):
 	"""{cheie: (asteptat, gasit)} pentru fiecare cheie care nu se potriveste, dupa regula treptei intai; la „kernel”
 	si „kernel_loc” (numai locul nucleului si al sistemului, fara marime). Regulile trebuie sa fie valide."""
 	d = {}
+	if reguli.get("familie") == "amlogic-sm1":
+		for cheie, asteptat, gasit in (("cip", reguli["chip"], a.get("cip", "")),
+			("boxtype", reguli["boxtype"], a.get("boxtype", "")),
+			("model_id", reguli.get("model_id", ""), a.get("model_id", ""))):
+			if not gasit or gasit != asteptat:
+				d[cheie] = (asteptat, gasit)
+		return d
 	cip = a.get("cip", "")
 	if broadcom(reguli) and reguli["chip"] == FARA_CIP:
 		# chip=- (MHD, AX HD51): pe placile Broadcom al caror driver nu da un cip sigur, cipul nu se compara (ca hw=-)
@@ -1132,11 +1169,13 @@ def comparaPornire(reguli, a, dovezi=False):
 def dovadaPornire(reguli, a, cheie):
 	"""True only for a known, read mismatch. Never use absence as board evidence."""
 	if cheie == "cip":
+		if reguli.get("familie") == "amlogic-sm1":
+			return a.get("cip") == "sm1"
 		return _cipFaraBcm(a.get("cip")) in CIPURI_CUNOSCUTE
 	if cheie in ("boxtype", "eticheta"):
 		tip = (a.get("boxtype") or "") if cheie == "boxtype" else tipDinEticheta(a.get("eticheta"))
 		# Both model and mid in stb-core are build constants, not a hardware measurement.
-		if reguli.get("machinebuild", "").startswith("dm") and tip.startswith("dm"):
+		if reguli.get("machinebuild", "").startswith(("dm", "dream")) and tip.startswith("dm"):
 			return False
 		return tip in TIPURI_CUNOSCUTE
 	if cheie == "hw":
@@ -1213,6 +1252,8 @@ def asteptat_text(reguli, cheie):
 	if not reguli:
 		return ""
 	if cheie == "cip":
+		if reguli.get("familie") == "amlogic-sm1":
+			return reguli.get("chip", "")
 		return reguli.get("chip", "")
 	if cheie == "partitii":
 		return reguli.get("partitions", "")
@@ -1595,6 +1636,9 @@ def verificaPachet(text_marcaj, radacina=None, a=None):
 	marcaj = cheiValori(text_marcaj)
 	if not reguliValide(marcaj, cu_sume=True):
 		return REFUZ_MARCAJ_STRICAT, textRefuz(REFUZ_MARCAJ_STRICAT), marcaj
+	# Kernelul SM1 este comun sloturilor ORM; scriitorul generic nu cunoaste politica lui.
+	if marcaj.get("familie") == "amlogic-sm1" or (citesteReguli(radacina) or {}).get("machinebuild") in ("gtcombo", "gtxcombo"):
+		return REFUZ_ORM, textRefuz(REFUZ_ORM), marcaj
 	if a is None:
 		a = amprenta(radacina)
 	nep = compara(marcaj, a)
@@ -1754,7 +1798,9 @@ def textRefuz(cod, marcaj=None, a=None, nepotriviri=None, fisier=None):
 	"""Textul refuzului unui pachet; paragraful simplu se termina mereu cu „Nu s-a scris nimic pe receptor.”, iar
 	randurile tehnice (daca sunt) vin dupa un rand gol. `fisier`: un nume sau o lista de nume (la REFUZ_SUMA)."""
 	nimic = _("Nu s-a instalat nimic pe receptor.")
-	if cod == REFUZ_FARA_MARCAJ:
+	if cod == REFUZ_ORM:
+		t = _("Instalează această imagine din Open Recovery Manager, pe un mediu de probă separat.")
+	elif cod == REFUZ_FARA_MARCAJ:
 		t = _("Acest software nu spune pentru ce receptor este făcut, deci poate fi pentru alt tip de receptor. Software-ul HD Satelit spune asta de la versiunea 0.1.6; o versiune mai veche sau o imagine de la altcineva se instalează numai cu un stick USB, cum arată producătorul receptorului.")
 	elif cod == REFUZ_MARCAJ_STRICAT:
 		t = _("Datele despre receptor din acest software sunt stricate sau de altă versiune, deci nu se poate verifica "

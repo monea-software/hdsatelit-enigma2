@@ -500,9 +500,10 @@ class Stare(object):
 			self.d["vazute"] = []
 			self.scrie()
 
-	def coada(self):
+	def coada(self, actualizeaza=True):
 		with self.lacat:
-			self._reciteste()
+			if actualizeaza:
+				self._reciteste()
 			values = self.d.get("coada") or []
 			if not isinstance(values, list):
 				return []
@@ -651,7 +652,7 @@ class YouTube(object):
 	def continua(self, capat, token):
 		"""the next page of a list; capat: the endpoint of the first page ("browse", "search", "next"; "tv:<country>"
 		for a topic page)"""
-		if token.startswith("GACC."):
+		if token.startswith(("GACC.", "GTV.")):
 			from Components.HdsYouTubeCont import account
 			return account().continua(token)
 		if capat.startswith("tv:"):

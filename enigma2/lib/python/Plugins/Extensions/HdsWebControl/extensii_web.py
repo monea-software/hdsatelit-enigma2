@@ -15,6 +15,7 @@
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
 #   GET  /api/extensions?fila=<id>&cauta=<text>          filele, randurile filei, lista, cautarea fisierelor, lucrarea
+#   GET  /api/extensions?progres=1                      numai lucrarea curenta, fara recitirea catalogului
 #   POST /api/extensions-install?pachet=<nume>         pas=intreaba -> intrebarea; cod=<cod> -> opkg install
 #   POST /api/extensions-update?pachet=<nume>|tot=1 la fel, opkg upgrade (tot: fila Actualizari)
 #   POST /api/extensions-delete?pachet=<nume>             la fel, opkg remove --autoremove
@@ -36,6 +37,8 @@
 #   POST /api/extensions-open?plugin=<n>&nume=<nume>  extensia instalata se deschide pe televizor (ca OK)
 #   POST /api/extensions-order?pas=sus|jos|inceput|ascunde&id=<Extensions/Dosar>   muta sau ascunde un plugin in Instalate
 #   POST /api/extensions-order?pas=arata                 arata din nou pluginurile ascunse (ca MENU pe televizor, 0.7.5)
+#   POST /api/extensions-aspect?aspect=lista|dale|meniu|comuta   Extensiile (fila Instalate) ca lista sau ca dale, ca tasta 0
+#                                                       pe televizor (DAL0912A; Components/HdsExtensiiDale.py)
 #   GET  /extensions                                      pagina
 #
 # FIRUL: totul ruleaza pe firul enigma2 si e scurt; singurul lucru lung, citirea catalogului (fisierele opkg, cu
@@ -49,6 +52,10 @@ try:
 	from Components import HdsMeniuOrdine as O
 except ImportError:
 	import HdsMeniuOrdine as O
+try:
+	from Components import HdsExtensiiDale as DL
+except ImportError:
+	import HdsExtensiiDale as DL
 
 # Serverele web ale extensiilor instalate (interfeteWeb): dosarele de pluginuri in care sta modulul radacinii unui Site
 DOSARE_PLUGINURI = ("Extensions", "SystemPlugins")
@@ -56,7 +63,7 @@ DOSARE_PLUGINURI = ("Extensions", "SystemPlugins")
 DOSAR_PROPRIU = os.path.basename(os.path.dirname(os.path.abspath(__file__)))
 
 ARGUMENTE = ("fila", "cauta", "pachet", "tot", "cale", "retea", "nume", "adresa", "plugin", "pas", "cod", "feed", "fel",
-	"icoana", "rezerva", "id")
+	"icoana", "rezerva", "id", "aspect", "progres")
 LUNGIMI = {"cale": 1024, "adresa": 300, "cauta": 120, "nume": 120, "feed": 80, "icoana": 1024, "id": 160}
 _INCARCARE = [False]      # citirea catalogului pe fir: una singura odata
 _FISIERE = {"local": None, "retea": None}   # ultimele cautari terminate, ca ecranul: lista ramane pana vine alta
@@ -348,6 +355,11 @@ def _actiuni(L, catalog, fel, obj, extra, pluginuri):
 		rez.append({"f": "adauga", "text": _t("Adaugă un feed"), "principal": True})
 	elif fel == "pluginsurse":
 		rez.append({"f": "pluginsurse", "text": _t("Deschide"), "principal": True, "nume": obj.titlu})
+	p = obj if fel == "pachet" else extra if fel in ("plugin", "indisponibil") else None
+	if p is not None and p.nume == "enigma2-plugin-extensions-ipaudiopro":
+		p = catalog.pachete.get(p.nume)
+		if p is not None and p.instalat:
+			rez.append({"f": "instaleaza", "text": _t("Reinstalează IPAudioPro"), "pachet": p.nume})
 	# 0.6.6: sursa deschisa a pluginului, numai cand pachetul are arhiva ei langa el in feed
 	p = L.pachetCuSursa(catalog, fel, obj, extra)
 	if p is not None:
@@ -372,6 +384,10 @@ def _cheie(fel, obj, pluginuri):
 
 
 def _rand(M, catalog, fel, obj, extra, pluginuri):
+	try:
+		from Components import HdsVarianteExtensii as V
+	except ImportError:  # probe PC cu Components in sys.path
+		import HdsVarianteExtensii as V
 	L, P = M.L, M.P
 	# biblioteca standard, dar importata la folosire: modulele paginilor web nu importa nimic la incarcare
 	from urllib.parse import urlencode
@@ -384,8 +400,8 @@ def _rand(M, catalog, fel, obj, extra, pluginuri):
 		return {"fel": fel, "cheie": "dosar:" + obj.cheie, "titlu": L.numeDosar(obj.cheie), "subtitlu": P._curat(sub, 300),
 			"numar": obj.numar, "alte": obj.cheie == L.DOSAR_ALTE,
 			"descriere": P._curat(L.descriereDosar(catalog, obj), 1500)}
-	_ic, titlu, sub, insigna, culoare, mic = L.descriereRand(catalog, fel, obj, extra)
-	d = L.detalii(catalog, fel, obj, extra)
+	_ic, titlu, sub, insigna, culoare, mic = V.descriereRand(L, catalog, fel, obj, extra)
+	d = V.detalii(L, catalog, fel, obj, extra)
 	return {"fel": fel, "cheie": _cheie(fel, obj, pluginuri), "titlu": P._curat(titlu, 200),
 		"subtitlu": P._curat(sub, 300), "insigna": insigna or "", "culoare": culoare or "", "mic": mic or "",
 		"icoana": "/api/extensions?" + urlencode({"icoana": _cheie(fel, obj, pluginuri),
@@ -431,14 +447,19 @@ def _pixmapWeb(plugin):
 
 def icoanaWeb(arg, M):
 	"""Octetii unei icoane a unui rand instalat cunoscut, fara cale primita din browser."""
+	try:
+		from Components import HdsVarianteExtensii as V
+	except ImportError:  # probe PC cu Components in sys.path
+		import HdsVarianteExtensii as V
 	catalog = M.L.catalogLaZi()
 	if catalog is None:
 		return None
 	pluginuri = M.pluginuri()
-	for fel, obj, extra in M.L.randuriInstalate(catalog, pluginuri, M.plugins):
+	randuri = M.L.randuriInstalate(catalog, pluginuri, M.plugins) + M.L.randuri(catalog, 'limbi', [], M.plugins)
+	for fel, obj, extra in randuri:
 		if fel not in ("plugin", "indisponibil", "pachet") or _cheie(fel, obj, pluginuri) != arg.get("icoana"):
 			continue
-		cheie, titlu = M.L.descriereRand(catalog, fel, obj, extra)[:2]
+		cheie, titlu = V.descriereRand(M.L, catalog, fel, obj, extra)[:2]
 		if M.P._curat(titlu, 120) != arg.get("nume"):
 			return None
 		from Screens.HdsExtensii import caiIcoanaPlugin, caiIcoanaCategorie
@@ -520,6 +541,8 @@ def stare(arg, M, catalog, date=None):
 		"file": [{"id": i, "eticheta": e, "numar": n} for i, e, n in file],
 		"fila": fila,
 		"cauta": cauta,
+		# DAL0912A: fila Instalate ca lista sau ca dale (aceeasi setare ca pe televizor) si butonul care comuta
+		"aspect": stareAspect(fila, cauta),
 		"sortare_az": {"da": date['sortare_az'], "text": _t("Sortare automată A-Z"),
 			"nu": _t("Nu"), "da_text": _t("Da")} if fila == "instalate" and not cauta else None,
 		"randuri": _randuriWeb(M, catalog, fila, cauta, randuri, toateRandurile if fila != "fisiere" else [], pluginuri, date['sortare_az']),
@@ -616,6 +639,8 @@ def _stareSursa(M):
 
 
 def _textGol(fila, cauta, surse, cf, L):
+	if fila == "limbi":
+		return _t("Nu sunt pachete de limbă în lista receptorului.")
 	if fila == "instalate":
 		return (_t("Nu ai extensii instalate. Funcțiile imaginii sunt în meniu; extensii noi adaugi din celelalte "
 			"file."))
@@ -708,22 +733,29 @@ def _inceput(request, M):
 
 
 def instaleaza(arg, request, M):
+	try:
+		from Components import HdsVarianteExtensii as V
+	except ImportError:  # probe PC cu Components in sys.path
+		import HdsVarianteExtensii as V
 	nume = arg.get("pachet", "")
 	if arg.get("pas") == "renunta":
+		if nume == "enigma2-plugin-extensions-ipaudiopro":
+			_comun().uita("extensii-reinstaleaza", nume)
 		return _doiPasi(request, arg, "extensii-instaleaza", nume, "", "", None, None)
 	r = _inceput(request, M)
 	if r:
 		return r
 	catalog = _catalog(M)
 	p = catalog.pachete.get(nume)
-	if p is None or p.instalat or not (p.se_poate_instala or p.python2):
+	reinstalare = p is not None and p.nume == "enigma2-plugin-extensions-ipaudiopro" and p.instalat
+	if p is None or (p.instalat and not reinstalare) or (not p.instalat and not (p.se_poate_instala or p.python2)):
 		return _refuz(_t("Extensia nu se mai poate instala. Reîncarcă pagina."))
-	plan, eroare = M.L.planInstalare(catalog, p, nota=_notaWeb(M.L, catalog))
+	plan, eroare = V.planInstalare(M.L, catalog, p, nota=_notaWeb(M.L, catalog))
 	if plan is None:
 		return _refuzPlan(eroare)
 	if plan.get("fel") == "python2":
 		return _refuzPython2(M.L, plan)
-	return _pornestePlan(request, arg, M, catalog, "extensii-instaleaza", nume, plan)
+	return _pornestePlan(request, arg, M, catalog, "extensii-reinstaleaza" if reinstalare else "extensii-instaleaza", nume, plan)
 
 
 def _refuzPlan(eroare):
@@ -750,6 +782,10 @@ def _refuzPython2(L, plan):
 
 
 def actualizeaza(arg, request, M):
+	try:
+		from Components import HdsVarianteExtensii as V
+	except ImportError:  # probe PC cu Components in sys.path
+		import HdsVarianteExtensii as V
 	tot = arg.get("tot") == "1"
 	if arg.get("pas") == "renunta":
 		return _doiPasi(request, arg, "extensii-actualizeaza", "*" if tot else arg.get("pachet", ""), "", "", None, None)
@@ -764,7 +800,7 @@ def actualizeaza(arg, request, M):
 		p = catalog.pachete.get(arg.get("pachet", ""))
 		pachete = [p] if p is not None else []
 		tinta = arg.get("pachet", "")
-	plan, eroare = M.L.planActualizare(catalog, pachete, nota=_notaWeb(M.L, catalog))
+	plan, eroare = V.planActualizare(M.L, catalog, pachete, nota=_notaWeb(M.L, catalog))
 	if plan is None:
 		return _refuzPlan(eroare) if eroare else _refuz(_t("Nu e nimic de actualizat. Reîncarcă pagina."))
 	if tot:
@@ -808,6 +844,10 @@ def _dosare():
 
 
 def fisier(arg, request, M):
+	try:
+		from Components import HdsVarianteExtensii as V
+	except ImportError:  # probe PC cu Components in sys.path
+		import HdsVarianteExtensii as V
 	cale = arg.get("cale", "")
 	if arg.get("pas") == "renunta":
 		return _doiPasi(request, arg, "extensii-fisier", cale, "", "", None, None)
@@ -856,7 +896,7 @@ def fisier(arg, request, M):
 		print("[HdsWebControl] verificarea fisierului: %s" % type(getattr(esec, 'value', esec)).__name__)
 		return _refuz(_t("Fișierul nu a putut fi verificat."))
 
-	return deferToThread(M.L.planFisier, fisier_lucru, catalog=catalog).addCallback(gata).addErrback(eroare)
+	return deferToThread(V.planFisier, M.L, fisier_lucru, catalog=catalog).addCallback(gata).addErrback(eroare)
 
 
 def _numeIpk(nume):
@@ -1159,6 +1199,40 @@ def ordine(arg, request, M):
 	return {"result": True, "message": _t("Extensia s-a mutat, și pe televizor.")}
 
 
+def _aspectMeniu():
+	"""Aspectul meniului principal asa cum se vede pe televizor (dale numai cand skinul le are, Screens/Menu.py)."""
+	try:
+		from Screens.Menu import aspectDale, skinulAreDale
+		return "dale" if aspectDale() and skinulAreDale() else "lista"
+	except Exception:
+		return DL.aspectMeniu()
+
+
+def stareAspect(fila, cauta=""):
+	"""Lista sau dale, pentru fila Instalate (DAL0912A): ce se vede, alegerea din setari si textul butonului."""
+	if fila not in DL.FILE_GRILA or cauta:
+		return None
+	efectiv = DL.aspect(meniu=_aspectMeniu())
+	return {"efectiv": efectiv, "setare": getattr(DL.setarea(), "value", DL.IMPLICIT),
+		"buton": _t("Arată ca listă") if efectiv == "dale" else _t("Arată ca dale")}
+
+
+def aspectExtensii(arg, request, M):
+	"""POST /api/extensions-aspect: Extensiile ca lista sau ca dale, tinut minte si pe televizor (ca tasta 0 din Extensii).
+	aspect=comuta schimba ce se vede acum; lista, dale sau meniu (ca meniul principal) scriu alegerea."""
+	v = arg.get("aspect", "")
+	if v == "comuta":
+		nou = DL.comuta(meniu=_aspectMeniu())
+	elif v in DL.ASPECTE:
+		if not DL.seteaza(v):
+			return _refuz(_t("Setarea nu există în această imagine."))
+		nou = DL.aspect(meniu=_aspectMeniu())
+	else:
+		return _refuz(_t("Se alege aspect=lista, aspect=dale, aspect=meniu sau aspect=comuta."))
+	return {"result": True, "aspect": nou, "message": _t("Extensiile se văd acum ca dale, și pe televizor.") if nou == "dale"
+		else _t("Extensiile se văd acum ca listă, și pe televizor.")}
+
+
 # ------------------------------------------------------------------ rutele
 
 def rute(baza, resource, mediu=None):
@@ -1174,6 +1248,10 @@ def rute(baza, resource, mediu=None):
 			try:
 				m = M()
 				arg = argumente(request)
+				if arg.get("progres") == "1":
+					lucrare = _stareLucrare(m.L)
+					return self._raspunde(request, {"result": True, "progres": True, "lucrare": lucrare,
+						"lucreaza": bool(lucrare and lucrare["faza"] == "lucru")})
 				if "icoana" in arg:
 					imagine = icoanaWeb(arg, m)
 					if imagine is None:
@@ -1186,8 +1264,6 @@ def rute(baza, resource, mediu=None):
 					request.setHeader(b"x-content-type-options", b"nosniff")
 					return date
 				c = m.L.catalogLaZi()
-				if c is not None:
-					return self._raspunde(request, stare(arg, m, c))
 				if _INCARCARE[0]:
 					return self._raspunde(request, {"result": True, "se_incarca": True,
 						"message": _t("Se citește lista extensiilor...")})
@@ -1195,7 +1271,7 @@ def rute(baza, resource, mediu=None):
 
 				def lucru():
 					try:
-						return stare(arg, m, m.L.incarcaCatalog(), date)
+						return stare(arg, m, c if c is not None else m.L.incarcaCatalog(), date)
 					except Exception as eroare:
 						return {"result": False, "message": _t("Lista extensiilor nu s-a putut citi: %s") % eroare}
 				return m.peFir(request, lucru, _INCARCARE, 60)
@@ -1324,6 +1400,7 @@ def rute(baza, resource, mediu=None):
 		b"extensions-search-files": actiune(cautaFisiere),
 		b"extensions-open": actiune(deschide),
 		b"extensions-order": actiune(ordine),
+		b"extensions-aspect": actiune(aspectExtensii),
 		b"extensions-source-find": actiune(sursaAfla),
 		b"extensions-source-download": actiune(sursaDescarca),
 		b"extensions-source-stop": actiune(sursaOpreste),
@@ -1369,6 +1446,12 @@ __STIL_PAGINI__
   .jurnal{list-style:none;margin:8px 0 0;padding:0;font-size:.85rem;line-height:1.45;}
   .jurnal li{overflow-wrap:anywhere;}
   @media (max-width:560px){ .element .dreapta{align-items:flex-start;text-align:left;} }
+  .grila-dale{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:6px 0 12px;}
+  .dala{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 8px;border:1px solid var(--linie,rgba(128,128,128,.35));border-radius:10px;cursor:pointer;text-align:center;min-width:0;position:relative;}
+  .dala.ales{border-color:var(--accent,#9FB4FF);box-shadow:0 0 0 2px var(--accent,#9FB4FF) inset;}
+  .dala .icoana-dala{width:72px;height:72px;object-fit:contain;}
+  .dala .titlu{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.25;}
+  .dala .insigna{position:absolute;top:6px;right:6px;}
 </style>
 </head>
 <body>
@@ -1449,6 +1532,7 @@ __STIL_PAGINI__
 __SCRIPT_COMUN__
 var DOSARE = {};
 var D = null, FILA = "instalate", CAUTA = "", FILA_DINAINTE = "instalate", DESCHIS = "", REDAT = "", CEAS = null, CERERE = 0, SURSA = "", LISTA_CERUTA = false, FEED = "", FEL = "", URCAT = "", URCA = false;
+var PROGRES = false;
 var FISIER_DIN_MANAGER = new URLSearchParams(window.location.search).get("fisier") || "";
 if(FISIER_DIN_MANAGER){FILA="fisiere";URCAT=FISIER_DIN_MANAGER;}
 else {
@@ -1456,33 +1540,39 @@ else {
   if(CAUTA){ FILA="cautare"; $("cauta").value=CAUTA; }
 }
 function el(tip, clasa, text){ var e = document.createElement(tip); if(clasa){ e.className = clasa; } if(text !== undefined && text !== null){ e.textContent = text; } return e; }
-function programeaza(ms){ if(CEAS){ clearTimeout(CEAS); CEAS = null; } if(ms){ CEAS = setTimeout(citeste, ms); } }
-function citeste(){
+function programeaza(ms, complet){ if(CEAS){ clearTimeout(CEAS); CEAS = null; } if(ms){ CEAS = setTimeout(function(){ citeste(complet); }, ms); } }
+function citeste(complet){
   var nr = ++CERERE; programeaza(0);
-  var q = "/api/extensions?fila=" + encodeURIComponent(FILA) + (CAUTA ? "&cauta=" + encodeURIComponent(CAUTA) : "") +
+  var q = PROGRES && !complet ? "/api/extensions?progres=1" : "/api/extensions?fila=" + encodeURIComponent(FILA) + (CAUTA ? "&cauta=" + encodeURIComponent(CAUTA) : "") +
     (FEED ? "&feed=" + encodeURIComponent(FEED) : "") + (FEL ? "&fel=" + encodeURIComponent(FEL) : "");
   return cerere(q).then(function(d){
     if(nr !== CERERE){ return; }
-    if(d.se_incarca){ $("incarcare").textContent = d.message || "Se citește lista..."; programeaza(800); return; }
+    if(d.se_incarca){ $("incarcare").textContent = d.message || "Se citește lista..."; programeaza(800, complet); return; }
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi lista."; $("incarcare").classList.remove("ascuns"); return; }
+    if(d.progres){
+      arataLucrarea(d); PROGRES = !!(d.lucrare && d.lucrare.faza === "lucru");
+      if(PROGRES){ programeaza(1500); } else { return citeste(); }
+      return;
+    }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     if(URCAT && d.randuri.some(function(r){ return r.cheie === "fisier:" + URCAT; })){ DESCHIS = "fisier:" + URCAT; URCAT = ""; }
     var schimbat = !D || DESCHIS !== REDAT || JSON.stringify(D) !== JSON.stringify(d);
-    D = d; FILA = d.fila; if(schimbat){ arata(d); }
+    D = d; FILA = d.fila; PROGRES = !!(d.lucrare && d.lucrare.faza === "lucru"); if(schimbat){ arata(d); }
     programeaza(d.lucreaza ? 1500 : 3000);
-  }).catch(function(){ if(nr !== CERERE){ return; } $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; $("incarcare").classList.remove("ascuns"); programeaza(3000); });
+  }).catch(function(){ if(nr !== CERERE){ return; } $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; $("incarcare").classList.remove("ascuns"); programeaza(3000, complet); });
 }
-function trimite(cale, q, tacut, gata){
+function urmaresteLucrarea(d){ if(d && d.lucrare && d.lucrare.faza === "lucru"){ PROGRES = true; arataLucrarea(d); } }
+function trimite(cale, q, tacut, gata, complet){
   if(!tacut){ mesaj("Se trimite..."); }
-  return cerere(cale, "POST", q).then(function(d){ if(!tacut || !d.result){ mesaj(d.message, !d.result); } citeste(); return d; }).catch(function(){ nimicNuRaspunde(); }).then(function(d){ if(gata){ gata(d); } });
+  return cerere(cale, "POST", q).then(function(d){ if(!tacut || !d.result){ mesaj(d.message, !d.result); } urmaresteLucrarea(d); citeste(complet); return d; }).catch(function(){ nimicNuRaspunde(); }).then(function(d){ if(gata){ gata(d); } });
 }
-$("instaleazaIpk").addEventListener("click", function(){ FILA = "fisiere"; CAUTA = ""; $("cauta").value = ""; DESCHIS = ""; citeste(); if(D && D.ipk_dosare){ ipkFolder(""); } });
+$("instaleazaIpk").addEventListener("click", function(){ FILA = "fisiere"; CAUTA = ""; $("cauta").value = ""; DESCHIS = ""; citeste(true); if(D && D.ipk_dosare){ ipkFolder(""); } });
 var INLOCUITOR = "";
 function arataInlocuitor(x){ INLOCUITOR = x && x.inlocuitor ? x.inlocuitor : ""; $("inlocuitorBara").classList.toggle("ascuns", !INLOCUITOR); if(INLOCUITOR){ $("inlocuitor").textContent = x.text; } }
 function instaleazaInlocuitor(nume){ arataInlocuitor(null); var q = new URLSearchParams(); q.set("pachet", nume); cuConfirmare("/api/extensions-install", q, dupa); }
 var IMAGINE = "";
 function arataImagine(x){ IMAGINE = x && x.legatura ? x.legatura : ""; $("imagineBara").classList.toggle("ascuns", !IMAGINE); if(IMAGINE){ $("imagine").textContent = x.text; } }
-function dupa(d){ arataInlocuitor(d && d.python2); arataImagine(d && d.imagine); citeste(); }
+function dupa(d){ arataInlocuitor(d && d.python2); arataImagine(d && d.imagine); urmaresteLucrarea(d); citeste(); }
 function arataStare(d){
   $("lista").textContent = d.lista + (d.descarcare.in_curs ? (d.descarcare.rezerva ? " · serverul principal nu răspunde, se descarcă de pe serverul de rezervă" : " · se descarcă acum") : "");
   var p = [];
@@ -1542,7 +1632,7 @@ function arataFile(d){
   d.file.forEach(function(x){
     var b = el("button", x.id === d.fila ? "principal" : null, x.eticheta + (x.numar !== null && x.id !== "cautare" ? " " + x.numar : ""));
     b.type = "button"; b.setAttribute("aria-pressed", x.id === d.fila ? "true" : "false");
-    b.addEventListener("click", function(){ FILA = x.id; DESCHIS = ""; $("formSursa").classList.add("ascuns"); citeste(); });
+    b.addEventListener("click", function(){ FILA = x.id; DESCHIS = ""; $("formSursa").classList.add("ascuns"); citeste(true); });
     f.appendChild(b);
   });
   $("iesi").classList.toggle("ascuns", !d.cauta);
@@ -1616,13 +1706,13 @@ function arataFiltru(d, c){
   function lista(eticheta, alegeri, valoare, pune){
     var l = el("label", null, eticheta); var s = el("select");
     alegeri.forEach(function(a){ var o = el("option", null, a[1]); o.value = a[0]; if(a[0] === valoare){ o.selected = true; } s.appendChild(o); });
-    s.addEventListener("change", function(){ pune(s.value); DESCHIS = ""; DOSARE = {}; citeste(); });
+    s.addEventListener("change", function(){ pune(s.value); DESCHIS = ""; DOSARE = {}; citeste(true); });
     l.appendChild(s); b.appendChild(l);
   }
   lista(f.eticheta_feed, f.feeduri, f.feed, function(v){ FEED = v; });
   if(f.feluri.length){ lista(f.eticheta_fel, f.feluri, f.fel, function(v){ FEL = v; }); }
   b.appendChild(el("span", "nota", f.aratate));
-  if(f.activ){ var t = el("button", null, f.text_tot); t.type = "button"; t.addEventListener("click", function(){ FEED = ""; FEL = ""; DESCHIS = ""; DOSARE = {}; citeste(); }); b.appendChild(t); }
+  if(f.activ){ var t = el("button", null, f.text_tot); t.type = "button"; t.addEventListener("click", function(){ FEED = ""; FEL = ""; DESCHIS = ""; DOSARE = {}; citeste(true); }); b.appendChild(t); }
   c.appendChild(b);
 }
 function arataRanduri(d){
@@ -1640,9 +1730,14 @@ function arataRanduri(d){
       trimite("/api/extensions-order", q, false, function(rez){
         select.disabled = false;
         if(!rez || !rez.result){ select.value = d.sortare_az.da ? "sortare-da" : "sortare-nu"; }
-      });
+      }, true);
     });
     label.appendChild(select); c.appendChild(label);
+  }
+  if(d.aspect){
+    var bAspect = el("button", null, d.aspect.buton); bAspect.type = "button"; bAspect.id = "aspectExtensii";
+    bAspect.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("aspect", "comuta"); DESCHIS = ""; trimite("/api/extensions-aspect", q, false, null, true); });
+    var bbAspect = el("div", "butoane"); bbAspect.appendChild(bAspect); c.appendChild(bbAspect);
   }
   if((d.fila === "actualizari" || d.fila === "instalate") && d.tot.length){
     var bt = el("button", "principal", "Actualizează toate"); bt.type = "button";
@@ -1651,13 +1746,14 @@ function arataRanduri(d){
   }
   if(d.text_arata){
     var ba = el("button", null, d.text_arata); ba.type = "button";
-    ba.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("pas", "arata"); trimite("/api/extensions-order", q); });
+    ba.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("pas", "arata"); trimite("/api/extensions-order", q, false, null, true); });
     var bba = el("div", "butoane"); bba.appendChild(ba); c.appendChild(bba);
   }
   if(!d.randuri.length){
     d.gol.split("\n").forEach(function(t){ c.appendChild(el("p", "nota", t)); });
     return;
   }
+  if(d.aspect && d.aspect.efectiv === "dale"){ arataDale(d, c); return; }
   var nrDosare = d.randuri.filter(function(r){ return r.fel === "dosar"; }).length;
   var implicit = nrDosare <= 1 || !!(d.filtru && d.filtru.activ), inchis = false;
   d.randuri.forEach(function(r){
@@ -1704,6 +1800,32 @@ function arataRanduri(d){
     if(deschis){ c.appendChild(detalii(r)); }
   });
 }
+// DAL0912A: fila Instalate ca dale (aceeasi setare ca pe televizor): pictograma si numele; un clic deschide detaliile
+// sub grila, cu aceleasi butoane ca randul din lista. Titlurile de sectiune nu devin dale (starea e pe insigna).
+function arataDale(d, c){
+  var g = el("div", "grila-dale"), deschisR = null;
+  d.randuri.forEach(function(r){
+    if(r.fel === "sectiune" || r.fel === "dosar"){ return; }
+    var cheieSelectie = r.selectie || r.cheie, deschis = DESCHIS === cheieSelectie;
+    if(deschis){ deschisR = r; }
+    var t = el("div", "dala" + (deschis ? " ales" : ""));
+    t.tabIndex = 0; t.setAttribute("role", "button"); t.setAttribute("aria-expanded", deschis ? "true" : "false");
+    t.title = r.titlu + (r.subtitlu ? " · " + r.subtitlu : "");
+    if(r.icoana){
+      var im = el("img", "icoana-dala"); im.alt = ""; im.loading = "lazy"; im.src = adresa(r.icoana);
+      im.addEventListener("error", function(){ if(!im.dataset.rezerva){ im.dataset.rezerva = "1"; im.src = adresa(r.icoana + "&rezerva=1"); } else { im.hidden = true; } });
+      t.appendChild(im);
+    }
+    t.appendChild(el("strong", "titlu", r.titlu));
+    if(r.insigna){ t.appendChild(el("span", "insigna " + r.culoare, r.insigna)); }
+    function comuta(){ DESCHIS = deschis ? "" : cheieSelectie; arata(D); }
+    t.addEventListener("click", comuta);
+    t.addEventListener("keydown", function(e){ if(e.key === "Enter" || e.key === " "){ e.preventDefault(); comuta(); } });
+    g.appendChild(t);
+  });
+  c.appendChild(g);
+  if(deschisR){ var h = el("h3", null, deschisR.titlu); c.appendChild(h); c.appendChild(detalii(deschisR)); }
+}
 function arata(d){ arataStare(d); arataLucrarea(d); arataSursa(d); arataFile(d); arataFisiere(d); arataRanduri(d); REDAT = DESCHIS; }
 function actiune(a){
   var q = new URLSearchParams();
@@ -1718,16 +1840,16 @@ function actiune(a){
     if(a.pachet){ q.set("pachet", a.pachet); }else{ q.set("plugin", String(a.plugin)); q.set("nume", a.nume); }
     trimite("/api/extensions-open", q, false, function(d){ if(d && d.result){ location.href = adresa("/settings?deschis=1"); } });
   }
-  else if(a.f === "ordine"){ q.set("pas", a.pas); q.set("id", a.id); if(a.pas === "ascunde"){ DESCHIS = ""; } trimite("/api/extensions-order", q); }
+  else if(a.f === "ordine"){ q.set("pas", a.pas); q.set("id", a.id); if(a.pas === "ascunde"){ DESCHIS = ""; } trimite("/api/extensions-order", q, false, null, true); }
   else if(a.f === "pagina"){ location.href = a.href; }
   else if(a.f === "descarca"){ LISTA_CERUTA = true; trimite("/api/extensions-download-list", q); }
   else if(a.f === "sursa"){ q.set("pachet", a.pachet); SURSA = a.pachet; trimite("/api/extensions-source-find", q); }
-  else if(a.f === "pluginsurse"){ $("cauta").value = a.nume; CAUTA = a.nume; FILA = "cautare"; DESCHIS = ""; citeste(); }
+  else if(a.f === "pluginsurse"){ $("cauta").value = a.nume; CAUTA = a.nume; FILA = "cautare"; DESCHIS = ""; citeste(true); }
   else if(a.f === "adauga"){ $("formSursa").classList.remove("ascuns"); $("formSursa").scrollIntoView({block: "center"}); $("sursaNume").focus(); }
 }
 function dupaRepornire(d){ if(d && d.result){ setTimeout(function(){ location.reload(); }, 20000); } else { citeste(); } }
 $("adaugaFeed").addEventListener("click", function(){ $("formSursa").classList.remove("ascuns"); $("formSursa").scrollIntoView({block: "center"}); });
-$("surseFeed").addEventListener("click", function(){ FILA = FILA === "surse" ? "instalate" : "surse"; DESCHIS = ""; $("formSursa").classList.add("ascuns"); citeste(); });
+$("surseFeed").addEventListener("click", function(){ FILA = FILA === "surse" ? "instalate" : "surse"; DESCHIS = ""; $("formSursa").classList.add("ascuns"); citeste(true); });
 $("descarca").addEventListener("click", function(){ LISTA_CERUTA = true; trimite("/api/extensions-download-list", new URLSearchParams()); });
 $("toate").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("tot", "1"); cuConfirmare("/api/extensions-update", q, dupa); });
 $("reporneste").addEventListener("click", function(){ cuConfirmare("/api/extensions-restart", new URLSearchParams(), dupaRepornire); });
@@ -1755,7 +1877,7 @@ $("ipkFisier").addEventListener("change", function(){
     }).then(function(d){
       mesaj(d.message, !d.result);
       if(d.result){ URCAT = d.cale; FILA = "fisiere"; DESCHIS = ""; }
-      return citeste();
+      return citeste(true);
     }).catch(nimicNuRaspunde).then(function(){ URCA = false; camp.disabled = false; camp.value = ""; });
 });
 $("formCauta").addEventListener("submit", function(e){
@@ -1763,13 +1885,13 @@ $("formCauta").addEventListener("submit", function(e){
   var t = $("cauta").value.trim();
   if(!t){ iesiDinCautare(); return; }
   if(!CAUTA){ FILA_DINAINTE = FILA; }
-  CAUTA = t; FILA = "cautare"; DESCHIS = ""; citeste();
+  CAUTA = t; FILA = "cautare"; DESCHIS = ""; citeste(true);
 });
-function iesiDinCautare(){ CAUTA = ""; $("cauta").value = ""; FILA = FILA_DINAINTE; DESCHIS = ""; citeste(); }
+function iesiDinCautare(){ CAUTA = ""; $("cauta").value = ""; FILA = FILA_DINAINTE; DESCHIS = ""; citeste(true); }
 $("iesi").addEventListener("click", iesiDinCautare);
 $("sursaAdauga").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("nume", $("sursaNume").value); q.set("adresa", $("sursaAdresa").value.trim());
-  cuConfirmare("/api/extensions-source-add", q, function(d){ if(d.result && !d.confirmare){ $("formSursa").classList.add("ascuns"); } citeste(); });
+  cuConfirmare("/api/extensions-source-add", q, function(d){ if(d.result && !d.confirmare){ $("formSursa").classList.add("ascuns"); } citeste(true); });
 });
 $("sursaRenunta").addEventListener("click", function(){ $("formSursa").classList.add("ascuns"); });
 $("legaturaActualizari").href = adresa("/updates");

@@ -67,9 +67,13 @@ def jurnal(text, rand_nou=False):
 		print(("\n" if rand_nou else "") + "hds-nume-local: " + text, flush=True)
 
 
+_adresa_diagnostic = []
+
+
 def adresa_retea():
 	"""Ruta implicita cu metrica mica, apoi reteaua locala chiar fara router."""
 	import fcntl
+	_adresa_diagnostic[:] = []
 	rute = []
 	for linie in citeste("/proc/net/route").splitlines()[1:]:
 		p = linie.split()
@@ -79,25 +83,44 @@ def adresa_retea():
 		except (IndexError, ValueError):
 			continue
 	placi = [p for _, p in sorted(rute)]
-	placi += [p for _, p in socket.if_nameindex() if p not in placi]
+	try:
+		placi += [p for _, p in socket.if_nameindex() if p not in placi]
+	except (AttributeError, OSError) as e:
+		_adresa_diagnostic.append("enumerare if_nameindex: %s" % e)
+	try:
+		placi += [p for p in sorted(os.listdir("/sys/class/net")) if p not in placi]
+	except OSError as e:
+		_adresa_diagnostic.append("enumerare sysfs: %s" % e)
 	with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-		for placa in placi:
+		for placa in list(dict.fromkeys(placi))[:32]:
 			if placa.startswith(("lo", "tun", "tap", "wg", "ppp", "docker", "veth")):
 				continue
+			date = struct.pack("256s", placa.encode("ascii", "replace")[:15])
+			flags_text = citeste("/sys/class/net/%s/flags" % placa).strip()
+			flags = None
 			try:
-				if not int(citeste("/sys/class/net/%s/flags" % placa).strip(), 16) & 1:
-					continue
+				flags = int(flags_text, 16)
 			except ValueError:
+				try:
+					flags = struct.unpack_from("H", fcntl.ioctl(s.fileno(), 0x8913, date), 16)[0]
+				except (OSError, struct.error) as e:
+					_adresa_diagnostic.append("%s flags sysfs=%r ioctl=%s" % (placa, flags_text, e))
+			if flags is not None and not flags & 1:
+				_adresa_diagnostic.append("%s oprita flags=%s" % (placa, flags))
 				continue
 			if citeste("/sys/class/net/%s/carrier" % placa).strip() == "0":
+				_adresa_diagnostic.append("%s carrier=0 flags=%s" % (placa, flags))
 				continue
 			try:
-				date = struct.pack("256s", placa.encode("ascii")[:15])
 				ip = socket.inet_ntoa(fcntl.ioctl(s.fileno(), 0x8915, date)[20:24])
 				if not ip.startswith(("0.", "127.", "169.254.")):
 					return placa, ip
-			except (OSError, UnicodeError):
+				_adresa_diagnostic.append("%s adresa nefolosibila=%s flags=%s" % (placa, ip, flags))
+			except (OSError, UnicodeError) as e:
+				_adresa_diagnostic.append("%s SIOCGIFADDR=%s flags=%s" % (placa, e, flags))
 				continue
+	if not placi:
+		_adresa_diagnostic.append("nicio placa in ruta/if_nameindex/sysfs")
 	return "", ""
 
 
@@ -219,6 +242,8 @@ class Serviciu:
 			self.urmatoarea = 0
 		if not ip:
 			self.noteaza("Astept o placa de retea cu adresa IPv4.", acum)
+			if _adresa_diagnostic:
+				self.noteaza("Diagnostic IPv4: %s" % "; ".join(_adresa_diagnostic[:16]), acum)
 		elif self.proc is None and acum >= self.urmatoarea:
 			utilitar = shutil.which("avahi-publish-address") or shutil.which("avahi-publish")
 			if not utilitar:

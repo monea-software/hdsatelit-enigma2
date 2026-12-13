@@ -21,12 +21,14 @@
  * - Takes ownership of the original softcam fd
  * - Creates a socketpair, gives one end to ePMTClient
  * - Runs a poll() loop in a dedicated thread
- * - Forwards ALL data bidirectionally (ePMTClient sees no difference)
+ * - Forwards requests to the softcam in FIFO order
  * - Additionally intercepts CA_SET_DESCR packets and calls setKey() directly
  *
  * This ensures CW delivery continues even when the MainLoop is blocked.
- * The MainLoop still receives all packets (including CWs) for signal handling,
- * but setKey() is ONLY called from this thread, never from the MainLoop.
+ * The MainLoop receives complete notifications for signal handling. If its
+ * bounded backlog fills, only whole new notifications are omitted, after CW
+ * delivery. No incomplete message is removed from its FIFO. setKey() is called
+ * from this thread, independently of notification delivery.
  */
 class eDVBCWHandler
 {
@@ -71,6 +73,20 @@ public:
 	void removeConnection(int client_fd);
 	bool acceptsCw(int client_fd, uint32_t serviceId);
 
+	// Numeric observations only. A word interval is not a measured wait for a
+	// key, and neither a received word nor a GUI notification proves playback.
+	struct Diagnostic {
+		uint64_t generation = 0, connection = 0, words = 0, replays = 0;
+		uint64_t input_bytes = 0, omitted_frames = 0;
+		int64_t now_ms = 0, registered_ms = 0, word_age_ms = -1, word_gap_ms = -1;
+		int64_t gui_idle_ms = 0;
+		size_t gui_pending = 0, partial_input = 0;
+	};
+	// expected_generation=0 obtains the current token. A delayed observer must
+	// pass that token: a stop/zap/re-registration invalidates its observation.
+	bool diagnostic(uint32_t serviceId, eDVBCSAEngine *engine,
+		uint64_t expected_generation, Diagnostic &result);
+
 private:
 	eDVBCWHandler();
 	~eDVBCWHandler();
@@ -83,8 +99,11 @@ private:
 		eDVBCSAEngine* engine;
 		uint8_t ecm_mode;
 		int64_t replay_after_ms;
+		uint64_t generation = 0, words = 0, replays = 0;
+		int64_t registered_ms = 0, last_word_ms = 0, word_gap_ms = -1, reported_ms = 0;
 	};
 	std::multimap<uint32_t, CwTarget> m_targets;
+	uint64_t m_nextTarget = 0;
 
 	// HDSatelit: the last control words of each serviceId (RAM only, never logged), given at once to an engine registered
 	// later for the same service (the session of a recording, of a stream, of timeshift, or the live one coming back):
@@ -111,6 +130,8 @@ private:
 		std::vector<uint8_t> input;
 		hdsdvbapi::Output toClient, toSoftcam;
 		int64_t clientProgress = 0, softcamProgress = 0;
+		uint64_t inputBytes = 0, omittedFrames = 0;
+		bool guiPressure = false;
 	};
 	std::vector<std::shared_ptr<Connection>> m_connections;
 	uint64_t m_nextConnection = 0;

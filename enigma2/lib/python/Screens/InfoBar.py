@@ -490,9 +490,15 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 				self["HdsZgemmaActions"] = HelpableActionMap(self, "HdsZgemmaActions",
 					{"oprireProgramata": (self.hdsZgemmaSomn, _("Oprire programată"))}, prio=2)
 		from Components.HdsTasteRapide import AlocareTaste, actiuni_harta
+		from Screens.HdsSemnTasta import HdsSemnTasta
+		self.hdsSemnTasta = self.session.instantiateDialog(HdsSemnTasta)
+		self.onClose.append(lambda: self.session.deleteDialog(self.hdsSemnTasta))
 		self.hdsRosuLuat = False
 		self.hdsTasteAlocate = AlocareTaste(self.hdsPornesteTastaLunga,
-			self.keyNumberGlobal, self.hdsTastaDisponibila, ceas=eTimer(), actiune=self.hdsActiuneTasta)
+			self.keyNumberGlobal, self.hdsTastaDisponibila, ceas=eTimer(), actiune=self.hdsActiuneTasta,
+			semn=self.hdsSemnTasta.semn, obisnuite={"audio": self.audioSelection,
+				"fav": self.hdsFavorite, "previous": self.historyBack},
+			obisnuite_lungi={"audio": self.audioDownmixToggle, "fav": lambda: hdsFavoriteCanalVazut(self)})
 		self.onExecEnd.append(self.hdsTasteAlocate.anuleaza)
 		self["HdsAlocareTasteActions"] = HelpableActionMap(self,
 			"HdsAlocareTasteActions", actiuni_harta(self.hdsTastaAlocata), prio=-2)
@@ -536,11 +542,6 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 			print("[InfoBar] iconita VPN: %s" % e)
 
 		self.current_begin_time=0
-		try:
-			from Screens.HdsCeasPermanent import LegaturaCeas
-			self.hdsCeasPermanent = LegaturaCeas(self)
-		except Exception as e:
-			print("[InfoBar] permanent clock: %s" % e)
 		self.hdsRefEmisiune = None
 		self.hdsRefLaListaRadio = None
 		# intrarea in standby (Screens/Standby.py creste config.misc.standbyCounter) uita inceputul emisiunii tinut minte:
@@ -556,12 +557,6 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 		self.hdsPozitieBara = None
 		self.onShow.append(self.hdsAseazaBara)
 		self.onLayoutFinish.append(self.hdsAseazaBara)
-		from Screens.HdsPoster import LeagaPoster
-		def evenimentPoster():
-			service = self.session.nav.getCurrentService()
-			info = service.info() if service else None
-			return info.getEvent(0) if info else None
-		self.hdsPoster = LeagaPoster(self, evenimentPoster)
 		self.hdsUrmaritorEticheta = ServiceEventTracker(screen=self, eventmap={
 			iPlayableService.evUpdatedInfo: self.hdsEtichetaRosu,
 			iPlayableService.evUpdatedEventInfo: self.hdsEtichetaRosu,
@@ -573,19 +568,65 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 			adauga(self, nume, Label)
 		assert InfoBar.instance is None, "class InfoBar is a singleton class and just one instance of this class is allowed!"
 		InfoBar.instance = self
-		# HDSatelit: copiile de teletext ale canalelor vazute, in fundal (Components/HdsTeletextCopie.py)
-		try:
-			from Components import HdsTeletextCopie
-			HdsTeletextCopie.porneste(self.session)
-		except ImportError as e:
-			print("[InfoBar] copiile de teletext lipsesc:", e)
-		# HDSatelit: mouse-ul pus direct in receptor: cursorul si clicurile (Components/HdsMouseUsb.py), pornit singur
-		# la primul pachet al unui mouse, si la cald
+		# Intrarea nu asteapta decorul: pachetele timpurii ale mouse-ului trebuie primite.
 		try:
 			from Components import HdsMouseUsb
 			HdsMouseUsb.porneste(self.session)
 		except ImportError as e:
 			print("[InfoBar] mouse-ul USB lipseste:", e)
+		self._hdsDecorStare = {"oprit": False}
+		self._hdsDecorCeas = eTimer()
+		self._hdsDecorPasi = []
+		self._hdsDecorInceput = False
+		self.onClose.append(self._hdsOpresteDecor)
+		self.onLayoutFinish.append(self._hdsPornesteDecor)
+
+	def _hdsOpresteDecor(self):
+		self._hdsDecorStare["oprit"] = True
+		self._hdsDecorCeas.stop()
+		self._hdsDecorPasi[:] = []
+
+	def _hdsPornesteDecor(self):
+		if self._hdsDecorInceput:
+			return
+		self._hdsDecorInceput = True
+		stare = self._hdsDecorStare
+		pregatire = getattr(self.session, "hdsDecorPregatire", None)
+		def ceas():
+			from Screens.HdsCeasPermanent import LegaturaCeas
+			self.hdsCeasPermanent = LegaturaCeas(self)
+		def poster():
+			from Screens.HdsPoster import LeagaPoster
+			def evenimentPoster():
+				service = self.session.nav.getCurrentService()
+				info = service.info() if service else None
+				return info.getEvent(0) if info else None
+			self.hdsPoster = LeagaPoster(self, evenimentPoster)
+			if self.shown and self.execing:
+				self.hdsPoster.arata()
+		def teletext():
+			from Components import HdsTeletextCopie
+			HdsTeletextCopie.porneste(self.session)
+		self._hdsDecorPasi[:] = [ceas, poster, teletext]
+		def pas():
+			if stare["oprit"] or not self._hdsDecorPasi:
+				return
+			if isinstance(pregatire, dict) and not pregatire.get("gata", True):
+				self._hdsDecorCeas.start(10, True)
+				return
+			functie = self._hdsDecorPasi.pop(0)
+			try:
+				functie()
+			except Exception as eroare:
+				print("[InfoBar] decor %s: %s" % (functie.__name__, type(eroare).__name__))
+			if not stare["oprit"] and self._hdsDecorPasi:
+				self._hdsDecorCeas.start(1, True)
+			elif not stare["oprit"]:
+				gata = getattr(self.session, "hdsDecorPornireGata", None)
+				if gata is not None:
+					gata()
+		self._hdsDecorCeas.callback.append(pas)
+		self._hdsDecorCeas.start(1, True)
 
 	def hdsPornesteEcranRadio(self):
 		"""Leaga numai intrarea usoara; ferestrele radio se fac la prima folosire."""
@@ -822,7 +863,7 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 			from Plugins.Extensions.MediaPlayer.plugin import MediaPlayer
 		except ImportError as e:
 			print("[InfoBar] tasta Mplay: playerul media lipseste:", e)
-			return
+			return self.showMovies()
 		self.session.open(MediaPlayer)
 
 	def hdsListaTimere(self):
@@ -964,6 +1005,9 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 					lista.hdsLateralBuchetApasat = True
 		except Exception as e:
 			print("[InfoBar] %s tinut apasat (%s): %s: %s" % (buton, actiune, type(e).__name__, e))
+			from Screens.MessageBox import MessageBox
+			self.session.open(MessageBox, _("Acțiunea acestei taste nu a pornit. Încearcă din meniu; detaliile sunt în jurnal."),
+				MessageBox.TYPE_INFO, timeout=6)
 		return True
 
 	def subserviceSelection(self):

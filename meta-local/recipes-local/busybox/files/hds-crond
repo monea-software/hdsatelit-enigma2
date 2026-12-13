@@ -3,45 +3,68 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # /etc/init.d/crond (pachetul busybox-cron, imaginea 0.7.4): sarcinile programate ale pluginurilor (Cron Manager din
-# AIO Panel, CronTimers si altele), din /etc/cron/crontabs. Aceleasi fisiere se vad si prin /etc/crontabs si
-# /var/spool/cron/crontabs (legaturile din postinst), deci orice plugin scrie in acelasi loc.
-# crond (busybox) porneste NUMAI cand exista cel putin o sarcina, ca receptorul sa nu tina degeaba un proces:
-# - la pornirea receptorului (S90): porneste daca exista sarcini;
-# - start / restart / reload (le cheama pluginurile dupa ce scriu o sarcina): porneste sau reporneste daca exista
-#   sarcini, altfel il opreste (ultima sarcina stearsa = crond oprit);
+# AIO Panel, CronTimers, SimpleZOOMPanel si altele), din /etc/cron/crontabs. Aceleasi fisiere se vad si prin /etc/crontabs
+# si /var/spool/cron/crontabs (legaturile din postinst), deci orice plugin scrie in acelasi loc.
+# crond (busybox) porneste MEREU, ca in celelalte imagini OE-Alliance (Actualizarea 7 de 0.8.0, 09.12.2026, AS822): pana la
+# .hds6 pornea numai cand exista deja o sarcina, iar o sarcina scrisa de un plugin dupa pornire (SimpleZOOMPanel la 06:00,
+# Novaler 4K PRO) ramanea fara crond pana la repornire. Tabelul lui root exista mereu (gol, 0600), ca "crontab -l" sa nu mai
+# iasa cu "can't open 'root'" si "crontab -e" sa porneasca de la el.
+# - la pornirea receptorului (S90), start, restart, reload: tabelul root, apoi crond (o singura copie);
 # - stop: il opreste.
-# Un rand e sarcina daca nu e gol si nu incepe cu "#" (randurile oprite de AIO incep cu "#AIO_DISABLED#"). Fisierele
-# cu "." in nume (cron.update, root.new) nu sunt sarcini: nici crond nu le citeste.
+# /etc/init.d/busybox-cron (numele din OE-Alliance, chemat de pluginuri si de restaurarea setarilor) e o legatura spre acest
+# script. Busybox crond reciteste dosarul cand i se schimba data (fisier nou, sau scris de crontab, care lasa si cron.update)
+# si o data pe ora. Fisierele cu "." in nume (cron.update, root.new) nu sunt sarcini: nici crond nu le citeste.
 ### BEGIN INIT INFO
 # Provides:          crond
 # Required-Start:    $local_fs $syslog
 # Required-Stop:     $local_fs
 # Default-Start:     2 3 4 5
 # Default-Stop:      0 1 6
-# Short-Description: sarcinile programate (busybox crond), numai cand exista
+# Short-Description: sarcinile programate (busybox crond)
 ### END INIT INFO
 
 PATH=/sbin:/bin:/usr/sbin:/usr/bin
 DAEMON=${HDS_CROND_DAEMON:-/usr/sbin/crond}
 DOSAR=${HDS_CROND_DOSAR:-/etc/cron/crontabs}
 NUME=crond
+URMARITOR=${HDS_CROND_URMARITOR:-/usr/share/hdsatelit/hds-cron-urmareste.sh}
+STARE=${HDS_CROND_STARE:-/run/hds-cron-urmareste}
 
-are_sarcini() {
-	for f in "$DOSAR"/*; do
-		[ -f "$f" ] || continue
-		case "${f##*/}" in *.*) continue ;; esac
-		grep -q '^[[:space:]]*[^#[:space:]]' "$f" 2>/dev/null && return 0
+if [ "${HDS_CROND_SUB_ZAVOR:-}" != "$STARE" ] && [ -f "$URMARITOR" ]; then
+	exec /bin/sh "$URMARITOR" init "$DOSAR" "$STARE" "$0" "$@"
+fi
+unset HDS_CROND_SUB_ZAVOR
+
+urmaritor() {
+	[ -f "$URMARITOR" ] || return 0
+	/bin/sh "$URMARITOR" "$1" "$DOSAR" "$STARE"
+}
+
+# PID-urile lui crond, dupa linia de comanda (/usr/sbin/crond ... sau crond ...). NU dupa nume (start-stop-daemon -n crond):
+# scriptul acesta, pornit ca /etc/init.d/crond, are si el numele "crond", deci "start" se gasea pe sine si nu mai pornea
+# crond, iar "stop" / "restart" se omora singur inainte de start (UNI0912A, 09.12.2026, gasit la proba in containerul ARM;
+# asa se intampla la pluginurile care cheama /etc/init.d/crond restart si la postinst). Procesele moarte (fara linie de
+# comanda) nu se numara. /proc/<pid>/cmdline exista pe toate nucleele noastre (si 2.6.x). Steaua din fata lui
+# /usr/sbin/crond prinde si crond pornit printr-un incarcator (qemu-arm la proba pe PC); /bin/sh /etc/init.d/crond nu se potriveste.
+pid_crond() {
+	for d in /proc/[0-9]*; do
+		p=${d#/proc/}
+		[ "$p" = "$$" ] && continue
+		a=$(tr '\000' ' ' < "$d/cmdline" 2>/dev/null) || continue
+		case "$a" in
+			*/usr/sbin/crond|*/usr/sbin/crond\ *|crond|crond\ *) echo "$p" ;;
+		esac
 	done
-	return 1
 }
 
 ruleaza() {
-	start-stop-daemon -K -t -q -n "$NUME" > /dev/null 2>&1
+	[ -n "$(pid_crond)" ]
 }
 
 opreste() {
+	urmaritor stop || return $?
 	ruleaza || return 0
-	start-stop-daemon -K -q -n "$NUME" > /dev/null 2>&1
+	kill $(pid_crond) > /dev/null 2>&1
 	# asteapta iesirea (cel mult 3 s), ca un start imediat sa nu-l mai gaseasca pornit
 	i=0
 	while ruleaza && [ "$i" -lt 30 ]; do
@@ -50,13 +73,21 @@ opreste() {
 	done
 }
 
-porneste() {
+# tabelul lui root, gol, daca lipseste (crontab -l / -e il cer; un fisier pus de om sau de plugin ramane neatins)
+tabel_root() {
 	[ -d "$DOSAR" ] || mkdir -p "$DOSAR"
-	if ! are_sarcini; then
-		echo "crond: nicio sarcina in $DOSAR, nu porneste"
-		return 0
+	chmod 0700 "$DOSAR" 2>/dev/null
+	if [ ! -e "$DOSAR/root" ] && [ ! -L "$DOSAR/root" ]; then
+		: > "$DOSAR/root" && chmod 0600 "$DOSAR/root"
 	fi
-	ruleaza && return 0
+}
+
+porneste() {
+	tabel_root
+	if ruleaza; then
+		urmaritor start
+		return $?
+	fi
 	if [ ! -x "$DAEMON" ]; then
 		echo "crond: lipseste $DAEMON"
 		return 0
@@ -64,28 +95,26 @@ porneste() {
 	# sarcinile ruleaza cu /bin/sh oricine porneste scriptul (crond ia shell-ul din SHELL; din alt mediu putea veni
 	# un shell care nu exista pe receptor, iar sarcina nu mai pornea: vazut la proba din chroot)
 	SHELL=/bin/sh "$DAEMON" -c "$DOSAR"
+	urmaritor start || return $?
 	echo "crond: pornit ($DOSAR)"
 }
 
 case "$1" in
 	start)
-		porneste
+		porneste || exit $?
 		;;
 	stop)
-		opreste
+		opreste || exit $?
 		;;
 	restart|reload|force-reload)
-		opreste
-		porneste
+		opreste || exit $?
+		porneste || exit $?
 		;;
 	status)
 		if ruleaza; then
 			echo "crond: pornit"
-		elif are_sarcini; then
-			echo "crond: oprit (exista sarcini)"
-			exit 3
 		else
-			echo "crond: oprit (nicio sarcina)"
+			echo "crond: oprit"
 			exit 3
 		fi
 		;;

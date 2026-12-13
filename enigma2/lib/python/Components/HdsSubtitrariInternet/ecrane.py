@@ -95,6 +95,7 @@ DESCRIERI = {
 	"os_cheie_aplicatie": N_("Create an API key in your OpenSubtitles.com profile under API Consumers (https://www.opensubtitles.com/en/consumers). Enter it here if the image does not supply an application key."),
 	"subsro_cheie": N_("Cheia API din profilul tău de pe subs.ro. Fiecare cheie are o cotă de cereri pe zi."),
 	"subdl_cheie": N_("Cheia API din panoul contului tău SubDL. Parola contului SubDL nu se cere."),
+	"automat": N_("Da: când pornește un film din fișier sau din lista IPTV, fără subtitrare în limba ta, receptorul o caută pe internet și o pune singur, dar numai dacă potrivirea e sigură. Nu: subtitrarea se caută numai la tasta SUB."),
 	"verifica": N_("Încearcă fiecare sursă cu datele scrise și spune dacă merge și câte descărcări mai sunt azi."),
 	"sterge": N_("Șterge numele, parola și autentificarea OpenSubtitles de pe receptor."),
 }
@@ -149,6 +150,8 @@ class HdsDescarcareSetari(Screen, ConfigListScreen):
 			else:
 				text = stare.get("os_utilizator_text") or _t("nescris")
 			lista.append(getConfigListEntry(_t(eticheta), _Camp(cheie, secret, text)))
+		from . import automat as AU
+		lista.append(getConfigListEntry(_t(AU.TEXT_OPTIUNE), _Camp("automat", False, _t("Da") if AU.pornit() else _t("Nu"))))
 		lista.append(getConfigListEntry(_t("Verifică sursele"), _Camp("verifica", False, "")))
 		lista.append(getConfigListEntry(_t("Remove the OpenSubtitles account from this receiver"), _Camp("sterge", False, "")))
 		index = self["config"].getCurrentIndex() if self["config"].list else 0
@@ -170,6 +173,11 @@ class HdsDescarcareSetari(Screen, ConfigListScreen):
 		if cheie == "telefon":
 			from Screens.HdsWebTelefon import HdsWebTelefon
 			self.session.open(HdsWebTelefon, "/descarcare-subtitrari")
+		elif cheie == "automat":
+			from . import automat as AU
+			if not AU.seteaza(not AU.pornit()):
+				self.session.open(MessageBox, _t("Datele nu s-au putut scrie pe receptor."), MessageBox.TYPE_ERROR, timeout=8)
+			self._faLista()
 		elif cheie == "verifica":
 			self._verifica()
 		elif cheie == "sterge":

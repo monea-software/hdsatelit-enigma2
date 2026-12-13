@@ -129,6 +129,32 @@ PASI_PRINDERE_KHZ = 7000
 PASI_PAS_MAX_KHZ = 12000
 # paznicul de timp al programului pe calea pasi: estimarea de doua ori, cel putin TIMP_MAX_S, cel mult o ora
 PASI_TIMP_MAX_S = 3600
+# BSC0512A: in banda C treapta 3 tine pe un tuner lent (avl62x1, 600 ms) ~55-60 min: cel mult doua ore, ca sa nu fie taiata
+PASI_TIMP_MAX_C_S = 7200
+# BSC0512A (05.12.2026): termenul unei acordari nu mai e fix (hds-blindscan.c, ASTEPTARE_TUNER): pragul tunerului il spune
+# sonda programului ("JURNAL pasi-asteptare-ms N"), iar timpii de mai sus, masurati cu 200 ms, se socotesc din el. Pe Novaler
+# 4K PRO (avl62x1, banda C pe 3,0E, AS528) blocarea vine in 350-450 ms: cu 200 ms fixe nu se gasea nimic.
+PASI_ASTEPTARE_MS = 200                 # termenul cu care s-au masurat timpii de mai sus (si cel al unui tuner necunoscut)
+PASI_ASTEPTARE_MAX_MS = 2000            # plafonul programului, si la ratele mici
+PASI_CALIBRARE_S = 3 * 1.5              # primele trei cunoscute se asteapta 1,5 s (masoara tunerul), in cel mai rau caz
+# programul poate lungi termenul pana la de atatea ori pragul de pornire (hds-blindscan.c, PASI_CRESTERE_MAX): paznicul de
+# timp al programului e estimarea (facuta cu pragul) inmultita cu atat, ca o cautare cu termenul lungit sa nu fie taiata
+PASI_CRESTERE_MAX = 3
+# BSC0512A: in banda C ratele europene de mai sus nu prind aproape nimic (3,0E C: purtatoare de 1-17 MS, 26-30 MS si rate
+# neobisnuite ca 16833, 4833, 33900). O rata ceruta prinde rate adevarate de la ea pana la ~3% peste (masurat numai pe
+# hi3716), deci toate ratele intre 1 si 45 MS (~130 de rate, fiecare pe toata banda, cu pasi tot mai mici la ratele mici)
+# nu incap in timp. In banda C se incearca ratele tipice benzii plus ratele distincte din catalogul satelitului (cele mari
+# intai; cele mai mici numai la treptele mai mari). Socotit pe 3,0E C (catalogul de pe receptorul lui Renard, 2 treceri L/R,
+# termen 600 ms): o rata de 27-34 MS costa ~2 min pe toata banda, 13-14 MS ~3,5 min, 7 MS ~11 min, 6 MS ~15 min, 4,4 MS
+# ~33 min, 3,3 MS ~74 min, 2,5 MS ~160 min; deci sub 5 MS raman numai cunoscutele satelitului (incercate oricum intai, la
+# frecventa si rata lor): treapta 1 ~20 min, 2 ~35 min, 3 ~60 min.
+RATE_PASI_C = {
+    1: (29200, 28100, 27000, 26000),
+    2: (29200, 28100, 27000, 26000, 14000, 13000),
+    3: (29200, 28100, 27000, 26000, 14000, 13000, 7000, 6000),
+}
+# de la ce rata (kSym/s) intra in pasi ratele catalogului satelitului, pe treapta, in banda C
+RATA_CATALOG_MIN_C = {1: 10000, 2: 7000, 3: 5000}
 
 # sistemul transponderului nu vine de la cip (masurat: frecventa, rata, polarizarea si calitatea, atat); pentru
 # 'Scanează canalele' un transponder nou merge ca DVB-S cu FEC si modulatia Auto, singura forma primita de nucleu fara
@@ -186,6 +212,13 @@ def benzi_lnb(osc=None):
     jos, sus, prag = (int(x) for x in (osc or LNB_UNIVERSAL))
     if jos <= 0 or sus <= 0:
         return []
+    if getattr(osc, 'dupa_polarizare', False):
+        benzi = []
+        for pol, lo in (('H', sus), ('V', jos)):
+            b = _banda('unica', lo, 0, IF_MIN_KHZ, IF_MAX_KHZ)
+            b['pol'] = pol
+            benzi.append(b)
+        return benzi
     if jos == sus or prag - jos >= IF_MAX_KHZ or prag <= 0:
         return [_banda('unica', jos, 0, IF_MIN_KHZ, IF_MAX_KHZ)]
     benzi = []
@@ -199,7 +232,11 @@ def benzi_lnb(osc=None):
 
 
 def are_doua_benzi(osc=None):
-    return len(benzi_lnb(osc)) > 1
+    return not getattr(osc, 'dupa_polarizare', False) and len(benzi_lnb(osc)) > 1
+
+
+def _banda_polarizare(banda, pol):
+    return banda.get('pol', pol) == pol
 
 
 def benzi_alese(benzi, banda):
@@ -233,12 +270,16 @@ def treceri(cerere, osc=None):
     if banda not in BENZI:
         return {'eroare': _t('Bandă necunoscută.')}
     pol = _polarizari(cerere.get('polarizari'))
+    if getattr(osc, 'dupa_polarizare', False):
+        pol = [p for p in pol if p in ('H', 'V')]
     if not pol:
         return {'eroare': _t('Alege cel puțin o polarizare.')}
     alese = benzi_alese(benzi, banda)
     lista = []
     for b in alese:
         for p in pol:
+            if not _banda_polarizare(b, p):
+                continue
             lista.append({'pol': p, 'cod_pol': POLARIZARI.index(p), 'banda': b['cheie'], 'lo': b['lo'],
                           'ton': b['ton'], 'if_start': b['if_start'], 'if_stop': b['if_stop']})
     tuner = int(cerere.get('tuner') or 0)
@@ -499,6 +540,8 @@ def argv_program(lista, osc=None, tuner=0, timp_max=None, vuplus=None, rata_min=
             argv += ['--rata-min', str(int(rata_min))]
     argv += ['--tuner', str(int(tuner)), '--lo-jos', str(jos // 1000), '--lo-sus', str(sus // 1000),
              '--timp-max', str(int(timp_max or TIMP_MAX_S))]
+    if getattr(osc, 'dupa_polarizare', False):
+        argv += ['--lo-polarizare', '1']
     if not vuplus:
         argv += argv_comutare(comutare)
     for t in lista:
@@ -510,8 +553,28 @@ def argv_program(lista, osc=None, tuner=0, timp_max=None, vuplus=None, rata_min=
         for tp in pasi.get('cunoscute') or []:
             r = int(tp.get('symbol_rate') or 0) // 1000
             if prag_rata(rata_min) <= r <= 70000 and 1000000 <= int(tp['frequency']) <= 30000000:
-                argv += ['--cunoscut', '%d,%d,%s' % (int(tp['frequency']), r, POLARIZARI[int(tp['polarisation']) % 4])]
+                cun = '%d,%d,%s' % (int(tp['frequency']), r, POLARIZARI[int(tp['polarisation']) % 4])
+                coduri = tuple(_cod_catalog(tp, k) for k in PARAMETRI_CUNOSCUT)
+                if not standard and coduri[0] >= 0:
+                    # BSC0512A: si parametrii din catalog (sistemul, modulatia, FEC, roll-off, pilotul; -1 nestiut), ca
+                    # programul sa acordeze ca enigma2 (AS554: 4007/4024/3831/4004 L ratate cu acordarea automata);
+                    # fara sistemul stiut si la adaptorul Vu+ ramane forma veche
+                    cun += ',%d,%d,%d,%d,%d' % coduri
+                argv += ['--cunoscut', cun]
     return argv
+
+
+# BSC0512A: parametrii unei cunoscute dati programului, in codurile enigma2, cu marginile primite de el
+PARAMETRI_CUNOSCUT = (('system', 0, 1), ('modulation', 0, 5), ('fec', 0, 15), ('rolloff', 0, 3), ('pilot', 0, 2))
+
+
+def _cod_catalog(tp, cheie):
+    nume, jos, sus = cheie
+    try:
+        v = int(tp.get(nume))
+    except (TypeError, ValueError):
+        return -1
+    return v if jos <= v <= sus else -1
 
 
 def estimare_s(nr_treceri, trepte=3, rata_min=0, tuner=''):
@@ -538,16 +601,38 @@ def _pas_pasi_khz(r):
     return min(PASI_PAS_MAX_KHZ, p)
 
 
-def rate_pasi(trepte):
-    return RATE_PASI.get(trepte_din(trepte), RATE_PASI[3])
+def banda_c_in(lista):
+    """BSC0512A: trecerile sunt toate in banda C (oscilatorul sub 7,5 GHz)."""
+    return bool(lista) and all(e_banda_c(t['lo']) for t in lista)
 
 
-def acordari_pasi(lista, cunoscute=None, trepte=3):
-    """0.8.0 (BSH1): cate acordari face programul pe calea pasi, cu cunoscutele satelitului presupuse active (ocupa loc):
-    (cunoscute incercate, acordari pe rate). Ca merita() din hds-blindscan.c, pe golurile dintre cunoscute: o purtatoare
-    de rata r incape intr-un gol de cel putin 0,9 x r, iar golul se strabate din pas in pas."""
-    n_cun, n_rate = 0, 0
-    rate = rate_pasi(trepte)
+def rate_pasi(trepte, lista=None, cunoscute=None):
+    """Ratele (kSym/s) incercate din pas in pas, in ordinea data programului. In banda Ku ratele treptei (RATE_PASI), ca
+    pana acum; in banda C (BSC0512A) ratele tipice benzii (RATE_PASI_C) si ratele distincte ale catalogului satelitului
+    (cunoscute, de la RATA_CATALOG_MIN_C in sus), fiecare ceruta cu 1% sub ea, cele mari intai."""
+    t = trepte_din(trepte)
+    if not banda_c_in(lista):
+        return RATE_PASI.get(t, RATE_PASI[3])
+    rate = list(RATE_PASI_C[t])
+    prag = RATA_CATALOG_MIN_C[t]
+    for tp in sorted(cunoscute or [], key=lambda x: -int(x.get('symbol_rate') or 0)):
+        r = int(tp.get('symbol_rate') or 0) // 1000
+        if r < prag or r > 45000 or any(x <= r <= x * 103 // 100 for x in rate):
+            continue
+        rate.append(r * 99 // 100)
+    return tuple(sorted(set(rate), reverse=True)[:64])
+
+
+def asteptare_pasi_ms(r, asteptare_ms=None):
+    """Termenul unei acordari la rata r (kSym/s), ca asteptare_ms() din hds-blindscan.c: baza la 10 MS si peste, mai lung
+    la ratele mici, cel mult PASI_ASTEPTARE_MAX_MS."""
+    baza = int(asteptare_ms or PASI_ASTEPTARE_MS)
+    ms = baza if int(r) >= 10000 else baza * 10000 // max(1, int(r))
+    return min(ms, PASI_ASTEPTARE_MAX_MS)
+
+
+def _acordari_pe_rata(lista, cunoscute, rate):
+    n_cun, pe_rata = 0, {}
     for t in lista or []:
         lo = int(t['lo'])
         a0, a1 = int(t['if_start']), int(t['if_stop'])
@@ -574,14 +659,80 @@ def acordari_pasi(lista, cunoscute=None, trepte=3):
                 loc = (y - x) - 2 * j
                 if loc < 0:
                     continue
-                n_rate += (loc + 2 * p) // pas + 1
-    return n_cun, n_rate
+                pe_rata[r] = pe_rata.get(r, 0) + (loc + 2 * p) // pas + 1
+    return n_cun, pe_rata
 
 
-def estimare_pasi_s(lista, cunoscute=None, trepte=3):
-    """0.8.0 (BSH1): cat dureaza cautarea pe pasi, in secunde (estimarea de pe ecran, din acordarile socotite)."""
-    n_cun, n_rate = acordari_pasi(lista, cunoscute, trepte)
-    return int(len(lista or []) * PASI_SECUNDE_TRECERE + n_cun * PASI_SECUNDE_CUNOSCUT + n_rate * PASI_SECUNDE_ACORDARE)
+def acordari_pasi(lista, cunoscute=None, trepte=3, rate=None):
+    """0.8.0 (BSH1): cate acordari face programul pe calea pasi, cu cunoscutele satelitului presupuse active (ocupa loc):
+    (cunoscute incercate, acordari pe rate). Ca merita() din hds-blindscan.c, pe golurile dintre cunoscute: o purtatoare
+    de rata r incape intr-un gol de cel putin 0,9 x r, iar golul se strabate din pas in pas. rate: lista data programului
+    (implicit rate_pasi pentru treapta, banda trecerilor si cunoscute)."""
+    if rate is None:
+        rate = rate_pasi(trepte, lista, cunoscute)
+    n_cun, pe_rata = _acordari_pe_rata(lista, cunoscute, rate)
+    return n_cun, sum(pe_rata.values())
+
+
+def estimare_pasi_s(lista, cunoscute=None, trepte=3, rate=None, asteptare_ms=None):
+    """0.8.0 (BSH1): cat dureaza cautarea pe pasi, in secunde (estimarea de pe ecran, din acordarile socotite).
+    BSC0512A: fiecare acordare costa cat termenul ei (asteptare_ms = pragul tunerului spus de sonda; la 200 ms si rate de
+    la 10 MS in sus, ca pana acum, 0,18 s), iar ratele sunt cele date programului (rate_pasi, si in banda C)."""
+    if rate is None:
+        rate = rate_pasi(trepte, lista, cunoscute)
+    n_cun, pe_rata = _acordari_pe_rata(lista, cunoscute, rate)
+    baza = int(asteptare_ms or PASI_ASTEPTARE_MS)
+    echivalent = sum(n * asteptare_pasi_ms(r, baza) for r, n in pe_rata.items()) / float(PASI_ASTEPTARE_MS)
+    return int(len(lista or []) * PASI_SECUNDE_TRECERE + n_cun * PASI_SECUNDE_CUNOSCUT * max(1.0, baza / 200.0) +
+               echivalent * PASI_SECUNDE_ACORDARE)
+
+
+# BSC0512A (05.12.2026): polarizarea circulara. Satelitii cu L/R (banda C pe 3,0E si altii) cadeau toti: fereastra avea numai
+# H/V, deci cunoscutele L/R erau taiate (in_benzi, "cunoscute 0") si purtatoarele gasite se scriau H/V. L se acordeaza cu
+# tensiunea lui H (18 V), R cu a lui V (13 V), ca enigma2 (lib/dvb/sec.cpp) si programul (pune_lnb); deci trecerile raman
+# doua pe banda, numai eticheta lor se potriveste cu catalogul satelitului: "ambele" inseamna perechea satelitului, iar in
+# fereastra randul spune "circulara" cand "ambele" trece pe L si R (catalogul n-are H si V, dar are L si R).
+PERECHE_POL = {'H': 'L', 'V': 'R', 'L': 'H', 'R': 'V'}
+ALEGERI_POL_CIRCULARE = (('ambele', N_('Circulară stângă și dreaptă')), ('H', N_('Numai circulară stângă')),
+                         ('V', N_('Numai circulară dreaptă')))
+
+
+def polarizari_catalog(cunoscute):
+    """Literele polarizarilor din catalogul satelitului (cunoscute in forma scanerului)."""
+    return set(POLARIZARI[int(tp.get('polarisation') or 0) % 4] for tp in cunoscute or [])
+
+
+def e_circular(cunoscute):
+    """Satelitul e circular: "ambele" trece pe L si R (aceeasi regula ca polarizari_potrivite, ca randul ferestrei si
+    cautarea sa spuna acelasi lucru si pe un catalog amestecat)."""
+    return polarizari_potrivite(['H', 'V'], cunoscute) == ['L', 'R']
+
+
+def polarizari_potrivite(cerute, cunoscute):
+    """Polarizarile cerute, puse pe cele ale satelitului: o polarizare pe care catalogul nu o are, dar are perechea ei de
+    aceeasi tensiune (H-L, V-R), trece pe pereche. Fara catalog sau cand satelitul o are, ramane cum a fost ceruta."""
+    are = polarizari_catalog(cunoscute)
+    rez = []
+    for p in _polarizari(cerute):
+        q = PERECHE_POL[p] if are and p not in are and PERECHE_POL[p] in are else p
+        if q not in rez:
+            rez.append(q)
+    return rez
+
+
+_CATALOG_POL = {}
+
+
+def alegeri_polarizari(antena=None):
+    """Randul "Polarizarile" (ecranul si pagina web): pe un satelit circular aceleasi valori ('ambele', 'H', 'V') se numesc
+    circulara stanga si dreapta; altfel ca pana acum."""
+    poz = (antena or {}).get('pozitie')
+    if poz is not None:
+        if poz not in _CATALOG_POL:
+            _CATALOG_POL[poz] = e_circular(_cunoscute_pentru(poz))
+        if _CATALOG_POL[poz]:
+            return [(c, _t(n)) for c, n in ALEGERI_POL_CIRCULARE]
+    return alegeri_traduse('polarizari')
 
 
 def text_rotire(secunde):
@@ -626,6 +777,12 @@ TEXTE_TREPTE_PASI = {
     1: N_('Treapta 1: transponderele cunoscute, apoi ratele cele mai folosite (27500, 22000, 30000).'),
     2: N_('Treapta 2: și alte șase rate obișnuite, între 20000 și 31000.'),
     3: N_('Treapta 3: aproape toate ratele între 19600 și 34000. Cea mai sigură și cea mai lungă.'),
+}
+# BSC0512A: in banda C ratele sunt altele (RATE_PASI_C si catalogul satelitului)
+TEXTE_TREPTE_PASI_C = {
+    1: N_('Treapta 1: transponderele cunoscute, apoi ratele mari din banda C (26000-30000) și ale satelitului peste 10000.'),
+    2: N_('Treapta 2: și ratele 13000-14400 și ale satelitului peste 7000.'),
+    3: N_('Treapta 3: și ratele 6000-7200 și ale satelitului peste 5000. Cea mai sigură și cea mai lungă.'),
 }
 TEXT_PASI = N_('Tunerul acestui receptor nu are căutare oarbă proprie, așa că o fac pas cu pas.')
 # sub aceasta rata (kSym/s) cautarea oarba cere programului podeaua coborata (--rata-min)
@@ -681,7 +838,11 @@ def text_previzualizare(antena, config):
     """Ce se va cauta si cat dureaza, sau de ce nu se poate (acelasi text pe televizor si in pagina)."""
     if antena.get('motiv'):
         return antena['motiv']
-    pregatit = treceri(cerere_din(config), antena.get('osc'))
+    cerere = cerere_din(config)
+    # BSC0512A: pe un satelit circular "ambele" inseamna L si R (aceleasi treceri, alta eticheta)
+    catalog = _cunoscute_pentru(antena.get('pozitie'))
+    cerere['polarizari'] = polarizari_potrivite(cerere['polarizari'], catalog)
+    pregatit = treceri(cerere, antena.get('osc'))
     if pregatit.get('eroare'):
         return pregatit['eroare']
     n = len(pregatit['treceri'])
@@ -691,11 +852,13 @@ def text_previzualizare(antena, config):
                      'Sunt afișate numai purtătoarele prinse de tuner.')) % text_durata(PASI_TIMP_MAX_S)
     elif antena.get('fel') == FEL_PASI:
         # 0.8.0 (BSH1): durata socotita din acordari, cu cunoscutele satelitului
-        cunoscute = cunoscute_in_cautare([] if str(config.get('curata', '0')) == '1' else _cunoscute_pentru(antena.get('pozitie')), pregatit['benzi'],
+        cunoscute = cunoscute_in_cautare([] if str(config.get('curata', '0')) == '1' else catalog, pregatit['benzi'],
                                          pregatit['polarizari'])
         text = _t('Treceri (bandă × polarizare): %d. Durata: %s.') % (
-            n, text_durata(estimare_pasi_s(pregatit['treceri'], cunoscute, trepte)))
-        text += ' ' + _t(TEXTE_TREPTE_PASI[trepte]) + ' ' + _t(TEXT_PASI)
+            n, text_durata(estimare_pasi_s(pregatit['treceri'], cunoscute, trepte,
+                                           asteptare_ms=antena.get('asteptare_ms'))))
+        trepte_text = TEXTE_TREPTE_PASI_C if banda_c_in(pregatit['treceri']) else TEXTE_TREPTE_PASI
+        text += ' ' + _t(trepte_text[trepte]) + ' ' + _t(TEXT_PASI)
     else:
         text = _t('Treceri (bandă × polarizare): %d. Durata: %s.') % (
             n, text_durata(estimare_s(n, trepte, config.get('rata_min'), antena.get('tuner_descriere', ''))))
@@ -768,7 +931,8 @@ def in_benzi(tp, benzi, polarizari):
     if POLARIZARI[int(tp['polarisation']) % 4] not in polarizari:
         return False
     f = int(tp['frequency'])
-    return any(b['real_start'] + 2000 <= f <= b['real_stop'] - 2000 for b in benzi)
+    pol = POLARIZARI[int(tp['polarisation']) % 4]
+    return any(_banda_polarizare(b, pol) and b['real_start'] + 2000 <= f <= b['real_stop'] - 2000 for b in benzi)
 
 
 def cunoscute_in_cautare(cunoscute, benzi, polarizari):
@@ -778,6 +942,29 @@ def cunoscute_in_cautare(cunoscute, benzi, polarizari):
         if in_benzi(tp, benzi, polarizari) and not any(la_fel(tp, r) for r in rez[-4:]):
             rez.append(tp)
     return rez
+
+
+# BSC0512A (AS554): aceeasi purtatoare vazuta si pe polarizarea circulara pereche (scurgerea dintre L si R): la +-r/2 si
+# rata +-2% de una gasita pe cealalta polarizare. Se tine una singura: cea cu calitatea mai buna cu cel putin
+# CALITATE_SCURGERE (pe 0-255, ca programul); o cunoscuta din catalog pe polarizarea ei se tine mereu. Numai L-R: in Ku
+# liniar exista transpondere reale pe aceeasi frecventa si rata pe H si pe V.
+CALITATE_SCURGERE = 24
+
+
+def geaman_pol(tp, gasite):
+    """Indexul purtatoarei din gasite de pe polarizarea pereche care e probabil aceeasi cu tp, sau None."""
+    pol = int(tp['polarisation']) % 4
+    if pol < 2:
+        return None
+    f, r = int(tp['frequency']), int(tp.get('symbol_rate') or 0)
+    for i, g in enumerate(gasite):
+        if int(g['polarisation']) % 4 != pol ^ 1:
+            continue
+        rg = int(g.get('symbol_rate') or 0)
+        rm = max(r, rg)
+        if rm > 0 and 2 * abs(int(g['frequency']) - f) <= rm // 1000 and abs(r - rg) * 50 <= rm:
+            return i
+    return None
 
 
 def negasite(cunoscute, gasite):
@@ -792,7 +979,8 @@ def ferestre_a_doua(lipsa, benzi):
     for tp in lipsa:
         f = int(tp['frequency'])
         # banda in care transponderul sta cel mai departe de margini (in suprapunerea de la prag, oricare)
-        potrivite = [b for b in benzi if b['real_start'] <= f <= b['real_stop']]
+        pol = POLARIZARI[int(tp['polarisation']) % 4]
+        potrivite = [b for b in benzi if _banda_polarizare(b, pol) and b['real_start'] <= f <= b['real_stop']]
         if not potrivite:
             continue
         b = max(potrivite, key=lambda x: min(f - x['real_start'], x['real_stop'] - f))
@@ -828,6 +1016,8 @@ def goluri(gasite, benzi, polarizari):
     rez = []
     for b in benzi:
         for pol in polarizari:
+            if not _banda_polarizare(b, pol):
+                continue
             cod = POLARIZARI.index(pol)
             ocupat = sorted((int(t['frequency']) - jumatate_ocupata_khz(t), int(t['frequency']) + jumatate_ocupata_khz(t))
                             for t in gasite if int(t['polarisation']) == cod)
@@ -1369,6 +1559,10 @@ class Cautare(object):
         refuzului. Din faza ROTIRE (antena a ajuns pe satelitul ales) porneste ca de obicei."""
         if self.in_curs() and self.faza != ROTIRE:
             return _t('O căutare oarbă e deja în curs pe acest receptor.')
+        cerere = dict(cerere)
+        # BSC0512A: polarizarile puse pe ale satelitului (H-L, V-R); fara efect cand vin deja potrivite
+        if cunoscute:
+            cerere['polarizari'] = polarizari_potrivite(cerere.get('polarizari'), cunoscute)
         pregatit = treceri(cerere, osc)
         if pregatit.get('eroare'):
             return pregatit['eroare']
@@ -1435,7 +1629,8 @@ class Cautare(object):
         self.nr_trecere = 0
         pasi = None
         if self.cerere.get('fel') == FEL_PASI:
-            pasi = {'rate': rate_pasi(self.trepte), 'cunoscute': self.cunoscute, 'trepte': self.trepte}
+            pasi = {'rate': rate_pasi(self.trepte, self._lot, self.cunoscute), 'cunoscute': self.cunoscute,
+                    'trepte': self.trepte}
         argv = argv_program(self._lot, self.osc, self.cerere.get('tuner') or 0, self.cerere.get('timp_max'),
                             self.cerere.get('vuplus'), self.cerere.get('rata_min'), self.cerere.get('comutare'), pasi)
         try:
@@ -1450,6 +1645,27 @@ class Cautare(object):
         return None
 
     # ---- randurile programului
+    def _nu_e_scurgere(self, tp):
+        """BSC0512A: False cand tp e scurgerea unei purtatoari gasite pe polarizarea pereche (geaman_pol); cand tp e clar mai
+        buna, ea o inlocuieste pe cealalta (care era scurgerea), afara de o cunoscuta din catalog pe polarizarea ei."""
+        i = geaman_pol(tp, self.gasite)
+        if i is None:
+            return True
+        idx = _Index(self.cunoscute_toate)
+        if idx.gaseste(tp) is not None:
+            return True
+        g = self.gasite[i]
+        if int(tp.get('calitate') or 0) >= int(g.get('calitate') or 0) + CALITATE_SCURGERE and idx.gaseste(g) is None:
+            self.jurnal.append((self.etapa, 'scurgere-inlocuita', '%d %s' % (int(g['frequency']),
+                                                                             POLARIZARI[int(g['polarisation']) % 4])))
+            del self.gasite[i]
+            return True
+        if len(self.jurnal) < 400:
+            self.jurnal.append((self.etapa, 'scurgere-pol', '%d %s din %d %s' % (
+                int(tp['frequency']), POLARIZARI[int(tp['polarisation']) % 4], int(g['frequency']),
+                POLARIZARI[int(g['polarisation']) % 4])))
+        return False
+
     def _la_rand(self, linie):
         ev = citeste_eveniment(linie)
         if not ev:
@@ -1462,7 +1678,7 @@ class Cautare(object):
         tip = ev['tip']
         if tip == 'tp':
             tp = transponder_gasit(ev, self.orbpos)
-            if not any(la_fel(tp, g) for g in self.gasite):
+            if not any(la_fel(tp, g) for g in self.gasite) and self._nu_e_scurgere(tp):
                 self.gasite.append(tp)
                 self._anunta()
         elif tip == 'progres':
@@ -2175,6 +2391,8 @@ _SONDA = {}
 _SONDA_IN_LUCRU = set()
 # 0.8.0 (BSH1): felul cautarii aflat de sonda: FEL_PASI ("SONDA 0 pasi": fara cautarea producatorului, acordari pe pasi)
 _FEL = {}
+# BSC0512A: pragul de pornire al unei acordari pe pasi, spus de sonda ("JURNAL pasi-asteptare-ms N ..."), in ms
+_ASTEPTARE = {}
 
 
 def _sonda_ruleaza(slot):
@@ -2189,6 +2407,9 @@ def _sonda_ruleaza(slot):
                 motiv = ev.get('text', '').strip() or 'necunoscut'
             elif ev and ev.get('tip') == 'sonda' and ev.get('cod') == 0 and ev.get('text', '').strip() == FEL_PASI:
                 _FEL[slot] = FEL_PASI
+            parti = linie.split()
+            if len(parti) >= 3 and parti[:2] == ['JURNAL', 'pasi-asteptare-ms'] and parti[2].isdigit():
+                _ASTEPTARE[slot] = int(parti[2])
         _SONDA[slot] = motiv
         print('[HdsCautareOarba] sonda tunerului %s: %s' % (slot, motiv or 'merge'))
     except Exception as e:
@@ -2308,6 +2529,8 @@ def antena(sesiune, pozitie=None):
         porneste_sonda(slot)
         rez['motiv'] = motiv_sonda(slot)
         rez['fel'] = fel_sonda(slot)
+        if slot in _ASTEPTARE:
+            rez['asteptare_ms'] = _ASTEPTARE[slot]
     if rez['motiv']:
         return rez
     osc = None
@@ -2385,7 +2608,10 @@ def porneste_pe_receptor(sesiune, cerere):
     if vu is not None:
         cerere['vuplus'] = vu
     poz = a['pozitie']
-    cunoscute = _cunoscute_satelit(poz) if poz is not None and not cerere.get('curata') else []
+    # BSC0512A: catalogul satelitului da si polarizarile (L/R pe satelitii circulari), si la cautarea curata
+    catalog = _cunoscute_satelit(poz) if poz is not None else []
+    cerere['polarizari'] = polarizari_potrivite(cerere.get('polarizari'), catalog)
+    cunoscute = catalog if not cerere.get('curata') else []
     sateliti = [p for p, _n in a['sateliti']]
     durata_paznic = DURATA_OARBA_S
     if (vu and vu.get('standard')) or (a.get('fel') == FEL_PASI and not vu):
@@ -2396,8 +2622,12 @@ def porneste_pe_receptor(sesiune, cerere):
             # cel mai rau caz: cunoscutele nu raspund (fara semnal, antena pe alt satelit) si se strabate toata banda
             cun = cunoscute_in_cautare(cunoscute, pregatit['benzi'], pregatit['polarizari'])
             trepte = trepte_din(cerere.get('trepte'))
-            est = estimare_pasi_s(pregatit['treceri'], [], trepte) + len(cun) * PASI_SECUNDE_CUNOSCUT
-            cerere['timp_max'] = min(PASI_TIMP_MAX_S, max(TIMP_MAX_S, int(2 * est)))
+            # BSC0512A: cu termenul tunerului (sonda) si ratele date programului (si in banda C); cunoscutele la termenul lor
+            baza = a.get('asteptare_ms') or PASI_ASTEPTARE_MS
+            est = (estimare_pasi_s(pregatit['treceri'], [], trepte, rate_pasi(trepte, pregatit['treceri'], cun), baza) +
+                   len(cun) * PASI_SECUNDE_CUNOSCUT * max(1.0, baza / 200.0) + (PASI_CALIBRARE_S if cun else 0))
+            plafon = PASI_TIMP_MAX_C_S if banda_c_in(pregatit['treceri']) else PASI_TIMP_MAX_S
+            cerere['timp_max'] = min(plafon, max(TIMP_MAX_S, int(max(2, PASI_CRESTERE_MAX) * est)))
             if vu and vu.get('standard'):
                 # Alte rate si timpi de acord decat profilul HiSi. Termen explicit, nu o estimare de viteza RF.
                 cerere['timp_max'] = PASI_TIMP_MAX_S

@@ -75,6 +75,7 @@ public:
 	iDVBAdapter *m_adapter;
 	ePtr<eDVBDemux> m_demux;
 	int m_inuse;
+	bool m_hds_speech = false;
 	eDVBRegisteredDemux(eDVBDemux *demux, iDVBAdapter *adap): m_adapter(adap), m_demux(demux), m_inuse(0) { }
 };
 
@@ -262,6 +263,8 @@ public:
 	RESULT allocateFrontendByIndex(ePtr<eDVBAllocatedFrontend> &fe, int slot_index);
 			/* allocate a demux able to filter on the selected frontend. */
 	RESULT allocateDemux(eDVBRegisteredFrontend *fe, ePtr<eDVBAllocatedDemux> &demux, int &cap);
+	RESULT allocateSpeechDemux(eDVBRegisteredFrontend *fe, int excluded, ePtr<eDVBAllocatedDemux> &demux);
+	sigc::signal<void()> hdsReleaseSpeech;
 #ifdef SWIG
 public:
 #endif
@@ -316,6 +319,7 @@ public:
 
 	RESULT setCIRouting(const eDVBCIRouting &routing);
 	RESULT getDemux(ePtr<iDVBDemux> &demux, int cap);
+	RESULT getSpeechDemux(int excluded, ePtr<eDVBAllocatedDemux> &demux);
 	RESULT getFrontend(ePtr<iDVBFrontend> &frontend);
 	RESULT getCurrentFrontendParameters(ePtr<iDVBFrontendParameters> &param);
 

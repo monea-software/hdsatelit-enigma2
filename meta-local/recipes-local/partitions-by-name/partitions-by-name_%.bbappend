@@ -41,3 +41,33 @@ do_install:append() {
         bbfatal "HDSatelit: partitions-by-name scrie force_ro in alte locuri decat ramurile dm*, et11000/sf4008, beyonwizu4"
     fi
 }
+
+# Galaxy Innovations ET11000 (ETX0412A, 04.12.2026; masina et1x000, Regula 22 din REGULI-FLASH-RECEPTOR.md): pe aceasta placa
+# ramura OE-Alliance `grep -q -E "et11000|sf4008" /proc/stb/info/boxtype` (8 randuri, cu if-ul interior) s-ar aplica imaginii
+# noastre: la fiecare pornire `echo 0 > /sys/block/mmcblk0boot1/force_ro` si legatura by-name/others. Imaginea nu foloseste
+# boot1 (fara multiboot-ul OE-Alliance pe aceasta masina, kexec-multiboot.inc), deci pe et1x000 se scoate si ea. NUMAI pe
+# et1x000 (varianta fara efect pe celelalte modele propusa de V13 pentru SF4008, propunere-partitions-by-name-sf4008.patch):
+# pachetul ia arhitectura masinii, ca un continut diferit sa nu stea cu acelasi nume si aceeasi versiune in dosarul comun
+# cortexa15hf-neon-vfpv4 al feedului. Ruleaza dupa do_install:append-ul de mai sus (care cere inca 3 force_ro), deci aici
+# raman 2 (dm* si beyonwizu4) si nicio pomenire a lui et11000/sf4008.
+PACKAGE_ARCH:et1x000 = "${MACHINE_ARCH}"
+PR:append:et1x000 = ".et1"
+# Epoca 1 numai pe et1x000: opkg alege intai dupa versiune, nu dupa arhitectura, deci o versiune comuna mai mare din dosarul
+# cortexa15hf-neon-vfpv4 al feedului (facuta pe alt model, cu ramura et11000/sf4008 inca in ea) ar inlocui-o la actualizare;
+# cu epoca 1 pachetul masinii ramane mereu cel mai nou pe ET11000 (si se reface din aceeasi reteta, cu schimbarile comune).
+PE:et1x000 = "1"
+do_install:append:et1x000() {
+    f=${D}${sysconfdir}/init.d/partitions-by-name
+    inainte=$(wc -l < $f)
+    sed -i '/^if grep -q -E "et11000|sf4008" \/proc\/stb\/info\/boxtype; then$/,/^fi$/d' $f
+    dupa=$(wc -l < $f)
+    if [ "$(expr $inainte - $dupa)" != "8" ]; then
+        bbfatal "HDSatelit: ramura et11000/sf4008 din partitions-by-name nu a fost scoasa exact pe et1x000 ($inainte -> $dupa randuri)"
+    fi
+    if grep -q -E 'et11000|sf4008' $f; then
+        bbfatal "HDSatelit: partitions-by-name inca pomeneste et11000/sf4008 pe et1x000"
+    fi
+    if [ "$(grep -c force_ro $f)" != "2" ]; then
+        bbfatal "HDSatelit: partitions-by-name pe et1x000 scrie force_ro in alte locuri decat ramurile dm* si beyonwizu4"
+    fi
+}

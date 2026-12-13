@@ -48,7 +48,8 @@ def _lucru(M):
 	l = M.stareLucru()
 	if l is None:
 		return None
-	return {"fel": l["fel"], "disc": l["dispozitiv"], "stare": l["stare"], "text": l["mesaj"]}
+	return dict({"fel": l["fel"], "disc": l["dispozitiv"], "stare": l["stare"], "text": l["mesaj"]},
+		**{k: l[k] for k in ("diagnostic", "dosar") if k in l})
 
 
 CHEIE_CITIRE = ("montare-discuri-web",)
@@ -89,7 +90,7 @@ def lucru(argumente, M=None):
 	M = _m(M)
 	fel = argumente.get("fel", "")
 	disc = argumente.get("disc", "")
-	nume = argumente.get("nume") if fel == M.LOC else None
+	nume = argumente.get("nume") if fel in (M.LOC, getattr(M, "RECUPERARE", "recuperare")) else None
 	if fel == M.LOC and nume is None:
 		return {"result": False, "message": _t("Alege un nume din listă."), "lucru": _lucru(M)}
 	if fel == M.LOC:
@@ -205,7 +206,7 @@ function trimite(k, fel, nume){
 function buton(text, apasat){
   var b = document.createElement("button"); b.type = "button"; b.textContent = text; b.addEventListener("click", apasat); return b;
 }
-function disc(k, ocupat){
+function disc(k, ocupat, lucru){
   var div = document.createElement("div"); div.className = "disc";
   var n = document.createElement("div"); n.className = "nume"; n.textContent = k.nume + (k.marime ? "  " + k.marime : ""); div.appendChild(n);
   var m = document.createElement("div"); m.className = "mic"; m.textContent = (k.loc && k.loc_afisat ? k.text_stare.replace(k.loc, k.loc_afisat) : k.text_stare) + (k.sistem ? " (" + k.sistem + ")" : ""); div.appendChild(m);
@@ -221,6 +222,8 @@ function disc(k, ocupat){
   if(k.schimb_hdd){ var h = buton("Use /media/hdd (keep existing data)", function(){ trimite(k, "schimb_hdd", null); }); h.disabled = ocupat; camp.appendChild(h); }
   if(k.poate_demonta){ var b = buton("Demontează", function(){ trimite(k, "demontare", null); }); b.disabled = ocupat; camp.appendChild(b); }
   if(k.poate_monta){ var c = buton("Montează la loc", function(){ trimite(k, "montare", null); }); c.disabled = ocupat; camp.appendChild(c); }
+  if(k.poate_recupera){ (k.destinatii_recuperare || []).forEach(function(d){ var r = buton("Recuperează numai prin citire în %s".replace("%s", d[1]), function(){ trimite(k, "recuperare", d[0]); }); r.disabled = ocupat; camp.appendChild(r); }); }
+  if(ocupat && lucru && lucru.fel === "recuperare" && lucru.disc === k.dispozitiv){ camp.appendChild(buton("Oprește recuperarea", function(){ trimite(k, "opreste_recuperare", null); })); }
   div.appendChild(camp);
   return div;
 }
@@ -232,7 +235,7 @@ function arata(d){
   if(semn !== SEMN){
     SEMN = semn; AFISATE = d.discuri;
     var c = $("discuri"); c.textContent = "";
-    d.discuri.forEach(function(k){ c.appendChild(disc(k, ocupat)); });
+    d.discuri.forEach(function(k){ c.appendChild(disc(k, ocupat, d.lucru)); });
     $("gol").classList.toggle("ascuns", d.discuri.length > 0);
   } else {
     // aceleasi discuri (acelasi UUID si aceeasi legatura): randul afisat ia termenul nou al ofertei lui; alt disc reface lista
@@ -276,6 +279,8 @@ TEXTE_PAGINA = {
 		N_("Use /media/hdd (keep existing data)"),
 		N_("Demontează"),
 		N_("Montează la loc"),
+		N_("Recuperează numai prin citire în %s"),
+		N_("Oprește recuperarea"),
 		N_("Receptorul nu a putut citi discurile."),
 		N_("Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."),
 	),

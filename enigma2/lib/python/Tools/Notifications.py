@@ -57,6 +57,28 @@ def AddPopup(text, type, timeout, id = None, **optiuni):
 	AddNotificationWithID(id, MessageBox, text = text, type = type, timeout = timeout, close_on_any_key = True, **optiuni)
 
 
+def AddPopupAcum(session, text, type, timeout, dupa_ms=300):
+	"""HDSatelit (ANT0712A): un rand de informatie peste ecranul de acum, oricare ar fi. AddPopup asteapta InfoBar-ul
+	(InfoBarNotifications), deci dintr-un meniu randul aparea abia la intoarcerea la program. Se deschide dupa dupa_ms,
+	ca ecranul care tocmai se inchide sa fi plecat; fara sesiune, sau daca deschiderea nu merge acum, ramane AddPopup."""
+	if session is None:
+		AddPopup(text, type, timeout)
+		return
+
+	def deschide():
+		try:
+			session.open(MessageBox, text=text, type=type, timeout=timeout, close_on_any_key=True)
+		except Exception as e:
+			print("[Notifications] randul de informatie: %r" % (e,))
+			AddPopup(text, type, timeout)
+	try:
+		from twisted.internet import reactor
+		reactor.callLater(max(0, dupa_ms) / 1000.0, deschide)
+	except Exception as e:
+		print("[Notifications] randul de informatie, fara reactor: %r" % (e,))
+		AddPopup(text, type, timeout)
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # Numele cerute de pluginurile scrise pentru celelalte imagini Enigma2 (OEA4, 11.11.2026). Toate trec prin coada de mai sus;
 # nimic din ce exista nu se schimba.

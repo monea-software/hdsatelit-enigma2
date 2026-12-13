@@ -6,7 +6,10 @@ Nu importa si nu schimba codul temelor. Copia locala acopera sursele scoase de
 opkg la upgrade/remove si compilatele curatate de postrm. Fisierele noi castiga.
 """
 import ast
+import copy
 import fnmatch
+import hashlib
+import io
 import json
 import os
 import re
@@ -17,6 +20,147 @@ import xml.etree.ElementTree as ET
 COMPONENTE = '/usr/lib/enigma2/python/Components'
 COPII = '/var/lib/hds-componente-tema'
 _NUME = re.compile(r'^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$', re.ASCII)
+_SCHEMA_REFERINTE = 1
+_MAXIM_CACHE = 4 * 1024 * 1024
+_MAXIM_INTRARI = 1024
+_MAXIM_XML = 512
+_CHEIE_CACHE = re.compile(r'^(xml|py):[0-9a-f]{64}$')
+
+
+def _sir_cache(value):
+	return type(value) is str and len(value) <= 65536
+
+
+def _rezultat_cache(fel, value):
+	"""Validare stricta a rezumatelor; niciun arbore sau obiect executabil."""
+	if fel == 'xml':
+		if type(value) is not dict or set(value) != {'refs', 'include'}:
+			return False
+		refs, include = value['refs'], value['include']
+		return (type(refs) is list and len(refs) <= 8192 and
+			all(type(r) is list and len(r) == 2 and r[0] in ('Converter', 'Renderer') and
+				_sir_cache(r[1]) for r in refs) and
+			type(include) is list and len(include) <= 8192 and all(_sir_cache(n) for n in include))
+	if fel != 'py' or type(value) is not list or len(value) > 8192:
+		return False
+	for r in value:
+		if (type(r) is not list or len(r) != 4 or r[0] not in ('import', 'from') or
+			type(r[1]) is not int or not 0 <= r[1] <= 4096 or not _sir_cache(r[2]) or
+			type(r[3]) is not list or not 1 <= len(r[3]) <= 4096 or not all(_sir_cache(n) for n in r[3])):
+			return False
+		if r[0] == 'import' and (r[1] != 0 or r[2] != ''):
+			return False
+	return True
+
+
+class _CacheReferinte:
+	"""Rezultate pe continut; fisierul sursa este citit integral la fiecare cerere."""
+	def __init__(self, radacina):
+		self.cale = _cale(radacina, COPII + '/referinte.json')
+		self.intrari = {}
+		self.schimbat = False
+		try:
+			with open(self.cale, 'rb') as f:
+				date = f.read(_MAXIM_CACHE + 1)
+			if len(date) > _MAXIM_CACHE:
+				return
+			date = json.loads(date)
+			if (type(date) is not dict or set(date) != {'schema', 'sha256', 'intrari'} or
+				type(date['schema']) is not int or date['schema'] != _SCHEMA_REFERINTE or
+				type(date['sha256']) is not str or not re.fullmatch(r'[0-9a-f]{64}', date['sha256']) or
+				type(date['intrari']) is not dict or len(date['intrari']) > _MAXIM_INTRARI):
+				return
+			xml = 0
+			for cheie, value in date['intrari'].items():
+				if type(cheie) is not str or not _CHEIE_CACHE.fullmatch(cheie):
+					return
+				fel = cheie.partition(':')[0]
+				xml += fel == 'xml'
+				if xml > _MAXIM_XML or not _rezultat_cache(fel, value):
+					return
+			continut = json.dumps(date['intrari'], ensure_ascii=True, separators=(',', ':')).encode('utf-8')
+			if hashlib.sha256(continut).hexdigest() != date['sha256']:
+				return
+			self.intrari = date['intrari']
+		except (OSError, ValueError, UnicodeError, TypeError, RecursionError):
+			pass
+
+	def citeste(self, fel, continut, parseaza):
+		cheie = fel + ':' + hashlib.sha256(continut).hexdigest()
+		if cheie in self.intrari:
+			value = self.intrari.pop(cheie)
+			self.intrari[cheie] = value
+			return copy.deepcopy(value)
+		value = parseaza(continut)
+		if _rezultat_cache(fel, value):
+			self.intrari[cheie] = copy.deepcopy(value)
+			self.schimbat = True
+			while len(self.intrari) > _MAXIM_INTRARI:
+				self.intrari.pop(next(iter(self.intrari)))
+			while sum(k.startswith('xml:') for k in self.intrari) > _MAXIM_XML:
+				self.intrari.pop(next(k for k in self.intrari if k.startswith('xml:')))
+		return value
+
+	def scrie(self):
+		if not self.schimbat:
+			return
+		temporar = None
+		try:
+			# Codificare o singura data pe intrare, cu plafon exact de octeti.
+			inceput = '{"schema":%d,"sha256":"%s","intrari":{' % (_SCHEMA_REFERINTE, '0' * 64)
+			marime, parti = len(inceput) + 2, []
+			for cheie, value in reversed(tuple(self.intrari.items())):
+				fragment = (json.dumps(cheie) + ':' + json.dumps(value, ensure_ascii=True,
+					separators=(',', ':'))).encode('utf-8')
+				cost = len(fragment) + bool(parti)
+				if marime + cost <= _MAXIM_CACHE:
+					parti.append(fragment)
+					marime += cost
+			intrari = b'{' + b','.join(reversed(parti)) + b'}'
+			inceput = '{"schema":%d,"sha256":"%s","intrari":' % (
+				_SCHEMA_REFERINTE, hashlib.sha256(intrari).hexdigest())
+			continut = inceput.encode('ascii') + intrari + b'}'
+			baza = os.path.dirname(self.cale)
+			os.makedirs(baza, mode=0o700, exist_ok=True)
+			fd, temporar = tempfile.mkstemp(prefix='.referinte-', dir=baza)
+			with os.fdopen(fd, 'wb') as f:
+				os.chmod(temporar, 0o600)
+				f.write(continut)
+				f.flush()
+				os.fsync(f.fileno())
+			os.replace(temporar, self.cale)
+			temporar = None
+		except (OSError, ValueError, UnicodeError, TypeError, RecursionError):
+			pass
+		finally:
+			if temporar is not None:
+				try:
+					os.unlink(temporar)
+				except OSError:
+					pass
+
+
+def _xml_referinte(continut):
+	rez = {'refs': [], 'include': []}
+	for el in ET.parse(io.BytesIO(continut)).getroot().iter():
+		if el.tag == 'convert' and el.get('type'):
+			rez['refs'].append(['Converter', el.get('type').strip()])
+		if el.get('render'):
+			rez['refs'].append(['Renderer', el.get('render').strip()])
+		if el.tag == 'include' and el.get('filename'):
+			rez['include'].append(el.get('filename'))
+	return rez
+
+
+def _python_importuri(continut):
+	text = continut.decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
+	rez = []
+	for el in ast.walk(ast.parse(text)):
+		if isinstance(el, ast.Import):
+			rez.append(['import', 0, '', [a.name for a in el.names]])
+		elif isinstance(el, ast.ImportFrom):
+			rez.append(['from', el.level, el.module or '', [a.name for a in el.names]])
+	return rez
 
 
 def _cale(radacina, cale):
@@ -30,6 +174,7 @@ def referinte(radacina='/'):
 	cu alte nume se citesc si ele; identitatea reala opreste ciclurile.
 	"""
 	radacina = radacina or '/'
+	cache = _CacheReferinte(radacina)
 	coada, vazute, directoare = [], set(), set()
 	def eroare(e):
 		raise e
@@ -52,21 +197,20 @@ def referinte(radacina='/'):
 			if real in vazute:
 				continue
 			vazute.add(real)
-			for el in ET.parse(cale).iter():
-				if el.tag == 'convert' and el.get('type'):
-					rez.add(('Converter', el.get('type').strip()))
-				if el.get('render'):
-					rez.add(('Renderer', el.get('render').strip()))
-				if el.tag == 'include' and el.get('filename'):
-					nume = el.get('filename')
-					inc = _cale(radacina, nume) if nume.startswith('/') else os.path.join(os.path.dirname(cale), nume)
-					# Unele teme au parti optionale care nu sunt instalate.
-					if os.path.isfile(inc):
-						coada.append(inc)
-		return _dependinte(rez, radacina)
+			with open(cale, 'rb') as f:
+				date = cache.citeste('xml', f.read(), _xml_referinte)
+			rez.update(tuple(r) for r in date['refs'])
+			for nume in date['include']:
+				inc = _cale(radacina, nume) if nume.startswith('/') else os.path.join(os.path.dirname(cale), nume)
+				# Include-ul se rezolva in contextul actual, chiar la continut identic.
+				if os.path.isfile(inc):
+					coada.append(inc)
+		return _dependinte(rez, radacina, cache)
 	except (OSError, ET.ParseError, ValueError):
 		# Nicio componenta nu e declarata nefolosita pe baza unei citiri incomplete.
 		return None
+	finally:
+		cache.scrie()
 
 
 def componenta(cale):
@@ -109,8 +253,9 @@ def _inventar(radacina):
 	return rez
 
 
-def _dependinte(refs, radacina):
+def _dependinte(refs, radacina, cache=None):
 	"""Importuri locale citite static; niciun modul al temei nu se executa."""
+	cache = cache if cache is not None else _CacheReferinte(radacina)
 	inv = _inventar(radacina)
 	coada, vazute = list(refs), set()
 	def adauga(fel, nume):
@@ -136,20 +281,18 @@ def _dependinte(refs, radacina):
 				return None  # dependintele unui modul numai compilat nu se pot citi static
 			continue
 		try:
-			with open(_cale(radacina, COMPONENTE + '/' + surse[0]), encoding='utf-8-sig') as f:
-				arbore = ast.parse(f.read())
+			with open(_cale(radacina, COMPONENTE + '/' + surse[0]), 'rb') as f:
+				importuri = cache.citeste('py', f.read(), _python_importuri)
 		except (SyntaxError, UnicodeError):
 			return None
-		for el in ast.walk(arbore):
-			if isinstance(el, ast.Import):
-				cerute = [a.name for a in el.names]
-			elif isinstance(el, ast.ImportFrom):
-				mod = el.module or ''
-				if el.level:
-					mod = '.'.join(parti[:-el.level] + ([mod] if mod else []))
-				cerute = [mod] + [mod + '.' + a.name if mod else a.name for a in el.names]
+		for tip_import, nivel, modul, nume_importate in importuri:
+			if tip_import == 'import':
+				cerute = list(nume_importate)
 			else:
-				continue
+				mod = modul
+				if nivel:
+					mod = '.'.join(parti[:-nivel] + ([mod] if mod else []))
+				cerute = [mod] + [mod + '.' + n if mod else n for n in nume_importate]
 			for cerut in cerute:
 				for tip in ('Converter', 'Renderer'):
 					adauga(tip, cerut)

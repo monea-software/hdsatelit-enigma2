@@ -154,12 +154,13 @@ class ConfigLNB(Screen, ConfigListScreen):
 		if camp == "tip":
 			# Ciclul vechi al tipurilor ramane; oscilatorul de banda C are randul lui vizibil.
 			alegeri = [(t, _("Banda C") if t == HdsLnb.TIP_BANDA_C else HdsLnb.textTip(t))
-				for t in HdsLnb.TIPURI_DE_ALES if t != HdsLnb.TIP_BANDA_C_5750]
-			tip = HdsLnb.TIP_BANDA_C if lnb["tip"] == HdsLnb.TIP_BANDA_C_5750 else lnb["tip"]
+				for t in HdsLnb.TIPURI_DE_ALES if t not in (HdsLnb.TIP_BANDA_C_5750, HdsLnb.TIP_BANDA_C_BANDSTACKED)]
+			tip = HdsLnb.TIP_BANDA_C if lnb["tip"] in (HdsLnb.TIP_BANDA_C_5750, HdsLnb.TIP_BANDA_C_BANDSTACKED) else lnb["tip"]
 			el = ConfigSelection(choices=alegeri, default=tip if tip in HdsLnb.TIPURI_DE_ALES else None)
 		elif camp == "ol_c":
-			el = ConfigSelection(choices=[("5150", "5150"), ("5750", "5750")],
-				default="5750" if lnb["tip"] == HdsLnb.TIP_BANDA_C_5750 else "5150")
+			implicit = "bandstacked" if lnb["tip"] == HdsLnb.TIP_BANDA_C_BANDSTACKED else ("5750" if lnb["tip"] == HdsLnb.TIP_BANDA_C_5750 else "5150")
+			el = ConfigSelection(choices=[("5150", "5150"), ("5750", "5750"),
+				("bandstacked", HdsLnb.textTip(HdsLnb.TIP_BANDA_C_BANDSTACKED))], default=implicit)
 		elif camp in ("lofl", "lofh", "prag"):
 			el = ConfigInteger(default=int(lnb[camp]), limits=(0, HdsLnb.PRAG_MEREU_JOS))
 		elif camp == "tensiune":
@@ -193,7 +194,8 @@ class ConfigLNB(Screen, ConfigListScreen):
 				self._alegeri["lnb"][lnb_id][camp] = el.value
 		for (lnb_id, camp), el in self._el.items():
 			if camp == "ol_c" and self._alegeri["lnb"][lnb_id]["tip"] == HdsLnb.TIP_BANDA_C:
-				self._alegeri["lnb"][lnb_id]["tip"] = HdsLnb.TIP_BANDA_C_5750 if el.value == "5750" else HdsLnb.TIP_BANDA_C
+				self._alegeri["lnb"][lnb_id]["tip"] = {"5150": HdsLnb.TIP_BANDA_C, "5750": HdsLnb.TIP_BANDA_C_5750,
+					"bandstacked": HdsLnb.TIP_BANDA_C_BANDSTACKED}[el.value]
 		self._alegeri["diseqc13V"] = bool(self._el13V.value)
 
 	def _areSchimbari(self):
@@ -285,6 +287,11 @@ class ConfigLNB(Screen, ConfigListScreen):
 		self["description"].setText(self._ajutor(self._cheieCurenta()))
 
 	def _ajutor(self, cheie):
+		lnb = self._lnbCurent()
+		tip = self._el.get((lnb["id"], "tip")) if lnb else None
+		ol_c = self._el.get((lnb["id"], "ol_c")) if lnb else None
+		if tip is not None and tip.value == HdsLnb.TIP_BANDA_C and ol_c is not None and ol_c.value == "bandstacked" and cheie in ("tip", "ol_c", "tensiune", "ton"):
+			return HdsLnb.ajutorBandstacked()
 		simplu = bool(self._model and self._model["mod"] == "simple")
 		if cheie == "tip":
 			el = self._el.get((self._lnbCurent()["id"], "tip"))

@@ -147,7 +147,8 @@ class ScanerOarba(Screen):
         rez = [('pozitie', _('Satelit'), None)]
         if self._doua_benzi:
             rez.append(('banda', _('Banda'), O.alegeri_traduse('banda')))
-        rez += [('polarizari', _('Polarizările'), O.alegeri_traduse('polarizari')),
+        # BSC0512A: pe un satelit circular (banda C pe 3,0E) randul spune stanga/dreapta, cu aceleasi valori
+        rez += [('polarizari', _('Polarizările'), O.alegeri_polarizari(self._antena)),
                 ('curata', _('Căutare oarbă curată, fără catalog'), O.alegeri_traduse('curata')),
                 ('trepte', _('Treptele căutării'), O.alegeri_traduse('trepte')),
                 ('rata_min', _('Rata minimă'), O.alegeri_traduse('rata_min')),

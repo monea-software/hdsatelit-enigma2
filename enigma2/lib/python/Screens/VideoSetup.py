@@ -341,6 +341,10 @@ class VideoSetup(ConfigListScreen, Screen):
 		current = self["config"].getCurrent()
 		from Components import HdsVideoContinut
 		from Components import HdsHdmi4kStabil
+		from Components import HdsModJoc
+		if current and current[1] is VideoOutput.configElement(HdsModJoc.ATTR):
+			self.showDescription(_(HdsModJoc.DESCRIPTION))
+			return
 		if current and current[1] is VideoOutput.configElement(HdsHdmi4kStabil.ATTR):
 			self.showDescription(_(HdsHdmi4kStabil.DESCRIPTION))
 			return

@@ -47,6 +47,7 @@ class HdsCopieImagineScreen(Screen):
 			self._culoare_nota = 0xF5B83D
 		self.suport, self.motiv = C.suport()
 		self.medii = []
+		self._text_medii = ""
 		self.id_mediu = None
 		self.id_loc = ""
 		self._inchis = False
@@ -103,11 +104,16 @@ class HdsCopieImagineScreen(Screen):
 	def cautaDinNou(self):
 		if self._inchis:
 			return
+		self.suport, self.motiv = C.suport()
+		if self.motiv == getattr(C, "NU_DREAM_ASTEAPTA", None):
+			self._ceas.start(1000, False)
 		try:
-			self.medii = C.medii() if self.suport else []
+			d = C.stareMedii()
+			self.medii, self._text_medii = d["medii"], d["text"]
 		except Exception as eroare:
 			print("[HdsCopieImagine] medii: %r" % (eroare,))
 			self.medii = []
+			self._text_medii = _("Citirea discurilor a eșuat. Apasă „Caută din nou”.")
 		implicit = C.mediuAles(self.medii, self.id_mediu)
 		self.id_mediu = implicit["id"] if implicit else None
 		self._arata()
@@ -119,6 +125,10 @@ class HdsCopieImagineScreen(Screen):
 	def _verifica(self):
 		if self._inchis:
 			return
+		if self.motiv == getattr(C, "NU_DREAM_ASTEAPTA", None):
+			self.cautaDinNou()
+			if self.motiv == getattr(C, "NU_DREAM_ASTEAPTA", None):
+				return
 		if not C.ocupat():
 			if self._surse().get("pending"):
 				self._arata()
@@ -141,15 +151,17 @@ class HdsCopieImagineScreen(Screen):
 	def _surse(self):
 		return getattr(C, "locuriCopie", lambda: {})()
 
+	def _numeSursa(self, surse):
+		loc = C.stare().get('loc', '') if C.ocupat() else self.id_loc
+		return next((r['label'] for r in surse['rows'] if r['id'] == loc), _('Slot %s (unavailable)') % loc) if loc else surse['current']
+
 	def _randuri(self):
 		m = self.mediu()
 		if C.ocupat():
 			fa = (_("Fă copia acum"), "fa", _("se face…"), self._culoare_stinsa)
 		else:
-			fa = (_("Fă copia acum"), "fa", "", self._culoare if m is not None else self._culoare_stinsa)
-		if not self.suport:
-			unde, culoare = _("nu se poate pe acest receptor"), self._culoare_nota
-		elif m is not None:
+			fa = (_("Fă copia acum"), "fa", "", self._culoare if m is not None and self.suport else self._culoare_stinsa)
+		if m is not None:
 			unde, culoare = m["nume"], self._culoare
 		else:
 			unde, culoare = _("niciun stick sau disc USB"), self._culoare_nota
@@ -158,9 +170,7 @@ class HdsCopieImagineScreen(Screen):
 			rows.append((_("Copii făcute aici"), "copii", _("șterge"), self._culoare))
 		sources = self._surse()
 		if sources.get('enabled'):
-			loc = C.stare().get('loc', '') if C.ocupat() else getattr(self, 'id_loc', '')
-			name = next((r['label'] for r in sources['rows'] if r['id'] == loc), _('Slot %s (unavailable)') % loc) if loc else sources['current']
-			rows.append((_('Source image'), 'sursa', name, self._culoare))
+			rows.append((_('Source image'), 'sursa', self._numeSursa(sources), self._culoare))
 		else:
 			self.id_loc = ''
 		rows.append((_("Use backup prefix in image copy names"), "backup", _("Yes") if C.backupName() else _("No"), self._culoare))
@@ -169,7 +179,8 @@ class HdsCopieImagineScreen(Screen):
 
 	def _textPreview(self):
 		if not self.suport:
-			return C.textSuport(self.motiv)
+			m = self.mediu()
+			return C.textSuport(self.motiv) + "\n" + (m["nume"] if m else self._text_medii)
 		st = C.stare()
 		if st["lucreaza"]:
 			if st["oprit"]:
@@ -179,6 +190,8 @@ class HdsCopieImagineScreen(Screen):
 		if self._mesaj:
 			return self._mesaj
 		despre = C.textDespre() + "\n" + C.textParole() + "\n"
+		surse = self._surse()
+		sursa = (_("Imaginea sursă: %s") % self._numeSursa(surse) + ". ") if surse.get('enabled') else ""
 		partitii = getattr(C, "textPartitii", lambda: "")()
 		if partitii:
 			despre += partitii + "\n"
@@ -186,9 +199,9 @@ class HdsCopieImagineScreen(Screen):
 		if punere:
 			despre += punere + "\n"
 		if self.mediu() is None:
-			return despre + _("Bagă un stick sau un disc USB în receptor. Lista se reface singură.")
+			return despre + sursa + self._text_medii
 		copii = C.textCopii(self.mediu()["id"])
-		return despre + (copii + "\n" if copii else "") + _("Copia merge pe %s.") % self.mediu()["nume"]
+		return despre + (copii + "\n" if copii else "") + sursa + _("Copia merge pe %s.") % self.mediu()["nume"]
 
 	def _ajutor(self):
 		if C.ocupat():
@@ -196,7 +209,7 @@ class HdsCopieImagineScreen(Screen):
 		cheie = self._cheie()
 		if cheie == "fa":
 			return _("OK sau VERDE: copia se face acum pe locul ales la „Locul copiei”.")
-		if cheie == "backup":
+		if cheie in ("sursa", "backup"):
 			return _("Change with left, right or OK.")
 		if cheie == "copii":
 			return _("OK sau ALBASTRU: șterge copiile făcute pe acest loc.")
@@ -209,7 +222,7 @@ class HdsCopieImagineScreen(Screen):
 		self["preview"].setText(self._textPreview())
 		self["stare"].setText(stare or self._ajutor())
 		lucreaza = C.ocupat()
-		self["key_green"].setText(_("Fă copia") if self.mediu() is not None and not lucreaza else "")
+		self["key_green"].setText(_("Fă copia") if self.mediu() is not None and self.suport and not lucreaza else "")
 		self["key_yellow"].setText(_("Oprește copia") if lucreaza else "")
 		m = self.mediu()
 		self["key_blue"].setText(_("Șterge copiile") if m is not None and not lucreaza and C.copiiExistente(m["id"]) else "")
@@ -235,6 +248,9 @@ class HdsCopieImagineScreen(Screen):
 			ids = [''] + [r['id'] for r in s.get('rows', [])]
 			i = ids.index(self.id_loc) if self.id_loc in ids else 0
 			self.id_loc = ids[(i + pas) % len(ids)]
+			self._mesaj = ""
+			self._arata()
+			return
 		elif self._cheie() == "backup" and not C.ocupat():
 			C.setBackupName(not C.backupName())
 			self._arata()
@@ -280,7 +296,7 @@ class HdsCopieImagineScreen(Screen):
 			self.cautaDinNou()
 		m = self.mediu()
 		if m is None:
-			self._arata(_("Bagă un stick sau un disc USB și apasă din nou „Fă copia”."))
+			self._arata(self._text_medii)
 			return
 		try:
 			from Components.config import configfile

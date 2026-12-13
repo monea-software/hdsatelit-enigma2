@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Google TV device authorization using this image's own registered OAuth client."""
+"""Conectare cu cod Google, liste native si reinnoire locala, fara navigator."""
 import base64
 import json
 import os
@@ -8,7 +8,7 @@ import re
 import tempfile
 import threading
 import time
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode, urlsplit, urljoin
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
 
@@ -17,12 +17,37 @@ TOKENS = "/etc/enigma2/hds-youtube-account.json"
 SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
 OAUTH = "https://oauth2.googleapis.com/"
 API = "https://www.googleapis.com/youtube/v3/"
+TV_OAUTH = "https://www.youtube.com/o/oauth2/"
+TV_API = "https://www.youtube.com/youtubei/v1/"
+TV_SCOPE = "http://gdata.youtube.com https://www.googleapis.com/auth/youtube-paid-content"
+TV_AGENT = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko)"
 _singleton = None
 _singleton_lock = threading.Lock()
 
 
 def N_(text):
 	return text
+
+
+def account_steps(state, page=False, _=lambda text: text):
+	"""Instructions shared by the receiver and its web control; no invented codes."""
+	if page or not state.get("client_available", False):
+		steps = [
+			_('1. Apasă ALBASTRU pentru pagina YouTube de pe receptor.'),
+			_('2. În pagină alege Sign in (Conectare) sau Adaugă un cont.'),
+			_('3. Dacă YouTube afișează un cod sau QR, scanează-l cu telefonul ori deschide yt.be/activate și introdu codul din pagină.'),
+			_('4. Alege contul Google pe telefon și confirmă. Așteaptă confirmarea în pagina YouTube.'),
+			_('Conectarea rămâne în navigatorul receptorului, separat de contul nativ. Fără un cod emis de YouTube, yt.be/activate nu conectează contul.')]
+		if not state.get("client_available", False):
+			steps.insert(0, _('Conectarea nativă nu este disponibilă: clientul Google lipsește sau nu este valid. Folosește pagina YouTube.'))
+		return steps
+	if state.get("linked"):
+		return [_('Contul nativ este conectat. Abonamentele și listele sunt disponibile din meniul YouTube.')]
+	if state.get("pending"):
+		return [_('1. Deschide adresa de mai jos pe telefon sau calculator și introdu exact codul afișat.'),
+			_('2. Alege contul Google, confirmă accesul și așteaptă confirmarea pe receptor.')]
+	return [_('1. Apasă VERDE pentru a cere un cod Google pentru contul nativ.'),
+		_('2. Adresa și codul vor apărea aici după răspunsul Google. Confirmă apoi pe telefon.')]
 
 
 class Error(Exception):
@@ -36,13 +61,16 @@ class _NoRedirect(HTTPRedirectHandler):
 
 def transport(url, form=None, bearer=None):
 	parsed = urlsplit(url)
-	if parsed.scheme != "https" or parsed.netloc not in ("oauth2.googleapis.com", "www.googleapis.com"):
+	tv = url.startswith(TV_OAUTH) or url.startswith(TV_API)
+	if parsed.scheme != "https" or (not tv and parsed.netloc not in ("oauth2.googleapis.com", "www.googleapis.com")):
 		raise Error(N_("Invalid Google service address."))
 	headers = {"Accept":"application/json"}
 	data = None
 	if form is not None:
-		data = urlencode(form).encode("ascii")
-		headers["Content-Type"] = "application/x-www-form-urlencoded"
+		data = json.dumps(form).encode("utf-8") if tv else urlencode(form).encode("ascii")
+		headers["Content-Type"] = "application/json" if tv else "application/x-www-form-urlencoded"
+	if tv:
+		headers.update({"User-Agent":TV_AGENT, "Origin":"https://www.youtube.com"})
 	if bearer:
 		headers["Authorization"] = "Bearer " + bearer
 	request = Request(url, data=data, headers=headers)
@@ -63,6 +91,41 @@ def transport(url, form=None, bearer=None):
 		raise Error(N_("Google is unavailable. Please try again.")) from None
 
 
+def tv_fetch(url):
+	"""Numai pagina si scripturile publice Google; fara cookie-uri sau redirectari."""
+	p = urlsplit(url)
+	if p.scheme != "https" or p.netloc != "www.youtube.com" or not (p.path == "/tv" or p.path.startswith("/s/_/")):
+		raise Error(N_("Adresa de conectare YouTube nu este validă."))
+	try:
+		with build_opener(_NoRedirect()).open(Request(url, headers={"User-Agent":TV_AGENT}), timeout=10) as response:
+			body = response.read(4 * 1024 * 1024 + 1)
+			if len(body) > 4 * 1024 * 1024:
+				raise ValueError()
+			return body.decode("utf-8")
+	except (OSError, URLError, ValueError):
+		raise Error(N_("Conectarea YouTube nu răspunde acum. Încearcă din nou.")) from None
+
+
+def tv_client():
+	"""Date de protocol din pagina oficiala curenta, fara chei preluate de la alte aplicatii."""
+	page = tv_fetch("https://www.youtube.com/tv")
+	paths = re.findall(r'''["']([^"'<>\s]{1,2048}/m=base)["']''', page)
+	version = re.search(r'"INNERTUBE_CLIENT_VERSION"\s*:\s*"([0-9.]{3,48})"', page)
+	for path in paths[:4]:
+		url = urljoin("https://www.youtube.com", path)
+		parsed = urlsplit(url)
+		if parsed.netloc != "www.youtube.com" or not parsed.path.startswith("/s/_/"):
+			continue
+		script = tv_fetch(url)
+		for match in re.finditer(r'\bclientId\s*:\s*"([A-Za-z0-9_-]{1,256}\.apps\.googleusercontent\.com)"', script):
+			# Campul urmator al aceleiasi identitati este publicat impreuna cu clientId.
+			field = re.match(r'\s*,\s*[A-Za-z_$][\w$]*\s*:\s*"([A-Za-z0-9_-]{1,256})"', script[match.end():match.end()+512])
+			if field:
+				return {"client_id":match[1], "client_secret":field[1],
+					"version":version[1] if version else ""}
+	raise Error(N_("YouTube a schimbat conectarea cu cod. Încearcă din nou mai târziu."))
+
+
 def _read(path):
 	if os.path.islink(path):
 		raise Error(N_("The Google account file is unavailable."))
@@ -80,64 +143,122 @@ class Account:
 		self.http, self.clock = http, clock
 		self.lock = threading.RLock()
 		self.io = threading.Lock()
+		self.file_io = threading.Lock()
 		self.generation = 0
 		self.pending = None
 		self.message = ""
+		self.rejected_client = None
+		self._client = None
+		self.mode = "tv"
 		try:
 			self.tokens = _read(tokens)
+			configured = _read(client)
+			if configured:
+				self._client = configured
+				self.mode = "api"
+			if self.tokens.get("mode") == "tv":
+				self._client = self.tokens.get("tv_client")
+				self.mode = "tv"
 		except Error as error:
 			self.tokens = {}
 			self.message = str(error)
 
 	def client(self):
-		client = _read(self.client_path)
-		if not client.get("client_id") or not client.get("client_secret"):
+		if self.mode == "tv" and self._client is None:
+			self._client = tv_client()
+		client = self._client or {}
+		if not all(isinstance(client.get(k), str) and client[k].strip() and len(client[k]) <= 4096
+			and client[k].isascii() and not any(c.isspace() for c in client[k]) for k in ("client_id", "client_secret")):
 			raise Error(N_("This image needs its own registered Google TV client before account linking is available."))
 		return {k:str(client[k]) for k in ("client_id", "client_secret")}
 
 	def status(self):
 		with self.lock:
+			# Apelata pe firul interfetei: fara citire de configurare, QR sau retea.
+			available = self.mode == "tv" or self.rejected_client is None
 			pending = self.pending or {}
 			seconds = max(0, int(pending.get("expires", 0) - self.clock()))
-			return {"linked":bool(self.tokens.get("refresh_token") or self.tokens.get("access_token")),
+			if pending and (not seconds or not available):
+				self.pending = None
+				seconds = 0
+				if available:
+					self.message = N_("The Google code expired. Request another code.")
+			state = {"linked":bool(self.tokens.get("refresh_token") or self.tokens.get("access_token")),
+				"client_available":available,
+				"mode":self.mode, "qr":pending.get("qr", []) if seconds else [],
 				"pending":bool(seconds), "code":pending.get("user_code", "") if seconds else "",
 				"url":pending.get("url", "") if seconds else "", "seconds":seconds,
 				"poll_after":max(0, pending.get("next", 0) - self.clock()) if seconds else 0,
 				"message":self.message,
-				"limitations":N_("Google does not expose account watch history or Watch Later through this API. History on this receiver remains local. Private videos are not available in this player yet.")}
+				"limitations":N_("Conectarea TV folosește serviciul YouTube. Dacă acesta se schimbă, cere un cod nou.") if self.mode == "tv" else
+					N_("Google does not expose account watch history or Watch Later through this API. History on this receiver remains local. Private videos are not available in this player yet.")}
+			state["steps"] = account_steps(state)
+			state["page_steps"] = account_steps(state, page=True)
+			return state
 
 	def _save(self):
-		# Called with the state lock; replacing an existing symlink must never redirect the write.
-		if os.path.islink(self.token_path):
-			raise Error(N_("The Google account file is unavailable."))
-		folder = os.path.dirname(os.path.abspath(self.token_path))
-		fd, path = tempfile.mkstemp(prefix=".hds-google-", dir=folder)
-		try:
-			with os.fdopen(fd, "w", encoding="utf-8") as stream:
-				json.dump(self.tokens, stream)
-			os.chmod(path, 0o600)
-			os.replace(path, self.token_path)
-		finally:
-			if os.path.exists(path):
-				os.unlink(path)
+		# Scrierea nu tine blocata starea citita de interfata. O deconectare invalideaza orice copie veche.
+		with self.file_io:
+			with self.lock:
+				data, generation = dict(self.tokens), self.generation
+			if os.path.islink(self.token_path):
+				raise Error(N_("The Google account file is unavailable."))
+			folder = os.path.dirname(os.path.abspath(self.token_path))
+			fd, path = tempfile.mkstemp(prefix=".hds-google-", dir=folder)
+			try:
+				with os.fdopen(fd, "w", encoding="utf-8") as stream:
+					json.dump(data, stream)
+				os.chmod(path, 0o600)
+				with self.lock:
+					if generation == self.generation:
+						os.replace(path, self.token_path)
+			finally:
+				if os.path.exists(path):
+					os.unlink(path)
 
 	def start(self):
 		with self.io:
-			client = self.client()
 			with self.lock:
+				if self.tokens or (self.pending and self.clock() < self.pending["expires"]):
+					return self.status()
 				self.generation += 1
 				generation = self.generation
 				self.pending = None
-			result = self.http(OAUTH + "device/code", {"client_id":client["client_id"], "scope":SCOPE})
+			# La o cerere noua recitim configurarea; status() ramane fara disc.
+			configured = _read(self.client_path)
+			if configured:
+				if configured != self._client:
+					self.rejected_client = None
+				self._client, self.mode = configured, "api"
+			elif not self.tokens:
+				if self.mode != "tv" or self.rejected_client:
+					self._client = None
+				self.mode = "tv"
+			client = self.client()
+			form = {"client_id":client["client_id"], "scope":TV_SCOPE if self.mode == "tv" else SCOPE}
+			if self.mode == "tv":
+				form.update(device_id=os.urandom(16).hex(), model_name="HD Satelit")
+			result = self.http((TV_OAUTH if self.mode == "tv" else OAUTH) + "device/code", form)
+			if result.get("error") in ("invalid_client", "unauthorized_client"):
+				with self.lock:
+					self.rejected_client = client
+					self.message = N_("YouTube a refuzat conectarea. Cere un cod nou.")
+				return self.status()
 			url = result.get("verification_url") or result.get("verification_uri") or ""
 			parsed = urlsplit(url)
-			if not (result.get("device_code") and result.get("user_code") and parsed.scheme == "https"
-				and parsed.netloc in ("www.google.com", "google.com", "accounts.google.com")):
+			code = result.get("user_code")
+			if not (isinstance(result.get("device_code"), str) and result["device_code"]
+				and isinstance(code, str) and 0 < len(code) <= 64 and code.isascii() and code.isprintable() and parsed.scheme == "https"
+				and parsed.netloc in ("www.google.com", "google.com", "accounts.google.com", "youtube.com", "www.youtube.com", "yt.be")):
 				raise Error(N_("Google account linking could not be started."))
 			interval = max(5, min(60, int(result.get("interval") or 5)))
+			# Generarea QR este CPU; sta pe acelasi lucrator ca cererea, niciodata in tick().
+			from Components.HdsQr import matrice
+			qr = matrice(url)
 			with self.lock:
 				if generation == self.generation:
-					self.pending = dict(device_code=result["device_code"], user_code=str(result["user_code"])[:64],
+					self.pending = dict(device_code=result["device_code"], user_code=code,
+						qr=qr,
 						url=url, expires=self.clock()+min(3600,int(result.get("expires_in") or 1800)),
 						interval=interval, next=self.clock()+interval)
 					self.message = ""
@@ -156,8 +277,10 @@ class Account:
 					return self.status()
 				self.pending["next"] = self.clock() + p["interval"]
 			client = self.client()
-			result = self.http(OAUTH + "token", dict(client, device_code=p["device_code"],
-				grant_type="urn:ietf:params:oauth:grant-type:device_code"))
+			form = dict(client)
+			form.update({"code" if self.mode == "tv" else "device_code":p["device_code"],
+				"grant_type":"http://oauth.net/grant_type/device/1.0" if self.mode == "tv" else "urn:ietf:params:oauth:grant-type:device_code"})
+			result = self.http((TV_OAUTH if self.mode == "tv" else OAUTH) + "token", form)
 			with self.lock:
 				if generation != self.generation:
 					return self.status()
@@ -168,13 +291,18 @@ class Account:
 					self.pending["next"] = self.clock() + self.pending["interval"]
 				elif result.get("access_token"):
 					self.tokens = dict(access_token=result["access_token"],refresh_token=result.get("refresh_token", ""),
-						expires=self.clock()+int(result.get("expires_in") or 3600))
-					self._save()
+						expires=self.clock()+int(result.get("expires_in") or 3600), mode=self.mode)
+					if self.mode == "tv":
+						self.tokens["tv_client"] = dict(self._client)
 					self.pending = None
 					self.message = N_("Google account linked.")
 				else:
 					self.pending = None
+					if error in ("invalid_client", "unauthorized_client"):
+						self.rejected_client = client
 					self.message = N_("Google account linking was declined or expired. Request another code.")
+			if result.get("access_token"):
+				self._save()
 		return self.status()
 
 	def token(self):
@@ -186,17 +314,24 @@ class Account:
 				generation = self.generation
 			if not refresh:
 				raise Error(N_("Link a Google account first."))
-			result = self.http(OAUTH + "token", dict(self.client(), refresh_token=refresh, grant_type="refresh_token"))
+			result = self.http((TV_OAUTH if self.mode == "tv" else OAUTH) + "token", dict(self.client(), refresh_token=refresh, grant_type="refresh_token"))
+			error = None
 			with self.lock:
 				if generation != self.generation:
 					raise Error(N_("The Google account was disconnected."))
 				if not result.get("access_token"):
 					if result.get("error") == "invalid_grant":
 						self.tokens = {}
-						self._save()
-					raise Error(N_("Google authorization could not be renewed. Link the account again."))
-				self.tokens.update(access_token=result["access_token"], expires=self.clock()+int(result.get("expires_in") or 3600))
-				self._save()
+					error = Error(N_("Google authorization could not be renewed. Link the account again."))
+				else:
+					self.tokens.update(access_token=result["access_token"], refresh_token=result.get("refresh_token") or refresh,
+						expires=self.clock()+int(result.get("expires_in") or 3600))
+			self._save()
+			if error:
+				raise error
+			with self.lock:
+				if generation != self.generation:
+					raise Error(N_("The Google account was disconnected."))
 				return self.tokens["access_token"]
 
 	def disconnect(self):
@@ -204,9 +339,10 @@ class Account:
 		with self.lock:
 			token = self.tokens.get("refresh_token") or self.tokens.get("access_token")
 			self.generation += 1
+			generation = self.generation
 			self.tokens, self.pending = {}, None
-			self._save()
 			self.message = N_("Google account disconnected on this receiver.")
+		self._save()
 		if token:
 			try:
 				result = self.http(OAUTH + "revoke", {"token":token})
@@ -214,10 +350,15 @@ class Account:
 					raise Error()
 			except Error:
 				with self.lock:
-					self.message = N_("Disconnected on this receiver. Google revocation could not be confirmed.")
+					if generation == self.generation:
+						self.message = N_("Disconnected on this receiver. Google revocation could not be confirmed.")
 		return self.status()
 
 	def lista(self, kind, playlist="", page=""):
+		if self.mode == "tv":
+			return self._tv_lista(kind, playlist, page)
+		if kind in ("history", "watch-later"):
+			raise Error(N_("Clientul Google configurat oferă abonamente și playlisturi. Pentru istoricul contului și Vizionez mai târziu folosește conectarea TV."))
 		if kind not in ("subscriptions", "playlists", "items") or (kind == "items" and not re.fullmatch(r"[A-Za-z0-9_-]{2,128}", playlist)):
 			raise Error(N_("Invalid account list."))
 		params = {"part":"snippet", "maxResults":50}
@@ -255,16 +396,61 @@ class Account:
 			continuation = "GACC." + base64.urlsafe_b64encode(data).decode("ascii")
 		return items, continuation
 
+	def _tv_lista(self, kind, playlist="", page=""):
+		from Components import HdsYouTube as Y
+		pages = {"subscriptions":"FEsubscriptions", "history":"FEhistory", "watch-later":"VLWL", "playlists":"FElibrary"}
+		if kind not in pages and kind != "items":
+			raise Error(N_("Invalid account list."))
+		if kind == "items" and not re.fullmatch(r"[A-Za-z0-9_-]{2,128}", playlist):
+			raise Error(N_("Invalid account list."))
+		body = {"continuation":page} if page else {"browseId":("VL" + playlist) if kind == "items" else pages[kind]}
+		with self.lock:
+			generation = self.generation
+		version = (self._client or {}).get("version") or Y.CLIENTI_IMPLICITI["tv"]["clientVersion"]
+		body["context"] = {"client":{"clientName":"TVHTML5", "clientVersion":version,
+			"hl":Y._limba_tara(_menu_language())[0]}}
+		result = self.http(TV_API + "browse?prettyPrint=false", body, bearer=self.token())
+		with self.lock:
+			if generation != self.generation:
+				raise Error(N_("The Google account was disconnected."))
+		if result.get("error"):
+			raise Error(N_("Lista contului YouTube nu a putut fi citită. Încearcă din nou sau reconectează contul."))
+		items, cont = Y.elemente_tv(result)
+		classic, more = Y.elemente(result)
+		seen = {(e["fel"], e["id"]) for e in items}
+		items += [e for e in classic if (e["fel"], e["id"]) not in seen]
+		# Biblioteca poate include rafturile Istoric si WL; aici afisam numai playlisturile.
+		if kind == "playlists":
+			items = [e for e in items if e.get("fel") == "lista" and e.get("id") not in ("WL", "HL", "VLWL", "VLHL")]
+		for e in items:
+			if e.get("fel") == "lista":
+				pid = e["id"][2:] if e["id"].startswith("VL") else e["id"]
+				e["id"] = "GACC_" + pid
+		cont = cont or more
+		continuation = "GTV." + base64.urlsafe_b64encode(json.dumps([kind,playlist,str(cont)[:2048]]).encode()).decode("ascii") if cont else None
+		return items, continuation
+
 	def continua(self, value):
 		try:
 			if len(value) > 4096:
 				raise ValueError()
-			kind, playlist, page = json.loads(base64.urlsafe_b64decode(value[5:]).decode("utf-8"))
+			prefix = "GTV." if value.startswith("GTV.") else "GACC."
+			if not value.startswith(prefix) or (prefix == "GTV." and self.mode != "tv"):
+				raise ValueError()
+			kind, playlist, page = json.loads(base64.urlsafe_b64decode(value[len(prefix):]).decode("utf-8"))
 			if not all(isinstance(v,str) for v in (kind,playlist,page)):
 				raise ValueError()
 		except (ValueError, TypeError):
 			raise Error(N_("Invalid account list.")) from None
 		return self.lista(kind,playlist,page)
+
+
+def _menu_language():
+	try:
+		from Components.Language import language
+		return language.getLanguage()
+	except ImportError:
+		return "en_US"
 
 
 def account():

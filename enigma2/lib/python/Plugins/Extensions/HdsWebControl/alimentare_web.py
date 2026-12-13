@@ -252,7 +252,7 @@ def _faraMultiboot(SI=None):
 
 def _semnDiscuri(PM):
 	"""Discurile puse acum (se pune sau se scoate unul = lista tinuta minte nu mai e buna)."""
-	semn = getattr(PM, "semnDiscuri", None)
+	semn = getattr(PM, "semnLista", None) or getattr(PM, "semnDiscuri", None)
 	return semn() if semn is not None else None
 
 
@@ -311,7 +311,8 @@ def _faImagine(argumente, PM, sesiune, SI, Standby, job_manager, fabrica_ceas, A
 	MC = _mc()
 	loc = argumente.get("loc", "")
 	incarcator = loc == getattr(_pm(PM), "LOC_INCARCATOR", None)
-	if not incarcator and not (0 < len(loc) <= 200 and loc.isascii() and loc.isdigit()):
+	ba = isinstance(loc, str) and loc.startswith("ba:") and 3 < len(loc) <= 203
+	if not incarcator and not ba and not (0 < len(loc) <= 200 and loc.isascii() and loc.isdigit()):
 		return {"result": False, "message": _t("Acțiune necunoscută.")}
 	tinta = "flash:" + loc
 	pas = argumente.get("pas", "")
@@ -345,6 +346,15 @@ def _faImagine(argumente, PM, sesiune, SI, Standby, job_manager, fabrica_ceas, A
 		gasit = [l for l in stare.get("locuri", []) if l["loc"] == loc]
 		if not gasit:
 			return {"result": False, "message": _t(PM.NEGASIT)}
+		if ba:
+			if not gasit[0].get("pregatire"):
+				return {"result": False, "message": gasit[0].get("refuz") or _t(PM.BA_FORMA)}
+			rez = MC.raspunsIntrebare(CONFIRMARE, tinta, _t(PM.BA_INTREBARE) % gasit[0]["imagine"],
+				_t(PM.BA_BUTON), [])
+			if len(_alegeriConfirmate) >= 64:
+				_alegeriConfirmate.clear()
+			_alegeriConfirmate[loc] = (rez["confirmare"]["cod"], _imagini.get("asteptate", {}).get(loc))
+			return rez
 		if gasit[0]["acum"]:
 			if gasit[0].get('pastreaza'):
 				ok, text = PM.reporneste(sesiune, loc, asteptat=_imagini.get('asteptate', {}).get(loc))
@@ -367,6 +377,16 @@ def _faImagine(argumente, PM, sesiune, SI, Standby, job_manager, fabrica_ceas, A
 	confirmata = _alegeriConfirmate.pop(loc, None)
 	if not confirmata or confirmata[0] != argumente.get("cod", "") or confirmata[1] is None:
 		return MC.codGresit()
+	if ba:
+		def raspunsBa(ok, text):
+			_imagini.clear()
+			return {"result": bool(ok), "ce": "flash", "message": text, "reporneste": False}
+		if rezultat is not None:
+			ok, text = PM.baPregatesteFundal(loc, asteptat=confirmata[1],
+				rezultat=lambda bun, mesaj: rezultat(raspunsBa(bun, mesaj)))
+			return None if ok else raspunsBa(False, text)
+		ok, text = PM.baPregateste(loc, asteptat=confirmata[1])
+		return raspunsBa(ok, text)
 	intreaba = A.vaIntreba(sesiune)
 	if incarcator:
 		# the write runs on a thread; a later failure (STARTUP_ONCE not written) shows on the TV like from the screen
@@ -1066,10 +1086,10 @@ __SCURT_TV__
       <div class="butoane"><button type="button" class="rosu" data-fa="receptor">Repornește receptorul</button></div>
     </section>
     <section class="card ascuns" id="card-flash">
-      <h2>Repornește în altă imagine</h2>
+      <h2 id="imaginiTitlu">Repornește în altă imagine</h2>
       <p class="nota" id="imaginiNota">Caut imaginile instalate...</p>
       <div id="imaginiLista"></div>
-      <p class="nota">Receptorul repornește în imaginea aleasă, din memoria lui sau de pe card ori stick. Pe receptor: __DRUM_FLASH__.</p>
+      <p class="nota" id="imaginiRepornire">Receptorul repornește în imaginea aleasă, din memoria lui sau de pe card ori stick. Pe receptor: __DRUM_FLASH__.</p>
     </section>
     <section class="card ascuns" id="card-stick">
       <h2>Imagini pe stick</h2>
@@ -1191,20 +1211,24 @@ function auto(nume){
   }).catch(nimicNuRaspunde);
 }
 var imaginiCitite = false;
+var imaginiTitluInitial = $("imaginiTitlu").textContent;
 function citesteImagini(){
   imaginiCitite = true;
   cerere("/api/startup-multiple").then(function(d){
     var l = $("imaginiLista"); l.textContent = "";
+    var ba = d.schema === "barryallen";
+    $("imaginiTitlu").textContent = ba ? d.titlu : imaginiTitluInitial;
+    $("imaginiRepornire").classList.toggle("ascuns", ba);
     $("imaginiNota").textContent = d.result ? d.nota : (d.message || "");
     if(d.result && d.compatibilitate){ $("imaginiNota").textContent = d.compatibilitate + " " + $("imaginiNota").textContent; }
     // o citire e deja in curs: mai intreb peste o clipa; cu mai multe discuri puse, lista se reface la urmatoarea citire a paginii
     if(d.in_curs){ setTimeout(citesteImagini, 1500); return; }
-    if(d.mai_multe_discuri){ imaginiCitite = false; }
+    if(d.mai_multe_discuri || ba){ imaginiCitite = false; }
     (d.locuri || []).forEach(function(x, i){
       var r = document.createElement("div"); r.className = "status-linie";
       var s = document.createElement("span"); s.textContent = (d.randuri || [])[i] || x.imagine; r.appendChild(s);
-      if(x.alegere || x.pastreaza){
-        var b = document.createElement("button"); b.type = "button"; b.className = "rosu"; b.textContent = x.pastreaza ? "Keep this image selected" : "Pornește";
+      if(x.alegere || x.pastreaza || x.pregatire){
+        var b = document.createElement("button"); b.type = "button"; b.className = "rosu"; b.textContent = x.buton || (x.pastreaza ? "Keep this image selected" : "Pornește");
         b.addEventListener("click", function(){ faImagine(x.loc); }); r.appendChild(b);
       }
       l.appendChild(r);

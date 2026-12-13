@@ -19,6 +19,116 @@ _navigation = None
 _hooks = None
 _recorders = WeakSet()
 _record_results = OrderedDict()
+_startup = None
+_startup_enabled = False
+_startup_adapters = []
+_startup_navigation = None
+
+
+def startupState(request):
+    """Acelasi verdict numeric si acelasi text pentru TV si ruta web locala."""
+    data = request.snapshot()
+    data['text'] = ''
+    if data['state'] == 'failed':
+        code = data['http']
+        if data['reason'] == 'frame':
+            data['text'] = _("Proxy-ul a trimis lista HLS, dar redarea nu a confirmat primul cadru în 20 de secunde. Cauza nu este cunoscută.")
+        elif code is not None and 400 <= code <= 599:
+            data['text'] = _("Pornirea canalului a fost oprită: proxy-ul a răspuns cu HTTP %d. Motivul din amonte nu este cunoscut.") % code
+        elif code == 200:
+            data['text'] = _("Pornirea canalului a fost oprită: răspunsul HTTP 200 nu conține o listă HLS validă.")
+        else:
+            data['text'] = _("Canalul nu a pornit la timp. Nu s-a primit un răspuns complet de la proxy; cauza nu este cunoscută.")
+    return data
+
+
+def startupMessage(nav, text):
+    """Campul channel_error existent in statusinfo si in panoul web."""
+    runner = getattr(nav, '_hdsChannelZapRunner', None)
+    if runner is None:
+        from Components.HdsEnigmaCompat import ChannelZapRunner
+        runner = nav._hdsChannelZapRunner = ChannelZapRunner()
+    runner.motiv = text
+
+
+def startupRequest(path):
+    return _startup.find(path) if _startup is not None else None
+
+
+def _observe(reference):
+    global _startup
+    if not _startup_enabled or reference is None:
+        return reference
+    value = _path(reference)
+    path, marker, suffix = value.partition('|')
+    if not marker:
+        path, marker, suffix = value.partition('#')
+    try:
+        parsed = urlsplit(path)
+        port = _registry.port if _registry is not None else PROXY_PORT
+        if parsed.scheme != 'http' or parsed.hostname != PROXY_HOST or parsed.port != port or not parsed.path.startswith('/auto/') or not parsed.path.endswith('.m3u8'):
+            return reference
+        if _startup is None:
+            _startup = Core.StartupRelay()
+            _startup.describe = startupState
+        from enigma import eServiceReference
+        changed = eServiceReference(reference.toString())
+        changed.setPath(_startup.wrap(path) + (marker + suffix if marker else ''))
+        return changed
+    except (ValueError, TypeError):
+        return reference
+
+
+def instaleazaObservare():
+    """Adaptorul imaginii pastreaza pozitia si apelul unic al extensiei originale."""
+    global _startup_enabled, _startup_navigation
+    _startup_enabled = True
+    try:
+        from Navigation import Navigation
+    except ImportError:
+        return
+    entries = Navigation.playServiceExtensions
+    if _observeExtension not in entries:
+        entries.append(_observeExtension)
+    _startup_navigation = Navigation
+    for callback in tuple(entries):
+        if getattr(callback, '__module__', '') != 'Plugins.SystemPlugins.StreamProxyCockpit.StreamProxy' or getattr(callback, '__name__', '') != 'playServiceExtension':
+            continue
+        if any(original is callback and adapter in entries for _, adapter, original in _startup_adapters):
+            entries.remove(callback)
+            continue
+        def adapter(nav, reference, *args, _original=callback, **kwargs):
+            old = startupRequest(_path(getattr(nav, 'hdsRefDinainteDeZap', None)))
+            if old is not None:
+                old.cancel()
+            result = _original(nav, reference, *args, **kwargs)
+            if isinstance(result, tuple):
+                if len(result) > 1 and result[1]:
+                    return result
+                return (_observe(result[0]),) + result[1:]
+            return _observe(result)
+        entries[entries.index(callback)] = adapter
+        _startup_adapters.append((entries, adapter, callback))
+    records = Navigation.recordServiceExtensions
+    for callback in tuple(records):
+        if getattr(callback, '__module__', '') != 'Plugins.SystemPlugins.StreamProxyCockpit.StreamProxy' or getattr(callback, '__name__', '') != 'recordServiceExtension':
+            continue
+        if any(original is callback and adapter in records for _, adapter, original in _startup_adapters):
+            records.remove(callback)
+            continue
+        def recording(nav, reference, *args, _original=callback, **kwargs):
+            path = _path(reference)
+            request = startupRequest(path)
+            if request is not None:
+                from enigma import eServiceReference
+                changed = eServiceReference(reference.toString())
+                marker = '|' if '|' in path else '#'
+                _, found, suffix = path.partition(marker)
+                changed.setPath(request.source + (found + suffix if found else ''))
+                reference = changed
+            return _original(nav, reference, *args, **kwargs)
+        records[records.index(callback)] = recording
+        _startup_adapters.append((records, recording, callback))
 
 
 def _cache_parent():
@@ -134,7 +244,9 @@ def _path(reference):
 
 def channelId(sref):
     try:
-        parsed = urlsplit(_path(sref))
+        value = _path(sref)
+        request = startupRequest(value)
+        parsed = urlsplit(request.source if request is not None else value)
         if _registry is not None and parsed.scheme in _registry.providers:
             return Core.identifier((parsed.netloc + parsed.path).strip('/'))
         if parsed.scheme == 'http' and parsed.hostname == PROXY_HOST and parsed.port == (_registry.port if _registry else PROXY_PORT):
@@ -259,7 +371,21 @@ def _rewrite(nav, reference, record=False):
 
 
 def playServiceExtension(_nav, sref, *_args, **_kwargs):
-    return _rewrite(_nav, sref)
+    old = startupRequest(_path(getattr(_nav, 'hdsRefDinainteDeZap', None)))
+    if old is not None:
+        old.cancel()
+    changed = _rewrite(_nav, sref)
+    if changed is not None:
+        return _observe(changed)
+    return _observeExtension(_nav, sref)
+
+
+def _observeExtension(nav, reference, *_args, **_kwargs):
+    old = startupRequest(_path(getattr(nav, 'hdsRefDinainteDeZap', None)))
+    if old is not None:
+        old.cancel()
+    changed = _observe(reference)
+    return changed if changed is not reference else None
 
 
 def recordServiceExtension(_nav, sref, *_args, **_kwargs):
@@ -270,7 +396,18 @@ def recordServiceExtension(_nav, sref, *_args, **_kwargs):
 
 
 def shutdown():
-    global _registry, _hooks, _navigation
+    global _registry, _hooks, _navigation, _startup, _startup_enabled, _startup_navigation
+    if _startup_navigation is not None and _observeExtension in _startup_navigation.playServiceExtensions:
+        _startup_navigation.playServiceExtensions.remove(_observeExtension)
+    _startup_navigation = None
+    for entries, adapter, original in _startup_adapters:
+        if adapter in entries:
+            entries[entries.index(adapter)] = original
+    _startup_adapters[:] = []
+    if _startup is not None:
+        _startup.shutdown()
+    _startup = None
+    _startup_enabled = False
     if _hooks is not None:
         for entries, callback in ((_hooks.playServiceExtensions, playServiceExtension), (_hooks.recordServiceExtensions, recordServiceExtension)):
             if callback in entries:

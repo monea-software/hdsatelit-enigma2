@@ -91,6 +91,7 @@ SCHEME_FLUX = ("http", "https", "rtsp", "rtmp", "rtmps", "rtp", "udp", "mms", "h
 _EXT_FISIER = re.compile(r"\.(mkv|mp4|m4v|avi|mov|wmv|webm|mpg|mpeg|vob|iso|divx|xvid|3gp|ogv|flv|mp3|flac|ogg|m4a|wav|wma|aac)$", re.I)
 # filmele si serialele din Xtream (http://gazda/movie/u/p/1.mkv, /series/...): film, chiar si fara extensie
 _VOD_XTREAM = re.compile(r"/(movie|series)/", re.I)
+MOD_PLAYER_HDS = (0x48445355, 0x48445359)   # data[7]: playerul receptorului (HBB0612A) si redarea prin procesor, la servicemp3
 SERVICEAPP_TIPURI = (5001, 5002)            # referintele redate numai de ServiceApp (gstplayer, exteplayer3)
 SERVICEAPP_SO = "/usr/lib/enigma2/python/Plugins/SystemPlugins/ServiceApp/serviceapp.so"
 SERVICEAPP_INLOCUIESTE = "/etc/enigma2/serviceapp_replaceservicemp3"   # ServiceApp reda si 4097 (citit la pornirea interfetei)
@@ -166,9 +167,13 @@ def seReconecteaza(ref):
 		return False
 
 
-def redaServiceApp(tip, exista=None):
+def redaServiceApp(tip, exista=None, mod=0):
 	"""True cand referinta de tipul `tip` e redata de ServiceApp (playerul extern). Pentru 4097 numai cand ServiceApp e instalat
-	si "inlocuieste servicemp3" e pus; altfel servicemp3 (GStreamer) trimite evUpdatedInfo si cand nu reda nimic inca."""
+	si "inlocuieste servicemp3" e pus; altfel servicemp3 (GStreamer) trimite evUpdatedInfo si cand nu reda nimic inca.
+	`mod` = data[7] al referintei: cu un marcaj HDS (playerul receptorului, HBB0612A, sau redarea prin procesor) referinta
+	merge la servicemp3 oricare ar fi tipul (lib/service/hdssoftwarevideomode.h)."""
+	if MOD_PLAYER_HDS[0] <= (mod or 0) <= MOD_PLAYER_HDS[1]:
+		return False
 	if tip in SERVICEAPP_TIPURI:
 		return True
 	if tip != 4097:
@@ -641,7 +646,7 @@ class Legatura(object):
 		self.serviciu = eServiceReference(ref.toString())
 		# un flux din afara surselor noastre nu trece prin releu: fara numaratoarea octetilor (stareFlux)
 		self.cheie = fel[1]
-		self.serviceapp = redaServiceApp(getattr(ref, "type", 0))
+		self.serviceapp = redaServiceApp(getattr(ref, "type", 0), mod=ref.getData(7) if hasattr(ref, "getData") else 0)
 		self.decizie.laStart(ref.toString(), True)
 		if self.decizie.a_mers:
 			self._veghe(True)

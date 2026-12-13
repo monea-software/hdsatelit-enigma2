@@ -884,6 +884,12 @@ var AJUTOR_PROVIZORIU = [
 ];
 var ultim = null, ales = null, lucrareMea = "";
 var urmarite = {configurare: null, cautare: null};
+var generatiePagina = 0, ciornaModificata = false, paginaInchisa = false, idLucrareMea = null;
+function ciornaNoua(){
+  generatiePagina++; ciornaModificata = true; urmarite.configurare = null;
+  puneRezultat();
+  mesaj("mesaj-rezultat", "Ai schimbări noi nesalvate. Reia configurarea pentru ele.");
+}
 var cronometru = null;
 var conexiunePierduta = false;
 var citireStare = null;
@@ -966,6 +972,7 @@ function textRezerve(l, inainte, gol){
 }
 function secunde(ms){ return (typeof ms === "number") ? (ms / 1000).toFixed(2).replace(".", ",") + " s" : ""; }
 function puneTot(d){
+  if(paginaInchisa){ return; }
   ["acum", "servicii", "configurare", "cautare", "regiuni_azure", "etichete", "locuri"].forEach(function(k){ if(d[k] !== undefined){ ultim[k] = d[k]; } });
   puneEtichete();
   puneLocuri();
@@ -1103,7 +1110,8 @@ function puneRezultat(){
   var c = ultim.configurare || {};
   var u = urmarite.configurare;
   var st = c.stare;
-  if(u && u.idVechi !== undefined && c.id === u.idVechi && st !== "lucru"){ st = "lucru"; }
+  if(paginaInchisa || ciornaModificata || (idLucrareMea !== null && c.id !== idLucrareMea)){ st = "nimic"; }
+  if(st === "ok" && c.salvat !== true){ st = "eroare"; }
   arata($("card-rezultat"), !!st && st !== "nimic");
   arata($("rez-lucru"), st === "lucru");
   arata($("rez-ok"), st === "ok");
@@ -1114,6 +1122,7 @@ function puneRezultat(){
     $("rez-rabdare").textContent = (c.pas_fel === "incarcare" || /încarc/i.test(c.pas || "")) ? "Încărcarea modelului poate dura până la un minut." : "Proba durează de obicei câteva secunde.";
   }
   if(st === "ok"){
+    $("cheie").value = ""; $("cheie-din-nou").value = "";
     var p = c.proba;
     var server = !!c.adresa && (c.serviciu === "libre" || c.serviciu === "openai");
     var rezerva = !!c.rezerva, acumServ = (ultim.acum || {}).serviciu;
@@ -1158,7 +1167,7 @@ function puneRezultat(){
     paragraf("rez-mesaj-ok", [p || rezerva ? "" : (c.mesaj || ""), (p || rezerva) ? (c.nota_rezerve || "") : "", c.ce_faci || ""].filter(Boolean).join(" ").trim());
   }
   if(st === "eroare"){
-    $("rez-mesaj").textContent = c.mesaj || "Proba nu a reușit.";
+    $("rez-mesaj").textContent = c.salvat !== true && c.stare === "ok" ? "Salvarea configurării nu s-a putut confirma prin recitire pe receptor." : (c.mesaj || "Proba nu a reușit.");
     $("rez-ce-faci").textContent = c.ce_faci || "";
   }
   if(st === "regiune"){
@@ -1241,36 +1250,38 @@ function puneGasite(g){
   });
 }
 function pornesteLucrare(cale, q, unde, fel, buton){
+  var generatie = ++generatiePagina;
+  ciornaModificata = true;
+  puneRezultat();
   mesaj(unde, "Se trimite...");
   if(buton){ buton.disabled = true; }
-  var idVechi = (ultim.configurare || {}).id;
   cerere(cale, "POST", q).then(function(d){
     if(buton){ buton.disabled = false; }
+    if(paginaInchisa || generatie !== generatiePagina){ return; }
     mesaj(unde, d.message || "", !d.result);
-    if(d.result){
-      lucrareMea = fel;
-      urmarite.configurare = {idVechi: idVechi, start: Date.now()};
-      mesaj("mesaj-rezultat", "");
-    }
+    if(!d.result){ return; }
+    var c = d.configurare || {};
+    if(c.id === undefined){ return; }
+    ciornaModificata = false;
+    idLucrareMea = c.id;
+    lucrareMea = fel;
+    urmarite.configurare = {id: c.id, start: Date.now()};
+    mesaj("mesaj-rezultat", "");
     if(d.acum){ puneTot(d); }
-    if(d.result){
-      var card = $("card-rezultat");
-      if(card.scrollIntoView){ card.scrollIntoView({behavior: "smooth", block: "start"}); }
-      continua();
-    }
+    var card = $("card-rezultat");
+    if(card.scrollIntoView){ card.scrollIntoView({behavior: "smooth", block: "start"}); }
+    continua();
   }).catch(function(){
     if(buton){ buton.disabled = false; }
+    if(paginaInchisa || generatie !== generatiePagina){ return; }
     mesaj(unde, "");
-    lucrareMea = fel;
-    urmarite.configurare = {idVechi: idVechi, start: Date.now()};
     conexiune("Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea.");
-    continua();
   });
 }
 function seLucreaza(fel){
   var c = (ultim || {})[fel] || {}, u = urmarite[fel];
-  if(!u){ return false; }
-  if(fel === "configurare"){ return c.stare === "lucru" || (u.idVechi !== undefined && c.id === u.idVechi); }
+  if(!u || paginaInchisa){ return false; }
+  if(fel === "configurare"){ return c.stare === "lucru" && (u.id === undefined || c.id === u.id); }
   return c.stare !== "gata" && (c.stare === "lucru" || !u.vazut);
 }
 function termen(fel){
@@ -1280,6 +1291,7 @@ function termen(fel){
   return u.lung ? URMARIRE_MODEL_MS : URMARIRE_MAX_MS;
 }
 function continua(){
+  if(paginaInchisa){ return; }
   if(conexiunePierduta){
     if(cronometru === null){ cronometru = setTimeout(pas, URMARIRE_MS); }
     return;
@@ -1307,7 +1319,9 @@ function pas(){
 }
 function improspateaza(){
   if(citireStare){ return citireStare; }
+  var generatie = generatiePagina;
   citireStare = cerere("/api/translation-configuration").then(function(d){
+    if(paginaInchisa || generatie !== generatiePagina){ return d; }
     if(d.result){
       conexiune("");
       if(urmarite.cautare && d.cautare && d.cautare.stare === "lucru"){ urmarite.cautare.vazut = true; }
@@ -1337,11 +1351,10 @@ function trimiteCheie(v, serviciu, regiune, faraProba, unde, buton, cont){
 function cheiaDinCamp(id, buton, unde){
   var i = $(id), v = i.value.trim();
   if(!v){ mesaj(unde, "Lipește întâi cheia.", true); if(i.focus){ i.focus(); } return ""; }
-  // campul e text obisnuit (cheia se vede cat o lipesti); dupa trimitere se goleste
-  i.value = "";
+  // Campul ramane disponibil pentru reluare daca discul refuza salvarea.
   return v;
 }
-ALEGERI.forEach(function(k){ $("alege-" + k).addEventListener("click", function(){ alege(k); }); });
+ALEGERI.forEach(function(k){ $("alege-" + k).addEventListener("click", function(){ ciornaNoua(); alege(k); }); });
 $("cheie-trimite").addEventListener("click", function(){
   var v = cheiaDinCamp("cheie", "cheie-arata", "mesaj-cheie");
   if(!v){ return; }
@@ -1405,12 +1418,14 @@ function alegereDinAdresa(){
   return ALEGERI.indexOf(c) === -1 ? null : c;
 }
 function citeste(){
+  var generatie = generatiePagina;
   cerere("/api/translation-configuration").then(function(d){
     if(!d.result){
       $("incarcare").textContent = d.message || "Receptorul nu a putut citi starea.";
       setTimeout(citeste, URMARIRE_MS);
       return;
     }
+    if(paginaInchisa || generatie !== generatiePagina){ return; }
     ultim = {};
     arata($("incarcare"), false); arata($("continut"), true);
     puneTot(d);
@@ -1424,6 +1439,14 @@ function citeste(){
     setTimeout(citeste, URMARIRE_MS);
   });
 }
+["cheie", "cheie-din-nou", "alege-regiune", "cont-cloudflare", "rez-regiuni", "server-adresa", "server-fel", "server-model", "rez-modele"].forEach(function(id){
+  $(id).addEventListener("input", ciornaNoua);
+  $(id).addEventListener("change", ciornaNoua);
+});
+if(typeof window !== "undefined"){ window.addEventListener("pagehide", function(){
+  paginaInchisa = true; generatiePagina++;
+  if(cronometru !== null){ clearTimeout(cronometru); cronometru = null; }
+}); }
 citeste();
 </script>
 </body>
@@ -1586,6 +1609,8 @@ TEXTE_PAGINA = {
 		N_("Gata. Serverul merge."),
 		N_("Gata. Cheia merge."),
 		N_("Gata. Cheia e salvată."),
+		N_("Salvarea configurării nu s-a putut confirma prin recitire pe receptor."),
+		N_("Ai schimbări noi nesalvate. Reia configurarea pentru ele."),
 		N_("e acum serviciul principal."),
 		N_("Serverul"),
 		N_("e prea lent pentru subtitrări la timp: proba a durat"),

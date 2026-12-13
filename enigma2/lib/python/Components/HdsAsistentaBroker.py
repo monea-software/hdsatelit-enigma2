@@ -19,6 +19,9 @@ import os
 import re
 import subprocess
 import threading
+import json
+
+from Components.HdsInventarDescriptorilor import Inventar
 
 try:
 	_
@@ -40,6 +43,79 @@ MAX_RANDURI_JURNAL = 1000000
 
 CALE_JURNALE = "/home/root/logs"
 IMAGE_VERSION = "/etc/image-version"
+_INVENTAR_FD = Inventar()
+_FD_CONTEXT = threading.local()
+
+
+def _eroareFD(e):
+	_INVENTAR_FD.eroare(e, getattr(_FD_CONTEXT, "operatie", "broker"), _jurnal)
+
+
+def _cereInventarFD(ctx, op, faza):
+	_INVENTAR_FD.cere(op, faza, _mascaTintaFD, _jurnal, ctx.get("stop"))
+
+
+def _mascaTintaFD(tinta):
+	# Adaptor pentru nume de parametri din symlink, cu aceeasi politica PRL1.
+	# In particular, PIN-ul nu este un rand config complet intr-o tinta de FD.
+	from Components.HdsAsistentaControl import cheieSecreta
+	from urllib.parse import unquote
+	def parametru(m):
+		return m.group(1) + m.group(2) + "=" + ("***" if cheieSecreta(unquote(m.group(2))) else m.group(3))
+	tinta = re.sub(r"(^|[/;])([^/=?&;#]+)=([^/?&;#]*)", parametru, tinta)
+	# Intr-o valoare query, / si ? pot apartine chiar secretului. Delimitatorii
+	# codati sunt recunoscuti fara decodarea sau rescrierea datelor publice.
+	codat = r"%(?:25){0,3}"
+	cap = re.compile(r"(?i)(?=([?&]|" + codat + r"3f|" + codat + r"26)((?:(?!" +
+		codat + r"3d)[^=&#;?])+)(=|" + codat + r"3d))")
+	def nivel(delimitator):
+		return (len(delimitator) - 3) // 2 + 1 if delimitator.startswith("%") else 0
+	intervale = []
+	# Lookahead-ul vede si query-ul imbricat intr-un parametru public redirect=.
+	for m in cap.finditer(tinta):
+		cheie = m.group(2)
+		for i in range(4):
+			cheie = unquote(cheie)
+		if cheieSecreta(cheie):
+			inceput = m.end(3)
+			# Un %26 intr-o valoare query normala este parte din parola, nu
+			# separator. La un URL codat integral, separatorul are nivelul
+			# delimitatorilor ? si =, iar un & din parola este codat mai adanc.
+			adancime = min(nivel(m.group(1)), nivel(m.group(3)))
+			final = r"[&#]"
+			if adancime:
+				final += r"|%%(?:25){%d}(?:26|23)" % (adancime - 1)
+			capat = re.search(final, tinta[inceput:], flags=re.I)
+			intervale.append((inceput, inceput + capat.start() if capat else len(tinta)))
+	pozitie, bucati = 0, []
+	for inceput, capat in intervale:
+		if inceput >= pozitie:
+			bucati.extend((tinta[pozitie:inceput], "***"))
+		pozitie = max(pozitie, capat)
+	bucati.append(tinta[pozitie:])
+	tinta = "".join(bucati)
+	return mascheaza(tinta)
+
+
+def _curataProces(p, grup=False):
+	"""Numai cand niciun cititor nu mai detine fluxurile procesului."""
+	try:
+		if grup:
+			import signal
+			_semnalGrup(p.pid, getattr(signal, "SIGKILL", 9))
+		if p.poll() is None:
+			p.kill()
+		p.wait(timeout=5)
+	except Exception:
+		pass
+	finally:
+		for nume in ("stdout", "stderr", "stdin"):
+			f = getattr(p, nume, None)
+			if f is not None:
+				try:
+					f.close()
+				except Exception:
+					pass
 
 def _jurnal(text):
 	print("[HdsAsistentaBroker] %s" % text)
@@ -62,6 +138,104 @@ class Rezultat(object):
 
 # ---------------------------------------------------------------- filtre si plafoane
 
+
+
+
+
+
+# PlayerApp scrie si /utilizator/parola/canal/index.m3u8 sau o adresa fara capat.
+# Contextul jurnalului identifica perechea; nu presupunem un ID numeric.
+_MSP_PLAYER_RAND = re.compile(r"(?im)^[^\r\n]*\bPlayerApp::processStart\b[^\r\n]*")
+_MSP_PLAYER_JSON = re.compile(r'"(?:[^"\\]|\\.)*"')
+
+
+def _expresiiPlayer():
+	forme, hlsr = [], []
+	for nivel in range(4):
+		cod = "%" + "25" * nivel
+		for slash in ("/", cod + "2f"):
+			sep = re.escape(slash)
+			colon = r"(?::|" + cod + "3a)" if slash == "/" else re.escape(cod + "3a")
+			# %2f este separator numai la nivelul adresei; %252f din parola ramane in valoare.
+			stop = r"[\s?#\"'<>|\\]" if slash == "/" else r"[\s\"'<>|\\]"
+			capete = sep + "|" + stop
+			if slash != "/":
+				capete += "|" + cod + r"(?:3f|23|26)"
+			segment = r"(?:(?!" + capete + r").)+"
+			# Numai ruta publica a proxy-ului imaginii este exceptata; un cont pe localhost ramane secret.
+			local = r"(?!(?:127\.0\.0\.1|localhost)(?::|" + cod + r"3a)8897" + sep + "tv" + sep + ")"
+			inceput = r"\bhttps?" + colon + sep + sep + local + segment + sep
+			prefix = r"(?:(?:live|movie|series|timeshifts?|catchup|hls)" + sep + r")?"
+			forme.append(re.compile("(" + inceput + prefix + segment + sep + ")(" + segment + ")", re.I))
+			hlsr.append(re.compile("(" + inceput + "hlsr" + sep + ")(" + segment + ")(" + sep + segment + sep + ")(" + segment + ")", re.I))
+	return tuple(forme), tuple(hlsr)
+
+
+_MSP_PLAYER_CONTURI, _MSP_PLAYER_HLSR = _expresiiPlayer()
+def _parametriPlayer():
+	forme = []
+	for cod in ("", "%", "%25", "%2525", "%252525"):
+		sep = r"[?&;]" if not cod else cod + r"(?:3f|26|3b)"
+		asignare = r"(?:=|%(?:25){0,3}3d)"
+		capat = r"[&#;]" if not cod else r"(?:[&#;]|" + cod + r"(?:26|23|3b))"
+		cheie = r"(?:(?!" + asignare + "|" + capat + r")[^\s\"'<>])+"
+		valoare = r"(?:(?!" + capat + r")[^\s\"'<>])*"
+		forme.append(re.compile("(" + sep + ")(" + cheie + ")(" + asignare + ")(" + valoare + ")", re.I))
+	return tuple(forme)
+
+
+_MSP_PLAYER_QUERY = _parametriPlayer()
+_MSP_PLAYER_CHEIE = re.compile(r"(?i)^(?:password|passwd|passphrase|pass|pwd|pin[0-9]*|(?:[\w.-]*[_.-])?(?:token|key|secret)|authorization|auth)$")
+
+
+def _queryPlayer(m):
+	from urllib.parse import unquote
+	cheie = m.group(2)
+	for _nivel in range(4):
+		nou = unquote(cheie)
+		if nou == cheie:
+			break
+		cheie = nou
+	if _MSP_PLAYER_CHEIE.fullmatch(cheie):
+		# Regulile vechi cu password= nu trebuie sa inghita un camp public dupa %26.
+		asignare = m.group(1)[:-2] + "3d" if m.group(1).startswith("%") and m.group(3) == "=" else m.group(3)
+		return m.group(1) + m.group(2) + asignare + "***"
+	return m.group()
+
+
+def _textPlayer(text):
+	if "playerapp::processstart" not in text.lower():
+		return text
+	def rand(m):
+		linie = m.group()
+		for forma in _MSP_PLAYER_HLSR:
+			linie = forma.sub(lambda p: p.group(1) + "***" + p.group(3) + "***", linie)
+		for forma in _MSP_PLAYER_CONTURI:
+			linie = forma.sub(lambda p: p.group(1) + "***", linie)
+		for forma in _MSP_PLAYER_QUERY:
+			linie = forma.sub(_queryPlayer, linie)
+		return linie
+	return _MSP_PLAYER_RAND.sub(rand, text)
+
+
+def _mascheazaPlayer(text):
+	"""Numai copia pentru asistenta; desface citarea JSON, nu codarea adreselor."""
+	def citat(m):
+		if "\\" not in m.group():
+			return m.group()
+		import json
+		try:
+			valoare = json.loads(m.group())
+		except ValueError:
+			return m.group()
+		nou = _textPlayer(valoare)
+		return json.dumps(nou, ensure_ascii=False) if nou != valoare else m.group()
+	# Si markerul poate fi scris cu \u; incercam sirurile citate inaintea portii textuale.
+	if "\\" in text:
+		text = _MSP_PLAYER_JSON.sub(citat, text)
+	return _textPlayer(text)
+
+
 def mascheaza(text, fisier_portal=False):
 	"""Iesirea spre echipa: parolele si setarile cu jetoane, chei sau PIN-uri devin ***. In 0.7.8
 	si 0.7.9 pleca totul in clar (REGULA 0); pusa la loc in 0.8.0 (Eduard, 24.11.2026 11:39). Randurile modulelor de acces,
@@ -72,7 +246,7 @@ def mascheaza(text, fisier_portal=False):
 	text = text or ""
 	if fisier_portal:
 		text = mascheazaMac(text, fisier_portal=True)
-	return faraParolaLocala(mascheazaParole(text))
+	return faraParolaLocala(mascheazaParole(_mascheazaPlayer(text)))
 
 
 # MSM0512A: fisierele portalurilor IPTV (EStalker, AJPanel > IPTV, alte pluginuri Stalker): orice MAC din ele, in afara
@@ -138,6 +312,7 @@ def _citeste(cale, maxim=RASPUNS_MAX, lista=False):
 			return text_lista(date)
 		return date.decode("utf-8", "replace")
 	except Exception as e:
+		_eroareFD(e)
 		return "(nu se poate citi %s: %s)" % (os.path.basename(cale), type(e).__name__)
 
 
@@ -167,8 +342,10 @@ def _citesteBucati(cale, de_la=0, maxim=RASPUNS_MAX, termen=10, mascat=False):
 	Python a aceluiasi fisier (op tunere) merge."""
 	import threading
 	stare = {"bucati": [], "eroare": None, "gata": False}
+	operatie_fd = getattr(_FD_CONTEXT, "operatie", "broker")
 
 	def lucru():
+		_FD_CONTEXT.operatie = operatie_fd
 		try:
 			if mascat:
 				# Prefixul se parcurge fara a-l retine: numai contextul citat trece intre randuri.
@@ -220,12 +397,17 @@ def _citesteBucati(cale, de_la=0, maxim=RASPUNS_MAX, termen=10, mascat=False):
 			finally:
 				os.close(fd)
 		except Exception as e:
+			_eroareFD(e)
 			stare["eroare"] = "%s: %s" % (type(e).__name__, getattr(e, "strerror", None) or e)
 		stare["gata"] = True
 
 	fir = threading.Thread(target=lucru, name="hds-asistenta-citire")
 	fir.daemon = True
-	fir.start()
+	try:
+		fir.start()
+	except Exception as e:
+		_eroareFD(e)
+		return 1, b"", type(e).__name__
 	fir.join(termen)
 	if mascat and stare["gata"] and not stare["eroare"]:
 		# Termenul este al citirii de pe disc, nu al filtrarii textului deja citit.
@@ -255,18 +437,20 @@ def _ruleaza(argv, termen=TERMEN_S, limita=RASPUNS_MAX):
 		p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
 			stdin=subprocess.DEVNULL, env={"LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"})
 	except Exception as e:
+		_eroareFD(e)
 		return 127, "(nu se poate porni %s: %s)" % (argv[0], type(e).__name__)
 	try:
-		iesire, _err = p.communicate(timeout=termen)
-	except subprocess.TimeoutExpired:
-		p.kill()
 		try:
-			p.communicate(timeout=5)
-		except Exception:
-			pass
-		return 124, "(a trecut termenul de %d s)" % termen
-	text = (iesire or b"")[:limita + 1].decode("utf-8", "replace")
-	return p.returncode, text
+			iesire, _err = p.communicate(timeout=termen)
+		except subprocess.TimeoutExpired:
+			return 124, "(a trecut termenul de %d s)" % termen
+		text = (iesire or b"")[:limita + 1].decode("utf-8", "replace")
+		return p.returncode, text
+	except Exception as e:
+		_eroareFD(e)
+		raise
+	finally:
+		_curataProces(p)
 
 
 # ---------------------------------------------------------------- operatiile (nivelul A)
@@ -283,6 +467,8 @@ def op_info(ctx, args):
 	parti.append("Disc:\n" + disc.strip())
 	parti.append("Temperaturi:\n" + _temperaturi(ctx))
 	parti.append("Ceas:\n" + _ceas(ctx))
+	parti.append(_("Descriptorii procesului (ultimul eșantion):") + "\n" +
+		json.dumps(_INVENTAR_FD.raport(), ensure_ascii=True, sort_keys=True))
 	# PZR0512A: paza rutei video nu mai sta pe ecranul asistentei (omul nu are ce face cu ea); echipa o afla aici
 	try:
 		from Components import HdsPazaRetea
@@ -363,14 +549,47 @@ def _temperaturi(ctx):
 	baza = ctx.get("thermal", "/sys/class/thermal")
 	randuri = []
 	try:
-		for nume in sorted(os.listdir(baza)):
-			cale = os.path.join(baza, nume, "temp")
-			if os.path.exists(cale):
-				val = _citeste(cale, 32).strip()
-				randuri.append("%s: %s" % (nume, val))
-	except Exception:
-		pass
+		nume_zone = sorted(os.listdir(baza))
+	except FileNotFoundError:
+		nume_zone = []
+	except OSError as e:
+		nume_zone = []
+		randuri.append("/sys/class/thermal: " + (_("(eroare de enumerare: %s)") % type(e).__name__))
+	for nume in nume_zone:
+		cale = os.path.join(baza, nume, "temp")
+		rand = _temperaturaSenzor(cale, "/sys/class/thermal/%s/temp" % nume, "m°C", False)
+		if rand is not None:
+			randuri.append(rand)
+	cale_fp = os.path.join(ctx.get("fp", "/proc/stb/fp"), "temp_sensor")
+	rand = _temperaturaSenzor(cale_fp, "/proc/stb/fp/temp_sensor", "°C", True)
+	if rand is not None:
+		randuri.append(rand)
 	return "\n".join(randuri) or "(fara senzori)"
+
+
+def _temperaturaSenzor(cale, sursa, unitate, zecimale):
+	"""Valoarea si unitatea ABI-ului, fara ghicirea scarii dupa marimea numarului.
+	Un nod absent nu e un senzor citit; celelalte erori raman vizibile separat.
+	"""
+	try:
+		with open(cale, "rb") as f:
+			date = f.read(33)
+	except FileNotFoundError:
+		return None
+	except OSError as e:
+		return "%s: %s" % (sursa, _("(eroare de citire: %s)") % type(e).__name__)
+	if len(date) > 32:
+		valoare = _("(citire limitată la 32 de octeți; valoare neinterpretată)")
+	elif not date.strip():
+		valoare = _("(fișier gol)")
+	else:
+		text = date.decode("ascii", "replace").strip()
+		tipar = r"[+-]?[0-9]+(?:\.[0-9]+)?" if zecimale else r"[+-]?[0-9]+"
+		if re.fullmatch(tipar, text):
+			valoare = "%s %s" % (text, unitate)
+		else:
+			valoare = _("(valoare invalidă)")
+	return "%s: %s" % (sursa, valoare)
 
 
 # Fisierele de pornire ale tuturor formelor OE-Alliance: STARTUP, STARTUP_<cifre>, STARTUP_RECOVERY, STARTUP_ONCE si
@@ -967,11 +1186,15 @@ def op_setari(ctx, args):
 
 
 def op_captura(ctx, args):
-	"""O captura video cu OSD, ca pe televizor."""
+	"""Video cu OSD implicit; argumentul osd cere numai meniurile, tot curatate local."""
+	if args not in ([], ["osd"]):
+		return Rezultat(1, text=_("Mod de captură invalid. Folosește captura fără argument sau cu osd."))
 	faca = ctx.get("captura")
 	if faca is None:
 		return Rezultat(1, text="(captura nu e disponibila)")
-	octeti = faca()
+	# Implicitul pastreaza contractul furnizorilor existenti. OSD nu cade inapoi
+	# pe captura video daca furnizorul nu cunoaste alegerea explicita.
+	octeti = faca(cu_imagine=False) if args else faca()
 	if not octeti:
 		return Rezultat(1, text="(captura nu s-a putut face acum)")
 	if isinstance(octeti, str):
@@ -1195,7 +1418,12 @@ def op_zap(ctx, args):
 def op_imagine_vie(ctx, args):
 	secunde = int(args[0]) if args else 5
 	dupa = int(args[1]) if len(args) > 1 else 0
-	return _cuControl(ctx, "imagine_vie", secunde, dupa)
+	from Components.HdsAsistentaControl import imagineVieCuRezerva
+	observa = ctx.get("imagine_vie")
+	if observa is None:
+		return _cuControl(ctx, "imagine_vie", secunde, dupa)
+	return _cuControl({"imagine_vie": lambda s, d: imagineVieCuRezerva(observa, s, d)},
+		"imagine_vie", secunde, dupa)
 
 
 def op_reporneste(ctx, args):
@@ -1253,13 +1481,17 @@ def _ruleazaOpkg(argv, termen=TERMEN_S, limita=RASPUNS_MAX):
 			_OPKG_LASATE.remove(p)
 	try:
 		f = tempfile.TemporaryFile(prefix="hds-asistenta-opkg-")
-	except OSError:
+	except OSError as e:
+		_eroareFD(e)
+		if getattr(e, "errno", None) in (24, 23):
+			return 127, _("Nu sunt descriptori disponibili; inventarul anterior rămâne în jurnal.")
 		return _ruleaza(argv, termen, limita)
 	try:
 		try:
 			p = subprocess.Popen(argv, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
 				env={"LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}, start_new_session=True)
 		except Exception as e:
+			_eroareFD(e)
 			return 127, "(nu se poate porni %s: %s)" % (argv[0], type(e).__name__)
 		try:
 			cod = p.wait(timeout=termen)
@@ -1922,11 +2154,19 @@ def _ruleazaShell(comanda, termen, stop=None):
 					break
 				iesire.adauga(b)
 		finally:
-			gata.set()
+			try:
+				p.stdout.close()
+			finally:
+				gata.set()
 
-	fir = threading.Thread(target=citeste, name="hds-asistenta-comanda")
-	fir.daemon = True
-	fir.start()
+	try:
+		fir = threading.Thread(target=citeste, name="hds-asistenta-comanda")
+		fir.daemon = True
+		fir.start()
+	except Exception as e:
+		_eroareFD(e)
+		_curataProces(p, grup=True)
+		raise
 	sfarsit = time.monotonic() + termen
 	trecut = False
 	while not (gata.is_set() and p.poll() is not None):
@@ -1987,6 +2227,7 @@ def op_comanda(ctx, args):
 	try:
 		cod, octeti, total, trecut = ruleaza(comanda, termen, ctx.get("stop"))
 	except Exception as e:
+		_eroareFD(e)
 		return Rezultat(127, text="(comanda nu a pornit: %s: %s)" % (type(e).__name__, e))
 	durata = time.monotonic() - inceput
 	cap = "(cod de iesire %s, %.1f s%s)" % (cod, durata, ", oprita la termenul de %d s" % termen if trecut else "")
@@ -2262,6 +2503,8 @@ def ruleaza(op, args, ctx=None):
 	functie = TABEL.get(op)
 	if functie is None:
 		return Rezultat(1, text="(operatie necunoscuta: %s)" % op)
+	_FD_CONTEXT.operatie = op
+	_cereInventarFD(ctx, op, "before")
 	try:
 		# MSK0212B: sursele IPTV ale mastii verificate acum, nu dupa rarirea pe ceas (o sursa adaugata acum o clipa)
 		from Components.HdsAsistentaControl import verificaSurseAcum
@@ -2271,8 +2514,11 @@ def ruleaza(op, args, ctx=None):
 	try:
 		rez = functie(ctx, list(args or []))
 	except Exception as e:
+		_eroareFD(e)
 		_jurnal("%s: %s" % (op, e))
 		return Rezultat(1, text="(eroare la %s: %s)" % (op, type(e).__name__))
+	finally:
+		_cereInventarFD(ctx, op, "after")
 	if rez.text is not None:
 		# orice text, si cel al unui raspuns cu alt tip: _trimite_raspuns il trimite cand lipsesc octetii
 		if op in ("citeste", "comanda") and rez.text and _FISIERE_PAROLE.search(" ".join(str(a) for a in (args or ())[:1])):

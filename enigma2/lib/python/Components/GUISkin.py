@@ -1,6 +1,7 @@
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
 from traceback import print_exc
 from .GUIComponent import GUIComponent
+from .MenuList import dupaCreareaComponentelor
 from skin import applyAllAttributes
 from Tools.CList import CList
 from .Sources.StaticText import StaticText
@@ -50,6 +51,20 @@ class GUISkin:
 		self.desktop = None
 
 	def createGUIScreen(self, parent, desktop, updateonly = False):
+		self._creeazaComponente(parent, desktop, updateonly)
+		for f in self.onLayoutFinish:
+			# codul din skin (applet) sau o functie gresita nu opreste receptorul: jurnal si mai departe
+			try:
+				if type(f) is not type(self.close): # is this the best way to do this?
+					_execApplet(f, globals(), locals())
+				else:
+					f()
+			except Exception:
+				print("[Skin] error in onLayoutFinish of %s:" % self.__class__.__name__)
+				print_exc()
+
+	@dupaCreareaComponentelor
+	def _creeazaComponente(self, parent, desktop, updateonly = False):
 		vazute = set()
 		for val in self.renderer:
 			if isinstance(val, GUIComponent):
@@ -124,17 +139,6 @@ class GUISkin:
 			instaleaza(self)
 		except Exception:
 			print_exc()
-
-		for f in self.onLayoutFinish:
-			# codul din skin (applet) sau o functie gresita nu opreste receptorul: jurnal si mai departe
-			try:
-				if type(f) is not type(self.close): # is this the best way to do this?
-					_execApplet(f, globals(), locals())
-				else:
-					f()
-			except Exception:
-				print("[Skin] error in onLayoutFinish of %s:" % self.__class__.__name__)
-				print_exc()
 
 	def _elementTema(self, val, eroare):
 		"""True cand ecranul vine dintr-o tema externa: elementul cazut se ascunde si se noteaza pentru raport."""

@@ -237,8 +237,7 @@ _FLUX_PARAMETRU = re.compile(r"(?i)([?&](?:password|passwd|pass|pwd|(?:[a-z0-9]+
 _FLUX_PARAMETRU_CODAT = re.compile(r"(?i)((?:%3f|%26)(?:password|passwd|pass|pwd|(?:[a-z0-9]+_)?token)%3d)"
 	r"(?:(?!%26|%23|%3b)[^&#;\s'\"<>)}\]:|])*")
 # MSK0112A (02.12.2026, AS350; masca PRL1 a lui Eduard din 24.11, hotararea coordonatorului): in adresele listelor IPTV
-# numai PAROLA devine ***; utilizatorul, gazda, portul si id-ul canalului raman (MAC-ul portalului se ascunde din
-# MSM0512A, mascheazaMac). Forma Xtream fara prefix (<gazda>/<utilizator>/<parola>/<id>) se recunoaste numai in
+# numai PAROLA devine ***; utilizatorul, MAC-ul, e-mailul, gazda, portul si id-ul canalului raman (PRL1). Forma Xtream fara prefix (<gazda>/<utilizator>/<parola>/<id>) se recunoaste numai in
 # referinta unui canal: schema codata http%3a// sau http%3a%2f%2f, cum o scrie enigma2 in buchete, in config.tv.lastservice si in op canal (":" e despartitorul
 # campurilor referintei). O adresa obisnuita cu trei segmente si un numar la capat (http://site/a/b/123) ramane.
 # PRL0412A: si extensiile de radio si de fisier media (config.radio.lastservice, buchetele de radio IPTV: /u/p/77.mp3)
@@ -392,6 +391,9 @@ def _contineJeton(valoare):
 _CHEIE_JETON = r"(?:[a-z0-9_.-]*(?:token|api[_-]?key|client[_-]?secret|access[_-]?key|private[_-]?key|secret[_-]?key|session[_-]?key|encryption[_-]?key)[a-z0-9_.-]*|(?:[a-z0-9_.-]*[._-])?(?:key|secret|pin[0-9]*|servicepin|setuppin|auth|authorization|cookie|jwt|cw[01]?|biss[0-9]*))"
 _JETON_RAND = re.compile(r"(?im)^([ \t]*" + _CHEIE_JETON + r"[ \t]*[=:][ \t]*)\S.*$")
 _JETON_VALOARE = re.compile(r"(?i)(?<![\w.-])(" + _CHEIE_JETON + r"[\"']?[ \t]*[=:][ \t]*)(?:(\")[^\"]*\"|(')[^']*'|[^\s,;&#\"'<>)}\]]+)")
+# Aceleasi categorii PRL1 si in valorile XML; identitatile publice nu sunt selectate.
+_VALOARE_XML_PRIVATA = re.compile(r"(?is)(<(?P<cheie_xml>" + _CHEIE_PAROLA + "|" + _CHEIE_JETON +
+	r""")(?=[ \t\r\n>])(?:[^<>"']|"[^"]*"|'[^']*')*(?<!/)>)(.*?)(?=</(?P=cheie_xml)[ \t\r\n]*>|\Z)""")
 _CW_DIAGNOSTIC = re.compile(r"(?i)(\bcw[01]?[ \t]*[=:][ \t]*)(?:[0-9a-f]{2}[ \t]*){8,32}(?![0-9a-f])")
 
 
@@ -449,11 +451,17 @@ def _elementSetare(cheie):
 
 
 def _tipSetarePrivata(cheie):
+	tipuri = getattr(_surse_captura_gui, "tipuri", None)
+	if tipuri is not None:
+		return tipuri.get(cheie, (False, False))[0]
 	element = _elementSetare(cheie)
 	return any(c.__name__ in CAMPURI_PAROLA for c in type(element).__mro__) or bool(getattr(element, "hdsSecret", False))
 
 
 def _tipSetareBooleana(cheie):
+	tipuri = getattr(_surse_captura_gui, "tipuri", None)
+	if tipuri is not None:
+		return tipuri.get(cheie, (False, False))[1]
 	return any(c.__name__ in ("ConfigBoolean", "ConfigYesNo", "ConfigOnOff", "ConfigEnableDisable")
 		for c in type(_elementSetare(cheie)).__mro__)
 
@@ -907,28 +915,8 @@ def _mascheazaAccesJson(text):
 	return "".join(parti)
 
 
-# MSM0512A, ca parolele (PRL1): MAC-ul unui PORTAL IPTV (Stalker/MAG: tine loc de cheie de acces) pleaca de pe receptor ca
-# 00:1A:79:**:**:**
-# (primii trei octeti raman, ca sa se vada felul; acelasi despartitor) si parametrul chCode (MAC-ul in base64 din adresele
-# de redare EStalker) ca chCode=***. Raman vizibile: MAC-urile receptorului (interfetele din RETEA_PROPRIE, recitite cel
-# mult o data la MAC_PROPRII_S secunde), 00:00:00:00:00:00, ff:ff:ff:ff:ff:ff si orice MAC din afara unui context de portal:
-# Bluetooth, Wi-Fi, ip link, jurnalul nucleului (masurat pe 587 de sesiuni: caile /var/lib/bluetooth/<MAC>/<MAC> trebuie
-# sa se poata scrie in continuare). Un MAC (6 grupe cu acelasi despartitor : - sau %3A, nu in mijlocul unui sir mai lung)
-# e al unui portal cand:
-# 1. incepe cu 00:1A:79 (MAG), oriunde;
-# 2. e valoarea cheii mac, numai ea, cu litere mici si cu = (?mac=, &mac=, mac%3D, cookie mac=, mac= la inceput de
-#    rand); o cheie cu prefix (config.plugins.X.mac=, stalker_mac=) si cheia JSON "mac": numai cu regula 3 sau 4, fiindca
-#    config.network.mac, MAC-ul unui PC de trezit prin retea si 'mac': din lista placilor scrisa de Network.py (MAC-ul
-#    propriu, pe care PC-ul si serverul nu-l stiu) nu sunt ale unui portal; la fel cele 12 cifre lipite
-#    (mac=001A79123456 -> mac=001A79******); MAC: si MAC= cu litere mari sunt ale nucleului (placa proprie) si raman;
-# 3. randul lui are un semn de portal (stalker, portal, chCode, load.php, <gazda>/c/);
-# 4. textul are un semn de portal, iar randul are o adresa (://, http//: tabelele pluginurilor, AJPanel > IPTV) sau nu are
-#    nicio litera in afara MAC-ului (e-portals.txt, si sub o adresa scrisa "http//" sau comentata);
-# 5. textul e al unui fisier de portaluri (Broker: op citeste, comanda si scrie pe estalker, e-portals, stalker, portal):
-#    toate, in afara celor proprii.
-# Pe PC si pe serverul asistentei (aceeasi functie, unelte/asistenta/masca_secrete.py) RETEA_PROPRIE nu e a receptorului
-# (pe server sunt placile serverului, care nu apar in textele receptoarelor): acolo nu exista lista proprie, deci ramane
-# vizibil orice MAC din afara regulilor 1-4.
+# PRL1: utilizatorii, MAC-urile si e-mailurile sunt publice, inclusiv in contexte de portal.
+# Helperii de identificare MAC raman disponibili apelantilor existenti; nu decid ascunderea.
 RETEA_PROPRIE = "/sys/class/net"
 MAC_PROPRII_S = 60.0
 # fara (?i) si cu cautarea ieftina intai: pe un jurnal de 1,4 MB de trei ori mai repede (masurat pe PC)
@@ -946,33 +934,27 @@ _MAC_LIPIT = re.compile(r"(?m)((?:^|(?<=[^\w-])|(?<=%26)|(?<=%3[fF]))((?:[\w.-]*
 _MAC_LIPIT_POATE = re.compile(r'''mac["']?[ \t]*(?:=|:|%3[dD])[ \t]*["']?[0-9A-Fa-f]{12}(?![0-9A-Za-z])''')
 _CHCODE = re.compile(r'''(?i)((?:(?<![\w-])|(?<=%26)|(?<=%3f))chCode(?:["']?[ \t]*[=:][ \t]*["']?|%3d))'''
 	r'''((?:(?!%26|%23)[^&#\s"'<>,;)}\]|])+)''')
-# MSK0512A: parametrul chCm (comanda canalului Stalker din adresele de redare ale pluginurilor IPTV: adresa
-# play/live.php?mac=<MAC>&..., in clar, codata cu %3a sau in base64 dupa un prefix scurt) pleaca ca chCm=***, ca chCode.
-# Valoarea tine pana la &end= (asa o citesc pluginurile, si cand are & in ea), daca &end= vine inaintea unui spatiu, a
-# unei ghilimele, a altui chCm si a 4096 de semne; altfel pana la primul & (cautare liniara, fara revenire).
+# chCm contine comanda canalului: delimitarea istorica pana la &end= se pastreaza.
+# Identitatile publice din comanda nu sunt secrete; parola/jetonul/cheia din ea raman ascunse.
 _CHCM_CHEIE = re.compile(r'''(?i)(?:(?<![\w-])|(?<=%26)|(?<=%3f))chCm(?:["']?[ \t]*[=:][ \t]*["']?|%3d|%253d)''')
 _CHCM_CAPAT = re.compile(r'''(?i)&end=|%26end%3d|%2526end%253d|chcm|[\s"'<>|]''')
 _CHCM_SCURT = re.compile(r'''(?:(?!%26|%23)[^&#\s"'<>,;)}\]|])*''')
-# MSK0512A, dupa FORMA, oricare ar fi cheia: valoarea unui parametru (dupa =, %3D sau %253D) scrisa in base64 (si dupa un
-# prefix de cel mult 3 semne, cu sau fara =-urile de la capat, taiata) sau codata de doua ori (%253A) devine *** cand,
-# decodata, are un MAC de portal (regulile de mai jos, cu cheia ei in fata), u:p@, o parola sau un jeton dupa cheie.
-# Altfel ramane: hst= (gazda portalului in base64, http://gazda:80) se vede, ca gazda din adresa; la fel sumele si
-# sirurile base64 din afara parametrilor (Regula 0: numai parolele, jetoanele, cheile si MAC-urile de portal). Caile
-# releului nostru (127.0.0.1:8897/tv/<sursa>/<cheie>) nu sunt atinse.
+# Valorile codate ale parametrilor se ascund numai daca decodarea contine un secret PRL1.
+# Un MAC, un utilizator, o adresa e-mail sau gazda codata raman publice; cheia secreta are prioritate.
 # Semnele se iau in siruri (o bucla C, fara o stare de revenire pe fiecare semn: pe o valoare de 4 MB memoria si timpul
 # raman mici), iar grupul se repeta numai la fiecare %XX; fiecare repetare cere semne dupa %XX, deci nu e ambigua, si
-# nimic dupa valoare nu poate cadea (fara revenire). Cele mai scurte de 16 semne le lasa inlocuieste.
+# nimic dupa valoare nu poate cadea (fara revenire). Cele mai scurte de 8 semne le lasa inlocuieste.
 _PARAM_CODAT = re.compile(r'''(?:(?<==)|(?<=%3[dD])|(?<=%253[dD]))([A-Za-z0-9+/_-]+'''
 	r'''(?:(?:%2[BbFf]|%25(?!2[36])[0-9A-Fa-f]{2})+[A-Za-z0-9+/_-]+)*(?:%2[BbFf]|%25(?!2[36])[0-9A-Fa-f]{2})*'''
 	r'''(?:%3[dD]|=){0,2})''')
 # o valoare mai lunga nu se decodeaza (un fisier intreg pus intr-un parametru): timpul ramane marginit
 _PARAM_CODAT_MAX = 256 * 1024
-_PARAM_CODAT_POATE = re.compile(r"(?:=|%3[dD]|%253[dD])[A-Za-z0-9+/_%-]{16}")
+_PARAM_CODAT_POATE = re.compile(r"(?:=|%3[dD]|%253[dD])[A-Za-z0-9+/_%-]{8}")
 # cheia parametrului: dupa un semn care nu e al ei sau dupa un %XX (%26mac%3D: cheia e mac, nu 26mac)
 _CHEIE_PARAM = re.compile(r"(?:^|(?<=[^A-Za-z0-9_.%-])|(?<=%[0-9A-Fa-f]{2}))([A-Za-z0-9_.-]{1,40})(?:=|%3[dD]|%253[dD])\Z")
 # un text decodat din octeti oarecare (o suma, o aliniere gresita) are semne de control sau UTF-8 rupt: nu se mai cauta in el
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
-_B64_SEMNE = re.compile(r"[A-Za-z0-9+/_-]{16,}")
+_B64_SEMNE = re.compile(r"[A-Za-z0-9+/_-]{8,}")
 _B64_URMARE = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/_-")
 _SECRET_DECODAT = re.compile(r"(?i)mac|[:@-]|%3a|pass|pwd|psk|parol|token|key|secret|auth|chcode")
 _SEMNE_PORTAL = ("stalker", "portal", "chcode", "load.php")
@@ -1062,13 +1044,14 @@ def _macDePortal(text, m, portal):
 
 
 def _decodari(valoare):
-	"""MSK0512A: textele pe care le poate ascunde valoarea unui parametru: codarea de doua ori in adresa (%253A) si base64
+	"""MSK0512A: textele pe care le poate ascunde valoarea unui parametru: codarea o data ori de doua ori in adresa (%3A, %253A) si base64
 	(standard sau pentru adrese), si dupa un prefix de cel mult 3 semne, cu sau fara =-urile de la capat, si taiata."""
 	if len(valoare) > _PARAM_CODAT_MAX:
 		return
 	v = valoare
 	if "%" in v:
 		v = unquote(v)
+		yield v
 		if "%" in v:
 			# codata de doua ori: textul, apoi (mai jos) si base64-ul scris asa (%252B, %253D)
 			v = unquote(v)
@@ -1092,21 +1075,19 @@ def _decodari(valoare):
 
 
 def _codatCuSecret(cheie, decodat, rand_portal):
-	"""MSK0512A: valoarea decodata a parametrului cheie are un MAC de portal (cu cheia ei in fata: mac=, chCode=; sau numai
-	un MAC, pe un rand cu semn de portal, ca regula 3 pentru textul clar), u:p@, o parola sau un jeton dupa cheie.
-	rand_portal: functia care spune daca randul parametrului are un semn de portal (chemata numai la nevoie)."""
+	"""Aceeasi politica PRL1 pentru continutul decodat, fara exceptii dupa forma MAC.
+	rand_portal ramane in semnatura pentru apelantii existenti; portalul nu decide secretul.
+	Helperii de mai jos nu decodeaza parametri si nu reapeleaza aceasta functie."""
 	proba = cheie + "=" + decodat
-	if not _SECRET_DECODAT.search(proba):
-		return False
-	if mascheazaMac(proba, codate=False) != proba:
+	if _PAROLA_VALOARE.search(proba) or _JETON_VALOARE.search(proba) or _VALOARE_XML_PRIVATA.search(decodat):
 		return True
-	if _MAC_POATE.search(decodat) and rand_portal() and mascheazaMac(decodat, True, codate=False) != decodat:
-		return True
-	return bool(_PAROLA_URL.search(decodat) or _PAROLA_VALOARE.search(proba) or _JETON_VALOARE.search(proba))
+	return (_mascheazaDupaRand(decodat) != decodat or _parolaSurse(decodat) != decodat or
+		mascheazaJetoaneDupaForma(decodat) != decodat or _mascheazaCheiPrivate(decodat) != decodat or
+		_mascheazaComandaPlayer(decodat) != decodat)
 
 
 def _mascheazaChCm(text):
-	"""MSK0512A: valoarea fiecarui chCm= devine *** (vezi _CHCM_CHEIE)."""
+	"""Comanda chCm se ascunde numai daca valoarea clara ori decodata contine un secret PRL1."""
 	parti, poz = [], 0
 	for m in _CHCM_CHEIE.finditer(text):
 		inceput = m.end()
@@ -1118,6 +1099,10 @@ def _mascheazaChCm(text):
 		else:
 			sfarsit = _CHCM_SCURT.match(text, inceput).end()
 		if sfarsit > inceput:
+			valoare = text[inceput:sfarsit]
+			if not (_codatCuSecret("", valoare, None) or any(
+					_codatCuSecret("", d, None) for d in _decodari(valoare))):
+				continue
 			parti.append(text[poz:inceput])
 			parti.append("***")
 			poz = sfarsit
@@ -1135,7 +1120,7 @@ def _mascheazaParametriCodati(text):
 		return text
 
 	def inlocuieste(m):
-		if len(m.group(1)) < 16:
+		if len(m.group(1)) < 8:
 			return m.group(0)
 		# „=” urmat de alte semne base64 nu e capatul unei valori (a=QUJD=QUJD=...), ci un despartitor: nu se decodeaza
 		if m.group(1)[-1:] == "=" and m.string[m.end():m.end() + 1] in _B64_URMARE:
@@ -1153,47 +1138,12 @@ def _mascheazaParametriCodati(text):
 
 
 def mascheazaMac(text, portal=None, fisier_portal=False, codate=True):
-	"""MAC-urile portalurilor IPTV devin 00:1A:79:**:**:**, chCode=*** si chCm=***; MAC-urile receptorului si cele din
-	afara unui context de portal raman (vezi regulile de mai sus). portal: semnul de portal al textului intreg, dat de
-	apelant cand textul e o bucata dintr-unul mai mare (None: se cauta in text); fisier_portal: textul e al unui fisier
-	de portaluri; codate: si valorile codate ale parametrilor (MSK0512A; False numai pentru textul deja decodat)."""
+	"""Compatibilitate pentru apelantii vechi: MAC-ul ramane vizibil indiferent de portal.
+	Numai parolele, PIN-urile, jetoanele si cheile se ascund; forma unui MAC nu scuteste
+	o valoare secreta. Valorile codate trec in continuare prin verificarea secretelor."""
 	if not text:
 		return text or ""
-	if codate:
-		text = _mascheazaParametriCodati(text)
-	if "chcode" in text.lower():
-		text = _CHCODE.sub(r"\1***", text)
-	proprii = None
-	if "mac" in text and _MAC_LIPIT_POATE.search(text):
-		proprii = macuriProprii()
-
-		def lipit(m):
-			cifre = (m.group(3) + m.group(4)).lower()
-			if cifre in proprii or cifre in _MAC_SPECIALE:
-				return m.group(0)
-			cheie_mac = m.group(2) == "mac" and _MAC_DUPA_CHEIE.search(m.group(1)[:-6])
-			if not (fisier_portal or cheie_mac or _semnPortal(_randul(m.string, *m.span()).lower())):
-				return m.group(0)
-			return m.group(1) + "******"
-		text = _MAC_LIPIT.sub(lipit, text)
-	if not _MAC_POATE.search(text):
-		return text
-	if proprii is None:
-		proprii = macuriProprii()
-	if fisier_portal:
-		portal = True
-	elif portal is None:
-		portal = textDePortal(text)
-
-	def inlocuieste(m):
-		cifre = _cifreMac(m.group(0))
-		if cifre in _MAC_SPECIALE or cifre in proprii:
-			return m.group(0)
-		if not (fisier_portal or cifre.startswith("001a79") or _macDePortal(text, m, portal)):
-			return m.group(0)
-		s = m.group(2)
-		return m.group(1) + s + "**" + s + "**" + s + "**"
-	return _MAC.sub(inlocuieste, text)
+	return _mascheazaParametriCodati(text) if codate else text
 
 
 # MSM0512A: o cheie privata dintr-un bloc PEM (-----BEGIN ... PRIVATE KEY----- ... -----END ... PRIVATE KEY-----) nu
@@ -1217,8 +1167,8 @@ def mascheazaParole(text):
 	"""Iesirea spre echipa: parolele, PIN-urile, cheile si jetoanele devin ***; tot restul
 	textului ramane cum e. Scoasa din 0.7.8 (REGULA 0) si pusa la loc in 0.8.0: Eduard, 24.11.2026 11:39 („e greseala la
 	ultimele doua versiuni”), dupa analiza lui el bandido (LegitFTA 28717 post-110339). Pe televizor si in web parolele
-	raman in clar; aici trece numai ce pleaca de pe receptor si jurnalul interfetei de pe disc. Din MSM0512A si MAC-urile
-	portalurilor IPTV (mascheazaMac); MAC-urile receptorului raman.
+	raman in clar; aici trece numai ce pleaca de pe receptor si jurnalul interfetei de pe disc.
+	Utilizatorii, MAC-urile si e-mailurile raman vizibile (PRL1).
 	Un text mare (un jurnal de 1,4 MB: ~10 s pe un SF8008 ocupat) se lucreaza pe bucati de randuri intregi
 	(_BUCATA_MASCA), ca lacatul global Python sa fie lasat intre bucati si firul interfetei sa nu stea; rezultatul e
 	acelasi ca pe tot textul odata (valorile citate sunt curatate inaintea impartirii)."""
@@ -1228,6 +1178,7 @@ def mascheazaParole(text):
 	text = _mascheazaNavigator(text)
 	# MSM0512A: inaintea impartirii pe bucati (un bloc PEM poate trece peste marginea unei bucati)
 	text = _mascheazaCheiPrivate(text)
+	text = _VALOARE_XML_PRIVATA.sub(lambda m: m.group(1) + "***", text)
 	if len(text) >= _TEXT_MARE_SURSE:
 		# MSK0212B: un jurnal intreg (jurnalele testerilor, op jurnal) vede si sursa adaugata acum o clipa
 		verificaSurseAcum()
@@ -2102,6 +2053,7 @@ def _dialoguriVolum(session):
 def stiva(session):
 	"""Stiva modala de jos in sus, cu dialogurile globale vizibile pastrate separat pentru fotografia textuala."""
 	ecrane = _StivaEcrane()
+	ecrane.sesiune = session
 	for el in list(getattr(session, "dialog_stack", None) or []):
 		d = el[0] if isinstance(el, tuple) else el
 		if d is not None:
@@ -2114,6 +2066,8 @@ def stiva(session):
 
 
 def _clase(ecran):
+	if isinstance(ecran, (_CopieEcran, _CopieComponenta)):
+		return ecran.clase
 	try:
 		return [c.__name__ for c in type(ecran).__mro__]
 	except Exception:
@@ -2121,6 +2075,8 @@ def _clase(ecran):
 
 
 def _modul(ecran):
+	if isinstance(ecran, _CopieEcran):
+		return ecran.modul
 	return getattr(type(ecran), "__module__", "") or ""
 
 
@@ -2297,6 +2253,8 @@ def _indexAles(comp):
 
 def _randuriLista(nume, comp):
 	lista = getattr(comp, "list", None)
+	if isinstance(lista, _CopieLista) and not len(lista):
+		return ['Lista "%s": goală' % nume]
 	if not isinstance(lista, (list, tuple)) or not lista:
 		return None
 	ales = _indexAles(comp)
@@ -2411,6 +2369,8 @@ def _randuriServicii(nume, comp):
 
 
 def _randuriDialoguriGlobale(ecrane):
+	if isinstance(ecrane, _CopieStiva):
+		return ecrane.globale
 	randuri = []
 	for fel, dialog in getattr(ecrane, "dialoguriGlobale", ()):
 		if not _dialogGlobalAratat(dialog):
@@ -2430,7 +2390,20 @@ def _randuriDialoguriGlobale(ecrane):
 	return randuri
 
 
+def _numeEcran(ecran):
+	return ecran.clase[0] if isinstance(ecran, _CopieEcran) else type(ecran).__name__
+
+
 def textEcran(ecrane, mod_ascii=False, ssh_deschis=False):
+	# Apelurile directe raman sincrone. PeFir preia continuarea, inclusiv din eTimer.
+	if _cerereGuiActiva():
+		return _TextCulegere(lambda: _copieEcranePasi(ecrane),
+			lambda copie: _textEcranCules(copie, mod_ascii, ssh_deschis),
+			getattr(ecrane, "sesiune", None))
+	return _textEcranCules(ecrane, mod_ascii, ssh_deschis)
+
+
+def _textEcranCules(ecrane, mod_ascii=False, ssh_deschis=False):
 	"""Textul ecranului de sus, pentru echipa: stiva (clasele si titlurile), listele cu randul ales, setarile
 	"eticheta = valoare", textele si tastele colorate, la fel cum se vad pe televizor. `ssh_deschis` ramane in
 	semnatura pentru apelurile de dinainte (nu mai schimba nimic)."""
@@ -2439,10 +2412,10 @@ def textEcran(ecrane, mod_ascii=False, ssh_deschis=False):
 	cap = []
 	for e in ecrane:
 		t = _titlu(e)
-		cap.append('%s "%s"' % (type(e).__name__, t) if t else type(e).__name__)
+		cap.append('%s "%s"' % (_numeEcran(e), t) if t else _numeEcran(e))
 	sus = ecrane[-1]
 	parti = ["Ecrane: " + " > ".join(cap),
-		"Sus: %s (%s)" % (type(sus).__name__, _modul(sus)),
+		"Sus: %s (%s)" % (_numeEcran(sus), _modul(sus)),
 		"Tastatura: " + ("câmp de text deschis (scrii cu op text)" if mod_ascii else "telecomanda")]
 	parti.extend(_randuriDialoguriGlobale(ecrane))
 	if "MessageBox" in _clase(sus):
@@ -2529,7 +2502,7 @@ def _randuriDedesubt(ecrane):
 					text = "***"
 				break
 		t = _titlu(e)
-		r = "Dedesubt: %s (%s)" % ('%s "%s"' % (type(e).__name__, t) if t else type(e).__name__, _modul(e))
+		r = "Dedesubt: %s (%s)" % ('%s "%s"' % (_numeEcran(e), t) if t else _numeEcran(e), _modul(e))
 		text = " ".join(mascheazaSecrete(text).split()) if text != "[ascuns]" else text
 		if text:
 			r += ": " + (text if len(text) <= TEXT_DEDESUBT_MAX else text[:TEXT_DEDESUBT_MAX] + "...")
@@ -2719,6 +2692,7 @@ class ObservatorCaptura(object):
 		self.instalat = False
 		self.eroare = False
 		self.activ = False
+		self.culegeri = 0
 		self.surse = None
 
 	def incepe(self):
@@ -2736,9 +2710,49 @@ class ObservatorCaptura(object):
 	def instaleaza(self, enigma, screen):
 		if self.instalat:
 			return
-		observator = self
+		# Instalarea modifica clase GUI. Nu executam importuri sau native pe lucrator.
+		if threading.current_thread() is not threading.main_thread():
+			raise RuntimeError("observatorul GUI se instaleaza pe firul principal")
+		# Reimportul semnului si o alta sesiune refolosesc acelasi registru si aceleasi
+		# inchideri. Altfel ar ramane observatori vechi prinsi in straturi de wrappere.
+		precedent = vars(enigma).get("_hdsObservatorCaptura")
+		if precedent is not None:
+			if precedent.screen is not screen:
+				raise ValueError("observatorul apartine altor clase GUI")
+			self.__dict__ = precedent.__dict__
+			if self.instalat:
+				return
+		else:
+			self.screen = screen
+			setattr(enigma, "_hdsObservatorCaptura", self)
+		observator = precedent if precedent is not None else self
 		def inveleste(functie, nume):
+			retine_stil = nume in ("setFont", "setSecondFont", "setTextOffset", "setItemCornerRadius", "setSeperation",
+				"setContent", "setItemWidth", "setOrientation", "setGridSize", "setItemSpacing", "setZPosition")
+			if retine_stil:
+				def stil(obj, *args, **kwargs):
+					if observator.activ or getattr(observator, "culegeri", 0):
+						observator.generatie += 1
+					rezultat = functie(obj, *args, **kwargs)
+					try:
+						date = observator.stiluri.get(obj)
+						if date is None:
+							date = {}
+							observator.stiluri[obj] = date
+						date[nume] = args
+					except (TypeError, AttributeError):
+						observator.eroare = True
+					return rezultat
+				stil._hdsObservatorCaptura = observator
+				return stil
 			def apel(obj, *args, **kwargs):
+				if getattr(observator, "culegeri", 0):
+					observator.generatie += 1
+					return functie(obj, *args, **kwargs)
+				if not observator.activ:
+					# Geometria se fotografiaza cand incepe captura. Stilurile au
+					# wrapper separat si raman observate de la prima aplicare a temei.
+					return functie(obj, *args, **kwargs)
 				try:
 					schimbare = True
 					if nume in ("show", "hide"):
@@ -2766,25 +2780,23 @@ class ObservatorCaptura(object):
 				except Exception:
 					# Un proxy fara suport de observare refuza asistenta, nu operatia TV.
 					observator.eroare = True
-				rezultat = functie(obj, *args, **kwargs)
-				if nume in ("setFont", "setSecondFont", "setTextOffset", "setItemCornerRadius", "setSeperation",
-						"setContent", "setItemWidth", "setOrientation", "setGridSize", "setItemSpacing", "setZPosition"):
-					try:
-						observator.stiluri.setdefault(obj, {})[nume] = args
-					except (TypeError, AttributeError):
-						observator.eroare = True
-				return rezultat
+				return functie(obj, *args, **kwargs)
+			apel._hdsObservatorCaptura = observator
 			return apel
-		# Numai metodele definite de clasa, pentru a nu inveli de doua ori mostenirile.
+		# Numai clasele si metodele deja incarcate. O cautare dinamica poate porni
+		# importuri si GUI strain; aliasurile unei clase nu primesc al doilea strat.
+		vazute = set()
 		for nume in ("eWidget", "eWindow", "eLabel", "ePixmap", "eListbox", "eListboxPythonStringContent",
 				"eListboxPythonConfigContent", "eListboxPythonMultiContent", "eCanvas"):
-			clasa = getattr(enigma, nume, None)
-			if clasa is None:
+			clasa = vars(enigma).get(nume)
+			if clasa is None or id(clasa) in vazute:
 				continue
-			for metoda, functie in list(vars(clasa).items()):
+			vazute.add(id(clasa))
+			for metoda, functie in vars(clasa).items():
 				if callable(functie) and (metoda.startswith(("set", "move", "entry", "invalidate")) or
 						metoda in ("show", "hide", "resize", "clear", "writeText")):
-					setattr(clasa, metoda, inveleste(functie, metoda))
+					if getattr(functie, "_hdsObservatorCaptura", None) is not observator:
+						setattr(clasa, metoda, inveleste(functie, metoda))
 		initial = screen.__init__
 		def creeaza(obj, *args, **kwargs):
 			initial(obj, *args, **kwargs)
@@ -2792,23 +2804,34 @@ class ObservatorCaptura(object):
 				observator.retine(obj)
 			except TypeError:
 				observator.eroare = True
-			observator.generatie += 1
-		screen.__init__ = creeaza
-		self.screen = screen
+			if observator.activ or getattr(observator, "culegeri", 0):
+				observator.generatie += 1
+		creeaza._hdsObservatorCaptura = observator
+		if getattr(initial, "_hdsObservatorCaptura", None) is not observator:
+			screen.__init__ = creeaza
 		for nume in ("show", "hide", "doClose"):
 			functie = getattr(screen, nume, None)
-			if callable(functie):
+			if callable(functie) and getattr(functie, "_hdsObservatorCaptura", None) is not observator:
 				setattr(screen, nume, inveleste(functie, nume))
 		self.instalat = True
 
 	def vizibile(self, session):
+		return _consumaPasi(self.vizibilePasi(session))
+
+	def vizibilePasi(self, session):
 		# Include ferestrele nemodale instantiate prin Screen, care nu sunt in dialog_stack.
 		for ecran in stiva(session):
+			yield None
 			self.retine(ecran)
 		# Ferestre create inaintea instalarii, pastrate de sesiune/ecran/controler.
 		vazute = set()
 		def culege(obj, nivel):
+			yield None
 			if nivel > 4 or id(obj) in vazute:
+				return
+			# La limita de adancime, randurile ConfigList nu pot contine o fereastra
+			# vizitabila: copiii lor ar fi deja la nivelul 5. Nu ocupa registrul.
+			if nivel == 4 and isinstance(obj, (tuple, list)) and len(obj) >= 2 and _esteElement(obj[1]):
 				return
 			vazute.add(id(obj))
 			if len(vazute) > 2048:
@@ -2816,33 +2839,55 @@ class ObservatorCaptura(object):
 			if isinstance(obj, self.screen):
 				self.retine(obj)
 			if isinstance(obj, dict):
-				copii = list(obj.values()) + list(getattr(obj, "__dict__", {}).values())
+				from itertools import chain
+				copii = chain(obj.values(), getattr(obj, "__dict__", {}).values())
 			elif isinstance(obj, (tuple, list)):
 				copii = obj
 			else:
-				copii = list(getattr(obj, "__dict__", {}).values())
+				copii = getattr(obj, "__dict__", {}).values()
 			for copil in copii:
+				yield None
 				if not isinstance(copil, (str, bytes, int, float, bool, type, types.ModuleType)):
-					culege(copil, nivel + 1)
-		culege(session, 0)
+					yield from culege(copil, nivel + 1)
+		yield from culege(session, 0)
 		return [e for e in self.ecrane.values() if getattr(e, "shown", False) and
 			getattr(e, "instance", None) is not None and e.instance.isVisible() and not getattr(e, "closing", False)]
 
 
+def _consumaPasi(pasi):
+	while True:
+		try:
+			next(pasi)
+		except StopIteration as gata:
+			return gata.value
+
+
 def _elementePrivateCaptura():
-	"""Identitatile setarilor deja incarcate. Niciun import de plugin sau acces la disc."""
+	return _consumaPasi(_elementePrivateCapturaPasi())
+
+
+def _elementePrivateCapturaPasi(metadate=None):
+	"""Identitatile sunt locale fotografiei; aliasurile pastreaza toate caile private."""
 	modul = sys.modules.get("Components.config")
 	rad = vars(modul).get("config") if modul else None
-	private, vazute = set(), set()
+	private, vazute, elemente = set(), set(), {}
 	def culege(obj, cale):
+		yield None
+		identitate = id(obj)
 		if _esteElement(obj):
-			if campParola(obj) or (not any(c in _CLASE_DA_NU for c in _clase(obj)) and
+			date = elemente.get(identitate)
+			if date is None:
+				date = (campParola(obj), any(c in _CLASE_DA_NU for c in _clase(obj)))
+				elemente[identitate] = date
+			if metadate is not None:
+				metadate.append((cale, date))
+			if date[0] or (not date[1] and
 					(_numeSetarePrivata(cale) or _apiCompactaPrivata(cale, getattr(obj, "value", "")))):
-				private.add(id(obj))
+				private.add(identitate)
 			return
-		if id(obj) in vazute:
+		if identitate in vazute:
 			return
-		vazute.add(id(obj))
+		vazute.add(identitate)
 		if len(vazute) > 20000:
 			raise ValueError("arbore config prea mare")
 		if isinstance(obj, dict):
@@ -2853,9 +2898,9 @@ def _elementePrivateCaptura():
 			continut = getattr(obj, "__dict__", {}).get("content")
 			intrari = getattr(continut, "items", {}).items()
 		for nume, copil in intrari:
-			culege(copil, cale + "." + str(nume))
+			yield from culege(copil, cale + "." + str(nume))
 	if rad is not None:
-		culege(rad, "config")
+		yield from culege(rad, "config")
 	return private
 
 
@@ -2959,6 +3004,9 @@ def _zonaValoareConfig(comp, instanta, rand, indice, observator):
 def planCapturaEchipa(session, observator):
 	if not observator.activ:
 		raise ValueError("fara captura activa")
+	if _cerereGuiActiva():
+		return _CulegereGui(lambda: _planCapturaEchipaPasi(session, observator),
+			None, session, observator)
 	precedent = getattr(_surse_captura_gui, "snapshot", None)
 	_surse_captura_gui.snapshot = observator.surse
 	try:
@@ -2971,13 +3019,17 @@ def planCapturaEchipa(session, observator):
 
 
 def _planCapturaEchipa(session, observator):
+	return _consumaPasi(_planCapturaEchipaPasi(session, observator))
+
+
+def _planCapturaEchipaPasi(session, observator):
 	"""Pe GUI: copia imutabila a geometriei si generatiei. Nu decodeaza imagini."""
 	from enigma import getDesktop
 	if not observator.instalat or observator.eroare:
 		raise ValueError("observator GUI indisponibil")
-	private = _elementePrivateCaptura()
+	private = yield from _elementePrivateCapturaPasi()
 	zone, semne, proprietari = [], [], []
-	ecrane = observator.vizibile(session)
+	ecrane = yield from observator.vizibilePasi(session)
 	ecrane.sort(key=lambda e: observator.stiluri.get(e.instance, {}).get("setZPosition", (0,))[0])
 	stiva_actuala = stiva(session)
 	def tastaturaPrivata(ecran):
@@ -2999,8 +3051,10 @@ def _planCapturaEchipa(session, observator):
 		zone.append(zona)
 		proprietari.append(ecran)
 	for ecran in ecrane:
+		yield None
 		semne.append((id(ecran), _dreptunghi(ecran.instance)))
-		for nume, comp in list(ecran.items()):
+		for nume, comp in ecran.items():
+			yield None
 			toate = _instanteComponenta(ecran, comp)
 			instante = [inst for inst in toate if inst.isVisible()]
 			if toate and not instante:
@@ -3008,6 +3062,7 @@ def _planCapturaEchipa(session, observator):
 			lista = getattr(comp, "list", None)
 			if isinstance(lista, (tuple, list)):
 				for i, rand in enumerate(lista):
+					yield None
 					if not (isinstance(rand, (tuple, list)) and len(rand) >= 2 and _esteElement(rand[1])):
 						if _randSecret(rand):
 							raise ValueError("lista privata fara contract ConfigList")
@@ -3047,6 +3102,7 @@ def _planCapturaEchipa(session, observator):
 			for inst in instante:
 				adauga(_dreptunghi(inst), ecran, inst)
 	for zona, proprietar in zip(zone, proprietari):
+		yield None
 		x, y, w, h = zona
 		pozitie = next(i for i, e in enumerate(ecrane) if e is proprietar)
 		for alt in ecrane[pozitie + 1:]:
@@ -3101,52 +3157,446 @@ def modAscii():
 
 # ---------------------------------------------------------------- lucrul pe firul enigma2
 
-class PeFir(object):
-	"""Lucrul cerut de firul sesiunii, facut pe firul enigma2. lucru(gata) ruleaza pe firul principal si cheama
-	gata(rezultat) o singura data, pe loc sau mai tarziu (din eTimer). trezeste(f): pune f pe firul principal
-	(reactor.callFromThread); fara el, coada o goleste numai ceasul controlerului (goleste)."""
+# Culegerea se suspenda numai prin PeFir. Copiile nu contin obiecte GUI/native.
+_CULEGERE_BUGET_S = 0.002
+_CULEGERE_PASI = 32
+_cereri_gui = threading.local()
+_lacat_formatare = threading.Lock()
+_lacat_pornire_formatare = threading.Lock()
+_coada_formatare = None
 
+
+def _pregatesteFormatarea():
+	# Chemata de cere pe lucrator, niciodata din callbackul GUI.
+	global _coada_formatare
+	with _lacat_pornire_formatare:
+		if _coada_formatare is not None:
+			return
+		from queue import Queue
+		coada = Queue(maxsize=1)
+		def lucreaza():
+			while True:
+				_formatareCuleasa(*coada.get())
+		fir = threading.Thread(target=lucreaza, name="HdsEcranCules")
+		fir.daemon = True
+		fir.start()
+		_coada_formatare = coada
+
+
+class _CerereGui(dict):
+	__slots__ = ("__weakref__",)
+
+
+def _cerereGuiActiva():
+	active = getattr(_cereri_gui, "active", ())
+	return any(stare is not None and (not stare["gata"].is_set() or not stare["primita"])
+		for stare in (ref() for ref in active))
+
+
+def _textCulegereOprita():
+	return _("Culegerea ecranului a fost anulată: ecranul s-a schimbat sau termenul a expirat. Cere din nou ecranul.")
+
+
+def _textDupaTaste():
+	return _("Confirmarea privește tastele executate. Textul ecranului se cere separat cu op ecran.")
+
+
+class _CopieComponenta(tuple):
+	@property
+	def clase(self): return tuple.__getitem__(self, 0)
+	@property
+	def hdsSecret(self): return tuple.__getitem__(self, 1)
+	@property
+	def value(self): return tuple.__getitem__(self, 2)
+	def getText(self): return tuple.__getitem__(self, 2)
+	@property
+	def list(self): return tuple.__getitem__(self, 3)
+	def getCurrentIndex(self): return tuple.__getitem__(self, 4)
+
+
+class _CopieEcran(tuple):
+	@property
+	def clase(self): return tuple.__getitem__(self, 0)
+	@property
+	def modul(self): return tuple.__getitem__(self, 1)
+	def getTitle(self): return tuple.__getitem__(self, 2)
+	@property
+	def hdsSecret(self): return tuple.__getitem__(self, 3)
+	@property
+	def hdsCampSecret(self): return tuple.__getitem__(self, 4)
+	def items(self): return tuple.__getitem__(self, 5)
+	def values(self): return (v for k, v in self.items())
+	def __getitem__(self, cheie):
+		return next(v for k, v in self.items() if k == cheie)
+
+
+class _CopieStiva(tuple):
+	@property
+	def globale(self): return tuple.__getitem__(self, 1)
+	@property
+	def tipuri(self): return tuple.__getitem__(self, 2)
+	def __iter__(self): return iter(tuple.__getitem__(self, 0))
+	def __len__(self): return len(tuple.__getitem__(self, 0))
+	def __getitem__(self, indice): return tuple.__getitem__(self, 0)[indice]
+
+
+class _CopieLista(tuple):
+	# Fereastra de diagnostic existenta, cu numarul total si indicii originali.
+	def __len__(self): return tuple.__getitem__(self, 0)
+	def __getitem__(self, indice):
+		return tuple.__getitem__(self, 2)[indice - tuple.__getitem__(self, 1)]
+
+
+def _fereastraLista(n, ales):
+	inceput = 0
+	if ales is not None and ales >= RANDURI_LISTA // 3:
+		inceput = max(0, min(ales - RANDURI_LISTA // 3, n - RANDURI_LISTA))
+	return inceput, min(n, inceput + RANDURI_LISTA)
+
+
+def _copieListaPasi(comp, lista, ales):
+	n = len(lista)
+	inceput, sfarsit = _fereastraLista(n, ales)
+	randuri = []
+	for i in range(inceput, sfarsit):
+		yield None
+		rand = lista[i]
+		if isinstance(rand, (list, tuple)) and len(rand) >= 2 and _esteElement(rand[1]):
+			eticheta, el = str(rand[0]), rand[1]
+			privat = campParola(el, eticheta)
+			v = "***" if privat else _valoare(el)
+			copie = _CopieComponenta((tuple(_clase(el)), privat, str(v), None, None))
+			randuri.append((eticheta, copie, str(rand[2]) if len(rand) > 2 and isinstance(rand[2], str) else ""))
+		else:
+			randuri.append(_textRand(rand))
+	return _CopieLista((n, inceput, tuple(randuri)))
+
+
+def _copieServiciiPasi(comp):
+	f = getattr(comp, "getRootServices", None)
+	if not callable(f) or not callable(getattr(comp, "getCurrent", None)):
+		return None, None
+	from enigma import eServiceCenter, eServiceReference
+	centru = eServiceCenter.getInstance()
+	root = getattr(comp, "getRoot", lambda: None)()
+	adaugate = getattr(comp, "hdsAdaugate", None)
+	if root is not None and "FROM SATELLITES" in (root.getPath() or "") and isinstance(adaugate, list):
+		refs, gata = adaugate, True
+	else:
+		# Apelul nativ nu poate fi intrerupt; fiecare referinta se prelucreaza separat.
+		refs, gata = f(), False
+	curent = comp.getCurrent()
+	ales_cheie = _cheieServiciu(curent) if curent is not None and curent.valid() else ""
+	randuri, ales = [], None
+	for intrare in refs:
+		yield None
+		ref = intrare if gata else eServiceReference(intrare)
+		flags = getattr(ref, "flags", 0) or 0
+		if flags & _FLAG_ASCUNS:
+			continue
+		nume = _numeServiciu(ref, centru) or "(fără nume)"
+		if flags & _FLAG_MARCAJ:
+			nume = "--- %s ---" % nume
+		elif (flags & _FLAG_DOSAR) == _FLAG_DOSAR:
+			nume += " (buchet)"
+		if ales is None and ales_cheie and _cheieServiciu(ref) == ales_cheie:
+			ales = len(randuri)
+		randuri.append(nume)
+	inceput, sfarsit = _fereastraLista(len(randuri), ales)
+	return _CopieLista((len(randuri), inceput, tuple(randuri[inceput:sfarsit]))), ales
+
+
+def _copieEcranePasi(ecrane):
+	tipuri = []
+	yield from _elementePrivateCapturaPasi(tipuri)
+	copii = []
+	for ecran in ecrane:
+		yield None
+		titlu = _titlu(ecran)
+		componente = []
+		try:
+			intrari = ecran.items()
+		except Exception:
+			intrari = ()
+		for nume, comp in intrari:
+			yield None
+			if nume == "Title":
+				continue
+			lista = getattr(comp, "list", None)
+			ales = None
+			if isinstance(lista, (tuple, list)) and lista:
+				ales = _indexAles(comp)
+				lista = yield from _copieListaPasi(comp, lista, ales)
+			else:
+				lista, ales = yield from _copieServiciiPasi(comp)
+			if lista is not None:
+				text, privat = None, False
+			else:
+				# componentaParola citeste titlul; copia usoara evita getterul repetat.
+				context = _CopieEcran((tuple(_clase(ecran)), _modul(ecran), titlu,
+					bool(getattr(ecran, "hdsSecret", False)), bool(getattr(ecran, "hdsCampSecret", False)), ()))
+				privat = componentaParola(context, comp, nume)
+				text = "***" if privat else _text(comp)
+			componente.append((str(nume), _CopieComponenta((tuple(_clase(comp)), privat, text, lista, ales))))
+		copii.append(_CopieEcran((tuple(_clase(ecran)), _modul(ecran), titlu,
+			bool(getattr(ecran, "hdsSecret", False)), bool(getattr(ecran, "hdsCampSecret", False)), tuple(componente))))
+	return _CopieStiva((tuple(copii), tuple(_randuriDialoguriGlobale(ecrane)), tuple(tipuri)))
+
+
+class _CulegereGui(object):
+	"""Continuare privata PeFir. Iteratorul si validarea ruleaza exclusiv pe GUI."""
+	def __init__(self, fabrica, formateaza, session=None, observator=None):
+		self.fabrica, self.formateaza, self.session = fabrica, formateaza, session
+		self.observator = observator
+		self.pasi = None
+		self.inchis = False
+		self.lease = False
+
+	def incepe(self, pe_fir, stare, gata):
+		self.pe_fir, self.stare, self.gata = pe_fir, stare, gata
+		if self.observator is None:
+			self.observator = vars(sys.modules.get("enigma")).get("_hdsObservatorCaptura") if sys.modules.get("enigma") else None
+		obs = self.observator
+		if obs is not None and self.formateaza is not None:
+			obs.culegeri = getattr(obs, "culegeri", 0) + 1
+			self.lease = True
+		self.generatie = obs.generatie if obs is not None else None
+		self.stiva = tuple(id(e) for e in stiva(self.session)) if self.session is not None else None
+		self.pasi = self.fabrica()
+		self.pe_fir._pune(lambda _gata: self.pas(), self.stare, self.gata)
+
+	def valida(self):
+		if self.inchis or self.stare["gata"].is_set() or time.monotonic() >= self.stare["termen"]:
+			return False
+		obs = self.observator
+		if obs is not None and (obs.eroare or obs.generatie != self.generatie):
+			return False
+		if self.session is not None:
+			modul = sys.modules.get("Screens.HdsAsistentaSemn")
+			actuala = getattr(modul, "_session", lambda: None)() if modul is not None else None
+			if actuala is not None and actuala is not self.session:
+				return False
+			if tuple(id(e) for e in stiva(self.session)) != self.stiva:
+				return False
+		return True
+
+	def inchide(self, rezultat):
+		if self.inchis:
+			return
+		self.inchis = True
+		if self.pasi is not None:
+			self.pasi.close()
+		if self.lease:
+			self.observator.culegeri -= 1
+		self.gata(rezultat)
+		self.stare["job"] = None
+		self.pasi = self.fabrica = self.session = None
+
+	def refuz(self):
+		self.inchide(_textCulegereOprita() if self.formateaza is not None else False)
+
+	def pas(self):
+		if not self.valida():
+			self.refuz()
+			return
+		precedent = getattr(_surse_captura_gui, "snapshot", None)
+		obs = self.observator
+		if obs is not None:
+			_surse_captura_gui.snapshot = obs.surse if obs.surse is not None else self.stare["surse"]
+		limita = time.monotonic() + _CULEGERE_BUGET_S
+		try:
+			for _ in range(_CULEGERE_PASI):
+				try:
+					next(self.pasi)
+				except StopIteration as gata:
+					if not self.valida():
+						self.refuz()
+					elif self.formateaza is None:
+						self.inchide(gata.value)
+					else:
+						self.pe_fir._formateaza(self, gata.value)
+					return
+				if time.monotonic() >= limita:
+					break
+		except Exception as eroare:
+			_jurnal("culegere oprita: %s" % type(eroare).__name__)
+			self.refuz()
+			return
+		finally:
+			if precedent is None:
+				_surse_captura_gui.__dict__.pop("snapshot", None)
+			else:
+				_surse_captura_gui.snapshot = precedent
+		self.pe_fir._pune(lambda _gata: self.pas(), self.stare, self.gata)
+
+
+class _TextCulegere(_CulegereGui):
+	# Furnizorul existent poate prefixa textul (navigator, confirmarea tastelor).
+	def __init__(self, *args):
+		super(_TextCulegere, self).__init__(*args)
+		self.prefix, self.sufix = "", ""
+
+	def __radd__(self, text):
+		if not isinstance(text, str):
+			return NotImplemented
+		self.prefix = text + self.prefix
+		return self
+
+	def __add__(self, text):
+		if not isinstance(text, str):
+			return NotImplemented
+		self.sufix += text
+		return self
+
+
+def _formatareCuleasa(formateaza, copie, surse, publica):
+	# Numai valori imutabile. Nicio inspectie de ecran, componenta sau iterator GUI.
+	precedent = getattr(_surse_captura_gui, "snapshot", None)
+	tipuri = getattr(_surse_captura_gui, "tipuri", None)
+	_surse_captura_gui.snapshot = surse
+	try:
+		try:
+			_surse_captura_gui.tipuri = dict(copie.tipuri)
+			rezultat = formateaza(copie)
+		except Exception:
+			rezultat = None
+		publica(rezultat)
+	finally:
+		if precedent is None:
+			_surse_captura_gui.__dict__.pop("snapshot", None)
+		else:
+			_surse_captura_gui.snapshot = precedent
+		if tipuri is None:
+			_surse_captura_gui.__dict__.pop("tipuri", None)
+		else:
+			_surse_captura_gui.tipuri = tipuri
+		_lacat_formatare.release()
+
+
+class PeFir(object):
+	"""Cereri GUI si continuari cu buget, raspuns unic si anulare la expirare."""
 	def __init__(self, trezeste=None):
-		self._coada = []
+		from collections import deque
+		self._coada = deque()
 		self._lacat = threading.Lock()
 		self._trezeste = trezeste
+		self._golind = False
 
-	def cere(self, lucru, termen_s=30):
-		"""Rezultatul lui lucru, sau None dupa termen_s (lucrul scos din coada daca n-a inceput)."""
-		ev = threading.Event()
-		cutie = []
-
-		def gata(rez):
-			if not cutie:
-				cutie.append(rez)
-				ev.set()
-		intrare = (lucru, gata)
+	def _pune(self, lucru, stare, gata):
 		with self._lacat:
-			self._coada.append(intrare)
-		if self._trezeste is not None:
+			self._coada.append((lucru, stare, gata))
+		if not self._golind and self._trezeste is not None:
 			try:
 				self._trezeste(self.goleste)
-			except Exception as e:
-				_jurnal("trezire: %r" % (e,))
-		if not ev.wait(termen_s):
+			except Exception as eroare:
+				_jurnal("trezire: %r" % (eroare,))
+
+	def cere(self, lucru, termen_s=30):
+		_pregatesteFormatarea()
+		ev = threading.Event()
+		stare = _CerereGui(gata=ev, rezultat=None, rezolva=False, primita=False, job=None,
+			surse=_listaSurse(), termen=time.monotonic() + max(0, termen_s))
+		lacat = threading.Lock()
+		def inchide(rez):
+			with lacat:
+				if not ev.is_set():
+					stare["rezultat"] = rez if time.monotonic() < stare["termen"] else None
+					ev.set()
+		def gata(rez):
+			with lacat:
+				stare["primita"] = True
+				if ev.is_set() or stare["rezolva"]:
+					return
+				stare["rezolva"] = True
+			cod_text = isinstance(rez, tuple) and len(rez) == 2 and type(rez[0]) is int and isinstance(rez[1], _TextCulegere)
+			if cod_text and stare.get("taste"):
+				# SirTaste a marcat cererea; scrierea textului isi pastreaza diagnosticul complet.
+				t = rez[1]
+				inchide((rez[0], t.prefix + _textDupaTaste() + t.sufix))
+			else:
+				job = rez[1] if cod_text else rez
+				if not isinstance(job, _CulegereGui):
+					inchide(rez)
+					return
+				stare["job"] = job
+				publica = (lambda text: inchide((rez[0], text))) if cod_text else inchide
+				try:
+					job.incepe(self, stare, publica)
+				except Exception:
+					job.refuz()
+		self._pune(lucru, stare, gata)
+		if not ev.wait(max(0, stare["termen"] - time.monotonic())):
+			inchide(None)
+			job = stare["job"]
+			if job is not None:
+				self._pune(lambda _gata: job.refuz(), stare, job.gata)
+		if stare["job"] is None:
 			with self._lacat:
-				if intrare in self._coada:
-					self._coada.remove(intrare)
-			return None
-		return cutie[0]
+				self._coada = type(self._coada)(el for el in self._coada if el[1] is not stare)
+		return stare["rezultat"]
+
+	def _formateaza(self, job, copie):
+		if not _lacat_formatare.acquire(False):
+			job.inchide(_("Culegerea ecranului este ocupată. Cere din nou ecranul după terminarea celei în curs."))
+			return
+		prefix, sufix = job.prefix, job.sufix
+		def publica(text):
+			def verifica(_gata):
+				if text is None or not job.valida():
+					job.refuz()
+				else:
+					job.inchide(prefix + text + sufix)
+			self._pune(verifica, job.stare, job.gata)
+		try:
+			_coada_formatare.put_nowait((job.formateaza, copie, job.stare["surse"], publica))
+		except Exception:
+			_lacat_formatare.release()
+			job.refuz()
 
 	def goleste(self):
-		"""Pe firul principal: face tot ce asteapta in coada."""
-		while True:
-			with self._lacat:
-				if not self._coada:
-					return
-				lucru, gata = self._coada.pop(0)
-			try:
-				lucru(gata)
-			except Exception as e:
-				_jurnal("lucru: %r" % (e,))
-				gata(None)
+		if self._golind:
+			return
+		# Nu consumam in acelasi apel toate continuarile adaugate de un pas.
+		with self._lacat:
+			n = min(len(self._coada), _CULEGERE_PASI)
+		limita = time.monotonic() + _CULEGERE_BUGET_S
+		self._golind = True
+		try:
+			for _ in range(n):
+				with self._lacat:
+					if not self._coada:
+						break
+					lucru, stare, gata = self._coada.popleft()
+				active = [s for s in (ref() for ref in getattr(_cereri_gui, "active", ()))
+					if s is not None and (not s["gata"].is_set() or not s["primita"])]
+				if not any(s is stare for s in active):
+					active.append(stare)
+				import weakref
+				_cereri_gui.active = [weakref.ref(s) for s in active]
+				if stare["gata"].is_set():
+					if stare["job"] is None:
+						stare["primita"] = True
+					if stare["job"] is not None:
+						stare["job"].refuz()
+					continue
+				precedenta = getattr(_cereri_gui, "curenta", None)
+				_cereri_gui.curenta = stare
+				try:
+					lucru(gata)
+				except Exception as eroare:
+					_jurnal("lucru: %r" % (eroare,))
+					if stare["job"] is not None:
+						stare["job"].refuz()
+					else:
+						gata(None)
+				finally:
+					_cereri_gui.curenta = precedenta
+				if time.monotonic() >= limita:
+					break
+		finally:
+			self._golind = False
+		if self.asteapta() and self._trezeste is not None:
+			self._trezeste(self.goleste)
 
 	def asteapta(self):
 		with self._lacat:
@@ -3174,6 +3624,9 @@ class SirTaste(object):
 	omului, pe orice ecran (fara ecrane private)."""
 
 	def __init__(self, taste, ecrane, apasa=apasaTasta, ssh_deschis=None):
+		cerere = getattr(_cereri_gui, "curenta", None)
+		if cerere is not None:
+			cerere["taste"] = True
 		self.taste = list(taste)
 		self.ecrane = ecrane            # functie: stiva de acum
 		self.apasa = apasa
@@ -3397,3 +3850,259 @@ def transpondere(text_lamedb, namespace=None, maxim=1500):
 			randuri.append("... (taiat la %d)" % maxim)
 			break
 	return "\n".join(randuri) or "(niciun transponder)"
+
+
+# ---------------------------------------------------------------- rezerva imagine-vie
+
+try:
+	_
+except NameError:
+	from gettext import gettext as _
+
+
+# Sonda optionala nu muta obiecte native intre fire si nu atinge samplerul PTS.
+_VFM_LACAT = threading.Lock()
+_VFM_HEADER = re.compile(r"-+\s*CHAN\s*\[(\d{1,2})\]\s*INFO\s*-+")
+
+
+
+def vfmCanal(text, indice):
+	"""Doar campurile observate in captura; fara text brut in raspuns."""
+	if not isinstance(text, str) or len(text) > 8192:
+		return None
+	headere = _VFM_HEADER.findall(text)
+	if len(headere) != 1 or int(headere[0]) != indice:
+		return None
+	campuri = {}
+	for nume in ("IsOpen", "IsRun", "DecodeFrameNum", "OutputFrameNum"):
+		valori = re.findall(r"^\s*" + nume + r"\s*:\s*([0-9]{1,10})\s*$", text, re.M)
+		if len(valori) != 1:
+			return None
+		campuri[nume] = int(valori[0])
+	if campuri["IsOpen"] not in (0, 1) or campuri["IsRun"] not in (0, 1):
+		return None
+	return (campuri["IsOpen"] == 1 and campuri["IsRun"] == 1,
+		campuri["DecodeFrameNum"], campuri["OutputFrameNum"])
+
+
+def vfmCiteste(dosar="/proc/vfmw"):
+	"""Pe worker. ABI VFMW: info listeaza canalele, channel expune selectia globala.
+	Nu scriem selectorul si nu atribuim canalul selectat decodorului principal."""
+	try:
+		if not os.path.isdir(dosar):
+			return dict(state="unsupported", channels={})
+		inceput = time.monotonic()
+		with open(os.path.join(dosar, "info"), encoding="ascii", errors="replace") as f:
+			info = f.read(4097)
+		m = re.search(r"chan status:\n(.*?)\n-+", info, re.S)
+		if len(info) > 4096 or "VFMW INFO" not in info or m is None:
+			return dict(state="malformed", channels={})
+		active = []
+		vazute = set()
+		for rand in m[1].splitlines():
+			if not rand.strip():
+				continue
+			c = re.fullmatch(r"chan: ([0-9]{1,2}), is open: ([01]), is run: ([01]), priority: [0-9]{1,3}", rand.strip())
+			if c is None or int(c[1]) >= 32 or int(c[1]) in vazute:
+				return dict(state="malformed", channels={})
+			vazute.add(int(c[1]))
+			if c[2] == c[3] == "1":
+				active.append(int(c[1]))
+		if time.monotonic() - inceput > .25:
+			return dict(state="limited", channels={})
+		if not active:
+			return dict(state="ok", channels={}, active_channels=[], coverage="complete")
+		with open(os.path.join(dosar, "channel"), encoding="ascii", errors="replace") as f:
+			text = f.read(8192)
+		headere = _VFM_HEADER.findall(text)
+		if len(headere) != 1 or int(headere[0]) not in active:
+			return dict(state="unavailable", channels={})
+		indice = int(headere[0])
+		canal = vfmCanal(text, indice)
+		if canal is None or not canal[0]:
+			return dict(state="malformed", channels={})
+		if time.monotonic() - inceput > .25:
+			return dict(state="limited", channels={})
+		return dict(state="ok", channels={indice: canal}, active_channels=sorted(active),
+			coverage="complete" if len(active) == 1 else "limited")
+	except OSError:
+		return dict(state="unavailable", channels={})
+
+
+def vfmDiferenta(primul, ultimul, secunde):
+	"""Contoare independente. Scaderea/resetul nu este progres ori wrap presupus."""
+	rez = dict(source="vfmw", scope="selected_vfmw_channel", association="unknown",
+		progress="unavailable", channels=[])
+	rez["coverage"] = "limited" if any(s.get("coverage") == "limited" for s in (primul, ultimul)) else "complete"
+	if primul.get("state") != "ok" or ultimul.get("state") != "ok":
+		rez["reason"] = ultimul.get("state") if ultimul.get("state") != "ok" else primul.get("state")
+		return rez
+	a, b = primul["channels"], ultimul["channels"]
+	rez["active_channels"] = ultimul.get("active_channels", sorted(b))
+	if (set(a) != set(b) or primul.get("active_channels") != ultimul.get("active_channels")
+			or not .1 <= secunde <= 12):
+		rez["reason"] = "discontinuous"
+		return rez
+	if not a and not b:
+		rez["progress"] = "no_active_channel"
+		return rez
+	for indice in sorted(a):
+		x, y = a[indice], b[indice]
+		stare = "inactive"
+		dd, do = y[1] - x[1], y[2] - x[2]
+		if x[0] != y[0]:
+			stare = "reset"
+		elif x[0] and y[0]:
+			if min(dd, do) < 0 or max(dd, do) > secunde * 240 + 8:
+				stare = "reset"
+			elif dd > 0 and do > 0:
+				stare = "present"
+			elif dd == do == 0:
+				stare = "absent"
+			else:
+				stare = "partial"
+		canal = dict(channel=indice, progress=stare)
+		if stare in ("present", "absent", "partial"):
+			canal.update(decoded_delta=dd, output_delta=do, interval_ms=round(secunde * 1000))
+		rez["channels"].append(canal)
+	stari = [c["progress"] for c in rez["channels"]]
+	if "present" in stari:
+		rez["progress"] = "present"
+	elif "absent" in stari and all(s in ("absent", "inactive") for s in stari):
+		rez["progress"] = "absent"
+	elif stari and all(s == "inactive" for s in stari):
+		if rez["coverage"] == "complete":
+			rez["progress"] = "no_active_channel"
+		else:
+			rez["reason"] = "partial_coverage"
+	else:
+		rez["reason"] = "incomplete_pair"
+	return rez
+
+
+class _VfmGarda:
+	"""Creata si folosita numai pe GUI; un eveniment invalideaza inclusiv A-B-A."""
+	def __init__(self, anuleaza):
+		import NavigationInstance
+		from Components import HdsAsistenta
+		from enigma import iPlayableService
+		self.nav = NavigationInstance.instance
+		self.sesiune = HdsAsistenta.sesiune
+		self.ses = self.sesiune()
+		self.serviciu = self.nav.getCurrentService() if self.nav else None
+		ref = self.nav.getCurrentlyPlayingServiceReference() if self.nav else None
+		self.ref = ref.toString() if ref else None
+		self.schimbat = False
+		self.anuleaza = anuleaza
+		self.evenimente = tuple(getattr(iPlayableService, n) for n in ("evStart", "evEnd", "evStopped"))
+		self.nav.event.append(self.eveniment)
+
+	def eveniment(self, ev):
+		if ev in self.evenimente:
+			self.schimbat = True
+			self.anuleaza.set()
+
+	def valida(self):
+		ref = self.nav.getCurrentlyPlayingServiceReference()
+		return bool(not self.schimbat and self.ses is not None and self.sesiune() is self.ses
+			and self.ses.activa() and ref and ref.toString() == self.ref
+			and self.serviciu is not None and self.nav.getCurrentService() is self.serviciu)
+
+	def inchide(self):
+		if self.eveniment in self.nav.event:
+			self.nav.event.remove(self.eveniment)
+
+
+def _vfmPeUi(functie):
+	from Screens import HdsAsistentaSemn
+	def lucru(gata):
+		gata(functie())
+	return HdsAsistentaSemn._peFir.cere(lucru, .5)
+
+
+def imagineVieCuRezerva(observa, secunde, dupa):
+	"""Pe firul brokerului. Extinde JSON, fara a schimba campurile ori codul vechi."""
+	import json
+	# Un driver blocat nu creeaza alti workeri si nu tine cererea/GUI la infinit.
+	garda = []
+	inchis = threading.Event()
+	fin, gata = threading.Event(), threading.Event()
+	def pregateste():
+		if not inchis.is_set():
+			try:
+				garda.append(_VfmGarda(fin))
+			except Exception:
+				return False
+		return bool(garda) and garda[0].valida()
+	def valida():
+		return not inchis.is_set() and bool(garda) and garda[0].valida()
+	def curata():
+		if garda:
+			garda[0].inchide()
+		return True
+	try:
+		pregatit = _vfmPeUi(pregateste)
+	except Exception:
+		pregatit = False
+	cutie = []
+	def sonda():
+		try:
+			if fin.wait(min(10, max(0, int(dupa)))) or _vfmPeUi(valida) is not True:
+				return
+			t0 = time.monotonic()
+			primul = vfmCiteste()
+			fin.wait(min(10, max(1, int(secunde))))
+			if _vfmPeUi(valida) is not True:
+				return
+			ultimul = vfmCiteste()
+			t1 = time.monotonic()
+			if _vfmPeUi(valida) is True and not inchis.is_set():
+				cutie.append(vfmDiferenta(primul, ultimul, t1 - t0))
+		except Exception:
+			pass
+		finally:
+			_VFM_LACAT.release()
+			gata.set()
+	pornit = bool(pregatit) and _VFM_LACAT.acquire(False)
+	if pornit:
+		try:
+			fir = threading.Thread(target=sonda, name="hds-asistenta-vfmw", daemon=True)
+			fir.start()
+		except Exception:
+			_VFM_LACAT.release()
+			pornit = False
+	try:
+		rez = observa(secunde, dupa)
+		fin.set()
+		if pornit:
+			gata.wait(1.25)
+		try:
+			valid = _vfmPeUi(valida) is True
+		except Exception:
+			valid = False
+		if rez is None:
+			return rez
+		cod, text = rez
+		try:
+			payload = json.loads(text)
+		except (ValueError, TypeError):
+			return rez
+		if not isinstance(payload, dict) or not all(k in payload for k in ("samples", "missing", "status")):
+			return rez
+		nativ = cutie[0] if cutie and valid and payload["status"] == "complete" else dict(
+			source="vfmw", association="unknown", progress="unavailable", channels=[],
+			scope="selected_vfmw_channel",
+			reason="cancelled" if not valid else "busy_or_timeout")
+		nativ["pts"] = "unavailable" if payload["samples"] == payload["missing"] else "available_or_partial"
+		nativ["notice"] = _("Contoarele native nu confirmă singure imaginea vizibilă; asocierea cu serviciul redat este necunoscută.")
+		payload["native_video"] = nativ
+		return cod, json.dumps(payload, sort_keys=True)
+	finally:
+		fin.set()
+		inchis.set()
+		try:
+			if _vfmPeUi(curata) is not True:
+				from twisted.internet import reactor
+				reactor.callFromThread(curata)
+		except Exception:
+			pass

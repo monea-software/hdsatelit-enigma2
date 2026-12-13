@@ -1040,12 +1040,6 @@ class ChannelSelectionEdit:
 			pos = refstr.find('"')
 			if pos != -1:
 				filename = eEnv.resolve('${sysconfdir}/enigma2/') + refstr[:pos]
-		self.removeCurrentService()
-		try:
-			if filename is not None:
-				remove(filename)
-		except OSError:
-			print("error during remove of", filename)
 		# HDSatelit: lista DVB-I scoasa de om nu se mai pune singura la loc (Components/HdsDvbISetari, semnul listei scoase)
 		if filename is not None:
 			try:
@@ -1053,6 +1047,12 @@ class ChannelSelectionEdit:
 				HdsDvbISetari.scoasaDeOm(filename)
 			except Exception as e:
 				print("[ChannelSelection] lista DVB-I scoasa:", e)
+		self.removeCurrentService()
+		try:
+			if filename is not None:
+				remove(filename)
+		except OSError:
+			print("error during remove of", filename)
 
 #  multiple marked entry stuff ( edit mode, later multiepg selection )
 	def startMarkedEdit(self, type):
@@ -1311,6 +1311,29 @@ class ChannelSelectionEdit:
 			return
 		if close:
 			self.cancel()
+
+def _hdsUmplereAtomica(functie):
+	"""Abonatii selectiei primesc numai lista completa, cu cursorul definitiv."""
+	from functools import wraps
+	@wraps(functie)
+	def umple(self, *args, **kwargs):
+		inceput = time.monotonic()
+		lista = self.servicelist
+		precedent = getattr(lista, 'hdsFiltrareVariante', False)
+		lista.hdsFiltrareVariante = True
+		try:
+			return functie(self, *args, **kwargs)
+		finally:
+			lista.hdsFiltrareVariante = precedent
+			gata = time.monotonic()
+			if not precedent and callable(getattr(lista, 'selectionChanged', None)):
+				lista.selectionChanged()
+			final = time.monotonic()
+			self.hdsTimpiUmplereAtomica = ((gata-inceput)*1000, (final-gata)*1000)
+			if final-inceput >= .025:
+				print('[ChannelSelection] umplere atomica: lista=%.1f ms selectie=%.1f ms' % self.hdsTimpiUmplereAtomica)
+	return umple
+
 
 MODE_TV = 0
 MODE_RADIO = 1
@@ -2301,6 +2324,23 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 				self.bouquet_rootstr = '%s FROM BOUQUET "userbouquet.favourites.radio" ORDER BY bouquet'%(self.service_types)
 		self.bouquet_root = eServiceReference(self.bouquet_rootstr)
 
+	def hdsBucheteVizibile(self):
+		"""Dupa recuperarea vizibilitatii, Favorite arata radacina filei; restul locurilor raman."""
+		root = self.getRoot()
+		self.recallBouquetMode()
+		if "key_blue" in self:
+			self["key_blue"].setText(hdsEtichetaBuchete())
+		self.hdsCapDesenat = None
+		if getattr(self, "hdsCapVazut", False):
+			self.hdsDeseneazaCapul()
+		implicit = 'FROM BOUQUET "userbouquet.favourites.%s"' % ("tv" if self.mode == MODE_TV else "radio")
+		if root is not None and implicit in root.getPath():
+			self.clearPath()
+			self.enterPath(self.bouquet_root)
+			self.startRoot = None
+			return True
+		return False
+
 	def setTvMode(self):
 		self.mode = MODE_TV
 		self.servicePath = self.servicePathTV
@@ -2551,6 +2591,7 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 	def hdsSatelitiRefStr(self):
 		return '%s FROM SATELLITES ORDER BY satellitePosition'%(self.service_types)
 
+	@_hdsUmplereAtomica
 	def hdsUmpleSateliti(self, ref, prev=None, canonic=None, cursor=None, canal=None, inchise=False):
 		"""Umple lista „Sateliți” (radacina ref, pusa cu justSet), lista pe grupe: primul rand („Deschide toate
 		canalele pe toți sateliții” / „Închide ceilalți sateliți”, cand sunt cel putin doua locuri), apoi cate un antet
@@ -2559,50 +2600,73 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 		canonic (implicit cand nu e prev): deschis numai locul canalului de acum; altfel raman locurile deschise de om.
 		Cursorul: pe cursor, daca e in lista; altfel pe prev (intoarcerea dintr-un dosar); altfel pe canal (implicit
 		canalul de acum), sau pe randul locului lui."""
+		inceput = time.monotonic()
+		cpu_inceput = time.thread_time()
 		self.hdsSemnIptvUmplut = self.hdsSemnIptv()
+		numere_gata = True
 		try:
 			from Components import HdsVarianteCanal as V
-			self.hdsNumereVedere = V._NUMERE
+			self.hdsNumereVedere = V.numere_pregatite('radio' if self.mode == MODE_RADIO else 'tv')
+			if getattr(V, '_proces_separat', lambda: False)():
+				numere_gata = self.hdsNumereVedere is not None
+				if not numere_gata:
+					V.porneste()
 		except (ImportError, AttributeError):
 			self.hdsNumereVedere = None
-		inceput = time.time()
+		# Identitatile listei sunt separate de canalul si transponderul selectat.
+		try:
+			from Components import HdsIndexCanale as X
+			sem_liste = X.semnatura_liste_rapida()
+		except ImportError:
+			sem_liste = hds_semnatura_lamedb()
+		sem = (sem_liste, self.mode, self.hdsFurnizoriNou(), self.hdsSemnLocuri(),
+			self.hdsSemnIptv())
+		memo = getattr(self, "_hdsSatelitiMemo", None)
+		if memo is None or memo['sem'] != sem:
+			memo = self._hdsSatelitiMemo = {'sem': sem, 'canale': {}}
+
 		if canonic is None:
 			canonic = prev is None
 		if canal is None:
 			canal = self.hdsCanalulCurent()
-		intrari = [ ]
-		cu_extra = self.hdsFurnizoriNou()
-		extra = { }
-		serviceHandler = eServiceCenter.getInstance()
-		servicelist = serviceHandler.list(ref)
-		if servicelist is not None:
-			while True:
-				service = servicelist.getNext()
-				if not service.valid(): #check if end of list
-					break
-				fel = hds_fel_extra(service.getPath())
-				if fel is not None:
-					# furnizorii si canalele noi ale locului: fara setare, un singur rand pe loc (furnizorii: tasta
-					# galbena); cu setarea, randuri sub antetul locului
-					if cu_extra:
-						extra.setdefault(service.getUnsignedData(4) >> 16, [ ]).append((fel, service))
-					continue
-				unsigned_orbpos = service.getUnsignedData(4) >> 16
-				intrari.append((unsigned_orbpos, (unsigned_orbpos, service, self.hdsNumeLoc(service))))
-		iptv = self.hdsAntetIptv()
-		if iptv is not None:
-			intrari.append((HDS_POZ_IPTV, (HDS_POZ_IPTV, iptv, "IPTV")))
-		for poz, antet, nume_loc in self.hdsAnteteLocuri():
-			intrari.append((poz, (poz, antet, nume_loc)))
-		grupe = hds_ordoneaza_sateliti(intrari)
+		if "grupe" not in memo:
+			intrari = [ ]
+			cu_extra = self.hdsFurnizoriNou()
+			extra = { }
+			serviceHandler = eServiceCenter.getInstance()
+			servicelist = serviceHandler.list(ref)
+			if servicelist is not None:
+				while True:
+					service = servicelist.getNext()
+					if not service.valid(): #check if end of list
+						break
+					fel = hds_fel_extra(service.getPath())
+					if fel is not None:
+						# furnizorii si canalele noi ale locului: fara setare, un singur rand pe loc (furnizorii: tasta
+						# galbena); cu setarea, randuri sub antetul locului
+						if cu_extra:
+							extra.setdefault(service.getUnsignedData(4) >> 16, [ ]).append((fel, service))
+						continue
+					unsigned_orbpos = service.getUnsignedData(4) >> 16
+					intrari.append((unsigned_orbpos, (unsigned_orbpos, service, self.hdsNumeLoc(service))))
+			iptv = self.hdsAntetIptv()
+			if iptv is not None:
+				intrari.append((HDS_POZ_IPTV, (HDS_POZ_IPTV, iptv, "IPTV")))
+			for poz, antet, nume_loc in self.hdsAnteteLocuri():
+				intrari.append((poz, (poz, antet, nume_loc)))
+			grupe = hds_ordoneaza_sateliti(intrari)
+			memo.update(grupe=grupe, extra=extra)
+		grupe, extra = memo['grupe'], memo['extra']
+		if numere_gata and ('radio' not in memo or memo.get('radio_vedere') is not self.hdsNumereVedere):
+			memo.update(radio=tuple(self.hdsLocuriNumaiRadio(grupe)), radio_vedere=self.hdsNumereVedere)
+		numai_radio = list(memo.get('radio', ()))
 		self.hdsIntrariSateliti = [(poz, service) for poz, service, nume in grupe]
-		numai_radio = self.hdsLocuriNumaiRadio(grupe)
 		if inchise:
 			# VERDE: lista clasica, toti satelitii inchisi
 			self.hdsDeschise = set()
 		elif canonic:
 			self.hdsDeschise = self.hdsDeschiseCanonic(canal)
-		numere = self.hdsNumerePeLocuri() if grupe else {}
+		numere = self.hdsNumerePeLocuri() if grupe and numere_gata else {}
 		neprinse = hds_pozitii_neprinse([poz for poz, service, nume in grupe if poz != HDS_POZ_IPTV and not hds_e_poz_loc(poz)])
 		# dosarele care sunt buchete (listele retelelor, DVB-T2 / DAB+ din satelit, transponderul de acum) stau in lista
 		# buchetelor (hdsRanduriBuchete); aici numai fara "mai multe buchete", cand lista buchetelor nu exista
@@ -2639,7 +2703,7 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 				numar = None
 			else:
 				canale = self.hdsCanaleLoc(service) if deschis else [ ]
-				numar = len(canale) if deschis else numere.get(poz, 0)
+				numar = len(canale) if deschis else numere.get(poz, 0 if numere_gata else None)
 			service.setName(hds_text_antet(nume, numar, deschis, self.hdsTextNumar, poz in neprinse))
 			self.servicelist.addService(service)
 			randuri_extra = hds_randuri_extra(extra.get(poz, [ ]))
@@ -2683,10 +2747,11 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 		else:
 			# si intoarcerea dintr-un dosar care nu mai sta aici (mutat in lista buchetelor): pe locul canalului
 			self.hdsCursorPeCanal(canal)
-		durata = (time.time() - inceput) * 1000
-		if durata >= 100:
-			print("[ChannelSelection] lista pe sateliti: %d randuri, %d locuri deschise, %.0f ms" % (n,
-				len(self.hdsDeschise), durata))
+		durata = (time.monotonic() - inceput) * 1000
+		self.hdsTimpiSateliti = (durata, (time.thread_time() - cpu_inceput) * 1000, n)
+		if durata >= 25:
+			print("[ChannelSelection] lista pe sateliti: %d randuri, %d locuri deschise, %.1f ms cpu_fir=%.1f ms" % (n,
+				len(self.hdsDeschise), durata, self.hdsTimpiSateliti[1]))
 
 	def hdsFurnizoriNou(self):
 		"""Setarea 'Furnizori și Nou la fiecare satelit' (config.usage.hds_lista_furnizori_nou, oprita din fabrica)."""
@@ -3064,21 +3129,31 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 		return numere
 
 	def hdsCanaleLoc(self, service):
-		"""Canalele unui loc deschis, in ordinea dupa nume a dosarului lui (ca dupa OK pe dosar, inainte), fara serviciile
-		fara nume: lamedb le are de la scanare (semnalul nu le da nume), nucleul le arata „(...)” si le sorteaza ultimele
-		(lib/dvb/db.cpp), deci se cauta numai la coada listei; dintre variantele aceluiasi canal numai cea aratata
-		(Components/ServiceList.hdsFaraVariante)."""
-		try:
-			sc = eServiceCenter.getInstance()
-			lista = sc.list(service)
-			canale = (lista.getContent("R", True) or [ ]) if lista is not None else [ ]
-			while canale and hds_fara_nume(sc, canale[-1]):
-				canale.pop()
-		except Exception as e:
-			print("[ChannelSelection] canalele locului: %s" % e)
-			return [ ]
+		"""Canalele locului, pastrate pana se schimba sursele; variantele raman actualizate."""
+		t0 = time.monotonic()
+		memo = getattr(self, "_hdsSatelitiMemo", None)
+		cheie = service.toCompareString() if hasattr(service, 'toCompareString') else service.toString()
+		canale = memo['canale'].get(cheie) if memo is not None else None
+		if canale is None:
+			try:
+				sc = eServiceCenter.getInstance()
+				lista = sc.list(service)
+				canale = (lista.getContent("R", True) or [ ]) if lista is not None else [ ]
+				while canale and hds_fara_nume(sc, canale[-1]):
+					canale.pop()
+			except Exception as e:
+				print("[ChannelSelection] canalele locului: %s" % e)
+				return [ ]
+			if memo is not None:
+				memo['canale'][cheie] = canale
+		t1 = time.monotonic()
 		fara = getattr(self.servicelist, "hdsFaraVariante", None)
-		return fara(canale) if fara is not None else canale
+		rez = fara(canale) if fara is not None else canale
+		t2 = time.monotonic()
+		if t2 - t0 >= .025:
+			print("[ChannelSelection] canalele locului: %d randuri, citire=%.1f ms variante=%.1f ms" % (
+				len(canale), (t1 - t0) * 1000, (t2 - t1) * 1000))
+		return rez
 
 	def hdsPozCanal(self, canal):
 		"""Locul unui canal DVB din lamedb (namespace >> 16), sau None (dosar, marcaj, flux, post DAB+ / DVB-T2)."""
@@ -3582,6 +3657,9 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 		bouquets = [ ]
 		serviceHandler = eServiceCenter.getInstance()
 		if config.usage.multibouquet.value:
+			if HdsFavorite is not None:
+				randuri = HdsFavorite.buchete_numite(self.bouquet_root.toString())
+				return None if randuri is None else [(n, eServiceReference(r)) for r, n in randuri]
 			list = serviceHandler.list(self.bouquet_root)
 			if list:
 				while True:
@@ -3596,9 +3674,69 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 		else:
 			info = serviceHandler.info(self.bouquet_root)
 			if info:
-				bouquets.append((self.hdsNumeBuchetAfisat(info.getName(self.bouquet_root), self.bouquet_root), self.bouquet_root))
+				if HdsFavorite is not None:
+					r = self.bouquet_root.toString()
+					nume = HdsFavorite.nume_buchet(r, HdsFavorite._nume_brut(r, HdsFavorite._f()))
+					bouquets.append((nume, self.bouquet_root))
+				else:
+					bouquets.append((self.hdsNumeBuchetAfisat(info.getName(self.bouquet_root), self.bouquet_root), self.bouquet_root))
 			return bouquets
 		return None
+
+	def getBouquetListCooperant(self, gata, esuat=None):
+		"""Pregatire anulabila; apelantul pastreaza functia returnata pentru anulare."""
+		if HdsFavorite is None:
+			gata(self.getBouquetList())
+			return lambda: None
+		radacina = self.bouquet_root.toString()
+		multiple = bool(config.usage.multibouquet.value)
+		furnizor = HdsFavorite._f()
+		def referinte():
+			if not multiple:
+				if eServiceCenter.getInstance().info(self.bouquet_root) is None:
+					raise LookupError(radacina)
+				return iter((radacina,))
+			return (r for r in furnizor.referinte(radacina) if HdsFavorite.steaguri(r) & HdsFavorite.DOSAR)
+		pasi = HdsFavorite.pregateste_nume(referinte, F=furnizor, radacina=radacina if multiple else None)
+		ceas = eTimer()
+		activ = [True]
+		def anuleaza():
+			if activ[0]:
+				activ[0] = False
+				ceas.stop()
+				pasi.close()
+				if anuleaza in self.onClose:
+					self.onClose.remove(anuleaza)
+		def pas():
+			if not activ[0]:
+				return
+			if (self.bouquet_root.toString() != radacina or bool(config.usage.multibouquet.value) != multiple or
+					HdsFavorite._f() is not furnizor):
+				anuleaza()
+				return
+			try:
+				next(pasi)
+			except StopIteration as rezultat:
+				anuleaza()
+				gata([(n, eServiceReference(r)) for r, n in rezultat.value])
+				return
+			except LookupError:
+				anuleaza()
+				gata(None if multiple else [])
+				return
+			except Exception as eroare:
+				anuleaza()
+				if esuat is not None:
+					esuat(eroare)
+				else:
+					HdsFavorite._jurnal(eroare)
+					gata(None)
+				return
+			ceas.start(1, True)
+		ceas.callback.append(pas)
+		self.onClose.append(anuleaza)
+		ceas.start(1, True)
+		return anuleaza
 
 	HDS_CIFRE_MS = 1500     # cat se asteapta cifra urmatoare a unui numar de operator in lista retelei
 
@@ -3798,6 +3936,9 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 	def hdsCautareTasta(self):
 		if sens_tasta("channel_list", "text", config=config) == "search_channels":
 			self.hdsCautare()
+		else:
+			from Screens.InfoBar import hdsTeletextSauMesaj
+			hdsTeletextSauMesaj(self)
 		return 1
 
 	def hdsCautare(self, redeschisa=False):
@@ -5083,6 +5224,15 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 		text = self.hdsFavCanal()
 		if text is None:
 			return
+		anuleaza = getattr(self, "hdsFavNumeAnuleaza", None)
+		if anuleaza is not None:
+			anuleaza()
+		def gata(_buchete):
+			if self.hdsFavCanal() == text:
+				self.hdsFavAlegeBuchetGata(text)
+		self.hdsFavNumeAnuleaza = self.getBouquetListCooperant(gata)
+
+	def hdsFavAlegeBuchetGata(self, text):
 		buchete = HdsFavorite.buchete_proprii(self.hdsFavTip())
 		if len(buchete) < 2:
 			self.hdsFavComuta()

@@ -1,0 +1,524 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "dm7080",
+ "generated_by": "pregateste-vendor-dreambox.py + fa-catalog-vendor.py Model; referinta din surse, radacina imaginii nu e citita; fara imagine construita",
+ "bootstrap": {
+  "rootfs_read": false,
+  "manifest_read": false,
+  "pkgdata_read": false,
+  "coverage_required": "fa-catalog-vendor.py --acoperire pe prima constructie reala"
+ },
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [
+  {
+   "package": "tpm-ca",
+   "reason": "compilat de OE din sursa C GPL la revizia fixata de reteta, fara binar precompilat",
+   "files": [
+    "/usr/bin/tpm-ca"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "package": "dreambox-dvb-modules-dm7080",
+   "kind": "dl",
+   "name": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz",
+   "sha256": "382ecc3a42006bd042ccedc89a0c1d8aeb01da759187054d93158d56054a6a7d",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm7080_3.4-4.0-20190502.bb",
+   "sum_name": "dm7080"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm7080-lcd",
+   "kind": "dl",
+   "name": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz",
+   "sha256": "382ecc3a42006bd042ccedc89a0c1d8aeb01da759187054d93158d56054a6a7d",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm7080_3.4-4.0-20190502.bb",
+   "sum_name": "dm7080"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm7080-stb-core",
+   "kind": "dl",
+   "name": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz",
+   "sha256": "382ecc3a42006bd042ccedc89a0c1d8aeb01da759187054d93158d56054a6a7d",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm7080_3.4-4.0-20190502.bb",
+   "sum_name": "dm7080"
+  },
+  {
+   "package": "dreambox-secondstage-dm7080",
+   "kind": "dl",
+   "name": "dreambox-secondstage_14_dm7080.tar.xz",
+   "sha256": "c50354e66d6f247ab533a518b9df42c2067f6711cd210f9e25983233018df016",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-cfe/dreambox-secondstage-dm7080_14.bb",
+   "sum_name": "dm7080"
+  },
+  {
+   "package": "libvc5dream",
+   "kind": "dl",
+   "name": "libvc5dream_1.0.5_mips32el.tar.xz",
+   "sha256": "cb3568a58964e110531619a6012315ad70bb62f095c7ee4a0b2b20cf66b08fff",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-graphics/libvc5dream/libvc5dream_1.0.5.bb",
+   "sum_name": "mips32el"
+  },
+  {
+   "package": "tpmd",
+   "kind": "dl",
+   "name": "tpmd_1.7_mips32el.tar.xz",
+   "sha256": "fa42e5c365b091d75617fa8e0fe47e21c0acc3ca46426f7a1d2bc5e1a58279f2",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/tpmd_1.7.bb",
+   "sum_name": "mips32el"
+  },
+  {
+   "package": "flash-scripts",
+   "kind": "git",
+   "name": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3",
+   "sha256": "02b6069236d7f45d25ad390036b92633d2a46cddde49e1574b5337a4cf0b9bb4",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-recovery/recovery_1.4.bb",
+   "srcrev": "SRCREV fixat in reteta"
+  }
+ ],
+ "packages": {
+  "dreambox-dvb-modules-dm7080": {
+   "source_sha256": "382ecc3a42006bd042ccedc89a0c1d8aeb01da759187054d93158d56054a6a7d",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm7080_3.4-4.0-20190502.bb",
+   "version": "3.4-4.0-20190502-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm7080_3.4-4.0-20190502.bb",
+     "sha256": "28abe24ffaa3f1ee7f7009a796e5c411e4555c09f6d7d4bc22a5d1cbe5939ef8"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "dreambox-dvb-modules-dm7080-lcd": {
+   "source_sha256": "382ecc3a42006bd042ccedc89a0c1d8aeb01da759187054d93158d56054a6a7d",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm7080_3.4-4.0-20190502.bb",
+   "version": "3.4-4.0-20190502-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm7080_3.4-4.0-20190502.bb",
+     "sha256": "28abe24ffaa3f1ee7f7009a796e5c411e4555c09f6d7d4bc22a5d1cbe5939ef8"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "dreambox-dvb-modules-dm7080-stb-core": {
+   "source_sha256": "382ecc3a42006bd042ccedc89a0c1d8aeb01da759187054d93158d56054a6a7d",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm7080_3.4-4.0-20190502.bb",
+   "version": "3.4-4.0-20190502-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm7080_3.4-4.0-20190502.bb",
+     "sha256": "28abe24ffaa3f1ee7f7009a796e5c411e4555c09f6d7d4bc22a5d1cbe5939ef8"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "dreambox-secondstage-dm7080": {
+   "source_sha256": "c50354e66d6f247ab533a518b9df42c2067f6711cd210f9e25983233018df016",
+   "source": "dreambox-secondstage_14_dm7080.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-cfe/dreambox-secondstage-dm7080_14.bb",
+   "version": "14-r7",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-cfe/dreambox-secondstage-dm7080_14.bb",
+     "sha256": "ab5af3717607dae1b7577710e289efb9d6120027f25ab720a2a822a071e6578e"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "flash-scripts": {
+   "source_sha256": "02b6069236d7f45d25ad390036b92633d2a46cddde49e1574b5337a4cf0b9bb4",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-recovery/recovery_1.4.bb",
+   "version": "1.4+git162+81ff8d40+81ff8d40bb-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-recovery/recovery_1.4.bb",
+     "sha256": "1b808805f7d2a0613f09a8226853a34c0def69db1b39ad23f2d6ee99b160e926"
+    }
+   ],
+   "version_source": "gitpkgv: 162 comiteri pana la 81ff8d40bb; <PV>+git<N>+<rev[:7]>0+<rev[:10]>-<PR> (AUTOINC = 0 fara server PR), formula verificata pe manifestele Dreambox Two/One din 07.12.2026 si DM900 din A5; de verificat cu manifestul primei constructii"
+  },
+  "libvc5dream": {
+   "source_sha256": "cb3568a58964e110531619a6012315ad70bb62f095c7ee4a0b2b20cf66b08fff",
+   "source": "libvc5dream_1.0.5_mips32el.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-graphics/libvc5dream/libvc5dream_1.0.5.bb",
+   "version": "1.0.5-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-graphics/libvc5dream/libvc5dream_1.0.5.bb",
+     "sha256": "025c1698b480a88fe9ff1e3d461d2c03db8586796134a81a9610784b0786be9d"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "tpmd": {
+   "source_sha256": "fa42e5c365b091d75617fa8e0fe47e21c0acc3ca46426f7a1d2bc5e1a58279f2",
+   "source": "tpmd_1.7_mips32el.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/tpmd_1.7.bb",
+   "version": "1.7-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/tpmd_1.7.bb",
+     "sha256": "0f12482a0cd3d06725baa44bb485774dcc4478c07007a1a18e551c4663c776cc"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  }
+ },
+ "files": [
+  {
+   "path": "/etc/modules-load.d/10-dreambox-dvb-modules-dm7080.conf",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "do_install:append din dreambox-dvb-modules-dm7080.inc",
+   "algorithm": "sha256",
+   "hash": "3456f7feae3dba2c157dd387b54b05d632a55f3144aa8c880eb6f6f27ea18e24"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/LICENSE",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/LICENSE",
+   "algorithm": "sha256",
+   "hash": "5353b061930b7b1789ba895819447fc144b66ce4d15beef00320798d418bafa4"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/alps_bsbe1.ko",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/alps_bsbe1.ko",
+   "algorithm": "sha256",
+   "hash": "b8216586d417a3df62a05b523c46d4f95a0d365703c59d6a1aded7b6e440b371"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/alps_bsbe1_c01a.ko",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/alps_bsbe1_c01a.ko",
+   "algorithm": "sha256",
+   "hash": "d2773f9c0133fbc90897700f417ee8f4b77fa5a3f2e31d6e2aca638274ecfb66"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/alps_bsbe2.ko",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/alps_bsbe2.ko",
+   "algorithm": "sha256",
+   "hash": "30fbd5485f2fce93146308cbe504e22b32ba5d6bea9fc51100f1355d0dcd367d"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/bcm4501.ko",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/bcm4501.ko",
+   "algorithm": "sha256",
+   "hash": "f711056f186964badfbb56d8aa42ba45a300322d6e52697550397dacf8c80588"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/bcm4506.ko",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/bcm4506.ko",
+   "algorithm": "sha256",
+   "hash": "d3ceebd9ff262deea4b1c5760f20307f3f991a917b1b9b0f40b7f2fb5ceae270"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/bcm7435.ko",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/bcm7435.ko",
+   "algorithm": "sha256",
+   "hash": "3afb4318bf099de5f5f86f6a8f36ea1a33a986424c9de5bc9b680111f3eedd12"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/ble.ko",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/ble.ko",
+   "algorithm": "sha256",
+   "hash": "40864b2c6cbf0a969dc1899a6bdf76216b1c250016d8adaac0617d4bb5df6237"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/cu1216mk3.ko",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/cu1216mk3.ko",
+   "algorithm": "sha256",
+   "hash": "b481c6a537d9001c46fc24227df4d590fa5e94716a0ce202b5ac1e28ee92912c"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/cxd1981.ko",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/cxd1981.ko",
+   "algorithm": "sha256",
+   "hash": "155320d62e47b44094682e54659786cd2481f236de58de6c8caf418dc3cf33b9"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/dreambox_keyboard.ko",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/dreambox_keyboard.ko",
+   "algorithm": "sha256",
+   "hash": "9d43c981c299ac6cb9c9a544aa008444499c1eea16c08a6646751470c2efd255"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/dreambox_rc2.ko",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/dreambox_rc2.ko",
+   "algorithm": "sha256",
+   "hash": "8feb126fb59d38c9ed5586c925b1db5f1c3a23f28771253459ab48adff4033c6"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/fp_hwmon.ko",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/fp_hwmon.ko",
+   "algorithm": "sha256",
+   "hash": "e8a9eef29ac930f7a5347c9ec90abe1f9ea8a4a2a91ae4294bced6e57bba02f8"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/lnb_ctrl.ko",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/lnb_ctrl.ko",
+   "algorithm": "sha256",
+   "hash": "162483a55d4fdcfb86513526f2c4b95cf69adccc4bbec7244663c412b3fc3a33"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/nims/si2166b/si2166b.ko",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/nims/si2166b/si2166b.ko",
+   "algorithm": "sha256",
+   "hash": "cd4bf5514264a81093c660fd4d4e2a79235a85739df62c20adc0d61decfd1c72"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/nims/si2183/si2183.ko",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/nims/si2183/si2183.ko",
+   "algorithm": "sha256",
+   "hash": "75616b8c0d8b99a9d31d67b36eff87129167af3e97bbe9334c5e418cc54b1420"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/tu1216.ko",
+   "package": "dreambox-dvb-modules-dm7080",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/tu1216.ko",
+   "algorithm": "sha256",
+   "hash": "248d1118f60877803dc733ede5a33dd7e7cdd6e5cbfb0cc2ffadc0dca2a0c920"
+  },
+  {
+   "path": "/etc/modules-load.d/02-dreambox-dvb-modules-dm7080-lcd.conf",
+   "package": "dreambox-dvb-modules-dm7080-lcd",
+   "source": "do_install:append din dreambox-dvb-modules-dm7080.inc",
+   "algorithm": "sha256",
+   "hash": "7760101297e2edb96cc0099e83b09ad5bb54b3078ae66cd419f57402f313fa40"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/lcd.ko",
+   "package": "dreambox-dvb-modules-dm7080-lcd",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/lcd.ko",
+   "algorithm": "sha256",
+   "hash": "f6b9863827d4f17a83f895723cf63d7c72627b2eb81230ff1722e9e5685de30d"
+  },
+  {
+   "path": "/etc/modules-load.d/01-dreambox-dvb-modules-dm7080-stb-core.conf",
+   "package": "dreambox-dvb-modules-dm7080-stb-core",
+   "source": "do_install:append din dreambox-dvb-modules-dm7080.inc",
+   "algorithm": "sha256",
+   "hash": "5532863ad3c1904486bc74cd1a203e0f8109bd0428a2a3b1fdc08b14d8c0ebff"
+  },
+  {
+   "path": "/lib/modules/3.4-4.0-dm7080/extra/stb-core.ko",
+   "package": "dreambox-dvb-modules-dm7080-stb-core",
+   "source": "dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080.tar.xz:dreambox-dvb-modules_3.4-4.0-dm7080-20190502_dm7080/lib/modules/3.4-4.0-dm7080/extra/stb-core.ko",
+   "algorithm": "sha256",
+   "hash": "f8b5bd18c26f92ffffbd10d0b1e205418220b174f341db12d48748c00c4ce831"
+  },
+  {
+   "path": "/usr/share/dreambox-secondstage/ssbl.bin",
+   "package": "dreambox-secondstage-dm7080",
+   "source": "dreambox-secondstage_14_dm7080.tar.xz:dreambox-secondstage_14_dm7080/usr/share/dreambox-secondstage/ssbl.bin",
+   "algorithm": "sha256",
+   "hash": "1aa06f00f23d94240bb195a191e9419f608d330f6c0c699b4b0122ab50c9f85b"
+  },
+  {
+   "path": "/usr/sbin/flash-fsbl",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:flash-fsbl",
+   "algorithm": "sha256",
+   "hash": "886d38a67350e45b58c3bb6360f64f4bc64edd816239d8b26a85b59062c948b8"
+  },
+  {
+   "path": "/usr/sbin/flash-kernel",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:flash-kernel",
+   "algorithm": "sha256",
+   "hash": "f4221ae827ecb4b1c8540805caf94750ad3b0147900a19f3344a1b69646a3db3"
+  },
+  {
+   "path": "/usr/sbin/flash-rescue",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:flash-rescue",
+   "algorithm": "sha256",
+   "hash": "8c1a6b7cf7516b1904d8108c947aa45418afa8b144f0852583748e04c7182024"
+  },
+  {
+   "path": "/usr/sbin/flash-ssbl",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:flash-ssbl",
+   "algorithm": "sha256",
+   "hash": "25c1181b9d5aa27b038ca37a87673209074298a6a207c2d469866e03b923d734"
+  },
+  {
+   "path": "/usr/sbin/librecovery",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:librecovery",
+   "algorithm": "sha256",
+   "hash": "e03d96614fa7c793220c3af29e9343859f6636e437cdd90a4b34a6379f29b130"
+  },
+  {
+   "path": "/usr/sbin/readspi",
+   "package": "flash-scripts",
+   "source": "meta-oe-alliance/meta-brands/meta-dream/recipes-recovery/recovery_1.4.bb (ln -s)",
+   "kind": "symlink",
+   "target": "writespi"
+  },
+  {
+   "path": "/usr/sbin/select-boot-source",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:select-boot-source",
+   "algorithm": "sha256",
+   "hash": "c3ede6e893395885d4ca69ea9be122777374313fa8e3cb9b9e005ec200463e59"
+  },
+  {
+   "path": "/usr/sbin/update-autoexec",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:update-autoexec",
+   "algorithm": "sha256",
+   "hash": "18273b122925591a2f892877a698010ac578083b34a5245e685a80b2ce6b18ee"
+  },
+  {
+   "path": "/usr/sbin/update-rescue",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:update-rescue",
+   "algorithm": "sha256",
+   "hash": "b16450e41edec4c62cca35ec7d967cef86f54b0aa214daf18da9fcc43751adbc"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_mips32el.tar.xz:libvc5dream_1.0.5_mips32el/usr/lib/libEGL.so",
+   "kind": "symlink",
+   "target": "libEGL.so.1.0.0"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_mips32el.tar.xz:libvc5dream_1.0.5_mips32el/usr/lib/libEGL.so.1",
+   "kind": "symlink",
+   "target": "libEGL.so.1.0.0"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1.0.0",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_mips32el.tar.xz:libvc5dream_1.0.5_mips32el/usr/lib/libEGL.so.1.0.0",
+   "algorithm": "sha256",
+   "hash": "b0c61cd197f4148b00186ab43a2afdc1f98d8f56f8c1b6c5e94d7cc52fe04433"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_mips32el.tar.xz:libvc5dream_1.0.5_mips32el/usr/lib/libGLESv1_CM.so",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1.0.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_mips32el.tar.xz:libvc5dream_1.0.5_mips32el/usr/lib/libGLESv1_CM.so.1",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1.0.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1.0.1",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_mips32el.tar.xz:libvc5dream_1.0.5_mips32el/usr/lib/libGLESv1_CM.so.1.0.1",
+   "algorithm": "sha256",
+   "hash": "53c075a471d38ca3b80c9c1645cde784d8fb486af8d636c47ae5910ed8477851"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_mips32el.tar.xz:libvc5dream_1.0.5_mips32el/usr/lib/libGLESv2.so",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2.0.0"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_mips32el.tar.xz:libvc5dream_1.0.5_mips32el/usr/lib/libGLESv2.so.2",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2.0.0"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2.0.0",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_mips32el.tar.xz:libvc5dream_1.0.5_mips32el/usr/lib/libGLESv2.so.2.0.0",
+   "algorithm": "sha256",
+   "hash": "336896a8bc4c401ade3f3e2d8eca0d19bcae3b59401f861283f8192abb0d3f7e"
+  },
+  {
+   "path": "/usr/lib/libvc5dream.so",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_mips32el.tar.xz:libvc5dream_1.0.5_mips32el/usr/lib/libvc5dream.so",
+   "kind": "symlink",
+   "target": "libvc5dream.so.1.0.0"
+  },
+  {
+   "path": "/usr/lib/libvc5dream.so.1",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_mips32el.tar.xz:libvc5dream_1.0.5_mips32el/usr/lib/libvc5dream.so.1",
+   "kind": "symlink",
+   "target": "libvc5dream.so.1.0.0"
+  },
+  {
+   "path": "/usr/lib/libvc5dream.so.1.0.0",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_mips32el.tar.xz:libvc5dream_1.0.5_mips32el/usr/lib/libvc5dream.so.1.0.0",
+   "algorithm": "sha256",
+   "hash": "526a497895fb6810311dc0ff185c5f32bccec71f2c1d623be9cacbf6e817e134"
+  },
+  {
+   "path": "/etc/init.d/tpmd",
+   "package": "tpmd",
+   "source": "tpmd_1.7_mips32el.tar.xz:tpmd_1.7_mips32el/etc/init.d/tpmd",
+   "algorithm": "sha256",
+   "hash": "bc27877ac08e9171abb4b104a6a031050e517486bcd6f6b24f1e6a723afb4f0a"
+  },
+  {
+   "path": "/usr/bin/tpmd",
+   "package": "tpmd",
+   "source": "tpmd_1.7_mips32el.tar.xz:tpmd_1.7_mips32el/usr/bin/tpmd",
+   "algorithm": "sha256",
+   "hash": "d0cecb0a523853994a7e447acdbf6981a99d7129006d0803262fdb5749450a62"
+  }
+ ],
+ "compiled": [
+  {
+   "path": "/usr/sbin/to-the-rescue",
+   "package": "flash-scripts",
+   "reason": "compilat de OE (make install din recovery.inc) din sursele C ale producatorului, la revizia fixata",
+   "built_from": [
+    "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:to-the-rescue.c",
+    "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:io.c",
+    "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:io.h",
+    "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:Makefile"
+   ]
+  },
+  {
+   "path": "/usr/sbin/writespi",
+   "package": "flash-scripts",
+   "reason": "compilat de OE (make install din recovery.inc) din sursele C ale producatorului, la revizia fixata",
+   "built_from": [
+    "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:writespi.c",
+    "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:io.c",
+    "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:io.h",
+    "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:Makefile"
+   ]
+  }
+ ]
+}

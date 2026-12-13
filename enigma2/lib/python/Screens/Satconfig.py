@@ -19,6 +19,26 @@ from Screens.ServiceStopScreen import ServiceStopScreen
 from time import mktime, localtime
 from datetime import datetime
 
+
+def hdsPorturiSimple(mod):
+	return {"single": "A", "toneburst_a_b": "AB", "diseqc_a_b": "AB",
+		"diseqc_a_b_c_d": "ABCD"}.get(mod, "")
+
+
+def hdsDateAntenaSimpla(nim):
+	"""Aceeasi configuratie simpla pentru ecran si pagina web, fara conversie LNB."""
+	cfg = nim.config
+	if (not nim.isCompatible("DVB-S") or nim.isFBCLink() or cfg.configMode.value != "simple"
+			or not hdsPorturiSimple(cfg.diseqcMode.value)):
+		return None
+	return {"mod": cfg.diseqcMode.value,
+		"anterior": "|".join([cfg.diseqcMode.value] + [getattr(cfg, "diseqc" + p).value for p in "ABCD"]),
+		"alegeri": [{"valoare": v, "text": d} for v, d in cfg.diseqcMode.choices.choices if hdsPorturiSimple(v)],
+		"porturi": [{"port": p, "valoare": getattr(cfg, "diseqc" + p).value,
+			"alegeri": [{"valoare": v, "text": d} for v, d in getattr(cfg, "diseqc" + p).choices.choices]}
+			for p in "ABCD"]}
+
+
 class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 	def createSimpleSetup(self, list, mode):
 		nim = self.nimConfig
@@ -47,6 +67,12 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 
 	def keyOk(self):
 		cur = self["config"].getCurrent()
+		if cur and cur == getattr(self, "diseqcModeEntry", None):
+			alegeri = self.nimConfig.diseqcMode.choices.choices
+			self.session.openWithCallback(self.hdsAlegeConectarea, ChoiceBox,
+				title=_("Conectarea antenei"), list=[(d, v) for v, d in alegeri],
+				selection=self.nimConfig.diseqcMode.index)
+			return
 		if cur and getattr(cur[1], "hdsLoc", False):
 			# nucleul primeste locul la salvare (run) sau la iesirea fara salvare (hdsLocLaNucleu), nu acum: altfel ar
 			# primi si schimbarile nesalvate de pe ecran
@@ -54,6 +80,11 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 			deschide(self.session, self.hdsLocAles, actualizeaza_sec=False)
 			return
 		self.keySave()
+
+	def hdsAlegeConectarea(self, alegere):
+		if alegere and alegere[1] in self.nimConfig.diseqcMode.choices:
+			self.nimConfig.diseqcMode.value = alegere[1]
+			self.createSetup()
 
 	def hdsLocAles(self, schimbat):
 		if schimbat:
@@ -182,7 +213,8 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 			self.list.append(self.configMode)
 
 			if self.nimConfig.configMode.value == "simple" and not self.nim.isFBCLink():
-				self.diseqcModeEntry = getConfigListEntry(_("Mode"), self.nimConfig.diseqcMode)
+				self.diseqcModeEntry = getConfigListEntry(_("Conectarea antenei"), self.nimConfig.diseqcMode,
+					_("OK: alege un satelit, două porturi A/B, patru porturi A/B/C/D sau motor. VERDE salvează; EXIT renunță."))
 				self.list.append(self.diseqcModeEntry)
 				# HDSatelit (LOC, 14.11.2026, orion_bilo): in modul simplu nucleul foloseste MEREU LNB-ul universal
 				# (NimManager.py, SecConfigure: 9750/10600, prag 11700); randul il arata, doar citit, ca omul sa nu-l
@@ -465,19 +497,18 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 			d.origine = d.valori()
 			self.hdsLocSchimbat = True
 			return True
-		intrebare, propus = L.intrebareDeparte(lat, lon)
-		if intrebare:
-			def raspuns(ales):
-				if ales in ("propus", "scris"):
-					if L.locul() != d.initial:
-						self.session.open(MessageBox, _("Locul antenei s-a schimbat între timp. Închide și redeschide setările tunerului."), MessageBox.TYPE_ERROR)
-						return
-					if scrie(*(propus if ales == "propus" else (lat, lon))):
-						self.keySave()
-			self.session.openWithCallback(raspuns, MessageBox, intrebare, MessageBox.TYPE_YESNO,
-				list=[(_("Da"), "propus"), (_("Nu, păstrează ce am scris"), "scris")])
+		# ANT0712A (cererea: fara intrebari): locul departe de tara, cu o varianta apropiata, nu mai intreaba;
+		# varianta se salveaza singura numai cand e dovedita (HdsLocul.locScris), iar ce s-a facut se spune intr-un rand
+		lat, lon, info = L.locScris(lat, lon)
+		if not scrie(lat, lon):
 			return False
-		return scrie(lat, lon)
+		if info:
+			try:
+				from Tools import Notifications
+				Notifications.AddPopupAcum(self.session, info, MessageBox.TYPE_INFO, 15)
+			except Exception as e:
+				print('[Satconfig] randul locului: %s' % type(e).__name__)
+		return True
 
 	def keySave(self):
 		from Components.NimManager import hdsFbcOcupat
@@ -609,6 +640,8 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		self.slotid = slotid
 		self.nim = nimmanager.nim_slots[slotid]
 		self.nimConfig = self.nim.config
+		self.hdsAntenaInitiala = [(getattr(self.nimConfig, k), getattr(self.nimConfig, k).value)
+			for k in ("diseqcMode", "diseqcA", "diseqcB", "diseqcC", "diseqcD")] if self.nim.isCompatible("DVB-S") else []
 		self.createConfigMode()
 		self.createSetup()
 
@@ -693,7 +726,7 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		self.hdsSchimbaRand(ConfigListScreen.keyRight)
 		
 	def keyCancel(self):
-		if self["config"].isChanged():
+		if self["config"].isChanged() or any(e.value != v for e, v in getattr(self, "hdsAntenaInitiala", [])):
 			self.session.openWithCallback(self.cancelConfirm, MessageBox, _("Really close without saving settings?"))
 		else:
 			self.hdsLocLaNucleu()
@@ -730,6 +763,9 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 			self.createSetup()
 		for x in self["config"].list:
 			x[1].cancel()
+		# Si porturile devenite invizibile dupa schimbarea A/B/C/D inapoi la A/B.
+		for element, valoare in getattr(self, "hdsAntenaInitiala", []):
+			element.value = valoare
 		if self.nim.isCompatible("DVB-S") and not isinstance(
 				self.nimConfig.advanced, ConfigNothing):
 			from Components.NimManager import cancelUnicable

@@ -690,7 +690,9 @@ class Urmaritor(object):
 				parti.append(rezumat)
 			if redare is not None and not (c.get("avans_proc", False) if self.fundal else es.a_avansat):
 				parti.append("pornirea semnalata de player; avansul nu a fost observat")
-		self._rand("AVERT" if motiv_singur or redare is None else "INFO", " | ".join(parti))
+		# evEnd poate anula o pornire in curs. Lipsa confirmarii ramane scrisa,
+		# dar numai EOF/eroarea playerului dovedesc o oprire neceruta.
+		self._rand("AVERT" if motiv_singur else "INFO", " | ".join(parti))
 
 
 # ------------------------------------------------------------------ pe receptor
@@ -726,7 +728,8 @@ def motivPlayer(nav, cod):
 
 
 def pozitieRedare(nav):
-	"""Refoloseste veghea IPTV; releele locale, neurmarite de ea, isi pot spune singure pozitia."""
+	"""Refoloseste veghea IPTV; si fluxurile neurmarite de ea isi pot spune pozitia.
+	Apelata pe firul interfetei inaintea citirilor /proc de fundal."""
 	try:
 		from Components import HdsIptvReconectare as R
 		leg = R._legaturaActiva()
@@ -740,7 +743,7 @@ def pozitieRedare(nav):
 		ref = nav.getCurrentlyPlayingServiceReference()
 		cale = ref.getPath() if ref is not None else ""
 		p = urlsplit(unquote(cale))
-		if p.scheme not in ("http", "https") or p.hostname not in ("127.0.0.1", "localhost", "::1"):
+		if p.scheme not in SCHEME:
 			return None
 		service = nav.getCurrentService()
 		seek = service and service.seek()

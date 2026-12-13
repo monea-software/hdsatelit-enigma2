@@ -36,6 +36,7 @@ import json
 import os
 import posixpath
 import re
+import threading
 import time
 
 TEXT_CCCAM = "NCam și OSCam pot citi CCcam.cfg din dosarul lor de configurare."
@@ -693,6 +694,8 @@ def nume_configurari_web(comm, exe):
 	for n in list(rez):
 		if n.lower() not in rez:
 			rez.append(n.lower())
+	if any(n.lower() == 'novacampro.conf' for n in rez) and 'oscam.conf' not in rez:
+		rez.insert(0, 'oscam.conf')
 	return rez
 
 
@@ -913,6 +916,16 @@ def fara_dvbapi(sistem=None, stari=None):
 	_ = _tr_dvbapi
 	sistem = sistem or SistemAcces()
 	stari = feluri_de_aratat(sistem) if stari is None else stari
+	rez = _fara_dvbapi_date(sistem, stari)
+	for rand in rez:
+		lipsa = rand.pop('lipsa')
+		rand['mesaj'] = (_('Module cannot decrypt: configuration missing in %s.') if lipsa else
+			_('Module cannot decrypt: DVB API is disabled in %s.')) % rand['cale']
+	return rez
+
+
+def _fara_dvbapi_date(sistem, stari):
+	"""Fotografia deciziei; traducerea ramane in parinte, comuna TV/web."""
 	rez = []
 	for st in stari:
 		for e in st.emulatoare:
@@ -944,8 +957,7 @@ def fara_dvbapi(sistem=None, stari=None):
 				continue
 			rez.append({'fel': st.fel, 'sufix': e.sufix, 'cale': cale,
 				'eticheta': eticheta_modul(e), 'tip': 'dvbapi',
-				'mesaj': (_('Module cannot decrypt: configuration missing in %s.') if randuri is None else
-					_('Module cannot decrypt: DVB API is disabled in %s.')) % cale})
+			'lipsa': randuri is None})
 	return rez
 
 
@@ -1072,6 +1084,12 @@ def _loc_acces_local(sistem, script, pids=()):
 	cale = configurare_modul(sistem, list(pids), script) if pids else None
 	if cale and posixpath.basename(cale) in ('oscam.conf', 'ncam.conf'):
 		return posixpath.dirname(cale), posixpath.basename(cale)[:-5]
+	for pid in pids[:PROGRAME_MAXIM]:
+		try:
+			if dosar_configurare_web(sistem.citeste('/proc/%d/cmdline' % pid, 8192).split('\0')[1:]) is not None:
+				return None  # dosarul explicit al procesului nu are configurarea recunoscuta
+		except (OSError, ValueError):
+			pass
 	try:
 		text = sistem.citeste(script, SCRIPT_CONFIG_MAXIM)
 	except (OSError, ValueError):
@@ -1083,23 +1101,27 @@ def _loc_acces_local(sistem, script, pids=()):
 		nume = posixpath.basename(valori.get('CONF', ''))[:-5]
 		if nume not in ('oscam', 'ncam'):
 			nume = 'ncam' if 'ncam' in script.lower() else 'oscam'
-		if re.search(r'(?i)(?:oscam|ncam)', script + '\n' + text) and \
+		if re.search(r'(?i)(?:oscam|ncam|novacampro)', script + '\n' + text) and \
 				os.path.isfile(sistem.cale(posixpath.join(dosar, nume + '.conf'))):
 			return dosar, nume
 	return None
 
 
-def pregateste_acces_local(sistem, script):
+def pregateste_acces_local(sistem, script, pids=(), numai_profil=False, valideaza=None):
 	"""Aceeasi potrivire ca la pornirea din rc; pe firul de lucru, inainte de script."""
-	loc = _loc_acces_local(sistem, script)
+	loc = _loc_acces_local(sistem, script, pids)
 	if loc is None:
 		return
 	m = _modul_pregatire('HdsAccesLocal')
-	# Grupurile raman comune familiei. Protocolul se potriveste numai celor trei
-	# module cunoscute: variantele vechi si programele proprii isi pastreaza protocolul.
 	sufix = posixpath.basename(script).split('.', 1)[-1].lower()
-	rez = m.potriveste(sistem.cale(loc[0]), loc[1], sistem.radacina.rstrip('/\\'),
-		nativ=sufix in ('oscam', 'oscam-emu', 'ncam'))
+	# Modulele cu format propriu si revalidarea dupa actualizare nu trec prin
+	# potrivirea istorica a conturilor. Aceasta ramane disponibila modulelor standard.
+	nativ = sufix in ('oscam', 'oscam-emu', 'ncam', 'novacampro')
+	if numai_profil or sufix == 'novacampro':
+		rez = m.potriveste_profil(sistem.cale(loc[0]), loc[1], sistem.radacina.rstrip('/\\'),
+			nativ=nativ, valideaza=valideaza)
+	else:
+		rez = m.potriveste(sistem.cale(loc[0]), loc[1], sistem.radacina.rstrip('/\\'), nativ=nativ)
 	_ACCES_LOCAL_REZULTATE[(sistem.radacina, loc[0])] = rez
 	if rez:
 		_jurnal(m.text(rez))
@@ -1107,12 +1129,12 @@ def pregateste_acces_local(sistem, script):
 
 
 def semn_acces_local(sistem, loc):
-	"""Numai marimea si data celor trei fisiere, pentru importurile facute cu modulul pornit."""
+	"""Numai stat, fara continut. Vede si inlocuiri care pastreaza marimea si mtime."""
 	rez = []
 	for ext in ('conf', 'user', 'server'):
 		try:
 			s = os.stat(sistem.cale(posixpath.join(loc[0], loc[1] + '.' + ext)))
-			rez.append((s.st_mtime_ns, s.st_size))
+			rez.append((s.st_dev, s.st_ino, s.st_ctime_ns, s.st_mtime_ns, s.st_size))
 		except OSError:
 			rez.append(None)
 	return tuple(rez)
@@ -1120,24 +1142,62 @@ def semn_acces_local(sistem, loc):
 
 def rand_acces_local(sistem, emulator, traduce=lambda x: x):
 	"""Numai raportul fara date private. Folosit pe firul citirii ecranului si al paginii web."""
+	rez = _stare_acces_local(sistem, emulator)
+	return _modul_pregatire('HdsAccesLocal').text(rez, traduce) if rez else ''
+
+
+def _stare_acces_local(sistem, emulator):
+	"""Datele raportului, fara traducatorul/ecranul trimis in procesul cititor."""
 	loc = _loc_acces_local(sistem, emulator.cale, emulator.pids)
 	if loc is None:
-		return ''
+		return None
 	m = _modul_pregatire('HdsAccesLocal')
 	rez = _ACCES_LOCAL_REZULTATE.get((sistem.radacina, loc[0]))
 	if not rez or not rez.get('eroare'):
-		rez = m.citeste_stare(sistem.cale(loc[0]), sistem.radacina.rstrip('/\\'))
-	return m.text(rez, traduce)
+		rez = _citeste_stare_acces_local(sistem, loc)
+	return rez
 
 
-def argv_pregatit(sistem, fel, sufix, cuvant):
+def _citeste_stare_acces_local(sistem, loc):
+	return _modul_pregatire('HdsAccesLocal').citeste_stare(sistem.cale(loc[0]), sistem.radacina.rstrip('/\\'))
+
+
+def argv_pregatit(sistem, fel, sufix, cuvant, numai_profil=False, valideaza=None):
 	argv = argv_script(sistem, fel, sufix, cuvant)
 	if argv and cuvant in ('start', 'restart'):
 		try:
-			pregateste_acces_local(sistem, DOSAR_SCRIPTURI + '/' + fel + '.' + sufix)
+			pids = ()
+			if numai_profil or sufix.lower() == 'novacampro':
+				e = citeste(sistem, fel).emulator(sufix)
+				pids = e.pids if e is not None else ()
+			rez = pregateste_acces_local(sistem, DOSAR_SCRIPTURI + '/' + fel + '.' + sufix,
+				pids=pids, numai_profil=numai_profil, valideaza=valideaza)
+			if (numai_profil or sufix.lower() == 'novacampro') and rez and (rez.get('eroare') or rez.get('anulat')):
+				return None
 		except Exception:
+			if numai_profil or sufix.lower() == 'novacampro':
+				return None
 			_jurnal('Potrivirea accesului local nu a terminat; modulul porneste cu fisierele existente.')
 	return argv
+
+
+def _ales_pentru_profil(sistem, fel, sufix):
+	"""O singura legatura si marcajul Stop. Nu scaneaza procese pe firul GUI."""
+	while type(sistem) is SistemCuMemorie:
+		sistem = sistem._sistem
+	try:
+		return sistem.legatura(DOSAR_SCRIPTURI + '/' + fel) in (
+			fel + '.' + sufix, DOSAR_SCRIPTURI + '/' + fel + '.' + sufix) and not oprit_de_om(sistem, fel)
+	except (OSError, ValueError):
+		return False
+
+
+def _semn_alegere_profil(sistem, fel):
+	try:
+		s = os.lstat(sistem.cale(DOSAR_SCRIPTURI + '/' + fel))
+		return s.st_dev, s.st_ino, s.st_ctime_ns, s.st_mtime_ns
+	except OSError:
+		return None
 
 
 def _are_global(randuri):
@@ -1489,7 +1549,8 @@ class Operatie(object):
 	`dupa_interfata` revalideaza alegerea absenta si oprirea voita in aceasta citire proaspata."""
 
 	def __init__(self, cerere, fel=None, sufix=None, sistem=None, executor=None, temporizator=None,
-			la_pas=None, la_final=None, limita=LIMITA_SCRIPT, verificari=VERIFICARI, cititor=None, dupa_interfata=False):
+			la_pas=None, la_final=None, limita=LIMITA_SCRIPT, verificari=VERIFICARI, cititor=None, dupa_interfata=False,
+			dupa_configurare=False):
 		sistem = sistem or SistemAcces()
 		lista = feluri(sistem)
 		if fel is None and lista:
@@ -1500,6 +1561,9 @@ class Operatie(object):
 		self.fel = fel
 		self.sufix = sufix
 		self.dupa_interfata = bool(dupa_interfata and cerere == 'porneste')
+		self.dupa_configurare = bool(dupa_configurare and cerere == 'reporneste')
+		self._generatie_profil = generatie()
+		self._alegere_profil = _semn_alegere_profil(sistem, fel) if self.dupa_configurare else None
 		self._admis_dupa_interfata = True
 		self.sistem = sistem
 		self.executor = executor or Executor()
@@ -1616,6 +1680,10 @@ class Operatie(object):
 			self._termina(True, 'stare_schimbata')
 			return False
 		ales = st.ales_emulator()
+		if self.dupa_configurare and (ales is None or ales.sufix != self.sufix or not ales.pids or
+				not self._profil_inca_ales()):
+			self._termina(True, 'stare_schimbata')
+			return False
 		if self.cerere in ('alege', 'porneste') and self.sufix not in (None, '', SUFIX_GOL):
 			tinta = st.emulator(self.sufix)
 			if tinta is None:
@@ -1730,11 +1798,19 @@ class Operatie(object):
 			return
 		fel = self.fel
 		cuvant = 'start' if fel_pas == 'leaga' else actiune
+		if self.dupa_configurare:
+			self._pe_fir(lambda s: argv_pregatit(s, fel, sufix, cuvant, numai_profil=True,
+				valideaza=self._profil_inca_ales),
+				lambda argv: self._fa_pasul(fel_pas, sufix, actiune, argv), sufix)
+			return
 		self._pe_fir(lambda s: argv_pregatit(s, fel, sufix, cuvant) if fel_pas == 'script' else argv_script(s, fel, sufix, cuvant),
 			lambda argv: self._fa_pasul(fel_pas, sufix, actiune, argv), sufix)
 
 	def _fa_pasul(self, fel_pas, sufix, actiune, argv):
 		"""Pe firul enigma2: legatura sau scriptul pasului; `argv` = argv_script citit chiar inainte (None: nu e bun de pornit)."""
+		if self.dupa_configurare and not self._profil_inca_ales():
+			self._termina(True, 'stare_schimbata')
+			return
 		if fel_pas == 'leaga':
 			if sufix != SUFIX_GOL and argv is None:
 				# scriptul nou a disparut intre timp: legatura nu se muta spre un script care nu mai e
@@ -1768,6 +1844,12 @@ class Operatie(object):
 		if not self.executor.porneste(argv, lambda cod, iesire: self._script_gata(pas, cod, iesire)):
 			self._opreste_ceasul()
 			self._termina(False, 'nu_s_a_oprit' if actiune == 'stop' else 'nu_a_pornit', nume=sufix)
+
+	def _profil_inca_ales(self):
+		return not self.gata and self._generatie_profil == generatie() and \
+			self._alegere_profil == _semn_alegere_profil(self.sistem, self.fel) and \
+			_ales_pentru_profil(self.sistem, self.fel, self.sufix) and \
+			self._alegere_profil == _semn_alegere_profil(self.sistem, self.fel)
 
 	def _script_gata(self, pas, cod, iesire):
 		if self.gata or pas is not self._pas:
@@ -2009,6 +2091,78 @@ def citire_pe_fir(sistem):
 	return getattr(sistem, 'radacina', '/') in ('/', '')
 
 
+def porniri_panou(sistem=None):
+	"""Identitatea modulelor si varsta celui mai recent proces. Numai citire, pe firul cautarii.
+	PID + starttime evita confundarea unui PID refolosit. Varsta vine din uptime, nu din ora calendaristica."""
+	sistem = sistem or SistemAcces()
+	stari = feluri_de_aratat(sistem, pregateste=False)
+	grupuri = [(st.fel, st.ales, e.sufix, e.pids) for st in stari for e in st.emulatoare if e.pids]
+	grupuri += [('', '', a['cale'], a['pids']) for a in pornite_de_alt_program(sistem, stari)]
+	try:
+		uptime = float(sistem.citeste('/proc/uptime', 128).split()[0])
+		hz = os.sysconf('SC_CLK_TCK')
+	except (OSError, ValueError, IndexError, AttributeError):
+		uptime, hz = None, 100
+	semne, varste = [], []
+	for fel, ales, sufix, pids in grupuri:
+		for pid in pids:
+			try:
+				stat = sistem.citeste('/proc/%d/stat' % pid, 4096)
+				campuri = stat[stat.rindex(')') + 1:].split()
+				if campuri[0] in ('Z', 'X'):
+					continue
+				start = int(campuri[19])  # campul 22, dupa pid si (comm)
+				exe = sistem.legatura('/proc/%d/exe' % pid)
+			except (OSError, ValueError, IndexError):
+				# Identitate necunoscuta: nu presupunem ca procesul tocmai a pornit.
+				start, exe = None, ''
+			semne.append((fel, ales, sufix, pid, start, exe))
+			if start is not None and uptime is not None and hz > 0:
+				varsta = uptime - start / float(hz)
+				if varsta >= 0:
+					varste.append(varsta)
+	return tuple(sorted(semne)), min(varste) if varste else None
+
+
+def cauta_panou(sistem=None):
+	"""Cautarea HTTP reala si identitatile de dinainte/dupa, fara pregatire sau repornire de modul."""
+	sistem = sistem or SistemAcces()
+	C = _modul_pregatire('HdsInterfeteCam')
+	inainte, _varsta = porniri_panou(sistem)
+	g = generatie()
+	rez = dict(C.cauta(sistem=sistem))
+	dupa, varsta = porniri_panou(sistem)
+	rez['panou_procese'] = dupa
+	rez['panou_recent'] = varsta is not None and varsta < 20
+	rez['panou_schimbat'] = inainte != dupa or g != generatie()
+	return rez
+
+
+class CautarePanou(object):
+	"""Lucrator fara callback spre ecran. Inchiderea arunca obiectul; firul termina numai citirile locale."""
+
+	def __init__(self):
+		import threading
+		self.rezultat = None
+		self._gata = threading.Event()
+		t = threading.Thread(target=self._lucreaza, name='HdsPanouCam')
+		t.daemon = True
+		t.start()
+
+	@property
+	def gata(self):
+		return self._gata.is_set()
+
+	def _lucreaza(self):
+		try:
+			self.rezultat = cauta_panou()
+		except Exception as e:
+			_jurnal('cautarea panoului: %s' % type(e).__name__)
+			self.rezultat = {'result': False, 'cam_uri': []}
+		finally:
+			self._gata.set()
+
+
 class CitirePeFir(object):
 	"""porneste(lucru, la_sfarsit): lucru() pe un fir separat; la_sfarsit(rezultat, eroare) vine pe firul enigma2, dintr-un
 	eTimer care se uita la PAS_MS. Una singura odata: cat merge, porneste() intoarce False. opreste() (ecranul se inchide):
@@ -2027,14 +2181,21 @@ class CitirePeFir(object):
 	def porneste(self, lucru, la_sfarsit):
 		if self._lucru is not None:
 			return False
-		stare = {'la_sfarsit': la_sfarsit}
+		stare = {'la_sfarsit': la_sfarsit, 'generatie': generatie()}
 
 		def ruleaza():
+			# Closure-ul ramane in parinte, inclusiv scrierile si gardele lui.
+			# Numai citirile din tabela inchisa pot trece prin pipe.
+			anterior = getattr(_CONTEXT_CITIRI, 'stare', None)
+			_CONTEXT_CITIRI.stare = {'activ': self._fir is None, 'generatie': stare['generatie'], 'oprit': stare.get('oprit', False)}
+			stare['context'] = _CONTEXT_CITIRI.stare
 			try:
 				stare['rezultat'] = lucru()
 			except Exception as e:
 				stare['eroare'] = e
-			stare['gata'] = True
+			finally:
+				_CONTEXT_CITIRI.stare = anterior
+				stare['gata'] = True
 
 		if self._ceas is None:
 			fabrica = self._fabrica_ceas
@@ -2066,6 +2227,11 @@ class CitirePeFir(object):
 		stare['la_sfarsit'](stare.get('rezultat'), stare.get('eroare'))
 
 	def opreste(self):
+		stare = self._lucru
+		if stare is not None:
+			stare['oprit'] = True
+			if stare.get('context') is not None:
+				stare['context']['oprit'] = True
 		self._lucru = None
 		if self._ceas is not None:
 			self._ceas.stop()
@@ -2903,3 +3069,76 @@ def sloturi_ci(ui=None, interfete=None):
 		except Exception:
 			continue
 	return rez
+
+
+# ------------------------------------------------ citirile pure din lucrator
+_COPIL_CITIRI = False
+_CONTEXT_CITIRI = threading.local()
+_CITIRI_LOCALE = {}
+_METODE_DISC = {n: getattr(Sistem, n) for n in ('cale', 'listeaza', 'legatura', 'citeste', 'exista', 'executabil', 'tinta')}
+
+
+def diagnostic_nepornit(sistem, fel, sufix):
+	"""Numai diagnosticul ELF/date. Instalarea si textele raman la apelant.
+	Punte pentru integrarea serializata a apelantului din afara acestui fisier."""
+	return _modul_pregatire('HdsModulNepornit').diagnostic(sistem, fel, sufix)
+
+
+def _sistem_serializabil(sistem):
+	"""Numai cititorul pe disc nemodificat. Fixturele si sistemele cu efecte proprii
+	isi pastreaza identitatea, metodele si executia in parinte."""
+	while type(sistem) is SistemCuMemorie:
+		if set(sistem.__dict__) != {'_sistem', '_tinute', 'radacina', 'pid_propriu'}:
+			return False
+		sistem = sistem._sistem
+	return type(sistem) in (Sistem, SistemAcces) and set(sistem.__dict__) == {'radacina', 'pid_propriu'} and \
+		all(getattr(type(sistem), n) is f for n, f in _METODE_DISC.items())
+
+
+def _separa_citirea(nume, functie):
+	from functools import wraps
+
+	@wraps(functie)
+	def citire(sistem=None, *argumente, **optiuni):
+		context = getattr(_CONTEXT_CITIRI, 'stare', None)
+		if _COPIL_CITIRI or os.name != 'posix' or not context or not context['activ']:
+			return functie(sistem, *argumente, **optiuni)
+		sistem = sistem or SistemAcces()
+		if not _sistem_serializabil(sistem):
+			return functie(sistem, *argumente, **optiuni)
+		# Pregatirea implicita poate scrie/adapta scripturi. Ramane in parinte;
+		# apelurile pure din interior trec individual prin aceasta punte.
+		if nume == 'feluri_de_aratat' and (argumente[0] if argumente else optiuni.get('pregateste', True)) is not False:
+			return functie(sistem, *argumente, **optiuni)
+		if nume in ('interfete_web', 'fara_panou_web', 'dosare_configurare', 'pornite_de_alt_program') and \
+				(argumente[0] if argumente else optiuni.get('stari')) is None:
+			return functie(sistem, *argumente, **optiuni)
+		if context['oprit']:
+			raise RuntimeError('Citire anulata')
+		from Tools import HdsModuleProces as P
+		try:
+			date = P.impacheteaza((argumente, optiuni))
+		except TypeError:
+			# Compatibilitate pentru un argument neserializabil, niciodata pickle.
+			return functie(sistem, *argumente, **optiuni)
+		rez = P._proces.cere(dict(citire=nume, radacina=os.path.abspath(sistem.radacina),
+			pid=sistem.pid_propriu, generatie=context['generatie'], argumente=date))
+		if context['oprit']:
+			raise RuntimeError('Citire anulata')
+		if context['generatie'] != generatie():
+			raise RuntimeError('Fotografia modulelor a fost invalidata')
+		context['fotografie'] = {k: rez[k] for k in ('versiune', 'numar', 'generatie', 'pid', 'nice', 'perete_s', 'cpu_s')}
+		return P.despacheteaza(rez['date'])
+	return citire
+
+
+for _nume_citire in (
+	'feluri', 'citeste_scripturi', 'scripturile', 'citeste', 'memorie',
+	'feluri_de_aratat', 'pornite_de_alt_program', 'alt_program_pornit',
+	'interfete_web', 'fara_panou_web', 'dosare_configurare',
+	'configurare_modul', '_loc_acces_local', '_citeste_stare_acces_local',
+	'citeste_proces', 'inode_decriptare', 'diagnostic_nepornit', '_fara_dvbapi_date',
+):
+	_CITIRI_LOCALE[_nume_citire] = globals()[_nume_citire]
+	globals()[_nume_citire] = _separa_citirea(_nume_citire, globals()[_nume_citire])
+del _nume_citire

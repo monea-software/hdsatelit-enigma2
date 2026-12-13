@@ -227,6 +227,7 @@ def _raporteazaAltPython(categorie, nume, exc):
 # importa numai dupa importul unuia din ele, deci fara ele nu se incarca nimic in plus
 _CU_ADAPTARE = frozenset((("Extensions", "setupGlass17"), ("Extensions", "s4aUpdater"),
 	("Extensions", "E2iPTVLab"),
+	("Extensions", "freearhey"),
 	("Extensions", "m3u_services_converter"), ("Extensions", "vavoo"),
 	("Extensions", "Mizou1984Store"), ("Extensions", "TiviMateE2"),
 	("Extensions", "Filmon"), ("Extensions", "WeatherPlugin"), ("Extensions", "mmPicons"),
@@ -283,11 +284,17 @@ def _instaleazaPyo():
 	class Cautator:
 		hdsPyo = True
 
+		def invalidate_caches(self):
+			machinery.PathFinder.invalidate_caches()
+
+		def find_distributions(self, context=None):
+			return machinery.PathFinder.find_distributions(context)
+
 		def find_spec(self, fullname, path=None, target=None):
-			if not fullname.startswith("Plugins.") or path is None:
-				return None
+			# Locul cautatorului standard este pastrat, cu o singura consultare.
 			existent = machinery.PathFinder.find_spec(fullname, path, target)
-			if existent is not None and existent.loader is not None:
+			if (not fullname.startswith("Plugins.") or path is None
+					or (existent is not None and existent.loader is not None)):
 				return existent
 			nume = fullname.rsplit(".", 1)[-1]
 			for dosar in path:
@@ -297,10 +304,14 @@ def _instaleazaPyo():
 						loader = machinery.SourcelessFileLoader(fullname, cale)
 						return util.spec_from_file_location(fullname, cale, loader=loader,
 							submodule_search_locations=[os_path.dirname(cale)] if pachet else None)
-			return None
+			return existent
 
-	pozitie = meta_path.index(machinery.PathFinder) if machinery.PathFinder in meta_path else len(meta_path)
-	meta_path.insert(pozitie, Cautator())
+	# Fisierele standard din TOATE directoarele au prioritate fata de .pyo,
+	# inclusiv cand bytecode-ul se afla intr-un director anterior din __path__.
+	if machinery.PathFinder in meta_path:
+		meta_path[meta_path.index(machinery.PathFinder)] = Cautator()
+	else:
+		meta_path.append(Cautator())
 
 
 def _alternativaPlugin(categorie, nume, path, exc):
@@ -338,7 +349,7 @@ def _importaPlugin(categorie, nume, path, _compat=True):
 	Python2Netradus (mesajul pentru om); altfel exceptia primului import."""
 	_instaleazaPyo()
 	modul = ".".join(["Plugins", categorie, nume, "plugin"])
-	if _compat and categorie == "Extensions" and nume in ("s4aUpdater", "IPaudioPro", "TiviMateE2", "NGsetting", "MovieBrowser"):
+	if _compat and categorie == "Extensions" and nume in ("s4aUpdater", "IPaudioPro", "TiviMateE2", "NGsetting", "MovieBrowser", "JediEPGXtream"):
 		from Components.HdsAdaptariPluginuri import importaCompatibil
 		return importaCompatibil(categorie, nume, lambda: _importaPlugin(categorie, nume, path, False), path=path)
 	try:
@@ -464,6 +475,7 @@ class PluginComponent:
 		self._incompatibileAnuntate = set()
 		self.fisiereImagineLipsa = []
 		self._verificareFisiereImagine = False
+		self._generatieFisiereImagine = 0
 		try:
 			from Components.HdsCodPlugin import RegistruCodPlugin
 			self._codIncarcat = RegistruCodPlugin()
@@ -476,16 +488,26 @@ class PluginComponent:
 		self.prefix = prefix
 
 	def _verificaFisiereImagine(self):
+		self._generatieFisiereImagine += 1
 		if self._verificareFisiereImagine:
 			return
 		try:
 			from twisted.internet import reactor
 		except ImportError:
 			return
-		self._verificareFisiereImagine = True
+		generatie = self._generatieFisiereImagine
+		cerere = object()
+		self._verificareFisiereImagine = cerere
 
 		def gata(rez):
+			# Un callback repetat nu poate elibera lucratorul generatiei noi.
+			if self._verificareFisiereImagine is not cerere:
+				return
 			self._verificareFisiereImagine = False
+			if generatie != self._generatieFisiereImagine:
+				# O singura recitire, pentru ultima cerere, oricate s-au adunat.
+				self._verificaFisiereImagine()
+				return
 			if rez is None:
 				return
 			vechi = set(self.fisiereImagineLipsa)
@@ -512,8 +534,12 @@ class PluginComponent:
 			except Exception as exc:
 				print('[PluginComponent] poarta pornirii:', type(exc).__name__)
 			try:
-				from Components.HdsPluginuriImagine import verificaFisiereImagine
-				rez = verificaFisiereImagine()
+				from Components.HdsPluginuriImagine import verificaFisiereImagine, CooperareInventar, VerificareDepasita
+				try:
+					rez = verificaFisiereImagine(cooperare=CooperareInventar(
+						lambda: generatie == self._generatieFisiereImagine))
+				except VerificareDepasita:
+					rez = None
 			except Exception as exc:
 				print('[PluginComponent] verificarea fisierelor imaginii:', type(exc).__name__)
 				rez = None
@@ -621,6 +647,8 @@ class PluginComponent:
 
 	def readPluginList(self, directory):
 		"""enumerates plugins"""
+		# Invalideaza inaintea importurilor, inclusiv daca recitirea esueaza.
+		self._generatieFisiereImagine += 1
 		# HDSatelit: the known heavy steps of some plugins (JediMakerXtream, Bouquet Maker Xtream) run on a worker
 		# thread; the hook is in place before any plugin module is imported (Components/HdsFirPluginuri.py)
 		try:

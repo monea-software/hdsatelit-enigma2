@@ -120,6 +120,17 @@ def _cheieDinImagine():
 		return False
 
 
+def _punteSubsSupport(cale):
+	"""SSP0912A: dupa o scriere reusita pe calea reala, cheile ajung si in setarile SubsSupport (daca e instalat)."""
+	if cale != CALE:
+		return
+	try:
+		from . import punte_subssupport
+		punte_subssupport.sincronizeaza()
+	except Exception:
+		pass
+
+
 class Conturi(object):
 	"""Citirea si scrierea fisierului; `identitate` si `cale` se pot schimba (probele)."""
 
@@ -170,6 +181,7 @@ class Conturi(object):
 			finally:
 				os.close(fd)
 			os.replace(nou, self.cale)
+			_punteSubsSupport(self.cale)
 			return True
 		except (OSError, IOError) as e:
 			print("[HdsSubtitrariInternet] conturile nu s-au scris: %s" % (e.strerror or e.__class__.__name__))

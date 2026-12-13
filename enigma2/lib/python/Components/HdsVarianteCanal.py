@@ -28,13 +28,12 @@ Grupele se fac din textul lamedb (citire usoara: numai randurile serviciilor si 
 semnatura fisierului (data in nanosecunde, marimea, inode-ul). Nimic din enigma2 la incarcare: probele de pe PC il
 incarca direct.
 
-Citirea grupelor PE UN FIR (VAR, 0.7.7, asistenta 888733: cu 22 400 de servicii citirea tinea firul interfetei 2,6 s la
-prima deschidere a listei de canale dupa fiecare pornire a interfetei si dupa fiecare scriere a lamedb, care se scrie si
-la intrarea in standby): porneste(), chemat o data din mytest.py, porneste un fir care cheama variante() la
-INTARZIERE_FIR_S dupa pornire si apoi la fiecare PAS_FIR_S (un os.stat; citirea numai cand lamedb s-a schimbat). Lista
-deschisa dupa aceea gaseste grupele gata. variante() e sigura pe fire: memoria e un singur tuplu (semnatura, grupele)
-schimbat dintr-o data, iar citirea se face sub _LACAT, deci cine vine in timpul citirii altui fir asteapta rezultatul
-(lacatul elibereaza lacatul Python) si nu citeste a doua oara. Lista arata exact ce arata si inainte."""
+Pregatirea grupelor foloseste un interpretor persistent cu prioritate mica. Firul parinte
+primeste blocuri marginite si publica numai fotografia completa, cu sursa revalidata.
+GUI nu asteapta lacatul parserului: foloseste fotografia sursei sau VarianteInLucru.
+Numerele complete si filtrate apartin aceleiasi fotografii. Alegerile si notele raman
+in parinte; schimbarea lor nu cere recitirea bazei neutre de preferinte.
+"""
 from __future__ import absolute_import, unicode_literals
 
 import json
@@ -63,7 +62,7 @@ MAX_ALESE = 400
 # Firul pregateste imediat numerele si grupele; reciteste numai dupa schimbarea lamedb.
 INTARZIERE_FIR_S = 0.0
 PAS_FIR_S = 1.0
-_NUMERE = (None, {"tv": {}, "radio": {}})
+_NUMERE = (None, {"tv": {}, "radio": {}}, {"tv": {}, "radio": {}})
 
 
 def _cedeaza(numar):
@@ -123,7 +122,11 @@ def numere_pregatite(tip):
 	poate fi deschisa intre pornirea lui si sfarsitul primei citiri; {} de atunci ar fi aratat antetele fara numar."""
 	if _FIR["semn"] is None or _NUMERE[0] is None:
 		return None
-	return _NUMERE[1][tip]
+	sem, v = _MEMORIE["t"]
+	if _proces_separat() and (v is None or sem != _CERERE["t"][2]):
+		return None
+	n = getattr(v, '_numere', _NUMERE)
+	return n[2 if toateVariantele() else 1][tip]
 
 
 # tipurile cu imagine HD dupa EN 300 468 (MPEG-2 HD, H.264 HD, H.265, H.265 UHD)
@@ -454,9 +457,11 @@ class Variante(object):
 		self.stiute = stiute or (lambda: frozenset())
 		self.pe_ref = {}
 		self.pe_cheie = {}
-		for numar, (g, lista) in enumerate(grupe.items(), 1):
-			_cedeaza(numar)
+		numar = 0
+		for g, lista in grupe.items():
 			for v in lista:
+				numar += 1
+				_cedeaza(numar)
 				self.pe_ref[v.ref] = g
 				self.pe_cheie[v.cheie] = g
 		self._ordini = {}
@@ -468,14 +473,17 @@ class Variante(object):
 		merge = bool(n and n[0] > n[1]) or (v.cheie in stiute and not cazut)
 		return (cazut, v.cheie != ales, v.criptat, not merge, not v.furnizor, not v.hd, v.frecv, v.sid)
 
-	def ordine(self, g):
+	def _contextOrdine(self):
+		stiute = self.stiute()
+		note = _noteRezerva()
+		return stiute, note, (self.stare.versiune, id(stiute), note)
+
+	def ordine(self, g, _context=None):
 		"""Variantele grupei, prima cea aratata."""
 		lista = self.grupe.get(g)
 		if not lista:
 			return []
-		stiute = self.stiute()
-		note = _noteRezerva()
-		versiune = (self.stare.versiune, id(stiute), note)
+		stiute, note, versiune = self._contextOrdine() if _context is None else _context
 		if versiune != self._versiune:
 			self._ordini = {}
 			self._versiune = versiune
@@ -518,12 +526,17 @@ class Variante(object):
 			if g is not None:
 				pe_grupa.setdefault(g, []).append(s)
 		rez = {}
+		context = None
 		for g, l in pe_grupa.items():
 			if len(l) < 2:
 				continue
 			prezente = set(l)
 			cap = None
-			for v in self.ordine(g):
+			# Aceeasi fotografie pentru intreaga lista, nu cate o citire a bazei si
+			# a setarilor pentru fiecare grupa a aceluiasi apel.
+			if context is None:
+				context = self._contextOrdine()
+			for v in self.ordine(g, _context=context):
 				if v.ref in prezente:
 					cap = v.ref
 					break
@@ -617,10 +630,13 @@ def text_varianta(v, acum=False):
 
 # (semnatura lamedb, Variante): un singur tuplu, schimbat dintr-o data (firul grupelor si interfata il citesc fara lacat)
 _MEMORIE = {"t": (None, None)}
-# o singura citire a grupelor odata; cine vine in timpul ei asteapta (acquire elibereaza lacatul Python) si ia rezultatul
+# Numai lucratorii se serializeaza aici; GUI nu ia niciodata lacatul in modul separat.
 _LACAT = threading.Lock()
+# Numai schimbari de tupluri, fara I/O, parser, callback sau asteptarea copilului.
+_PUBLICARE = threading.Lock()
 # firul grupelor: "semn" e al firului care merge acum (opreste() il sterge, firul iese la urmatoarea trezire)
 _FIR = {"semn": None, "eroare": None, "sem_gresit": None}
+_CERERE = {"t": (0, None, None)}
 _STARE = []
 _STIUTE = {"cheie": None, "set": frozenset()}
 
@@ -651,7 +667,7 @@ def _semnatura(cale):
 
 
 def _sem_lamedb(director):
-	cale = os.path.join(director or DIRECTOR, LAMEDB)
+	cale = os.path.join(os.path.abspath(director or DIRECTOR), LAMEDB)
 	sem = _semnatura(cale)
 	return cale, ((cale,) + sem if sem is not None else None)
 
@@ -683,58 +699,183 @@ def _stiute():
 class VarianteInLucru(Exception):
 	"""Indexul este pregatit de alt apelant; interfata poate reveni mai tarziu."""
 
-def variante(director=None, fundal=False, asteapta=True):
-	"""Grupele lamedb-ului de acum (citite din nou numai cand se schimba fisierul). Sigura pe fire: o cerere venita in
-	timpul citirii altui fir (firul grupelor) asteapta rezultatul aceleia. fundal=True (firul grupelor): fara lamedb nu
-	face nimic (None)."""
+
+def _proces_separat():
+	return os.name == 'posix' and 'enigma' in sys.modules
+
+
+def _scrie_cache_variante(cale):
+	"""Numai in interpretorul separat: citirea sursei si pregatirea persistenta."""
+	import tempfile
+	sem = _sem_lamedb(os.path.dirname(cale))[1]
+	cache = cale + '.hds-variante'
+	try:
+		_citeste_cache_variante(cale, sem)
+		return
+	except (OSError, ValueError, TypeError, IndexError, KeyError):
+		pass
+	with open(cale, encoding='utf-8', errors='replace') as f:
+		text = f.read()
+	grupe, numere = grupe_din_lamedb(text), numere_din_lamedb(text)
+	if _sem_lamedb(os.path.dirname(cale))[1] != sem:
+		raise ValueError('lamedb schimbat in timpul citirii')
+	fd, tmp = tempfile.mkstemp(prefix='.hds-variante-', dir=os.path.dirname(cale))
+	try:
+		with os.fdopen(fd, 'w', encoding='utf-8') as f:
+			f.write(json.dumps(['hds-variante', 1, list(sem)]) + '\n')
+			f.write(json.dumps(['numere', numere]) + '\n')
+			for g, lista in grupe.items():
+				f.write(json.dumps(['grupa', g, [[getattr(v, a) for a in Varianta.__slots__] for v in lista]],
+					ensure_ascii=True) + '\n')
+			f.write(json.dumps(['sfarsit', len(grupe)]) + '\n')
+			f.flush()
+			os.fsync(f.fileno())
+		os.replace(tmp, cache)
+	finally:
+		if os.path.exists(tmp):
+			os.unlink(tmp)
+
+
+def _citeste_cache_variante(cale, sem):
+	"""Desfacere scurta pe lucrator, cu cedare dupa fiecare grupa."""
+	grupe, numere = {}, None
+	with open(cale + '.hds-variante', encoding='utf-8') as f:
+		if json.loads(f.readline()) != ['hds-variante', 1, list(sem)]:
+			raise ValueError('index variante invechit')
+		for linie in f:
+			r = json.loads(linie)
+			if r[0] == 'numere':
+				numere = {tip: {int(k): v for k, v in n.items()} for tip, n in r[1].items()} if r[1] else None
+			elif r[0] == 'grupa':
+				grupe[r[1]] = [Varianta(*v) for v in r[2]]
+			elif r[0] == 'sfarsit':
+				if r[1] != len(grupe) or f.read(1):
+					raise ValueError('index variante incomplet')
+				return grupe, numere
+			else:
+				raise ValueError('rand variante invalid')
+			time.sleep(.002)
+	raise ValueError('index variante incomplet')
+
+
+def _surse_variante_separate(cale, sem):
+	import subprocess
+	import shutil
+	env = dict(os.environ)
+	env['PYTHONPATH'] = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+	cod = 'from Components import HdsVarianteCanal as V; import sys; V._scrie_cache_variante(sys.argv[1])'
+	with subprocess.Popen(['nice', '-n', '19', 'ionice', '-c3', shutil.which('python3') or '/usr/bin/python3',
+			'-c', cod, cale], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as proces:
+		try:
+			_out, eroare = proces.communicate(timeout=180)
+		except subprocess.TimeoutExpired:
+			proces.kill()
+			proces.communicate()
+			raise RuntimeError('pregatirea variantelor a expirat')
+		if proces.returncode:
+			raise RuntimeError('pregatirea separata a variantelor a esuat')
+	return _citeste_cache_variante(cale, sem)
+
+
+
+def _cerePregatire(director, sem, asteptata=None):
+	"""O singura tinta. Actualizarea lucratorului este conditionata de generatie."""
+	cale = os.path.abspath(director or DIRECTOR)
+	with _PUBLICARE:
+		veche = _CERERE["t"]
+		if asteptata is not None and veche != asteptata:
+			return None
+		if veche[1:] != (cale, sem):
+			_CERERE["t"] = (veche[0] + 1, cale, sem)
+		return _CERERE["t"]
+
+
+def _fotografie(grupe, numere, sem):
+	v = Variante(grupe, stare(), _stiute)
+	filtrate = {tip: dict(n) for tip, n in numere.items()}
+	for i, lista in enumerate(grupe.values(), 1):
+		_cedeaza(i)
+		tip, poz, n = lista[0].tip, lista[0].poz, len(lista) - 1
+		if filtrate[tip].get(poz, 0) > n:
+			filtrate[tip][poz] -= n
+	v._numere = (sem, filtrate, numere)
+	return v
+
+
+def variante(director=None, fundal=False, asteapta=True, _cerere=None, _semn=None):
+	"""Fotografia completa; pe GUI rece se reia sigur, fara asteptare pe parser."""
 	global _NUMERE
+	if _semn is not None and _FIR["semn"] is not _semn:
+		raise VarianteInLucru()
 	cale, sem = _sem_lamedb(director)
+	if _semn is not None and _FIR["semn"] is not _semn:
+		raise VarianteInLucru()
+	separat = _proces_separat()
+	if separat and fundal and _cerere is not None:
+		cerere = _cerePregatire(director, sem, asteptata=_cerere)
+		if cerere is None:
+			raise VarianteInLucru()
+	else:
+		cerere = _cerePregatire(director, sem) if separat else _CERERE["t"]
+	generatie = cerere[0]
 	m_sem, m_v = _MEMORIE["t"]
 	if sem is not None and sem == m_sem:
 		return m_v
+	if separat and threading.current_thread() is threading.main_thread():
+		porneste(director=director)
+		raise VarianteInLucru()
 	if fundal and sem is None:
 		return None
 	if not _LACAT.acquire(asteapta):
 		raise VarianteInLucru()
 	try:
-		# poate le-a citit chiar acum alt fir, cat asteptam lacatul
-		cale, sem = _sem_lamedb(director)
-		m_sem, m_v = _MEMORIE["t"]
-		if sem is not None and sem == m_sem:
-			return m_v
-		inceput = time.time()
-		grupe = {}
-		numere = {"tv": {}, "radio": {}}
-		if sem is not None:
-			try:
-				with open(cale, "rb") as f:
-					text = f.read().decode("utf-8", "replace")
-				numere = numere_din_lamedb(text)
-				grupe = grupe_din_lamedb(text)
-			except (IOError, OSError) as e:
-				_jurnal("lamedb: %s" % e)
-		v = Variante(grupe, stare(), _stiute)
-		# lamedb scris chiar in timpul citirii (nucleul il scrie pe loc): rezultatul nu se tine minte, cererea urmatoare
-		# (sau firul, la pasul urmator) il citeste din nou pe cel intreg
-		stabil = sem is not None and _sem_lamedb(director)[1] == sem
-		_MEMORIE["t"] = (sem if stabil else None, v)
-		if stabil and numere is not None:
-			for tip in ("tv", "radio"):
-				for poz, n in v.ascunse_pe_pozitii(tip).items():
-					if numere[tip].get(poz, 0) > n:
-						numere[tip][poz] -= n
-			_NUMERE = (sem, numere)
+		if separat and cerere != _CERERE["t"]:
+			raise VarianteInLucru()
+		if sem is not None and _MEMORIE["t"][0] == sem:
+			return _MEMORIE["t"][1]
+		if separat:
+			from Tools.HdsVarianteProces import ProcesVariante
+			semn = _semn if _semn is not None else _FIR["semn"]
+			if getattr(_fir, 'proprietar', None) is not semn:
+				p = getattr(_fir, 'proces', None)
+				if p is not None:
+					p.inchide()
+				_fir.proces = None
+			if getattr(_fir, 'proces', None) is None:
+				_fir.proces = ProcesVariante()
+			_fir.proprietar = semn
+			def anulat():
+				return cerere != _CERERE["t"] or _FIR["semn"] is not semn
+			grupe, numere = _fir.proces.cere(cale, sem, anulat=anulat)
+		else:
+			# API de date fara Enigma2, utilizat de uneltele PC si probele parserului.
+			with open(cale, 'rb') as f:
+				text = f.read().decode('utf-8', 'replace')
+			grupe, numere = grupe_din_lamedb(text), numere_din_lamedb(text)
+		if numere is None:
+			raise ValueError('lamedb incomplet')
+		v = _fotografie(grupe, numere, sem)
+		if _sem_lamedb(director)[1] != sem:
+			raise VarianteInLucru()
+		with _PUBLICARE:
+			if (_CERERE["t"][0] != generatie
+					or (_semn is not None and _FIR["semn"] is not _semn)
+					or (separat and anulat())):
+				raise VarianteInLucru()
+			_NUMERE = v._numere
+			_MEMORIE["t"] = (sem, v)
+		return v
 	finally:
 		_LACAT.release()
-	durata = (time.time() - inceput) * 1000
-	_jurnal("%d grupe, %d variante in %.0f ms%s%s" % (len(grupe), sum(len(l) for l in grupe.values()), durata,
-		" (pe fir, inainte de deschiderea listei)" if fundal else "",
-		"" if stabil or sem is None else " (lamedb s-a schimbat in timpul citirii)"))
-	return v
 
 
 def uita():
-	_MEMORIE["t"] = (None, None)
+	global _NUMERE
+	with _PUBLICARE:
+		veche = _CERERE["t"]
+		_CERERE["t"] = (veche[0] + 1, veche[1], None)
+		_MEMORIE["t"] = (None, None)
+		_NUMERE = (None, {"tv": {}, "radio": {}}, {"tv": {}, "radio": {}})
 
 
 # ---------------------------------------------------------------- firul grupelor
@@ -744,6 +885,10 @@ def porneste(intarziere=None, pas=None, director=None, asteapta=None):
 	chemare nu porneste alt fir (False). intarziere / pas / director / asteapta (functia de asteptare): pentru probe."""
 	if _FIR["semn"] is not None:
 		return False
+	if director is not None:
+		cale = os.path.abspath(director)
+		if _CERERE["t"][1] != cale:
+			_cerePregatire(director, None)
 	semn = object()
 	_FIR["semn"], _FIR["sem_gresit"], _FIR["eroare"] = semn, None, None
 	args = (semn, INTARZIERE_FIR_S if intarziere is None else intarziere, PAS_FIR_S if pas is None else pas, director,
@@ -760,33 +905,48 @@ def porneste(intarziere=None, pas=None, director=None, asteapta=None):
 
 def opreste():
 	"""Firul grupelor iese la urmatoarea trezire (probele)."""
-	_FIR["semn"] = None
+	with _PUBLICARE:
+		_FIR["semn"] = None
+		veche = _CERERE["t"]
+		_CERERE["t"] = (veche[0] + 1, veche[1], veche[2])
 
 
 def _fir(semn, intarziere, pas, director, asteapta):
 	try:
 		asteapta(intarziere)
 		while _FIR["semn"] is semn:
-			sem = _sem_lamedb(director)[1]
-			# un lamedb pe care citirea a cazut nu se reciteste la fiecare pas, ci numai dupa ce se schimba
-			if sem is None or sem != _FIR.get("sem_gresit"):
-				try:
-					variante(director, fundal=True)
-					_FIR["eroare"] = _FIR["sem_gresit"] = None
-				except Exception as e:
-					# o greseala nu opreste firul; aceeasi greseala se scrie o singura data
-					_FIR["sem_gresit"] = sem
-					text = repr(e)
-					if text != _FIR["eroare"]:
-						_FIR["eroare"] = text
-						_jurnal("firul grupelor: %s" % text)
+			# O alta lista poate inlocui tinta cat copilul citeste sursa precedenta.
+			cerere = _CERERE["t"]
+			tinta = cerere[1] or director
+			try:
+				variante(tinta, fundal=True, _cerere=cerere, _semn=semn)
+				_FIR["eroare"] = None
+			except VarianteInLucru:
+				pass
+			except Exception as e:
+				# Niciun fallback la parser in parinte. Aceeasi eroare nu umple jurnalul;
+				# sursa stabila este reincercata, inclusiv dupa moartea copilului.
+				text = type(e).__name__
+				if text != _FIR["eroare"]:
+					_FIR["eroare"] = text
+					_jurnal("pregatirea variantelor: %s" % text)
 			if _FIR["semn"] is not semn:
 				break
 			asteapta(pas)
-	except Exception as e:
-		_jurnal("firul grupelor s-a oprit: %r" % (e,))
-		if _FIR["semn"] is semn:
-			_FIR["semn"] = None
+	finally:
+		# Vechiul fir nu inchide cititorul unui fir repornit intre timp.
+		if _LACAT.acquire(False):
+			try:
+				p = getattr(_fir, 'proces', None)
+				if p is not None and getattr(_fir, 'proprietar', None) is semn:
+					_fir.proces = None
+					_fir.proprietar = None
+					p.inchide()
+			finally:
+				_LACAT.release()
+		with _PUBLICARE:
+			if _FIR["semn"] is semn:
+				_FIR["semn"] = None
 
 
 def alternative(ref):

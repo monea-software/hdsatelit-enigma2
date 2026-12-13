@@ -10,6 +10,7 @@ from Components.PluginComponent import plugins
 from Components.config import config
 from Components.SystemInfo import SystemInfo
 from Components import HdsDale
+from Components import HdsGrilaDerulare as GD
 from Components import HdsMeniuOrdine
 from Components.HdsTasteRapide import sens_tasta
 
@@ -118,6 +119,25 @@ def intrareMeniu(titlu, functie, entryID, greutate, simplu=None, stare=None, gli
 	"""Tuplul unei intrari de meniu, cu aceeasi forma pentru toate (vezi mai sus)."""
 	return (titlu, functie, entryID, greutate, titlu if simplu is None else simplu, stare,
 		HdsDale.glifCurat(glif) or HdsDale.GLIF_INTRARE)
+
+
+def grupeazaPrincipal():
+	return bool(getattr(getattr(config.usage, "hds_meniu_submeniuri", None), "value", False))
+
+
+def submeniuPrincipal(nod):
+	"""Un singur pas in plus spre actiunea originala, fara <id> care ar cere extensii."""
+	import copy
+	atribute = dict(nod.attrib)
+	cheie = atribute.pop("submeniuPrincipal")
+	atribute.pop("web", None)
+	atribute.update(key=cheie, entryID=cheie, hdsSectiune=nod.get("entryID", ""))
+	grup = xml.etree.ElementTree.Element("menu", atribute)
+	intrare = copy.copy(nod)
+	intrare.attrib = dict(nod.attrib)
+	intrare.attrib.pop("submeniuPrincipal", None)
+	grup.append(intrare)
+	return grup
 
 
 def _cuSemnAscuns(x):
@@ -398,6 +418,8 @@ class Menu(Screen):
 		self._citireCodMeniu.cere(arg[0])
 
 	def _codMeniuGata(self, date, eroare):
+		if not self.execing:
+			return
 		self._runScreenGata(self._argCodMeniu)
 
 	def _runScreenGata(self, arg):
@@ -466,6 +488,11 @@ class Menu(Screen):
 					return
 			elif not SystemInfo.get(requires, False):
 				return
+		if grupeazaPrincipal() and node.get("submeniuPrincipal") and node.get("entryID") not in _ID_CAUTARE_XML:
+			self.addMenu(destList, submeniuPrincipal(node))
+			# Cheia salvata a ordinii si ascunderii ramane cea a intrarii directe.
+			destList[-1] += (node.get("entryID"),)
+			return
 		item_text = node.get("text", "")
 		entryID = node.get("entryID", "undefined")
 		weight = node.get("weight", 50)
@@ -578,7 +605,7 @@ class Menu(Screen):
 				# check if a plugin overrides an existing menu
 				plugin_menuid = l[2]
 				for x in list:
-					if x[2] == plugin_menuid:
+					if x[2] == plugin_menuid or HdsMeniuOrdine.cheieTuplu(x) == plugin_menuid:
 						list.remove(x)
 						break
 				# HDSatelit: o extensie primeste pictograma generica, si cand ia locul unei intrari de-a noastre
@@ -599,7 +626,8 @@ class Menu(Screen):
 		self.skinName.append("Menu")
 
 		# Sort by Weight
-		list = [x for x in list if x[2] not in _ID_CAUTARE_XML]
+		if not parent.get("hdsSectiune"):
+			list = [x for x in list if x[2] not in _ID_CAUTARE_XML]
 		list.sort(key=lambda x: int(x[3]))
 		# HDSatelit: ordinea si intrarile ascunse de om (Components/HdsMeniuOrdine, aceleasi si in web), apoi randul
 		# cautarii deasupra (_listaVazuta)
@@ -814,7 +842,7 @@ class Menu(Screen):
 			x = None
 		if not x or len(x) < 3:
 			return ""
-		return textDescriere(descrieriMeniu().get(x[2], ""))
+		return textDescriere(descrieriMeniu().get(HdsMeniuOrdine.cheieTuplu(x), ""))
 
 	def _puneDescrierea(self, *argumente):
 		text = (_("UP/DOWN: choose. LEFT/RIGHT: move. YELLOW: show/hide. RED: defaults. GREEN: save. EXIT: cancel.")
@@ -842,7 +870,7 @@ class Menu(Screen):
 		if entryID is None:
 			return None
 		for i, x in enumerate(self._flatlist):
-			if x[2] == entryID:
+			if x[2] == entryID or HdsMeniuOrdine.cheieTuplu(x) == entryID:
 				return i
 		return None
 
@@ -851,6 +879,8 @@ class Menu(Screen):
 		return int(bool(self._flatlist and self._flatlist[0][2] == ID_RAND_CAUTARE))
 
 	def _arataCautarea(self):
+		if self.parentNode.get("hdsSectiune") in _ID_CAUTARE_XML:
+			return False
 		try:
 			return self._cheieMeniu != "mainmenu" or bool(config.usage.hds_cautare_principal.value)
 		except AttributeError:
@@ -893,6 +923,12 @@ class Menu(Screen):
 		# "Cauta in meniu", primul rand (vezi ID_RAND_CAUTARE)
 		if self._arataCautarea():
 			list.insert(0, intrareMeniu(_("Caută în meniu"), self.cautaSetari, ID_RAND_CAUTARE, 0, glif="cauta"))
+			if self._cheieMeniu == "mainmenu" and grupeazaPrincipal():
+				for nod in self.parentNode:
+					if nod.get("entryID") in _ID_CAUTARE_XML and nod.get("submeniuPrincipal"):
+						list[0] = intrareMeniu(_("Caută în meniu"), boundFunction(self.deschideMeniu, submeniuPrincipal(nod)),
+							ID_RAND_CAUTARE, 0, glif="cauta") + (nod.get("entryID"),)
+						break
 		return list
 
 	def _refaLista(self, cheie=None):
@@ -1500,9 +1536,8 @@ class Menu(Screen):
 			self["dala_aleasa"].setText(self._dalaIntrari[self._dalaAles]["simplu"])
 		self._puneDescrierea()
 		vizibile = HdsDale.RANDURI_VIZIBILE
-		multe = total > vizibile
-		sus = self._dalaInceput if multe else 0
-		jos = max(0, total - self._dalaInceput - vizibile) if multe else 0
+		s = GD.stare(total, vizibile, self._dalaInceput)
+		multe, sus, jos = s["multe"], s["sus"], s["jos"]
 		self["dala_pozitie"].setText(_("Poziția %d din %d") % (self._dalaAles + 1, n) if multe else "")
 		self["dala_sus"].setText(_("Rânduri mai sus: %d") % sus if sus else "")
 		self["dala_jos"].setText(_("Rânduri mai jos: %d") % jos if jos else "")
@@ -1517,8 +1552,7 @@ class Menu(Screen):
 		bara = getattr(self["dala_bara"], "instance", None)
 		if multe and bara is not None:
 			try:
-				bara.setRange(0, total)
-				bara.setStartEnd(self._dalaInceput, min(total, self._dalaInceput + vizibile))
+				GD.puneBara(bara, s)
 			except Exception as e:
 				print("[Menu] bara de pozitie: %s" % e)
 
@@ -1706,6 +1740,10 @@ def caleMeniu(nod):
 	"""Titlurile meniurilor de la meniul principal pana la `nod` (inclusiv)."""
 	cale = []
 	parinti = _parinti()
+	if nod is not None and nod.get("hdsSectiune"):
+		cale.append(_titluNod(nod))
+		original = next((x for x in mdom.getroot().iter("item") if x.get("entryID") == nod.get("hdsSectiune")), None)
+		nod = parinti.get(original)
 	while nod is not None and nod.tag == "menu":
 		cale.insert(0, _titluNod(nod))
 		nod = parinti.get(nod)
@@ -1718,3 +1756,13 @@ class MainMenu(Menu):
 	def __init__(self, *x):
 		self.skinName = "Menu"
 		Menu.__init__(self, *x)
+
+	def close(self, *retval):
+		# EXIT invalideaza citirea chiar daca obiectul ramane pentru alta deschidere.
+		citire = getattr(self, "_citireCodMeniu", None)
+		if citire is not None:
+			citire.inchide()
+			if citire.inchide in self.onClose:
+				self.onClose.remove(citire.inchide)
+			del self._citireCodMeniu
+		return Menu.close(self, *retval)

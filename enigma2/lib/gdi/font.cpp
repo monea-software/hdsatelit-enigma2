@@ -239,7 +239,34 @@ fontRenderClass::fontRenderClass(): fb(fbClass::getInstance())
 	/* Optional fourth font, shared by every skin. Existing glyphs keep their font. */
 	std::string emoji = eEnv::resolve("${datadir}/fonts/emoji.font");
 	if (::access(emoji.c_str(), R_OK) == 0 && !AddFont(emoji, "Emoji", 85).empty())
+	{
 		eTextPara::setEmojiFont("Emoji");
+		/* HDSatelit: the colour layers of the same emoji (COLRv0, emoji-color.font), drawn on 32 bit surfaces; used
+		   only when they have the glyph numbers of emoji.font (both come from hdsatelit-fonturi-emoji) */
+		std::string colour = eEnv::resolve("${datadir}/fonts/emoji-color.font");
+		if (::access(colour.c_str(), R_OK) == 0)
+		{
+			bool same = false;
+			{
+				singleLock s(ftlock);
+				FT_Face mono = 0, colr = 0;
+				if (!FT_New_Face(library, emoji.c_str(), 0, &mono) && !FT_New_Face(library, colour.c_str(), 0, &colr))
+				{
+					FT_Select_Charmap(mono, ft_encoding_unicode);
+					FT_Select_Charmap(colr, ft_encoding_unicode);
+					same = hdsSameGlyphIds(mono, colr);
+				}
+				if (colr)
+					FT_Done_Face(colr);
+				if (mono)
+					FT_Done_Face(mono);
+			}
+			if (!same)
+				eDebug("[FONT] %s does not match %s, the emoji stay black and white", colour.c_str(), emoji.c_str());
+			else if (!AddFont(colour, "EmojiColor", 85).empty())
+				eTextPara::setEmojiColorFont("EmojiColor");
+		}
+	}
 	return;
 }
 
@@ -513,6 +540,7 @@ void eTextPara::setFont(const gFont *font)
 std::string eTextPara::replacement_facename;
 std::string eTextPara::fallback_facename;
 std::string eTextPara::emoji_facename;
+std::string eTextPara::emoji_color_facename;
 std::set<int> eTextPara::forced_replaces;
 
 void eTextPara::setReplacementFont(std::string font)
@@ -541,6 +569,16 @@ void eTextPara::setEmojiFont(std::string font)
 	if (emoji_facename != font)
 	{
 		emoji_facename = font;
+		++hdsFontGeneration;
+	}
+}
+
+void eTextPara::setEmojiColorFont(std::string font)
+{
+	singleLock s(ftlock);
+	if (emoji_color_facename != font)
+	{
+		emoji_color_facename = font;
 		++hdsFontGeneration;
 	}
 }
@@ -806,6 +844,19 @@ int eTextPara::renderString(const char *string, int rflags)
 		uc_string.push_back(unicode);
 	}
 
+	/* HDSatelit: with the colour emoji font, the code points the text asks to show as emoji (followed by U+FE0F) or as
+	   text (followed by U+FE0E), read in logical order, before the right to left reordering; kept by code point for the
+	   whole string (the same emoji once with U+FE0F and once without is drawn as emoji both times) */
+	std::set<unsigned long> as_emoji, as_text;
+	if (!(rflags&RS_DIRECT) && !emoji_color_facename.empty())
+		for (size_t k = 1; k < uc_string.size(); ++k)
+		{
+			if (uc_string[k] == 0xFE0F)
+				as_emoji.insert(uc_string[k - 1]);
+			else if (uc_string[k] == 0xFE0E)
+				as_text.insert(uc_string[k - 1]);
+		}
+
 	std::vector<unsigned long> uc_shape;
 
 		// character -> glyph conversion
@@ -946,10 +997,29 @@ nprint:	isprintable=0;
 			if (chr == 0x2010)
 				chr = '-';
 
-			if (forced_replaces.find(chr) == forced_replaces.end())
+			/* HDSatelit: with the colour emoji font, an emoji shown as emoji (Emoji_Presentation, or followed by U+FE0F)
+			   comes from the emoji font even when an earlier font has a black and white glyph for it (the fallback font
+			   has the heart U+2764 and U+263A, U+26A0, U+26A1, U+2600, U+2714...). Without the colour font the order stays
+			   as before. */
+			bool emoji_first = false;
+			if (!(rflags&RS_DIRECT) && !emoji_color_facename.empty() && hdsEmojiCode(chr) &&
+			    forced_replaces.find(chr) == forced_replaces.end() &&
+			    (as_emoji.count(chr) || (hdsEmojiPresentation(chr) && !as_text.count(chr))) && hdsEmojiFace())
+			{
+				index = FT_Get_Char_Index(emoji_face, chr);
+				emoji_first = index != 0;
+			}
+
+			if (!emoji_first && forced_replaces.find(chr) == forced_replaces.end())
 				index=(rflags&RS_DIRECT)? chr : FT_Get_Char_Index(current_face, chr);
 
-			if (!index)
+			if (emoji_first)
+			{
+				previous = 0;
+				appendGlyph(emoji_font, emoji_face, index, flags | GS_EMOJI, rflags);
+				previous = 0;
+			}
+			else if (!index)
 			{
 				if (replacement_face)
 					index=(rflags&RS_DIRECT)? chr : FT_Get_Char_Index(replacement_face, chr);
@@ -968,7 +1038,7 @@ nprint:	isprintable=0;
 						else
 						{
 							previous = 0;
-							appendGlyph(emoji_font, emoji_face, index, flags, rflags);
+							appendGlyph(emoji_font, emoji_face, index, as_text.count(chr) ? flags : flags | GS_EMOJI, rflags);
 							previous = 0;
 						}
 					}
@@ -1019,6 +1089,11 @@ nprint:	isprintable=0;
 }
 
 void eTextPara::blit(gDC &dc, const ePoint &offset, const gRGB &background, const gRGB &foreground)
+{
+	blit(dc, offset, background, foreground, false);
+}
+
+void eTextPara::blit(gDC &dc, const ePoint &offset, const gRGB &background, const gRGB &foreground, bool colour_emoji)
 {
 	singleLock s(ftlock);
 	
@@ -1122,13 +1197,20 @@ void eTextPara::blit(gDC &dc, const ePoint &offset, const gRGB &background, cons
 	}
 	};
 
-	bool hasColorCodes = false;
-	for (glyphString::const_iterator g(glyphs.begin()); g != glyphs.end(); ++g)
+	bool hasColorCodes = false, hasEmoji = false;
+	for (glyphString::const_iterator g(glyphs.begin()); g != glyphs.end() && !(hasColorCodes && hasEmoji); ++g)
+	{
 		if (g->flags & (GS_COLORCHANGE|GS_COLORRESET))
-		{
 			hasColorCodes = true;
-			break;
-		}
+		if (g->flags & GS_EMOJI)
+			hasEmoji = true;
+	}
+
+	/* HDSatelit: colour emoji only when the caller asks for them (not for shadow, outline and mask passes), on 32 bit
+	   surfaces, with emoji-color.font registered (see the constructor) */
+	FTC_FaceID colour_id = 0;
+	if (colour_emoji && hasEmoji && opcode == 3 && !emoji_color_facename.empty())
+		colour_id = fontRenderClass::instance->getFaceID(emoji_color_facename);
 
 	colorTables(foreground);
 
@@ -1160,6 +1242,24 @@ void eTextPara::blit(gDC &dc, const ePoint &offset, const gRGB &background, cons
 
 			if (i->flags & GS_SOFTHYPHEN)
 				continue;
+
+			/* HDSatelit: the same glyph number from the colour font, drawn in its own colours toward the background (not
+			   in the colour of the text); an inverted glyph, or one the colour font has no layers for, stays as before */
+			if (colour_id && (i->flags & GS_EMOJI) && !(i->flags & GS_INVERT))
+			{
+				FTC_ImageTypeRec colour = hdsColorImageType(i->font->font, colour_id);
+				HdsFontBitmap colour_bitmap;
+				if (!fontRenderClass::instance->getGlyphBitmap(&colour, i->glyph_index, &colour_bitmap) &&
+				    colour_bitmap.mode == FT_PIXEL_MODE_BGRA)
+				{
+					hdsBlitColorGlyph((unsigned char *)surface->data, buffer_stride,
+						clip.rects[c].left(), clip.rects[c].top(), clip.rects[c].right(), clip.rects[c].bottom(),
+						colour_bitmap, i->x + colour_bitmap.left + offset.x(),
+						(doTopBottomReordering ? line_offs : i->y) - colour_bitmap.top + offset.y(),
+						background.a, background.r, background.g, background.b);
+					continue;
+				}
+			}
 
 			if (!(i->flags & GS_INVERT))
 			{

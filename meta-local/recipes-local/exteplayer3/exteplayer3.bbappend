@@ -25,7 +25,13 @@ SRC_URI:append = " file://0002-linuxdvb-fara-pornire-dupa-oprire.patch"
 # Proba dupa constructie: runda-0013/EXP1/proba_exp1.sh pe .134 (cele 7 camere, de 3 ori): 0 negre din 21; proba pe PC:
 # runda-0013/EXP1/verifica_petice.sh (peticele 0001-0003 pe SRCREV si test_pts_clock.c).
 SRC_URI:append = " file://0003-pts-clock-prima-pista-in-fereastra-33-biti.patch"
-PR:append = ".hds5"
+# HEVC cu codec data Annex B (0.8.0; skystar59, Vu+ Ultimo 4K, Soezcue TV 4K pe 5002 negru, 05.12.2026): cand codec data incepe cu
+# 00 00 00 01, scriitorul h265.c nu intra nici pe ramura TS (cerea private_data[2] == 1) nici pe hvcC (PreparCodecData sarea peste),
+# deci CodecData ramanea NULL si fiecare pachet video era aruncat. Peticul trimite datele Annex B direct la decodor (PES cu PTS si
+# DTS) si pune o data, dupa pornire sau reset, VPS/SPS/PPS din codec data daca pachetul nu are VPS la inceput; hvcC si TS fara
+# codec data raman neschimbate. Proba pe PC: teste/test_hev1112a_h265_annexb.py (pica pe 0001-0003, trece cu 0004).
+SRC_URI:append = " file://0004-h265-annexb-codec-data-nu-arunca-pachete.patch"
+PR:append = ".hds6"
 # SRCREV fixat (inainte in strat-60/recipes-local/exteplayer3/exteplayer3.bbappend, care avea acelasi nume si, pus PESTE
 # acest fisier de pregateste-strat-60.sh, il inlocuia intreg: peticele 0001 si 0002, PR-ul si exteplayer3 cu extension_picky
 # nu ajungeau in constructiile 6.0; feedul 0.7.9 are exteplayer3 ...-r0, fara .hds). Comiterea pachetelor ServiceApp probate

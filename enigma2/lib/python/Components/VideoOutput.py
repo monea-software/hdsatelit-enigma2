@@ -180,7 +180,25 @@ def _procFundal(functie, *argumente):
 	return HdsProcFundal.citeste(functie, *argumente)
 
 
+def _punteMeson():
+	"""Dreambox One/Two (MES0412A): no /proc/stb/video, the output is Amlogic sysfs (Components/HdsIesireMeson.py);
+	decided once, at import; None everywhere else and in the tests on a PC"""
+	try:
+		from Components import HdsIesireMeson
+		return HdsIesireMeson if HdsIesireMeson.activ() else None
+	except ImportError:
+		return None
+
+
+_MESON = _punteMeson()
+
+
 def readText_direct(path):
+	# the bridge is looked up by name, so this function still works alone (the tests run it outside the module)
+	punte = globals().get("_MESON")
+	if punte and path.startswith(VIDEO):
+		text = punte.citeste(path[len(VIDEO):])
+		return text.strip() if text is not None else None
 	try:
 		with open(path) as f:
 			return f.read().strip()
@@ -194,6 +212,9 @@ def readText(path):
 
 
 def writeText(path, value):
+	punte = globals().get("_MESON")
+	if punte and path.startswith(VIDEO):
+		return punte.scrie(path[len(VIDEO):], value)
 	try:
 		with open(path, "w") as f:
 			f.write(value)
@@ -349,6 +370,18 @@ def zapLabel(value):
 		"mutetilllock": N_("Ecran negru, lin"),
 		"holdtilllock": N_("Ultima imagine, lin"),
 	}.get(value, value)
+
+
+def zapAsteaptaStabil(value=None):
+	"""Alegerea lin asteapta sincronizarea; accelerarea primului cadru nu o suprascrie.
+
+	Citeste numai configuratia din memorie, comuna ecranului si paginii web.
+	Un driver fara randul zapmode pastreaza comportamentul sau de pana acum.
+	"""
+	if value is None:
+		element = configElement(ZAP_ATTR)
+		value = element.value if element is not None else None
+	return value in ("mutetilllock", "holdtilllock")
 
 
 def policyLabel(value, hisilicon=False):
@@ -685,7 +718,10 @@ class VideoOutput:
 		if not self.zapFile or value not in self.zapChoices:
 			print("[VideoOutput] zapmode %s is not offered, not written" % value)
 			return False
-		return self.write(self.zapFile, value)
+		written = self.write(self.zapFile, value)
+		print("[VideoOutput] zapmode %s -> %s: %s" %
+			(value, self.zapFile, "written" if written else "failed"))
+		return written
 
 	def defaultMode(self):
 		return defaultMode(self.choices["videomode"], self.preferred)

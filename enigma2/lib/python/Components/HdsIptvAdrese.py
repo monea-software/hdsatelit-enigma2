@@ -571,6 +571,7 @@ def _citesteViu(raspuns, tampon, legatura, tinta_fn, a, m, plecat):
 	"""Firul cititor al unui flux viu: bucati in tampon; la sfarsit sau la tacere, legatura se reface. Se termina cand s-a inchis legatura,
 	playerul a plecat sau nu se mai poate reface."""
 	esecuri = 0
+	octeti_buni = 0
 	ultima_buna = time.monotonic()
 	rapid = recuperareRapida()
 	_termenViu(raspuns, rapid)
@@ -588,9 +589,10 @@ def _citesteViu(raspuns, tampon, legatura, tinta_fn, a, m, plecat):
 				motiv = type(eroare).__name__
 			if b:
 				m.adauga(len(b))
+				octeti_buni += len(b)
 				if not tampon.pune(b):
 					return
-				if esecuri and time.monotonic() - ultima_buna > SANATOS_S:
+				if esecuri and (octeti_buni >= 1024 * 1024 or time.monotonic() - ultima_buna > SANATOS_S):
 					esecuri = 0
 				if not esecuri:
 					ultima_buna = time.monotonic()
@@ -619,6 +621,7 @@ def _citesteViu(raspuns, tampon, legatura, tinta_fn, a, m, plecat):
 				_jurnalReleu(m, "reconectare %d, incercare %d, tampon %d B" %
 					(m.reconectari, esecuri, tampon.octeti))
 				ultima_buna = time.monotonic()
+				octeti_buni = 0
 				break
 	finally:
 		_inchideRaspuns(raspuns)

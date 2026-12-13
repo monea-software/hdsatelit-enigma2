@@ -3,6 +3,7 @@
  */
 #include <lib/service/servicefcc.h>
 #include <lib/dvb/dvb.h>
+#include <lib/dvb/hdshbbtvpermis.h>
 #include <lib/base/eerror.h>
 #include <lib/base/nconfig.h>
 #include <lib/base/hdsjurnal.h>
@@ -187,7 +188,9 @@ RESULT eDVBServiceFCC::start() {
 		m_hds_zap.pornire((const eServiceReferenceDVB &)m_reference, true);
 		m_hds_zap.eveniment(eDVBServicePMTHandler::eventTuned, getFrontendInfo(iDVBFrontend_ENUMS::frontendNumber));
 		std::string value;
-		bool hbbtv = ePythonConfigQuery::getConfigValue("config.plugins.hdsnavigator.hbbtv", value) != 0 || value != "False";
+		bool citita = ePythonConfigQuery::getConfigValue("config.plugins.hdsnavigator.hbbtv", value) == 0;
+		bool hbbtv = hdshbbtvpermis::citesteAit(citita, value,
+			(citita && !value.empty()) ? std::string() : hdshbbtvpermis::citesteSettings(), getenv("HDS_MOD_SIGUR"));
 		m_service_handler.setAITReading(hbbtv);
 		m_service_handler.refreshAITReading();
 		ePtr<iDVBDemux> demux;

@@ -8,7 +8,7 @@ from enigma import eListboxPythonMultiContent, eListbox, \
 	RT_HALIGN_LEFT, RT_HALIGN_RIGHT, RT_VALIGN_CENTER
 from timer import TimerEntry
 from Tools.Directories import resolveFilename, SCOPE_CURRENT_SKIN
-from skin import getListFont, getParameterFromSkin, getListPixmap, centerPixmap, listRect
+from skin import getListFont, getParameterFromSkin, getListPixmap, centerPixmap, listRect, hasListFont
 
 
 def _nuPoate(timer):
@@ -25,6 +25,8 @@ def _nuPoate(timer):
 #   TimerListName, TimerListDescription, TimerListTime, TimerListState, TimerListIcon: x,y,w,h of the channel,
 #   the name of the timer, the time line, the state and the icon of a disabled timer (x below 0 counts from the
 #   right edge of the row, w of 0 or below reaches the right edge minus |w|)
+#   TimerListTimeFont: optional font of the time line; TimerListTimeColor: normal/selected RGB integers
+#   (without these entries the time keeps font 1 and the colours of the list)
 #   <hdsparameters>: TimerListImage ("...%s.png", %s = disabled)
 
 class TimerList(HTMLComponent, GUIComponent, object):
@@ -70,19 +72,24 @@ class TimerList(HTMLComponent, GUIComponent, object):
 					flags = flags >> 1
 			if timer.justplay:
 				if timer.end - timer.begin < 4: # rounding differences
-					res.append((eListboxPythonMultiContent.TYPE_TEXT, x, y, w, h, 1, RT_HALIGN_LEFT|RT_VALIGN_CENTER, repeatedtext + ((" %s, " + zap) % (FuzzyTime(timer.begin)[1]))))
+					timp = repeatedtext + ((" %s, " + zap) % (FuzzyTime(timer.begin)[1]))
 				else:
-					res.append((eListboxPythonMultiContent.TYPE_TEXT, x, y, w, h, 1, RT_HALIGN_LEFT|RT_VALIGN_CENTER, repeatedtext + ((" %s ... %s (%d " + _("mins") + ") ") % (FuzzyTime(timer.begin)[1], FuzzyTime(timer.end)[1], (timer.end - timer.begin) // 60)).rstrip() + ", " + zap))
+					timp = repeatedtext + ((" %s ... %s (%d " + _("mins") + ") ") % (FuzzyTime(timer.begin)[1], FuzzyTime(timer.end)[1], (timer.end - timer.begin) // 60)).rstrip() + ", " + zap
 			else:
-				res.append((eListboxPythonMultiContent.TYPE_TEXT, x, y, w, h, 1, RT_HALIGN_LEFT|RT_VALIGN_CENTER, repeatedtext + ((" %s ... %s (%d " + _("mins") + ")") % (FuzzyTime(timer.begin)[1], FuzzyTime(timer.end)[1], (timer.end - timer.begin) // 60))))
+				timp = repeatedtext + ((" %s ... %s (%d " + _("mins") + ")") % (FuzzyTime(timer.begin)[1], FuzzyTime(timer.end)[1], (timer.end - timer.begin) // 60))
 		else:
 			if timer.justplay:
 				if timer.end - timer.begin < 4:
-					res.append((eListboxPythonMultiContent.TYPE_TEXT, x, y, w, h, 1, RT_HALIGN_LEFT|RT_VALIGN_CENTER, repeatedtext + (("%s, %s, " + zap) % (FuzzyTime(timer.begin)))))
+					timp = repeatedtext + (("%s, %s, " + zap) % (FuzzyTime(timer.begin)))
 				else:
-					res.append((eListboxPythonMultiContent.TYPE_TEXT, x, y, w, h, 1, RT_HALIGN_LEFT|RT_VALIGN_CENTER, repeatedtext + (("%s, %s ... %s (%d " + _("mins") + ") ") % (FuzzyTime(timer.begin) + FuzzyTime(timer.end)[1:] + ((timer.end - timer.begin) // 60,))).rstrip() + ", " + zap))
+					timp = repeatedtext + (("%s, %s ... %s (%d " + _("mins") + ") ") % (FuzzyTime(timer.begin) + FuzzyTime(timer.end)[1:] + ((timer.end - timer.begin) // 60,))).rstrip() + ", " + zap
 			else:
-				res.append((eListboxPythonMultiContent.TYPE_TEXT, x, y, w, h, 1, RT_HALIGN_LEFT|RT_VALIGN_CENTER, repeatedtext + (("%s, %s ... %s (%d " + _("mins") + ")") % (FuzzyTime(timer.begin) + FuzzyTime(timer.end)[1:] + ((timer.end - timer.begin) // 60,)))))
+				timp = repeatedtext + (("%s, %s ... %s (%d " + _("mins") + ")") % (FuzzyTime(timer.begin) + FuzzyTime(timer.end)[1:] + ((timer.end - timer.begin) // 60,)))
+
+		culori = getParameterFromSkin("TimerListTimeColor", (-1, -1))[0]
+		culori = tuple(c if 0 <= c <= 0xffffff else None for c in culori)
+		res.append((eListboxPythonMultiContent.TYPE_TEXT, x, y, w, h, self._timeFont,
+			RT_HALIGN_LEFT|RT_VALIGN_CENTER, timp) + (culori if culori != (None, None) else ()))
 
 		if not processed:
 			if timer.state == TimerEntry.StateWaiting:
@@ -127,6 +134,10 @@ class TimerList(HTMLComponent, GUIComponent, object):
 		font, height = getListFont("TimerList0", ("Regular", 20, 70))
 		self.l.setFont(0, font)
 		self.l.setFont(1, getListFont("TimerList1", ("Regular", 18))[0])
+		self._timeFont = 1
+		if hasListFont("TimerListTimeFont"):
+			self.l.setFont(2, getListFont("TimerListTimeFont", ("Regular", 18))[0])
+			self._timeFont = 2
 		self.l.setItemHeight(height)
 		self.l.setList(list)
 		self._hdsSigle = None

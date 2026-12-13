@@ -149,6 +149,20 @@ static unsigned short hdsLcdRgb565(unsigned short value)
 	return ((value & 0x001f) << 11) | (value & 0x07e0) | (value >> 11);
 }
 
+static bool hdsDm7080Oled()
+{
+#ifdef HAVE_HDS_DM7080_OLED
+	char model[32] = {0};
+	FILE *f = fopen("/proc/stb/info/model", "r");
+	const bool matched = f && fscanf(f, "%31s", model) == 1 && !strcmp(model, "dm7080");
+	if (f)
+		fclose(f);
+	return matched;
+#else
+	return false;
+#endif
+}
+
 eDBoxLCD::eDBoxLCD()
 {
 	int xres=132, yres=64, bpp=8;
@@ -159,7 +173,7 @@ eDBoxLCD::eDBoxLCD()
 	bool color = hdsLcdGeometry(xres, yres, bpp, &littleEndian, &hds_duo2);
 #ifdef NO_LCD
 	// Fara antetele mono, folosim geometria cunoscuta a panoului.
-	if (color)
+	if (color || hdsDm7080Oled())
 #endif
 	{
 	// Afisajul ramane al interfetei; programele pornite de ea nu il mostenesc.
@@ -189,7 +203,7 @@ eDBoxLCD::eDBoxLCD()
 		int i=LCD_MODE_BIN;
 		ioctl(lcdfd, LCD_IOCTL_ASC_MODE, &i);
 #else
-		if (hds_duo2)
+		if (hds_duo2 || hdsDm7080Oled())
 		{
 			int binary = 1;
 			ioctl(lcdfd, 0x1015, &binary);

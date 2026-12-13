@@ -320,6 +320,80 @@ def machineFamily(nume=None):
 			return familie
 	return nume
 
+def dreamDataMounts():
+	"""Instantaneu mountinfo, inclusiv dispozitivul real al lui /dev/root. Numai pe lucrator."""
+	with open("/proc/self/mountinfo", encoding="utf-8") as f:
+		text = f.read(262145)
+	if len(text) > 262144:
+		raise ValueError("mountinfo too large")
+	rows = []
+	for line in text.splitlines():
+		left, right = line.split(" - ", 1)
+		a, b = left.split(), right.split()
+		if len(a) < 6 or len(b) < 3 or not re.fullmatch(r"[0-9]+:[0-9]+", a[2]):
+			raise ValueError("invalid mountinfo")
+		rows.append((a[2], unescapeMountPath(a[3]), unescapeMountPath(a[4]), b[0]))
+	if not any(r[2] == "/" for r in rows):
+		raise ValueError("root absent from mountinfo")
+	return rows
+
+def dreamDataIdentity():
+	"""Datele One/Two: discul din profil, PARTNAME si LABEL, niciodata un indice de partitie."""
+	with open("/etc/hdsatelit-model", encoding="utf-8") as f:
+		text = f.read(16385)
+	if len(text) > 16384:
+		return
+	rules = {}
+	for line in text.splitlines():
+		line = line.strip()
+		if not line or line.startswith("#") or "=" not in line:
+			continue
+		key, value = (s.strip() for s in line.split("=", 1))
+		if key in rules:
+			return
+		rules[key] = value
+	if rules.get("format") != "1" or rules.get("distro") != "hdsatelit":
+		return
+	if rules.get("machine") not in ("dreamone", "dreamtwo") or rules.get("familie") != "meson64":
+		return
+	if rules.get("machinebuild") != rules["machine"] or machineBuild() != rules["machine"]:
+		return
+	disks = set()
+	for key in ("kernel_part", "rootfs_part"):
+		m = re.fullmatch(r"(mmcblk[0-9]+)p[1-9][0-9]*", rules.get(key, ""))
+		if not m:
+			return
+		disks.add(m.group(1))
+	if len(disks) != 1:
+		return
+	disk = disks.pop()
+	if readFile(sysBlockPath(disk) + "/removable") != "0" or readFile(sysBlockPath(disk) + "/device/type") != "MMC":
+		return
+	names = _blocuri().sysBlockNames(listdir, path.exists, SYS_CLASS_BLOCK, SYS_BLOCK_DIR)
+	parts = [n for n in names if re.fullmatch(re.escape(disk) + r"p[1-9][0-9]*", n)]
+	if len(parts) > 64:
+		return
+	found = []
+	for name in parts:
+		values = dict(line.split("=", 1) for line in readFile(sysBlockPath(name) + "/uevent").splitlines() if "=" in line)
+		if values.get("PARTNAME") == "dreambox-data":
+			found.append(name)
+	if len(found) != 1 or found[0] in (rules["kernel_part"], rules["rootfs_part"]):
+		return
+	device = found[0]
+	# Fara cache blkid: o eticheta veche din udev nu autorizeaza montarea altei partitii.
+	probe = subprocess.run(["blkid", "-c", "/dev/null", "-o", "export", "/dev/" + device],
+		stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=2)
+	values = dict(line.split("=", 1) for line in probe.stdout.splitlines() if "=" in line)
+	if probe.returncode or values.get("LABEL") != "dreambox-data" or values.get("TYPE") not in ("ext2", "ext3", "ext4"):
+		return
+	if not re.fullmatch(r"[0-9a-fA-F-]{36}", values.get("UUID", "")):
+		return
+	devno = readFile(sysBlockPath(device) + "/dev")
+	if not re.fullmatch(r"[0-9]+:[0-9]+", devno):
+		return
+	return {"device": device, "devno": devno, "uuid": values["UUID"], "fstype": values["TYPE"]}
+
 def isCardReaderDisk(disk, physdev=None):
 	"""disk sdX sits behind the card reader of the receiver (CARD_READER_PORTS), not a stick or disk on a USB port"""
 	if not re.match(r"^sd[a-z]+$", disk or ""):
@@ -1234,6 +1308,7 @@ class HarddiskManager:
 			self._initializing = False
 			return
 		self.enumerateBlockDevices()
+		self.ensureDreamData()
 		if external_root and not external_root.get("rezerva"):
 			# before the sticks, so /hdd/movie/ is on the disk; a stick that had /media/hdd gives it up, unless the name
 			# was chosen by hand for it (hddOwnerWaits, media_names)
@@ -1266,6 +1341,108 @@ class HarddiskManager:
 			for part in self.partitions:
 				if getattr(part, "device", None):
 					self.on_partition_list_change("change", part)
+
+	def _dreamDataAlive(self, request):
+		import sys
+		return (getattr(self, "_dream_data_request", None) is request and
+			not getattr(sys.modules.get("Screens.Standby"), "iesireCeruta", None))
+
+	def ensureDreamData(self):
+		"""O singura cerere; citirile pe lucrator, comenzile si notificarea pe UI."""
+		if machineBuild() not in ("dreamone", "dreamtwo") or getattr(self, "_dream_data_request", None) is not None:
+			return False
+		request = {"dream_data": True}
+		self._dream_data_request = request
+		def ready(result):
+			if not self._dreamDataAlive(request):
+				self._dream_data_request = None
+				return
+			plan = result.get("valoare") if result["stare"] == "gata" else None
+			if not plan:
+				self._dream_data_request = None
+				print("[Harddisk] internal data: %s" % (result.get("eroare") or "not identified or unavailable"))
+				return
+			request.update(plan)
+			if plan.get("mounted"):
+				self._dreamDataPublished(request)
+				return
+			device = plan["device"]
+			if device in self.busy or device in self.mount_timeouts:
+				self._dream_data_request = None
+				return
+			self.busy[device] = "/data"
+			if not self.run(plan["args"], self._dreamDataFinished, [request]):
+				self.busy.pop(device, None)
+				self._dream_data_request = None
+		if not self._queueMountPlan(("date-interne",), self.dreamDataPlan, ready, termen=4):
+			self._dream_data_request = None
+			return False
+		return True
+
+	def dreamDataPlan(self):
+		from Components.HdsStocareMontare import inTermen
+		with self.media_allocation_lock:
+			rows = dreamDataMounts()
+			data = [r for r in rows if r[2] == "/data"]
+			if data:
+				# Init-ul ori utilizatorul au ales deja sursa. Nu o schimbam.
+				return {"mounted": "/data"} if len(data) == 1 else None
+			identity = dreamDataIdentity()
+			if not identity or not inTermen():
+				return
+			mounted = [r for r in rows if r[0] == identity["devno"]]
+			if any(r[2] in ("/", "/oldroot", "/boot") or r[1] != "/" for r in mounted):
+				return
+			if mounted:
+				return {"mounted": mounted[0][2]}
+			if path.lexists("/data"):
+				if path.islink("/data") or not path.isdir("/data") or listdir("/data"):
+					return
+			elif inTermen():
+				makedirs("/data")
+			if not inTermen():
+				return
+			# Revede init-ul dupa citirea identitatii; nu suprapunem o montare sosita intre timp.
+			current = dreamDataMounts()
+			if rows != current:
+				data = [r for r in current if r[2] == "/data"]
+				return {"mounted": "/data"} if len(data) == 1 else None
+			identity["args"] = mountArguments(identity["device"], identity["fstype"], "/data")
+			return identity
+
+	def _dreamDataPublished(self, request):
+		if not self._dreamDataAlive(request):
+			return
+		place = request["mounted"]
+		p = next((p for p in self.partitions if p.mountpoint == place), None)
+		if p is None:
+			# Loc fix, fara nume hdd, USB, scaner media sau preferinte de inregistrare.
+			p = Partition(place, description=_("Date interne"))
+			self.partitions.append(p)
+		self._dream_data_request = None
+		self.on_partition_list_change("change", p)
+
+	def _dreamDataFinished(self, data, retval, extra_args):
+		request = extra_args[0]
+		device = request["device"]
+		# Dupa termen, procesul poate inca lucra; al doilea mount ramane interzis.
+		if device in self.mount_timeouts:
+			return
+		self.busy.pop(device, None)
+		if not self._dreamDataAlive(request):
+			self._dream_data_request = None
+			return
+		def verify():
+			return any(r[:3] == (request["devno"], "/", "/data") and r[3] == request["fstype"] for r in dreamDataMounts())
+		def ready(result):
+			if result["stare"] == "gata" and result["valoare"] and self._dreamDataAlive(request):
+				request["mounted"] = "/data"
+				self._dreamDataPublished(request)
+			else:
+				self._dream_data_request = None
+				print("[Harddisk] internal data: mount not confirmed (%s)" % retval)
+		if not self._queueMountPlan(("date-interne-verificare",), verify, ready):
+			self._dream_data_request = None
 
 	def waitStableNames(self, termen = STABLE_NAMES_WAIT):
 		"""The plans above run one device after another (_queueMountPlan), and the next one starts from the answer of
@@ -1760,6 +1937,7 @@ class HarddiskManager:
 		work_data = bool(extra_args and isinstance(extra_args[0], dict) and extra_args[0].get("dosar_date"))
 		if work_data:
 			device = extra_args[0]["partitie"]
+		dream_data = bool(extra_args and isinstance(extra_args[0], dict) and extra_args[0].get("dream_data"))
 		if not hasattr(self, "command_timers"):
 			self.command_timers = {}
 		key = id(timer)
@@ -1768,7 +1946,7 @@ class HarddiskManager:
 			if state["done"]:
 				if state["timeout"] and device:
 					self.mount_timeouts.discard(device)
-					if work_data and callback:
+					if (work_data or dream_data) and callback:
 						callback(data, retval, values)
 				return
 			state["done"] = True

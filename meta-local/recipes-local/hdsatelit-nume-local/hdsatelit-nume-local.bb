@@ -12,7 +12,7 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171d
 # tools/hds-nume-local si tools/hds-nume-local.py din arborele imaginii (tools/Makefile.am le tine numai in EXTRA_DIST:
 # le instaleaza un singur pachet, acesta). O schimbare acolo se copiaza din nou aici, cu PV mai mare; proba
 # receptor/imagine-hdsatelit/teste/test_nume_local_reteta_074.py (uneltele noastre) le compara.
-PV = "0.2.3"
+PV = "0.2.4"
 # 0.2.1 (14.11.2026, Eduard): al doilea receptor ia hdsatelit2.local, nu hdsatelit-2.local (mai usor de scris).
 # 0.2.2 (15.11.2026, AJU, TODO 13.11 11:26, Ozgur, Vu+ Solo SE): "start" asteapta serviciul pana la 10 s (era 1 s, iar pe
 # Solo SE Python porneste mai greu: "Serviciul nu a confirmat pornirea" la fiecare actualizare, desi paznicul il vedea

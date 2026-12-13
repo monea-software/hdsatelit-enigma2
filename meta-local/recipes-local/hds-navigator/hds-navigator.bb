@@ -5,7 +5,7 @@ intrarea standard (o comanda pe rand), starea iese pe iesirea standard (randuri 
 de enigma2, pornit la cerere; intra in imagine prin hdsatelit-base. Monea Software pentru HD Satelit."
 LICENSE = "GPL-2.0-only & MIT"
 LIC_FILES_CHKSUM = "file://hds-navigator.c;beginline=2;endline=3;md5=fb87bc14f85a0e8e73d2e038b3c2f7e1 \
-                    file://hds-hbbtv.js;beginline=5307;endline=5325;md5=a27e35cdfe59b078f9273144a89e57db"
+                    file://hds-hbbtv.js;beginline=5324;endline=5342;md5=a27e35cdfe59b078f9273144a89e57db"
 PV = "0.7.0"
 # r1: la repornirea pe procesor (GL cazut) procesele WebKit ale incercarii cu GL se culeg inainte de execv (nu mai raman
 # zombi pana la inchiderea aplicatiei)
@@ -123,11 +123,21 @@ PV = "0.7.0"
 # receptor nu exista comanda install (busybox fara appletul install, coreutils nu e in imagine); cu "set -e" pus de OE scriptul
 # se oprea cu 127 inainte de touch, deci semnul hds-navigator-scos nu se scria, opkg dadea cod 255, iar NAV10
 # (navigatorAutomat) punea navigatorul la loc la urmatoarea pornire a interfetei sau la primul zap. Acum "mkdir -p" (busybox).
+# r54 (HBB0612A, 06.12.2026, AS555, missile, SF8008 0.8.0): copia de rezerva hds-hbbtv.js adusa la zi: currentTime pus de
+# pagina inainte de pornirea filmului (loadedmetadata vine inaintea lui play/autoplay) se tinea pierdut; acum pleaca imediat
+# dupa "av porneste" ("av cauta"), iar enigma2 il tine minte pana il primeste playerul. Nota MIT a lui polywasm la 5322-5340.
 # PR-ISTORIE: r50.uni1.tdn0112l1.tdn0112m.tdn0112k
-PR = "r53"
+# r55 (YSN0812A, AS735 si AS521, Novaler 4K PRO / 4K pe 0.8.0; r54 e luat de HBB0612A): YouTube pentru televizor din meniul
+# Aplicatii avea imagine fara sunet: pagina cerea opus, decodat in procesor si dat placii ca PCM, iar serverul media al
+# placilor Novaler (/dev/exe, ca pe ZGEMMA H8) n-are drum pentru PCM. hds-video-fallback.js refuza acum pe paginile YouTube
+# opus, vorbis, audio/webm si AAC HE (isTypeSupported, canPlayType, decodingInfo), fara lista lansatorului, deci pagina cere
+# AAC LC, decodat de placa. In feedul 0.8.0 aceeasi schimbare a iesit ca 0.7.0-r53+ysn1 (pachetul r53 cu JS-ul nou).
+# r57 (UNI1012A, Actualizarea 8): r54 al HBB0612A unit peste r55 (YSN0812A) si r56 (STR1012A); copia de rezerva hds-hbbtv.js
+# = cea din enigma2 a Actualizarii 8 (HBB0612A + RAI1012A si celelalte), nota MIT a lui polywasm mutata la 5324-5342.
+PR = "r57"
 
 SRC_URI = "file://hds-navigator.c file://hds-public-html.h file://hds-hbbtv.js file://hds-video-fallback.js \
-           file://netflix-fara-vp9.js"
+           file://netflix-fara-vp9.js file://servicii-taste.js"
 S = "${UNPACKDIR}"
 
 # freetype: textele de ajutor desenate de lansator peste pagina (libfreetype6 e deja in imagine, a enigma2)
@@ -166,6 +176,8 @@ do_install() {
     # scripturile cardurilor din meniul Aplicatii (HdsAplicatii.DOSAR_SCRIPTURI)
     install -d ${D}${datadir}/hds-navigator/aplicatii
     install -m 0644 ${S}/netflix-fara-vp9.js ${D}${datadir}/hds-navigator/aplicatii/netflix-fara-vp9.js
+    install -m 0644 ${S}/servicii-taste.js ${D}${datadir}/hds-navigator/aplicatii/servicii-taste.js
+    cat ${S}/servicii-taste.js >> ${D}${datadir}/hds-navigator/aplicatii/netflix-fara-vp9.js
 }
 
 FILES:${PN} = "${bindir}/hds-navigator ${datadir}/hds-navigator"

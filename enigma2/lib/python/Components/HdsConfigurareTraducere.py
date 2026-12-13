@@ -9,8 +9,9 @@
 #
 # FIRELE: toate cererile HTTP merg pe un fir separat (niciodata pe firul enigma2). Rezultatul se pune intr-o lista sub
 # lacat, iar firul trezeste firul enigma2 prin T.Trezire (pipe + eSocketNotifier, plasa eTimer), ca Traducator.
-# Numai pe firul enigma2 (proceseaza): cheia scrisa (T.chei().schimba), setarile puse si salvate, configfile.save(),
-# T.instanta().ultima_proba completat si mesajul pe televizor. Valorile din setari (limba tinta, serviciul ales, cheia
+# Numai pe firul enigma2 (proceseaza): fotografia si publicarea obiectelor config, bariera TranzactieSetari,
+# T.instanta().ultima_proba si mesajul pe televizor. Scrierea/recitirea cheilor si settings merg pe lucratorul de disc,
+# cu depozit secundar si bariera nativa; succesul vine dupa confirmare. Valorile din setari (limba tinta, serviciul ales, cheia
 # pentru schimbarea modelului) se citesc pe firul care porneste lucrarea, inainte de fir.
 #
 # CHEILE: cheia nu apare niciodata in stare(), in jurnal sau in mesaje; orice text care vine de la un server trece
@@ -51,6 +52,8 @@
 from __future__ import absolute_import
 
 import json
+import os
+import uuid
 import re
 import socket
 import threading
@@ -726,6 +729,7 @@ class Configurator(object):
 		self._trimite = trimite_
 		self.lacat = threading.Lock()
 		self._id = 0
+		self._proprietar = threading.get_ident()
 		self._lucreaza = False
 		self._rezultate = deque()
 		self._stare = self._stareGoala()
@@ -778,6 +782,10 @@ class Configurator(object):
 			self._lucreaza = True
 			self._id += 1
 			l = _Lucrare(self._id, fel)
+			l.baza = dict((k, (e.value, e.saved_value)) for k, e in self.T.initConfig().dict().items())
+			l.depozit = k = self.T.chei()
+			l.context_chei = getattr(k, "_context", lambda: (k.cale, k._identitate, k._identitateVeche, k._aflata))()
+			l.generatie_chei = getattr(k, "_generatie", 0)
 			self._stare = self._stareGoala()
 			self._stare.update({"stare": "lucru", "id": self._id})
 		return l
@@ -1446,36 +1454,125 @@ class Configurator(object):
 
 	# ------------------------------------------------------------------ rezultatele (firul enigma2)
 	def asteapta(self, termen_s=10.0):
-		"""probele: pana se termina lucrarea, apoi proceseaza()"""
+		"""Numai probe PC: proceseaza pe proprietar pana la confirmarea discului."""
 		sfarsit = time.monotonic() + termen_s
 		while time.monotonic() < sfarsit:
+			self.proceseaza()
 			with self.lacat:
-				gata = bool(self._rezultate) or not self._lucreaza
-			if gata:
-				break
+				if not self._lucreaza and not self._rezultate:
+					return
 			time.sleep(0.01)
-		self.proceseaza()
+
+	def _livreaza(self, l, rez):
+		with self.lacat:
+			self._rezultate.append((l, rez))
+		if self.trezire is not None:
+			self.trezire.trezeste()
 
 	def proceseaza(self):
+		if threading.get_ident() != self._proprietar:
+			return
 		while True:
 			with self.lacat:
 				if not self._rezultate:
 					break
 				l, rez = self._rezultate.popleft()
 			try:
-				self._aplica(l, rez)
+				if rez.get("_disc") == "revenire_ram":
+					s = self.T.initConfig()
+					for k in getattr(l, "aplicate", ()):
+						v = l.campuri[k]
+						e = getattr(s, k)
+						if e.saved_value in (l.baza[k][1], l.serializat["config.hds_traducere." + k]):
+							e.saved_value = l.baza[k][1]
+							if e.value == v:
+								try:
+									e.value = l.baza[k][0]
+								except Exception as e:
+									_jurnal("notificarea revenirii: %s" % e.__class__.__name__)
+					# Refacem si fotografia salvarilor deja consumate inaintea esecului.
+					from Components.config import configfile
+					configfile.saveInBackground()
+					l.decizie.set()
+					continue
+				if rez.get("_disc") == "pregatit":
+					# Lucratorul tine bariera si depozitul pana la hotararea GUI.
+					valid = l.id == self._id and self._aceeasiBaza(l)
+					l.acceptat = valid
+					l.aplicate = []
+					if valid:
+						s = self.T.initConfig()
+						for k, v in l.campuri.items():
+							e = getattr(s, k)
+							l.aplicate.append(k)
+							e.value = v
+							e.save()
+					l.cereri = l.bariera.preia() if valid else []
+					l.decizie.set()
+					continue
+				if rez.get("_disc") == "coada":
+					l.cereri = l.bariera.preia()
+					l.inchide = not l.cereri and l.bariera.inchide()
+					l.decizie.set()
+					continue
+				if l.id != self._id:
+					continue
+				if rez.get("_disc") == "gata":
+					from Components.config import configfile
+					configfile._scris = configfile._semnScris = None
+					depozit = self.T.chei()
+					context_bun = depozit is l.depozit and self._aceleasiChei(l)
+					if hasattr(depozit, "reset"):
+						depozit.reset()
+					else:
+						depozit._memorie = None
+					if rez.get("eroare"):
+						self._esecSalvare(l, rez["eroare"])
+					elif not context_bun:
+						self._esecSalvare(l, "depasit")
+					elif any(getattr(self.T.initConfig(), k).value != v for k, v in l.campuri.items()):
+						self._esecSalvare(l, "depasit")
+					else:
+						self._confirma(l, l.rez, l.principal, l.fostul)
+				else:
+					self._aplica(l, rez)
 			except Exception as e:
 				_jurnal("aplicarea: %s" % e.__class__.__name__)
-				self._pune(l, stare="eroare", pas=u"", salvat=False, mesaj=_t("Setările nu s-au putut salva."),
-					ce_faci=_t("Încearcă din nou."))
-			finally:
+				self._esecSalvare(l, "scriere")
+				if hasattr(l, "decizie") and not l.decizie.is_set():
+					l.acceptat = False
+					l.cereri = []
+					l.decizie.set()
+			if not getattr(l, "disc_in_lucru", False):
 				l.cheie = l.cheie_veche = ""
 				with self.lacat:
-					self._lucreaza = False
+					if l.id == self._id:
+						self._lucreaza = False
 		with self.lacat:
 			liber = not self._lucreaza and not self._rezultate
 		if liber and self.trezire is not None:
 			self.trezire.cereCeas(False)
+
+	def _aceeasiBaza(self, l):
+		s = self.T.initConfig()
+		return (all((getattr(s, k).value, getattr(s, k).saved_value) == l.baza[k] for k in l.verifica) and
+			(not hasattr(l, "context_chei") or (self.T.chei() is l.depozit and self._aceleasiChei(l))))
+
+	def _aceleasiChei(self, l):
+		k = l.depozit
+		return (not getattr(k, "_inchis", False) and getattr(k, "_generatie", 0) == l.generatie_chei and
+			getattr(k, "_context", lambda: (k.cale, k._identitate, k._identitateVeche, k._aflata))() == l.context_chei)
+
+	def _esecSalvare(self, l, motiv):
+		texte = {
+			"scriere": N_("Configurarea nu s-a putut salva pe receptor. Proba serviciului nu confirmă salvarea."),
+			"recitire": N_("Salvarea configurării nu s-a putut confirma prin recitire pe receptor."),
+			"depasit": N_("Configurarea s-a schimbat între timp. Reia verificarea pentru valorile de acum."),
+			"revenire": N_("Salvarea a eșuat. Ultima configurație bună este păstrată în copia de recuperare."),
+		}
+		self._pune(l, stare="eroare", pas=u"", salvat=False, fel="salvare", motiv_salvare=motiv,
+			proba=l.rez.get("proba") if hasattr(l, "rez") else None,
+			mesaj=_t(texte[motiv]), ce_faci=_t("Încearcă din nou."))
 
 	def _principalRamane(self, l, serv):
 		"""o cheie lipita (l.fel "cheie") pentru alt serviciu decat cel principal: codul principalului cand ramane (vezi
@@ -1518,6 +1615,8 @@ class Configurator(object):
 		return vechi
 
 	def _aplica(self, l, rez):
+		if l.id != self._id:
+			return
 		rez = _faraCheie(rez, l.chei())
 		if rez.get("stare") != "ok":
 			campuri = {"stare": rez.get("stare", "eroare"), "pas": u"", "salvat": False,
@@ -1532,52 +1631,206 @@ class Configurator(object):
 		T = self.T
 		serv = rez["serviciu"]
 		principal = self._principalRamane(l, serv)
-		if l.cheie:
-			if serv in ("libre", "openai"):
-				# cheia legata de adresa probata (cea care se salveaza mai jos), nu de cea veche din setari
-				ok, mesaj = T.chei().schimba(serv, l.cheie, adresa=rez.get("adresa") or u"")
-			else:
-				ok, mesaj = T.chei().schimba(serv, l.cheie)
-			if not ok:
-				self._pune(l, stare="eroare", pas=u"", salvat=False, mesaj=mesaj,
-					ce_faci=_t("Încearcă din nou; dacă se repetă, repornește receptorul."))
-				_jurnal("configurare: cheia nu s-a salvat")
-				return
 		s = T.initConfig()
 		fostul = u""
+		campuri = {"pornit": True}
+		lista = T.rezerve(s)
 		if principal:
-			lista = T.rezerve(s)
-			if serv not in lista and not T.puneRezerve([serv] + lista, s)[0]:
-				_jurnal("configurare: rezervele nu s-au schimbat")
+			if serv not in lista:
+				campuri["rezerve"] = u",".join([serv] + lista)
 		else:
 			fostul = self._fostulPrincipal(s, serv)
-			lista = T.rezerve(s)		# inainte de schimbare: rezerve() scoate serviciul principal
-			s.serviciu.value = serv
-			if fostul and not T.puneRezerve([fostul] + [c for c in lista if c not in (serv, fostul)], s)[0]:
-				_jurnal("configurare: fostul principal nu a intrat in rezerve")
-				fostul = u""
+			campuri["serviciu"] = serv
+			if fostul:
+				campuri["rezerve"] = u",".join([fostul] + [c for c in lista if c not in (serv, fostul)])
 		if serv == "gemini" and rez["model"]:
-			s.model_gemini.value = rez["model"]
+			campuri["model_gemini"] = rez["model"]
 		elif serv == "openai":
-			s.adresa_openai.value = rez["adresa"]
+			campuri["adresa_openai"] = rez["adresa"]
 			if rez["model"]:
-				s.model_openai.value = rez["model"]
+				campuri["model_openai"] = rez["model"]
 		elif serv == "libre":
-			s.adresa_libre.value = rez["adresa"]
+			campuri["adresa_libre"] = rez["adresa"]
 		elif serv == "azure":
-			s.regiune.value = rez["regiune"]
+			campuri["regiune"] = rez["regiune"]
 		elif serv in CU_MODEL_FIX:
 			if serv == "cloudflare" and rez.get("cont"):
-				s.cont_cloudflare.value = rez["cont"]
+				campuri["cont_cloudflare"] = rez["cont"]
 			if rez["model"]:
-				getattr(s, "model_" + serv).value = rez["model"]
-		s.pornit.value = True
-		s.save()
+				campuri["model_" + serv] = rez["model"]
+		l.rez, l.principal, l.fostul = rez, principal, fostul
+		l.campuri = campuri
+		l.verifica = set(campuri) | {"serviciu", "rezerve", "limba", "pornit"}
+		if not self._aceeasiBaza(l):
+			self._esecSalvare(l, "depasit")
+			return
+		from Components import config as C
+		l.cale_setari = C.configfile.CONFIG_FILE
+		l.serializat = {}
+		for k, v in campuri.items():
+			e = getattr(s, k)
+			l.serializat["config.hds_traducere." + k] = (None if e.save_disabled or
+				(v == e.default and not e.save_forced) else e._hdsInText(v))
+		l.bariera = C.TranzactieSetari()
+		l.disc_in_lucru = True
+		l.decizie = threading.Event()
+		self._pune(l, stare="lucru", salvat=False, proba=rez.get("proba"),
+			pas=_t("Se verifică salvarea pe receptor..."), pas_fel="salvare")
+		f = threading.Thread(target=self._salveazaDisc, args=(l, C), name="HdsConfigurareDisc")
+		f.daemon = True
 		try:
-			from Components.config import configfile
-			configfile.save()
-		except Exception as e:
-			_jurnal("configfile: %s" % e.__class__.__name__)
+			f.start()
+		except Exception:
+			l.bariera.inchide(fortat=True)
+			l.disc_in_lucru = False
+			raise
+
+	def _salveazaDisc(self, l, C):
+		"""Numai cai, octeti si depozit secundar. Obiectele config raman pe proprietar.
+		Bariera nativa retine salvarile concurente; acestea se reiau din fotografia GUI proaspata."""
+		def lucru():
+			motiv = "scriere"
+			copii, atinse = {}, []
+			lacat = getattr(l.depozit, "_disc", threading.RLock())
+			with lacat:
+				try:
+					if not self._aceleasiChei(l):
+						motiv = "depasit"
+						raise IOError("depozit schimbat")
+					cale = os.path.realpath(l.cale_setari)
+					try:
+						with open(cale, "rb") as f:
+							baza = f.read().decode("utf-8", "surrogateescape")
+					except FileNotFoundError:
+						baza = ""
+					randuri, ramase = [], dict(l.serializat)
+					for r in baza.splitlines(True):
+						k = r.split("=", 1)[0]
+						if k not in l.serializat:
+							randuri.append(r)
+						elif k in ramase:
+							v = ramase.pop(k)
+							if v is not None:
+								randuri.append(k + "=" + v + "\n")
+					if randuri and not randuri[-1].endswith("\n"):
+						randuri[-1] += "\n"
+					randuri += [k + "=" + v + "\n" for k, v in ramase.items() if v is not None]
+					text = C._octetiSetari("".join(randuri))
+					def copie(p):
+						try:
+							backup = p + ".configurator-" + uuid.uuid4().hex
+							os.link(p, backup)
+							return backup
+						except FileNotFoundError:
+							return None
+					copii[cale] = copie(cale)
+					if l.cheie or l.cheie_veche:
+						# Instanta proaspata citeste discul, fara snapshotul GUI sau cache.
+						c = self.T.Chei(*l.context_chei[:3])
+						c._aflata = l.context_chei[3]
+						c._anuntaSchimbarea = lambda: None
+						if os.path.exists(c.cale) and c._decripteaza(c._octeti(c.cale) or b"")[0] is None:
+							motiv = "recitire"
+							raise IOError("depozit necitit")
+						date, leg = c._citesteTot()
+						serv = l.rez["serviciu"]
+						actual = (date.get(serv) or [""])[0]
+						if getattr(date, "in_lucru", False) or actual != l.cheie_veche:
+							motiv = "depasit"
+							raise IOError("cheia schimbata")
+						if l.cheie:
+							if serv in self.T.CU_ADRESA and len(date.get(serv, [])) > 1 and leg.get(serv) != self.T.origine(l.rez.get("adresa") or ""):
+								motiv = "depasit"
+								raise IOError("gazda celorlalte chei")
+							copii[c.cale] = copie(c.cale)
+							atinse.append(c.cale)
+							if not c.schimba(serv, l.cheie, adresa=l.rez.get("adresa") or "")[0]:
+								raise IOError("scriere cheie")
+							date = dict(date)
+							date[serv] = [l.cheie] + date.get(serv, [])[1:]
+							if serv in self.T.CU_ADRESA:
+								leg[serv] = self.T.origine(l.rez.get("adresa") or "")
+						verificator = self.T.Chei(c.cale, c.identitate(), c.identitateVeche())
+						if verificator._citesteTot() != (date, leg):
+							motiv = "recitire"
+							raise IOError("recitire cheie")
+					atinse.append(cale)
+					if not C._scrieSigur(cale, text):
+						raise IOError("scriere setari")
+					motiv = "recitire"
+					with open(cale, "rb") as f:
+						if f.read() != text:
+							raise IOError("recitire setari")
+					self._livreaza(l, {"_disc": "pregatit"})
+					l.decizie.wait()
+					l.decizie.clear()
+					if not l.acceptat:
+						motiv = "depasit"
+						raise IOError("ciorna schimbata")
+					motiv = None
+					# O cerere concurenta poate fi deja retinuta de bariera.
+					l.bariera.termina(l.cereri)
+					while True:
+						self._livreaza(l, {"_disc": "coada"})
+						l.decizie.wait()
+						l.decizie.clear()
+						if l.inchide:
+							break
+						l.bariera.termina(l.cereri)
+					# Confirmare dupa ultima cerere retinuta, nu doar dupa prima scriere.
+					with open(cale, "rb") as f:
+						citite = dict(r.split("=", 1) for r in f.read().decode("utf-8", "surrogateescape").splitlines() if "=" in r)
+					if any(citite.get(k) != v for k, v in l.serializat.items()):
+						motiv = "depasit"
+				except Exception as e:
+					_jurnal("persistenta configurarii: %s" % e.__class__.__name__)
+					motiv = motiv or "scriere"
+					for p in reversed(atinse):
+						try:
+							if copii[p] is None:
+								os.unlink(p)
+							else:
+								os.replace(copii[p], p)
+								copii[p] = None
+						except FileNotFoundError:
+							pass
+						except OSError:
+							motiv = "revenire"
+					if getattr(l, "aplicate", ()):
+						self._livreaza(l, {"_disc": "revenire_ram"})
+						l.decizie.wait()
+						l.decizie.clear()
+				finally:
+					if motiv != "revenire":
+						for backup in copii.values():
+							if backup:
+								try:
+									os.unlink(backup)
+								except OSError:
+									pass
+			return motiv
+		motiv = "scriere"
+		try:
+			motiv = l.bariera.ruleaza(lucru)
+		finally:
+			# Chiar la esec, GUI dreneaza salvarile retinute inainte de eliberare.
+			if not getattr(l, "inchide", False):
+				while True:
+					self._livreaza(l, {"_disc": "coada"})
+					l.decizie.wait()
+					l.decizie.clear()
+					if l.inchide:
+						break
+					try:
+						l.bariera.termina(l.cereri)
+					except Exception:
+						motiv = "scriere"
+			l.disc_in_lucru = False
+			self._livreaza(l, {"_disc": "gata", "eroare": motiv})
+
+	def _confirma(self, l, rez, principal, fostul):
+		T = self.T
+		serv = rez["serviciu"]
 		inst = T.instanta()
 		p = rez.get("proba")
 		ms = p["ms"] if p else None

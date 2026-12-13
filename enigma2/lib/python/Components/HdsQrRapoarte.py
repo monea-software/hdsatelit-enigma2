@@ -121,9 +121,8 @@ def _retea(radacina):
 		cablu = _citeste(radacina, "/sys/class/net/%s/carrier" % nume, 16).strip()
 		viteza = _citeste(radacina, "/sys/class/net/%s/speed" % nume, 16).strip()
 		r.append("%s stare=%s legatura=%s viteza=%s" % (B._txt(nume, 16), stare or "?", cablu or "?", viteza or "?"))
-	adrese = _citeste(radacina, "/proc/net/fib_trie", 256 * 1024)
-	r.append("adresa_ipv4=%s" % ("da" if re.search(r"/32 host LOCAL", adrese) and
-		len(re.findall(r"/32 host LOCAL", adrese)) > 1 else "nu"))
+	from Components.HdsStareRetea import _local_ipv4
+	r.append("adresa_ipv4=%s" % ("da" if _local_ipv4(radacina) else "nu"))
 	rute = _citeste(radacina, "/proc/net/route", 16384)
 	r.append("ruta_implicita=%s" % ("da" if re.search(r"(?m)^\S+\t00000000\t", rute) else "nu"))
 	dns = _citeste(radacina, "/etc/resolv.conf", 8192)

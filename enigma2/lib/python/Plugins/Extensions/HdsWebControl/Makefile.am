@@ -3,6 +3,9 @@
 hds_lib_python_Plugins_Extensions_HdsWebControl_installdir = $(pkglibdir)/python/Plugins/Extensions/HdsWebControl
 
 hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON = \
+	lib/python/Plugins/Extensions/HdsWebControl/observator_intrare.py \
+	lib/python/Plugins/Extensions/HdsWebControl/tasta_tinuta.py \
+	lib/python/Plugins/Extensions/HdsWebControl/grila_derulare_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/recuperare_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py \

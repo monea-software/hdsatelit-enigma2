@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Lucrul de fundal cedeaza scurt procesorul la pornirea unui canal."""
+"""Lucrul de fundal cedeaza la pornirea canalului si dupa fiecare tasta."""
 import sys
 import threading
 import time
@@ -24,11 +24,15 @@ def cedeaza(cu_pauze=None, ceas=None, dormi=None, pe_interfata=None):
 		modul = sys.modules.get("NavigationInstance")
 		nav = getattr(modul, "instance", None)
 		pornit = getattr(nav, "hdsServiciuPornitLa", None)
-		if isinstance(pornit, bool) or not isinstance(pornit, (int, float)):
-			return pauza
 		acum = ceas()
-		varsta = acum - pornit
-		if not 0 <= varsta < FEREASTRA_S:
+		zap = 0.0
+		if not isinstance(pornit, bool) and isinstance(pornit, (int, float)):
+			varsta = acum - pornit
+			if 0 <= varsta < FEREASTRA_S:
+				zap = FEREASTRA_S - varsta
+		taste = sys.modules.get("Tools.HdsRaspunsTaste")
+		ramas = max(zap, taste.ramas_s(ceas) if taste is not None else 0.0)
+		if not ramas:
 			return pauza
-		dormi(min(PAS_S, FEREASTRA_S - varsta))
+		dormi(min(PAS_S, ramas))
 		pauza += max(0.0, ceas() - acum)

@@ -3,6 +3,8 @@
 #define __dvb_idemux_h
 
 #include <stdint.h>
+#include <memory>
+class HdsVorbireTs;
 #include <lib/dvb/idvb.h>
 #include <lib/service/iservicescrambled.h>
 
@@ -84,6 +86,7 @@ public:
 	virtual RESULT setCountPID(int slot, int pid) { (void)slot; (void)pid; return -1; }
 	virtual int getCountPID(int slot) { (void)slot; return -1; }
 	virtual uint64_t getCountedBytes(int slot) { (void)slot; return 0; }
+	virtual std::shared_ptr<HdsVorbireTs> speechAudio() { return {}; }
 };
 
 #endif

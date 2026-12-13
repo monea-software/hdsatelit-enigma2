@@ -26,7 +26,7 @@ class HdsLimbiFeedSetup(Screen, ConfigListScreen):
         self["descriere"] = StaticText(_("Fără internet, alegerea se păstrează până la prima conexiune. "
             "Se descarcă numai limba aleasă și completările ei disponibile. "
             "Limbile instalate se pot șterge din Extensii, categoria Limbi. "
-            "Limba aleasă, engleza și româna sunt protejate."))
+            "Limba meniului nu se poate șterge."))
         self["taste"] = StaticText(_("Roșu: Anulează   Verde: Salvează   Albastru: Extensii"))
         self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions"],
             {"cancel": self.anuleaza, "red": self.anuleaza, "green": self.salveaza,

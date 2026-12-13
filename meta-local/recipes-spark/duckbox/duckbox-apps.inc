@@ -17,7 +17,9 @@ inherit autotools
 SRC_URI = "git://github.com/Duckbox-Developers/apps.git;protocol=https;branch=master"
 SRCREV = "34ed243a4dd3105feec667fa981e46285a7a56e2"
 PV = "1.0+git"
-S = "${UNPACKDIR}/git/tools/${DUCKBOX_UNEALTA}"
+# RST0812A (08.12.2026): git despacheteaza acum in ${UNPACKDIR}/${BP} (BB_GIT_DEFAULT_DESTSUFFIX din bitbake.conf), nu in
+# ${UNPACKDIR}/git; cu vechea cale S n-ar fi existat (do_configure cadea). Ca tcf-agent/cracklib din openembedded-core.
+S = "${UNPACKDIR}/${BP}/tools/${DUCKBOX_UNEALTA}"
 EXTRA_OECONF = "--enable-silent-rules --prefix="
 LDFLAGS += "-lpthread -lrt"
 CFLAGS:append = " -I${STAGING_INCDIR}/spark-driver -I${STAGING_INCDIR}/spark-driver/include \

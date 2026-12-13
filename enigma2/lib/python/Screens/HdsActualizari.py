@@ -35,6 +35,7 @@ from Components.Sources.List import List
 from Components.Sources.StaticText import StaticText
 from Screens.MessageBox import MessageBox
 from Screens.Screen import Screen
+from textwrap import fill
 
 from Components import HdsActualizari as A
 from Components import HdsPachete as P
@@ -97,6 +98,67 @@ def locuri_taste(latimi, locuri, spatiu_minim, sfarsit=None):
 		rez.append((x, w))
 		x += w + spatiu
 	return rez
+
+
+class HdsAnuntActualizare(Screen):
+	"""Anunțul peste vizionarea normală. OK/verde instalează, EXIT/roșu amână."""
+	def __init__(self, session, text, cheie):
+		Screen.__init__(self, session)
+		self.cheie = cheie
+		try:
+			from enigma import getDesktop
+			latime = min(1100, getDesktop(0).size().width() - 100)
+		except (ImportError, AttributeError):
+			latime = 1000
+		font = 28 if latime >= 1100 else 24
+		self._nota_latime = 65 if latime >= 1100 else 60
+		self._font_baza = {'titlu': font+6, 'nota': font-4, 'key_red': font, 'key_green': font}
+		inaltime = 540 if latime >= 1100 else 480
+		buton = (latime - 100) // 2
+		self.skin = '''<screen position="center,center" size="%d,%d" flags="wfNoBorder" backgroundColor="#101725">
+		<widget name="titlu" position="40,28" size="%d,48" font="Regular;%d" foregroundColor="#ffffff" />
+		<widget name="text" position="40,92" size="%d,%d" font="Regular;%d" foregroundColor="#ffffff" />
+		<widget name="nota" position="40,%d" size="%d,64" font="Regular;%d" foregroundColor="#b7c8e0" noWrap="0" />
+		<widget name="key_red" position="40,%d" size="%d,52" font="Regular;%d" backgroundColor="#982d3c" foregroundColor="#ffffff" halign="center" valign="center" />
+		<widget name="key_green" position="%d,%d" size="%d,52" font="Regular;%d" backgroundColor="#1a6843" foregroundColor="#ffffff" halign="center" valign="center" />
+		</screen>''' % (latime, inaltime, latime-80, font+6, latime-80, inaltime-270, font,
+			inaltime-160, latime-80, font-4, inaltime-80, buton, font, latime-40-buton, inaltime-80, buton, font)
+		self["titlu"] = Label(_("Actualizare importantă"))
+		self["text"] = ScrollLabel(text)
+		self["nota"] = Label(fill(_("Actualizarea se instalează și apoi interfața se repornește când receptorul este liber."), self._nota_latime))
+		self["key_green"] = Label(_("Actualizează acum"))
+		self["key_red"] = Label(_("Mai târziu"))
+		self["actions"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions"], {
+			"ok": self.actualizeaza, "green": self.actualizeaza,
+			"cancel": self.amana, "red": self.amana,
+			"up": self["text"].pageUp, "left": self["text"].pageUp,
+			"down": self["text"].pageDown, "right": self["text"].pageDown,
+		}, -2)
+		self.onLayoutFinish.append(self._aseaza)
+
+	def _aseaza(self):
+		# Alinierea și împărțirea pe rânduri se refac după orice schimbare a limbii.
+		for nume in ('key_red', 'key_green'):
+			inst = self[nume].instance
+			if inst is not None:
+				inst.setHAlign(inst.alignCenter)
+				inst.setVAlign(inst.alignCenter)
+		inst = self['nota'].instance
+		if inst is not None:
+			inst.setNoWrap(0)
+		from Screens.ScanerCablu import potriveste_textul
+		for nume, marime in self._font_baza.items():
+			potriveste_textul(self[nume], 'Regular', marime)
+
+	def actualizeaza(self):
+		if A.anunturi.raspunde('instaleaza', self.cheie):
+			self.close()
+		else:
+			self["nota"].setText(fill(_("Actualizarea așteaptă să fie liber receptorul. Poți încerca din nou sau alege Mai târziu."), self._nota_latime))
+
+	def amana(self):
+		A.anunturi.raspunde('amanare', self.cheie)
+		self.close()
 
 
 class HdsActualizari(Screen):
@@ -200,6 +262,8 @@ class HdsActualizari(Screen):
 		# 0.8.0 (AUT1): pe randul "Actualizări automate", ce face
 		if not text and self._cheie() == "automat" and getattr(A, "TEXT_AUTOMAT_NOTA", None):
 			text = _(A.TEXT_AUTOMAT_NOTA)
+		if not text and self._cheie() == "anunt_important":
+			text = _("Arată anunțul actualizărilor importante")
 		pagina = self._pagina()
 		if pagina:
 			semn = _("Textul de mai sus: pagina %d din %d (Stânga/Dreapta sau CH+/CH-)") % pagina
@@ -256,6 +320,8 @@ class HdsActualizari(Screen):
 		# 0.8.0 (AUT1): Actualizari automate (OK schimba), perechea din pagina web; lipseste cu un modul mai vechi in memorie
 		if "automat" in st:
 			rand(_("Actualizări automate"), _("Da") if st["automat"] else _("Nu"), "automat")
+		if "anunt_important" in st:
+			rand(_("Anunțuri importante"), _("Da") if st["anunt_important"] else _("Nu"), "anunt_important")
 		# 0.7.8 (RPR8): "Repară imaginea" (OK); cu un Components/HdsActualizari mai vechi in memorie randul lipseste
 		if getattr(A, "TITLU_REPARA", None) and hasattr(self.a, "reparaImaginea"):
 			rand(_(A.TITLU_REPARA), _("Pornește"), "repara", stins=st["faza"] != "liber" or st["repornire"])
@@ -410,6 +476,9 @@ class HdsActualizari(Screen):
 			self.repara()
 		elif self._cheie() == "automat":
 			self.automat()
+		elif self._cheie() == "anunt_important":
+			A.seteaza_anunt_important(not A.anunt_important_pornit())
+			self._arata()
 
 	def automat(self):
 		"""0.8.0 (AUT1): Actualizari automate Da/Nu"""

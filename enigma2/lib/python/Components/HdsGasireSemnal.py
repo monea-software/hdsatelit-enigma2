@@ -104,8 +104,8 @@ TIPURI_RADIO = (0x02, 0x0A)
 # - C: blocarea pe satelitul cerut termina asteptarea motorului pe loc (citirea noastra, a programului, sau semnalul
 #   programului de acum pe acelasi satelit, cum s-a vazut pe .129 la 16:01: televizorul prinsese in 8 s).
 # - D: satelitii in afara cursei motoarelor USALS (unghiul de motor peste UNGHI_MOTOR_MAXIM) sau sub ELEVATIE_MINIMA
-#   din locul antenei se marcheaza; pagina si ecranul intreaba inainte sa-i trimita motorului (Octagon .134, 53,0°V:
-#   mergi_la_unghi -82,1 si nicio miscare).
+#   din locul antenei se marcheaza (Octagon .134, 53,0°V: mergi_la_unghi -82,1 si nicio miscare); din ANT0712A
+#   comanda pleaca fara intrebare, iar motivul e un rand sub masurare (Masurare._departe, detalii).
 UNGHI_MOTOR_MAXIM = 75.0
 ELEVATIE_MINIMA = 5.0
 SOSIRE_DUPA_ACORD_S = 3.0     # blocarea citita mai devreme poate fi a transponderului de dinainte (inainte de SET_FRONTEND)
@@ -467,9 +467,20 @@ def unghi_si_elevatie(poz, loc):
 		return None, el
 
 
+def N_(text):
+	"""textul marcat pentru traducere (xgettext), tradus abia la afisare cu _()"""
+	return text
+
+
+# EXIT (televizor) sau "Oprește" (web) cu antena in drum si fara canal de pus la loc: iesirea merge direct (ANT0712A),
+# iar randul acesta spune ce se intampla cu antena (pana atunci era intrebarea "Ieși?" / "Oprești măsurarea?")
+TEXT_OPRITA_DIN_DRUM = N_("Antena s-a oprit din drum; merge unde trebuie la următorul canal de satelit.")
+
+
 def motiv_departe(poz, loc):
-	"""De ce nu se trimite motorului fara intrebare: "sub_orizont", "jos" (sub ELEVATIE_MINIMA), "cursa" (unghiul de
-	motor peste UNGHI_MOTOR_MAXIM) sau "" (in regula, ori locul antenei nu se stie)."""
+	"""De ce satelitul e departe pentru motor: "sub_orizont", "jos" (sub ELEVATIE_MINIMA), "cursa" (unghiul de motor peste
+	UNGHI_MOTOR_MAXIM) sau "" (in regula, ori locul antenei nu se stie). Din ANT0712A comanda pleaca oricum; motivul ramane
+	un rand de informatie (text_departe)."""
 	unghi, el = unghi_si_elevatie(poz, loc)
 	if el is None:
 		return ""
@@ -487,19 +498,49 @@ def _grade_text(x):
 
 
 def text_departe(sat):
-	"""Intrebarea de dinaintea comenzii spre un satelit departat (sat: un element din tunere()["sateliti"]), sau ""."""
+	"""Randul de informatie pentru un satelit departat (sat: un element din tunere()["sateliti"]), sau "". Pana la
+	ANT0712A era intrebarea dinaintea comenzii, cu acelasi text urmat de intrebare; cererea: "Pe receptor nu
+	mișcă nicio antenă fără un «Da». Mișcă ce vrei", deci comanda pleaca direct, iar motivul se spune sub masurare."""
 	motiv = sat.get("departe") or ""
 	nume = _reguli().nume_satelit(sat["poz"], sat["nume"])
 	if motiv == "cursa":
-		return _("%s cere motorului unghiul %s, dincolo de cursa obișnuită a motoarelor (cel mult aproximativ %d°). De "
-			"obicei motorul nu se mișcă deloc spre el. Trimit totuși comanda?") % (nume, _grade_text(sat.get("unghi") or 0),
-			int(UNGHI_MOTOR_MAXIM))
+		return _("%s cere motorului unghiul %s, dincolo de cursa obișnuită a motoarelor (cel mult aproximativ %d°): de "
+			"obicei motorul nu se mișcă deloc spre el.") % (nume, _grade_text(sat.get("unghi") or 0), int(UNGHI_MOTOR_MAXIM))
 	if motiv == "jos":
 		return _("%s stă la numai %s deasupra orizontului din locul antenei: semnalul ajunge greu, iar motorul merge până "
-			"aproape de capăt. Trimit totuși comanda?") % (nume, _grade_text(sat.get("elevatie") or 0))
+			"aproape de capăt.") % (nume, _grade_text(sat.get("elevatie") or 0))
 	if motiv == "sub_orizont":
-		return _("%s e sub orizont în locul antenei, deci nu se poate recepționa. Trimit totuși comanda?") % nume
+		return _("%s e sub orizont în locul antenei, deci nu se poate recepționa.") % nume
 	return ""
+
+
+def departe_tp(slot, tp):
+	"""(motivul, randul de informatie) pentru satelitul transponderului `tp` pe tunerul cu motor `slot` (ANT0712A: in
+	locul intrebarii), sau ("", "") cand satelitul e bun, locul antenei nu se stie sau tp nu e de satelit. Nu arunca."""
+	try:
+		if tp is None or fel_tp(tp) != FEL_SATELIT:
+			return "", ""
+		loc = _loc_antena(slot)
+		if loc is None:
+			return "", ""
+		poz = int(tp["orbital_position"])
+		motiv = motiv_departe(poz, loc)
+		if not motiv:
+			return "", ""
+		unghi, el = unghi_si_elevatie(poz, loc)
+		nume = ""
+		try:
+			for x in _nim().getSatListForNim(slot):
+				if int(x[0]) == poz:
+					nume = x[1]
+					break
+		except Exception:
+			pass
+		sat = {"poz": poz, "nume": nume, "departe": motiv, "unghi": round(unghi, 1) if unghi is not None else None,
+			"elevatie": round(el, 1) if el is not None else None}
+		return motiv, text_departe(sat)
+	except Exception:
+		return "", ""
 
 
 def satelit_din(tuner, poz):
@@ -1367,6 +1408,9 @@ class LuareTuner(object):
 		self._termen = 0.0
 		self._sesiune = None
 		self._ceas = None
+		self._cerere = 0
+		self._coordonator_luat = None
+		self._generatie_oprire = None
 
 	def are_tuner(self):
 		return self.frontend is not None
@@ -1390,27 +1434,50 @@ class LuareTuner(object):
 			return
 		if self.frontend is not None:
 			self._da_drumul()
+		self._anuleaza_asteptarea()
 		self.slot, self._la_gata, self._sesiune = slot, la_gata, sesiune
 		coord = _coordonator()
 		if coord is not None:
+			self._coordonator_luat = coord
 			coord.cere_tuner(self)      # DAB+ / T2-MI cedează acum, sincron
 		if self._incearca():
 			return
 		if self._refuza_nucleu(self._la_gata):
 			return
-		self._opreste_canalul()
+		if _inregistrare_pe_tuner(slot) or (sesiune is not None and getattr(sesiune, "pipshown", False)):
+			motiv = "inregistrare" if _inregistrare_pe_tuner(slot) else "ocupat"
+			self.elibereaza()
+			la_gata(False, motiv)
+			return
+		try:
+			self._opreste_canalul()
+		except Exception as e:
+			print("[HdsGasireSemnal] oprirea canalului a esuat: %r" % (e,))
+			self.elibereaza()
+			la_gata(False, "ocupat")
+			return
 		self._termen = time.monotonic() + ALOCARE_MAXIM_S
 		self._timer().start(PAS_ALOCARE_MS, True)
 
 	def _incearca(self):
+		cerere = self._cerere
+		if self._la_gata is None:
+			return True
 		from enigma import eDVBResourceManager
 		canal = eDVBResourceManager.getInstance().allocateRawChannel(self.slot)
+		if cerere != self._cerere:
+			return True
 		if canal is None:
 			return False
 		frontend = canal.getFrontend()
+		if cerere != self._cerere:
+			return True
 		if frontend is None:
 			return False
 		self.canal, self.frontend = canal, frontend
+		# Callbackul poate inchide imediat: nici stiva noastra nu mai tine rezervarea raw la restaurare.
+		frontend = None
+		canal = None
 		la_gata, self._la_gata = self._la_gata, None
 		if la_gata is not None:
 			la_gata(True, "")
@@ -1456,12 +1523,19 @@ class LuareTuner(object):
 			self.date_oprit = _date_transponder(nav.getCurrentService())
 			self.blocat_oprit = _program_blocat()
 			self.am_oprit_canalul = True
-		nav.stopService()
-		s = self._sesiune
-		if s is not None and getattr(s, "pipshown", False):
-			# ca Screens/ServiceStopScreen.py: PiP-ul ține și el un tuner
-			s.pipshown = False
-			del s.pip
+		try:
+			nav.stopService()
+		finally:
+			self._generatie_oprire = getattr(nav, "hdsGeneratieZap", None)
+
+	def _cererea_de_revenire(self, nav):
+		acum = nav.getCurrentlyPlayingServiceReference()
+		zap_nou = (self._generatie_oprire is not None and
+			getattr(nav, "hdsGeneratieZap", None) != self._generatie_oprire)
+		if acum is None and zap_nou:
+			# Dupa refuzul playerului, Navigation poate sterge numai referinta curenta.
+			acum = getattr(nav, "originalPlayingServiceReference", None)
+		return acum, zap_nou
 
 	def pune_canalul_la_loc(self):
 		if not self.am_oprit_canalul:
@@ -1470,20 +1544,34 @@ class LuareTuner(object):
 			# Repornirea programului ar intra iar in driverul care a raportat Oops.
 			return
 		nav = _nav()
-		acum = nav.getCurrentlyPlayingServiceReference()
+		acum, zap_nou = self._cererea_de_revenire(nav)
 		vechi = self.oldref
 		self.am_oprit_canalul, self.oldref = False, None
+		standby = _ecran_standby()
+		if standby is not None:
+			ref = acum if acum is not None else getattr(standby, "prev_running_service", None)
+			if ref is None:
+				ref = vechi
+			if ref is not None:
+				standby.prev_running_service = ref
+			return
 		if acum is not None:
 			# după oprirea noastră referința e None; dacă nu mai e, s-a cerut între timp alt canal, care nu a
 			# putut acorda cât țineam tunerul: acela pornește din nou, nu cel vechi (revizia, punctul 9)
 			nav.playService(acum, forceRestart=True)
-		elif vechi is not None:
+		elif vechi is not None and not zap_nou:
 			nav.playService(vechi)
 
 	def uita_canalul(self):
 		"""Canalul oprit de noi nu mai pornește de aici: îl pornește altcineva (ecranul Standby, la trezire).
 		Întoarce referința lui, sau None."""
 		vechi = self.oldref if self.am_oprit_canalul else None
+		if self.am_oprit_canalul:
+			acum, zap_nou = self._cererea_de_revenire(_nav())
+			if zap_nou:
+				standby = _ecran_standby()
+				vechi = acum if acum is not None else (getattr(standby, "prev_running_service", None) or vechi
+					if standby is not None else None)
 		self.am_oprit_canalul, self.oldref = False, None
 		return vechi
 
@@ -1499,33 +1587,49 @@ class LuareTuner(object):
 		self.oldref, self.am_oprit_canalul = acum, True
 		self.date_oprit = _date_transponder(_nav().getCurrentService())
 		self.blocat_oprit = _program_blocat()
-		_nav().stopService()
+		try:
+			_nav().stopService()
+		finally:
+			self._generatie_oprire = getattr(_nav(), "hdsGeneratieZap", None)
 		return acum
 
 	def _elibereaza_la_coordonator(self):
-		coord = _coordonator()
+		coord, self._coordonator_luat = self._coordonator_luat, None
 		if coord is not None:
-			coord.elibereaza_tuner(self)
+			try:
+				coord.elibereaza_tuner(self)
+			except Exception as e:
+				print("[HdsGasireSemnal] restituirea la coordonator a esuat: %r" % (e,))
+
+	def _anuleaza_asteptarea(self):
+		self._cerere += 1
+		self._la_gata = None
+		if self._ceas is not None:
+			try:
+				self._ceas.stop()
+			except Exception as e:
+				print("[HdsGasireSemnal] oprirea reincercarii a esuat: %r" % (e,))
 
 	def _da_drumul(self):
 		# canalul brut se lasă: frontendul se închide singur după 3 s dacă nu îl ia nimeni (lib/dvb/dvb.h, dec_use)
-		self.canal, self.frontend = None, None
+		self.frontend = None
+		self.canal = None
+		self._sesiune = None
 		self._elibereaza_la_coordonator()
 
 	def elibereaza(self, reda_canalul=True):
-		self._la_gata = None
-		if self._ceas is not None:
-			self._ceas.stop()
+		self._anuleaza_asteptarea()
 		self._da_drumul()
 		if reda_canalul:
 			self.pune_canalul_la_loc()
 
 	def cedeaza(self, motiv):
 		"""Chemată de coordonatorul HdsComun când o extensie cere tunerul: îl dăm înapoi pe loc."""
-		self._la_gata = None
-		if self._ceas is not None:
-			self._ceas.stop()
-		self.canal, self.frontend = None, None
+		self._anuleaza_asteptarea()
+		self.frontend = None
+		self.canal = None
+		self._sesiune = None
+		self._coordonator_luat = None
 		if self.la_cedare is not None:
 			self.la_cedare(motiv)
 
@@ -1556,6 +1660,9 @@ class Masurare(object):
 		self._durate = []
 		self._lent_scris = False
 		self._generatie_tp = 0
+		# ANT0712A: satelitul departat (afara cursei, prea jos, sub orizont) se acordeaza fara intrebare; motivul ramane
+		# un rand sub lista (detalii), cat ramane acelasi transponder: (motivul, textul)
+		self._departe = ("", "")
 		self.tsid = self.onid = None
 		self.tsid_stare = ""           # "", "se_citeste", "citit", "necitit"
 		self._tsid_in_asteptare = False
@@ -1673,6 +1780,7 @@ class Masurare(object):
 			for k in campuri_tp(tp))
 		self.tp = nou
 		self.extra = dict(extra or {})
+		self._departe = departe_tp(self.slot, nou)
 		if schimbat:
 			self._generatie_tp += 1
 			self.tsid = self.onid = None
@@ -2711,6 +2819,7 @@ class Masurare(object):
 		scurt, pana_la = self._mesaj_scurt
 		if scurt and time.monotonic() < pana_la:
 			lista.append(scurt)
+		scurt_aratat = bool(lista)
 		canal_oprit = _("Canalul s-a oprit cât timp măsori și pornește la loc când ieși.") \
 			if self.tuner.am_oprit_canalul and self.tuner.oldref is not None else ""
 		if self.din_program:
@@ -2786,6 +2895,13 @@ class Masurare(object):
 				pierdut = _("Semnalul s-a pierdut. Se încearcă din nou la fiecare %d s.") % self._interval_reacord()
 			lista += [inregistrare, text_atenuator, pierdut, text_varf]
 		lista = [x for x in lista if x]
+		motiv_departe_, text_departe_ = getattr(self, "_departe", ("", ""))
+		# satelitul departat, acordat fara intrebare (ANT0712A): de ce semnalul poate lipsi, pe locul de dupa randul
+		# principal al fazei (si dupa randul scurt, cat se vede); in mersul motorului, pentru "cursa" spune deja
+		# _text_motor acelasi lucru
+		if (text_departe_ and f in ("acord", "motor", "fara_semnal")
+				and not (f == "motor" and motiv_departe_ == "cursa") and fel_tp(self.tp) == FEL_SATELIT):
+			lista.insert(min(len(lista), 2 if scurt_aratat else 1), text_departe_)
 		rez = lista[:DETALII_MAXIM]
 		extra = []
 		referinta_afisata = False

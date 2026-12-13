@@ -5,6 +5,8 @@
 # HdsMediaCenter: porneste Media Center (Kodi 22 din OE-Alliance, redenumit; pachetul masinii) pe tot ecranul, in locul
 # interfetei, si intoarce omul in enigma2 cand iese din el. Pachetul enigma2-plugin-extensions-hdsmediacenter, din feedul
 # nostru, nu din imagine; trage cu el Kodi-ul masinii (RDEPENDS virtual-kodi).
+# Pe h8 calea proprie Components/HdsKodiSession pastreaza procesul si stiva ecranelor;
+# scenariul legacy de mai jos ramane numai pentru celelalte masini.
 #
 # Drumul (acelasi ca in imaginile OE-Alliance; partea de stare e luata din pluginul OE-Alliance STBKodiLauncher,
 # GPL-2.0-only, https://github.com/oe-alliance-plugins/STBKodiLauncher):
@@ -282,6 +284,13 @@ def _citeste(cale):
 			return f.read().strip()
 	except (IOError, OSError):
 		return ""
+
+
+def _esteH8():
+	"""Zgemma H8, H8.2H, H8.2H Plus: boxtype scrie H8.2H pe unele, iar modelul scrie h8 (proba pe .132, 11.12.2026)"""
+	tip = _citeste('/proc/stb/info/boxtype').lower()
+	model = _citeste('/proc/stb/info/model').lower()
+	return tip == 'h8' or tip.startswith('h8.') or model == 'h8'
 
 
 def legaWidevine(loc, modul=WIDEVINE):
@@ -597,6 +606,14 @@ def porneste(session, **kwargs):
 
 	def lucru():
 		try:
+			# H8 foloseste tema noastra adaptata pentru randare software. Aplicam dupa
+			# actualizarile pachetului, fara recompilarea programului sau schimbarea altei teme.
+			if _esteH8():
+				import runpy
+				runpy.run_path('/usr/lib/kodi/hds-kodi-asteptare.py')['aplica']('/usr/share/kodi/addons/skin.estuary')
+		except Exception as e:
+			print('[HdsMediaCenter] asteptare: %r' % (e,))
+		try:
 			pregatesteCoperti(loc, coperti_mari)
 		except Exception as e:
 			print('[HdsMediaCenter] coperti: %r' % (e,))
@@ -617,12 +634,34 @@ def porneste(session, **kwargs):
 	def verifica():
 		if gata or time.time() - t0 > LIMBA_MAX_S:
 			ceas.stop()
-			del _inCurs[:]
-			from Screens.Standby import TryQuitMainloop
-			session.open(TryQuitMainloop, retvalue=QUIT_KODI, default_yes=False)
+			if verifica in ceas.callback:
+				ceas.callback.remove(verifica)
+			if not _esteH8():
+				del _inCurs[:]
+				from Screens.Standby import TryQuitMainloop
+				session.open(TryQuitMainloop, retvalue=QUIT_KODI, default_yes=False)
+				return
+			try:
+				from Components.HdsKodiSession import deschide
+				if not deschide(session, loc, lambda cod, erori: _dupaSesiune(session, cod, erori)):
+					del _inCurs[:]
+			except Exception as e:
+				del _inCurs[:]
+				session.open(MessageBox, _(TEXT_CADERE) % str(e), type=MessageBox.TYPE_INFO, timeout=15)
 	_inCurs.append(ceas)
 	ceas.callback.append(verifica)
 	ceas.start(200, False)
+
+
+def _dupaSesiune(session, cod, erori):
+	"""Revenire in aceeasi interfata; numai Power/Reboot explicite cer iesirea E2."""
+	del _inCurs[:]
+	if cod in (int(KODI_OPRIRE), int(KODI_REPORNIRE)):
+		from Screens.Standby import TryQuitMainloop
+		session.open(TryQuitMainloop, retvalue=1 if cod == int(KODI_OPRIRE) else 2, default_yes=False)
+	elif cod != 0 or erori:
+		from Screens.MessageBox import MessageBox
+		session.open(MessageBox, _(TEXT_CADERE) % cod, type=MessageBox.TYPE_INFO, timeout=15)
 
 
 def laPornire(reason, session=None, **kwargs):

@@ -142,7 +142,11 @@ def _majuscule(s):
 	return s
 
 
-def skin_previzualizare():
+def skin_previzualizare(elemente=None):
+	if elemente is not None:
+		return (skin_complet(elemente, X0, Y0, 700, "rol0") +
+			skin_complet(elemente, X0, Y0 + 410, 700, "rol1") +
+			'<widget name="pv_contrast" position="1110,934" size="700,42" font="Regular;20" foregroundColor="#00F2F4F8" backgroundColor="#000C1220" noWrap="1" />')
 	r = []
 	for k, video in ((0, "#00FFFFFF"), (1, "#00000000")):
 		oy = Y0 + k * 370
@@ -163,6 +167,15 @@ class Previzualizare(object):
 	"""Amestec pentru ecrane: pune widget-urile previzualizarii si le coloreaza."""
 
 	def pune_previzualizare(self):
+		if hasattr(self, "elemente_rol"):
+			for k in (0, 1):
+				for e in self.elemente_rol:
+					self["rol%d_%s" % (k, e["nume"])] = Label(e["text"])
+					if e["chenar"]:
+						for j in range(4):
+							self["contur_rol%d_%s_%d" % (k, e["nume"], j)] = Label("")
+			self["pv_contrast"] = Label("")
+			return
 		for k in (0, 1):
 			self["pv%d_video" % k] = Label("")
 			for nume, x, y, w, h, font, t, al in _PV:
@@ -193,6 +206,13 @@ class Previzualizare(object):
 			pass
 
 	def coloreaza(self, pal):
+		if hasattr(self, "elemente_rol"):
+			for k, video in ((0, 0x00FFFFFF), (1, 0x00000000)):
+				for nom, (fund, text) in culori_complete(self.elemente_rol, pal, video).items():
+					self._culori("rol%d_%s" % (k, nom), fund, text)
+			etichete = list(dict.fromkeys(e["eticheta"] for e in self.elemente_rol if e["chenar"]))
+			self["pv_contrast"].setText(" · ".join(etichete))
+			return
 		for k, video in ((0, 0x00FFFFFF), (1, 0x00000000)):
 			pan = P.peste(pal["hdsPanel"], video)
 			c = lambda n, f=None, t=None, k=k: self._culori("pv%d_%s" % (k, n), f, t)
@@ -248,9 +268,9 @@ def _cap(titlu_lat=900):
 		+ '<widget name="lista" position="96,120" size="980,790" itemHeight="64" scrollbarMode="showOnDemand" backgroundColor="#000C1220" backgroundColorSelected="#00374EA1" foregroundColor="#00F2F4F8" foregroundColorSelected="#00FFFFFF" transparent="0" />')
 
 
-def _skin_ecran(nume):
+def _skin_ecran(nume, elemente=None):
 	return _scaleaza('<screen name="%s" position="0,0" size="1920,1080" flags="wfNoBorder" backgroundColor="#000C1220">%s%s%s</screen>' % (
-		nume, _cap(), skin_taste(), skin_previzualizare()))
+		nume, _cap(), skin_taste(), skin_previzualizare(elemente)))
 
 
 # MenuList difera intre imagini: unele au up/goLineUp si setCurrentIndex, altele doar moveUp/moveDown sau
@@ -825,27 +845,41 @@ def plan_complet(rol):
 		return []
 
 
-def skin_complet(elemente):
+def culori_complete(elemente, pal, fundal=C_FUND):
+	from Components.HdsAspectPreviz import culori
+	return culori(elemente, pal, fundal)
+
+
+def skin_complet(elemente, x0=96, y0=250, latime=880, prefix="complet"):
 	r = []
 	for e in elemente:
-		x, y = 96 + e["x"] * 880 // 960, 250 + e["y"] * 880 // 960
-		w, h = max(1, e["w"] * 880 // 960), max(1, e["h"] * 880 // 960)
-		r.append('<widget name="complet_%s" position="%d,%d" size="%d,%d" font="Regular;%d" transparent="0" valign="center" halign="%s" noWrap="1" zPosition="4" />' %
-			(e["nume"], x, y, w, h, max(1, e["font"] * 880 // 960), e.get("aliniere", "left")))
+		x, y = x0 + e["x"] * latime // 960, y0 + e["y"] * latime // 960
+		w, h = max(1, e["w"] * latime // 960), max(1, e["h"] * latime // 960)
+		nom = "%s_%s" % (prefix, e["nume"])
+		r.append('<widget name="%s" position="%d,%d" size="%d,%d" font="Regular;%d" transparent="0" valign="center" halign="%s" noWrap="1" zPosition="4" />' %
+			(nom, x, y, w, h, max(1, e["font"] * latime // 960), e.get("aliniere", "left")))
 		if e["chenar"]:
-			for k, (xx, yy, ww, hh) in enumerate(((x,y,w,3),(x,y+h-3,w,3),(x,y,3,h),(x+w-3,y,3,h))):
-				r.append('<widget name="contur_%s_%d" position="%d,%d" size="%d,%d" backgroundColor="#00FF3030" zPosition="8" />' % (e["nume"], k, xx, yy, ww, hh))
+			# Chenarul sta in afara liniilor subtiri, altfel le ascunde chiar culoarea aleasa.
+			g = 2
+			m = g + 2
+			xx, yy = max(x0, x-m), max(y0, y-m)
+			xr, yb = min(x0+latime, x+w+m), min(y0+540*latime//960, y+h+m)
+			ww, hh = xr-xx, yb-yy
+			for k, box in enumerate(((xx,yy,ww,g),(xx,yb-g,ww,g),(xx,yy,g,hh),(xr-g,yy,g,hh))):
+				r.append('<widget name="contur_%s_%d" position="%d,%d" size="%d,%d" backgroundColor="#00FF3030" zPosition="8" />' %
+					((e["nume"] if prefix == "complet" else nom, k) + box))
 	return "".join(r)
 
 
 class HdsRolPreviz(Screen, Previzualizare):
 	def __init__(self, session, stare, rol):
 		self.elemente_complete = plan_complet(rol)
+		self.elemente_rol = self.elemente_complete
 		self.completa = False
 		self.skin = _scaleaza('<screen position="0,0" size="1920,1080" flags="wfNoBorder" backgroundColor="#000C1220">'
 			'<widget name="titlu" position="96,70" size="980,160" font="Bold;40" />'
 			'<widget name="sample" position="96,270" size="880,440" />'
-			'<widget name="help" position="96,770" size="880,170" font="Regular;28" />' + skin_previzualizare() + skin_complet(self.elemente_complete) + '</screen>')
+			'<widget name="help" position="96,770" size="880,170" font="Regular;28" />' + skin_previzualizare(self.elemente_rol) + skin_complet(self.elemente_complete) + '</screen>')
 		Screen.__init__(self, session)
 		self.stare, self.rol = stare, rol
 		self["titlu"] = Label(_("Selected role: %s") % (_tf("set_bg_all") if rol == P.ROL_FUNDAL else _("role_" + rol)))
@@ -866,9 +900,10 @@ class HdsRolPreviz(Screen, Previzualizare):
 		self.coloreaza(pal)
 		rol = "hdsPanel" if self.rol == P.ROL_FUNDAL else self.rol
 		self._culori("sample", P.peste(pal[rol], C_FUND))
+		culori = culori_complete(self.elemente_complete, pal)
 		for e in self.elemente_complete:
 			nume = "complet_" + e["nume"]
-			self._culori(nume, P.peste(pal.get(e["fund"], C_FUND), C_FUND), pal.get(e["culoare"], C_TEXT))
+			self._culori(nume, *culori[e["nume"]])
 			(self[nume].show if self.completa else self[nume].hide)()
 			if e["chenar"]:
 				for k in range(4):
@@ -888,6 +923,8 @@ class HdsEditorCuloare(Baza):
 	PAS = 5
 
 	def __init__(self, session, stare, rol):
+		self.elemente_rol = plan_complet(rol)
+		self.skin = _skin_ecran("HdsEditorCuloare", self.elemente_rol)
 		Baza.__init__(self, session, stare)
 		self.skinName = "HdsEditorCuloare"
 		self.rol = rol

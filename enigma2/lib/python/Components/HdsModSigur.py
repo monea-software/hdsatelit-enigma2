@@ -1124,7 +1124,7 @@ def textExplicatie(s):
 	return " ".join(fraze)
 
 
-ALEGERI = ("normal", "setari", "detalii")
+ALEGERI = ("normal", "setari", "detalii", "asistenta")
 
 
 def alegeri(s):
@@ -1145,6 +1145,11 @@ def alegeri(s):
 		("setari", _t("Pune înapoi setările de dinainte"), setari, poate),
 		("detalii", _t("Vezi ce s-a întâmplat"), _t("Ultima eroare pe scurt, opririle din ultima vreme și extensiile "
 			"oprite."), True),
+		# HBC1112A: cand interfata cade mereu, omul nu mai ajunge la meniu; ecranul asistentei se deschide de aici (condițiile
+		# și pornirea rămân ale lui, ca oriunde: nimic nu pornește fără el)
+		("asistenta", _t("Cere ajutor de la distanță"), _t("Deschide asistența de la distanță: citești condițiile și o "
+			"pornești tu, apoi echipa se uită la receptor. În modul sigur interfața nu pornește canalul și nici HbbTV."),
+			True),
 	]
 
 

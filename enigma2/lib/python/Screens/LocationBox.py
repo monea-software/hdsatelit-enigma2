@@ -90,6 +90,8 @@ class LocationBox(Screen, NumericalTextInput, HelpableScreen):
 		self.realBookmarks = bookmarks
 		self.bookmarks = bookmarks and bookmarks.value[:] or []
 		self.userMode = userMode
+		self.locationTitle = windowTitle
+		self.currList = "booklist" if userMode or self.bookmarks else "filelist"
 		self.autoAdd = autoAdd
 		self.editDir = editDir
 		self.inhibitDirs = inhibitDirs
@@ -190,8 +192,7 @@ class LocationBox(Screen, NumericalTextInput, HelpableScreen):
 
 		# Run some functions when shown
 		self.onShown.extend((
-			boundFunction(self.setTitle, windowTitle),
-			self.updateTarget,
+			self.updateListFocus,
 			self.showHideRename,
 		))
 
@@ -225,11 +226,11 @@ class LocationBox(Screen, NumericalTextInput, HelpableScreen):
 		return row[1] if isinstance(row, tuple) else row
 
 	def switchToFileListOnStart(self):
-		if self.realBookmarks and self.realBookmarks.value:
-			self.currList = "booklist"
+		if self.userMode or self.bookmarks:
 			currDir = self["filelist"].current_directory
 			if currDir in self.bookmarks:
 				self["booklist"].moveToIndex(self.bookmarks.index(currDir))
+			self.switchToBookList()
 		else:
 			self.switchToFileList()
 
@@ -245,16 +246,23 @@ class LocationBox(Screen, NumericalTextInput, HelpableScreen):
 	def switchToFileList(self):
 		if not self.userMode:
 			self.currList = "filelist"
-			self["filelist"].selectionEnabled(1)
-			self["booklist"].selectionEnabled(0)
-			self["key_blue"].text = _("Add Bookmark")
-			self.updateTarget()
+			self.updateListFocus()
 
 	def switchToBookList(self):
+		if not self.userMode and not self.bookmarks:
+			self.switchToFileList()
+			return
 		self.currList = "booklist"
-		self["filelist"].selectionEnabled(0)
-		self["booklist"].selectionEnabled(1)
-		self["key_blue"].text = _("Remove Bookmark")
+		self.updateListFocus()
+
+	def updateListFocus(self):
+		# Restore the logical focus after the skin creates or shows the widgets.
+		files = self.currList == "filelist"
+		self["filelist"].selectionEnabled(int(files))
+		self["booklist"].selectionEnabled(int(not files))
+		self["key_blue"].text = _("Add Bookmark") if files else _("Remove Bookmark")
+		active = _("Dosare (CH+)") if files else (_("Semne de carte") if self.userMode else _("Semne de carte (CH-)"))
+		self.setTitle("%s | %s" % (active, self.locationTitle))
 		self.updateTarget()
 
 	def addRemoveBookmark(self):
@@ -281,6 +289,10 @@ class LocationBox(Screen, NumericalTextInput, HelpableScreen):
 		if name in self.bookmarks:
 			self.bookmarks.remove(name)
 			self["booklist"].setList(self.bookmarkRows())
+			if self.currList == "booklist" and not self.bookmarks and not self.userMode:
+				self.switchToFileList()
+			else:
+				self.updateTarget()
 
 	def createDir(self):
 		if self["filelist"].current_directory != None:
@@ -522,7 +534,7 @@ class LocationBox(Screen, NumericalTextInput, HelpableScreen):
 
 	def selectByStart(self):
 		# Don't do anything on initial call
-		if not self.quickselect:
+		if self.currList != "filelist" or not self.quickselect:
 			return
 
 		# Don't select if no dir

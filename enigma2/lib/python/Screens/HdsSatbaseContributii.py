@@ -32,11 +32,12 @@ def _skin(latime, inaltime):
 		<widget source="key_red" render="Label" position="%(cx)d,%(jy)d" size="%(bl)d,%(jh)d" font="Regular;%(jf)d" foregroundColor="#00ff6b6b" backgroundColor="%(panou)s" transparent="1" valign="center" zPosition="2" />
 		<widget source="key_green" render="Label" position="%(gx)d,%(jy)d" size="%(bl2)d,%(jh)d" font="Regular;%(jf)d" foregroundColor="#005dde96" backgroundColor="%(panou)s" transparent="1" valign="center" zPosition="2" />
 		<widget source="key_yellow" render="Label" position="%(yx)d,%(jy)d" size="%(bl)d,%(jh)d" font="Regular;%(jf)d" foregroundColor="#00f5d76e" backgroundColor="%(panou)s" transparent="1" valign="center" zPosition="2" />
+		<widget source="key_blue" render="Label" position="%(cx)d,%(by)d" size="%(cl)d,%(jh)d" font="Regular;%(jf)d" foregroundColor="#006cbcff" backgroundColor="%(panou)s" transparent="1" valign="center" zPosition="2" />
 	</screen>""" % {
 		"l": latime, "h": inaltime, "panou": panou,
 		"px": x(120), "py": y(40), "pl": x(1680), "ph": y(1000),
 		"cx": x(170), "cl": x(1580), "ty": y(56), "th": y(64), "tf": f(38),
-		"tx": y(140), "tl": x(1100), "tfh": y(780), "xf": f(28),
+		"tx": y(140), "tl": x(1100), "tfh": y(730), "xf": f(28), "by": y(900),
 		"qx": x(1330), "q": y(380),
 		"jy": y(950), "jh": y(50), "jf": f(24), "bl": x(400), "gx": x(590), "bl2": x(600), "yx": x(1210),
 	}
@@ -54,9 +55,10 @@ class HdsSatbaseContributii(Screen):
 		self["key_red"] = StaticText(_("Înapoi"))
 		self["key_green"] = StaticText(u"")
 		self["key_yellow"] = StaticText(_(C.TEXT_NAVIGATOR))
+		self["key_blue"] = StaticText(_("Lista sateliților SatBase"))
 		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions"], {
 			"ok": self.close, "cancel": self.close, "red": self.close, "green": self.bifa, "yellow": self.navigator,
-			"up": self["text"].pageUp, "down": self["text"].pageDown,
+			"up": self["text"].pageUp, "down": self["text"].pageDown, "blue": self.lista,
 		}, -1)
 		self._qr = False
 		self._cu_qr = bool(qr)            # deschis din SatBase in navigator, pe un receptor fara navigator
@@ -83,12 +85,36 @@ class HdsSatbaseContributii(Screen):
 		elif d is None:
 			randuri = [_(C.TEXT_FARA_RETEA)] + randuri
 		randuri += ["", _(C.TEXT_EXPLICATIE), _(C.TEXT_NUME)]
+		lista = C.stare_lista()
+		randuri += ["", "%s: %s" % (_(C.TEXT_LISTA), _("Da") if lista["automat"] else _("Nu")),
+			"%s: %s" % (_(C.TEXT_PERIOADA), _("Zilnic") if lista["perioada"] == "zilnic" else _("Săptămânal")),
+			_(C.TEXT_LISTA_EXPLICATIE), lista["mesaj"]]
 		if self._qr:
 			randuri += ["", _("Scanează codul cu telefonul: %s") % C.ADRESA_SATBASE]
 		self["text"].setText("\n".join(randuri))
 		self["key_green"].setText("%s: %s" % (_(C.TEXT_BIFA), _("Da") if C.trimite_pornit() else _("Nu")))
-		if se_incarca:
+		if se_incarca or lista["in_curs"]:
 			self._ceas.start(1000, True)
+
+	def lista(self):
+		from Screens.ChoiceBox import ChoiceBox
+		s = C.stare_lista()
+		self.session.openWithCallback(self._listaAleasa, ChoiceBox, title=_("Lista sateliților SatBase"), list=[
+			(_(C.TEXT_ACTUALIZEAZA), "acum"),
+			("%s: %s" % (_(C.TEXT_LISTA), _("Da") if s["automat"] else _("Nu")), "automat"),
+			("%s: %s" % (_(C.TEXT_PERIOADA), _("Zilnic") if s["perioada"] == "zilnic" else _("Săptămânal")), "perioada")])
+
+	def _listaAleasa(self, ales):
+		if not ales:
+			return
+		s = C.stare_lista()
+		if ales[1] == "acum":
+			C.actualizeaza_lista(fortat=True)
+		elif ales[1] == "automat":
+			C.pune_lista(not s["automat"], s["perioada"])
+		elif ales[1] == "perioada":
+			C.pune_lista(s["automat"], "zilnic" if s["perioada"] == "saptamanal" else "saptamanal")
+		self._arata()
 
 	def bifa(self):
 		C.pune_trimite(not C.trimite_pornit())

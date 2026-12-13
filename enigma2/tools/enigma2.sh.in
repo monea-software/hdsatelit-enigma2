@@ -1,6 +1,43 @@
 #!/bin/sh
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
 
+# HDS_RUNLEVEL_BEGIN
+# The gui entry stays in levels 3 and 4. Otherwise init sends TERM and then KILL
+# to its whole process group before running rc4, interrupting DVB teardown.
+# Only these two control calls are run by inittab; they never start enigma2.
+HDS_GUI_NIVEL=${HDS_GUI_NIVEL:-/run/hds-gui-nivel}
+HDS_GUI_NIVEL_TERMEN=${HDS_GUI_NIVEL_TERMEN:-75}
+case $HDS_GUI_NIVEL_TERMEN in ''|*[!0-9]*) HDS_GUI_NIVEL_TERMEN=75 ;; esac
+[ "$HDS_GUI_NIVEL_TERMEN" -le 75 ] || HDS_GUI_NIVEL_TERMEN=75
+case ${1:-} in
+	--nivel4)
+		mkdir -p "$HDS_GUI_NIVEL" || exit 1
+		: > "$HDS_GUI_NIVEL/pauza" || exit 1
+		: > "$HDS_GUI_NIVEL/stop" || exit 1
+		hds_n=0
+		while [ -e "$HDS_GUI_NIVEL/activ" ]; do
+			if [ "$hds_n" -ge "$HDS_GUI_NIVEL_TERMEN" ]; then
+				echo '[hds-gui] oprirea interfetei inca nu s-a incheiat; o noua instanta ramane interzisa' >&2
+				exit 1
+			fi
+			sleep 1
+			hds_n=$((hds_n + 1))
+		done
+		exit 0
+		;;
+	--nivel3)
+		rm -f "$HDS_GUI_NIVEL/pauza"
+		exit $?
+		;;
+esac
+hds_nivel_asteapta() {
+	while [ -e "$HDS_GUI_NIVEL/pauza" ]; do sleep 1; done
+}
+mkdir -p "$HDS_GUI_NIVEL" || exit 1
+hds_nivel_asteapta
+rm -f "$HDS_GUI_NIVEL/stop" || exit 1
+# HDS_RUNLEVEL_END
+
 prefix=@prefix@
 exec_prefix=@exec_prefix@
 datarootdir=@datarootdir@
@@ -173,14 +210,14 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 				# Known startup values, mirrored in HdsPazaModel. Unknown values only warn.
 				n = split("H9Combo H9Twin h9combo h9twin H9TwinSE H9ComboSE h9combose h9twinse " \
 					"H9.2H.SE H9S.SE H9.S.SE H9.2S.SE H9SE H9SSE h9.2h.se h9s.se h9.s.se h9.2s.se h9se h9sse zgemmah92hse zgemmah9sse H9.2H H9.2S H9.S H9.T H9.SPLUS H9.S.PLUS H9 h9.2h h9.2s h9.s h9.t h9.splus h9.s.plus h9 zgemmah92h zgemmah92s zgemmah9s zgemmah9splus zgemmah9t " \
-					"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 duo2 duo4k duo4kse gbmv200 " \
+					"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 dreamone dreamtwo et11000 ET11000 duo2 duo4k duo4kse gbmv200 " \
 					"gigablue h7 H7 zgemmah7 sf4008 SF4008 h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 multiboxpro novaler4kpro " \
-					"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini sf8008 sf8008m sh1 zgemmass " \
-					"solo2 solo4k solose sx88v2 sx988 u57 u571 ultimo4k uno4kse ustym4kpro viper4k vuplus zero zero4k", X, " ")
+					"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini PULSe4KMINI PULSE4KMINI Pulse4KMini dual dagsmv200 sf8008 sf8008m sh1 lc h3 zgemmass zgemmas2s zgemmash1 zgemmash2 zgemmaslc zgemmahs zgemmah2s zgemmah2h zgemmah2splus zgemmah3ac zgemmah32tc " \
+					"gtcombo gtxcombo solo2 solo4k solose sx88v2 sx988 u57 u571 ultimo4k uno4kse ustym4kpro viper4k vuplus zero zero4k", X, " ")
 				for (j = 1; j <= n; j++) TIPURI[X[j]] = 1
-				n = split("7241 7251s 7252s 72604 7278 7356 7376 7424 7444s hi3716mv430 hi3796mv200 hi3798mv200 hi3798mv300 hi3798cv200", X, " ")
+				n = split("sm1 7241 7251s 7252s 72604 7278 7356 7376 7424 7444s hi3716mv430 hi3796mv200 hi3798mv200 hi3798mv300 hi3798cv200", X, " ")
 				for (j = 1; j <= n; j++) CIPURI[X[j]] = 1
-				NM = split("duo4k duo4klite duo4kse gbmv200 gbquad4k gbquad4kpro gbtrio4k gbue4k gbx34k h8 h8se protek4k sf8008 sf8008m " \
+				NM = split("dm900 dm920 dreamone dreamtwo duo4k duo4klite duo4kse gtcombo gtxcombo gbmv200 gbquad4k gbquad4kpro gbtrio4k gbue4k gbx34k h8 h8se protek4k sf8008 sf8008m " \
 					"solo4k ultimo4k uno4k uno4kse ustym4kpro viper4k viper4kv20 viper4kv30 viper4kv40 zero4k", LM, " ")
 				for (j = 1; j <= NM; j++) MODELE[LM[j]] = 1
 			}
@@ -189,7 +226,7 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 			# modelele cunoscute numite intr-un text, sortate, unite cu virgula (HdsPazaModel.modeleDinTexte)
 			function modele(s,   n, j, x, X, G, r) {
 				# mi a trecut deja prin tr: punctele denumirii SE pot fi spatii.
-				s = tolower(s); gsub(/h8[. ]+2h[. ]+se/, "h8se", s)
+				s = tolower(s); gsub(/h8[. ]+2h[. ]+se/, "h8se", s); gsub(/gtmedia[ ,]+gt[ -]+combo/, "gtcombo", s); gsub(/gtmedia[ ,]+gtx[ -]+combo/, "gtxcombo", s)
 				n = split(s, X, /[^a-z0-9]+/)
 				for (j = 1; j <= n; j++) { x = scurt(X[j]); if (x in MODELE) G[x] = 1 }
 				r = ""
@@ -227,7 +264,7 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 				if (k == "boxtype" || k == "eticheta") {
 					t = (k == "boxtype") ? bt : lt
 					# Dream model and mid are constants in the loaded driver, not measured hardware.
-					if (R["machinebuild"] ~ /^dm/ && t ~ /^dm/) return 0
+					if (R["machinebuild"] ~ /^(dm|dream)/ && t ~ /^dm/) return 0
 					return t in TIPURI
 				}
 				return 0
@@ -274,13 +311,21 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 					if (GN[j] == kn && kp == "") kp = pn
 					if (GN[j] == rn && rp == "") rp = pn
 				}
-				fam = (R["familie"] == "broadcom")
+				sm1 = (R["familie"] == "amlogic-sm1")
+                fam = (R["familie"] == "broadcom" || R["familie"] == "meson64")
+                if (sm1) {
+                    native = modele(dt)
+                    bt = (native == "gtcombo" || native == "gtxcombo") ? native : ""
+                    native_dt = tolower(dt); gsub(/amlogic, g12a/, "amlogic,g12a", native_dt)
+                    cip = (bt != "" && index(native_dt, "amlogic,g12a")) ? "sm1" : ""
+                    hw = et = parti = ""
+                }
 				if (fam) {
 					# the box type: boxtype, else vumodel (Vu+), else model (Dreambox: the only node its drivers give), the
 					# last one only on eMMC: on NAND boards (Zgemma H9) model is not proof of the box type
 					cip = cs; if (bt == "") bt = vm; if (bt == "" && !nand) bt = mo; et = ""
 					# Native Dream node before compatibility helpers (vumodel=ultimo).
-					if (R["machinebuild"] ~ /^dm/ && mo != "" && (bt == "" || bt == "ultimo" || bt ~ /^dm/)) bt = mo
+					if (R["machinebuild"] ~ /^(dm|dream)/ && mo != "" && (bt == "" || bt == "ultimo" || bt ~ /^(dm|dream)/)) bt = mo
 					# on eMMC the place comes from /proc/cmdline; on NAND (Vu+ Solo SE) from the /proc/mtd list above
 					if (!nand) {
 						rp = brp; kp = bkp; parti = ""
@@ -296,20 +341,22 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 				nc = split("model machinebuild chip boxtype hw partitions kernel_part rootfs_part", C, " ")
 				for (j = 1; j <= nc; j++) if (R[C[j]] == "") bune = 0
 				if (nb) bune = 0
-				if (R["familie"] != "" && !fam && !(R["familie"] == "hisilicon" && (R["model_id"] == "h8" || R["model_id"] == "h8se"))) bune = 0
+				if (R["familie"] != "" && !fam && !sm1 && !(R["familie"] == "hisilicon" && (R["model_id"] == "h8" || R["model_id"] == "h8se"))) bune = 0
+				if (((R["machinebuild"] == "gtcombo" || R["machinebuild"] == "gtxcombo") ? 1 : 0) != sm1) bune = 0
+				if (sm1 && (R["model_id"] != R["machinebuild"] || R["boxtype"] != R["machinebuild"] || R["chip"] != "sm1")) bune = 0
 				if (R["stocare"] != "" && R["stocare"] != "nand") bune = 0
 				# model_id= poate fi numai una din placile cu pagina (HdsPazaModel.MODELE_PLACI, reguliValide)
 				if ("model_id" in R && (R["model_id"] !~ /^[a-z0-9]+$/ ||
-					index(" gbx34k gbquad4k gbue4k gbquad4kpro duo4kse duo4k duo4klite uno4kse solo4k h8 h8se ", " " R["model_id"] " ") == 0)) bune = 0
-				ids = modele(mi)
-				ne = (fam && R["partitions"] == "-") ? 0 : split(R["partitions"], E, ",")
+					index(" dreamone dreamtwo gbx34k gbquad4k gbue4k gbquad4kpro duo4kse duo4k duo4klite uno4kse solo4k h8 h8se gtcombo gtxcombo ", " " R["model_id"] " ") == 0)) bune = 0
+				ids = sm1 ? modele(dt) : modele(mi)
+				ne = ((fam || sm1) && R["partitions"] == "-") ? 0 : split(R["partitions"], E, ",")
 				for (j = 1; j <= ne; j++) {
 					c = index(E[j], ":")
 					EN[j] = c ? substr(E[j], 1, c - 1) : E[j]
 					EK[j] = c ? kib(substr(E[j], c + 1)) : ""
 					if (EN[j] !~ /^[A-Za-z0-9_]+$/ || EK[j] == -1) bune = 0
 				}
-				if (ne < 1 && !fam) bune = 0
+				if (ne < 1 && !fam && !sm1) bune = 0
 				# boxtype= may be a list (u57,u571); a single value compares as before
 				nt = split(R["boxtype"], T, ",")
 				for (j = 1; j <= nt; j++) { gsub(/^[ \t]+|[ \t]+$/, "", T[j]); if (T[j] != "") TT[T[j]] = 1 }
@@ -332,11 +379,12 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 					# Broadcom, or hw=- (a board without a factory header): the board is not read, nothing to compare
 					hwr = !fam && R["hw"] != "-" && (hw == "" || hw != R["hw"])
 					# Broadcom on eMMC: no table to compare; NAND (Broadcom too): the table from /proc/mtd is compared
-					ok = (fam && !nand) || (ng >= ne)
+					ok = ((fam || sm1) && !nand) || (ng >= ne)
 					for (j = 1; ok && j <= ne; j++)
 						if (GN[j] != EN[j] || (EK[j] != "" && EK[j] != GK[j])) ok = 0
 					loc = (kp == R["kernel_part"] && rp == R["rootfs_part"] && kk "" != "" && rk "" != "")
-					kr = (!loc || kk "" != R["kernel_kib"])
+					if (sm1) loc = 1
+					kr = !sm1 && (!loc || kk "" != R["kernel_kib"])
 					if (t2) {
 						if (hwr) w = w " hw"
 						if (!ok) w = w " partitii"
@@ -833,7 +881,18 @@ case $hds_sf_p in
 esac
 # The H8 early service owns its decoder until the handoff just before the GUI.
 hds_sigla_timpurie=@sysconfdir@/init.d/hds-sigla-timpurie
+hds_sigla_video_vie=0
+if [ -d /run/hds-sigla-animata ]; then
+	hds_sigla_video_vie=1
+	# A late background start must not open video after the static fallback.
+	if ! @bindir@/python3 @libdir@/enigma2/python/Components/HdsSiglaAnimata.py vie; then
+		if @bindir@/python3 @libdir@/enigma2/python/Components/HdsSiglaAnimata.py opreste; then
+			hds_sigla_video_vie=0
+		fi
+	fi
+fi
 if [ "$hds_paza" != nepotrivit ] && [ -x @bindir@/showiframe -a -f @datadir@/backdrop.mvi ] && [ -z "$hds_sf_viu" ]; then
+	[ "${hds_sigla_video_vie:-0}" = 0 ] && {
 	[ ! -x "$hds_sigla_timpurie" ] || "$hds_sigla_timpurie" refresh
 	[ -x "$hds_sigla_timpurie" ] || (
 		unset http_proxy HTTP_PROXY https_proxy HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY
@@ -841,6 +900,7 @@ if [ "$hds_paza" != nepotrivit ] && [ -x @bindir@/showiframe -a -f @datadir@/bac
 		command -v setsid > /dev/null 2>&1 && hds_sesiune=setsid
 		exec $hds_sesiune @bindir@/showiframe @datadir@/backdrop.mvi
 	)
+	}
 fi
 # showiframe starts in a session of its own (setsid, when the box has it). The change to runlevel 4 sends SIGTERM to
 # the whole process group of this script, and on u5/u4 boxes the daemon started above was in that group: it was killed,
@@ -849,7 +909,7 @@ fi
 # (VDEC_DRV_FreeAll, NULL at 0xc74; the board watchdog then reboots; Viper 4K V20, 13.11.2026, 4 times out of 4). In a
 # session of its own the daemon outlives that change as it outlives Restart Interface. The subshell is not a group
 # leader, so setsid does not fork: this script still waits for showiframe as before.
-if [ -n "$hds_sf_viu" ] && [ "$hds_paza" != nepotrivit ] && [ -f @datadir@/backdrop.mvi ]; then
+if [ -n "$hds_sf_viu" ] && [ "$hds_paza" != nepotrivit ] && [ -f @datadir@/backdrop.mvi ] && [ "${hds_sigla_video_vie:-0}" = 0 ]; then
 	echo "[hds-showiframe] daemon $hds_sf_viu already up: backdrop.mvi handed to it, no second copy"
 	printf '%s' @datadir@/backdrop.mvi > "$HDS_SF_CERERE" 2>/dev/null
 fi
@@ -1325,6 +1385,16 @@ fi
 
 LIBS=@libdir@/libopen.so.0.0.0
 
+# Dreambox One and Two (meson64; MES0412A, 04.12.2026): the BSP puts the modules-load.d file of the front display driver
+# (lcd.ko) in its -src package, so nothing loads it, and the fp driver decodes the NEC infrared remote only after
+# nec_ir is 1 (the Amlogic remote decoder then on protocol 2), as the OE-Alliance images do for these boxes. Only where
+# the meson64 fp driver offers /proc/stb/fp/nec_ir; every write is idempotent, so it runs at every start.
+if [ -f /proc/stb/fp/nec_ir ]; then
+	[ -d /sys/module/lcd ] || /sbin/modprobe lcd 2>/dev/null
+	echo 1 > /proc/stb/fp/nec_ir 2>/dev/null
+	[ -f /sys/class/remote/amremote/protocol ] && echo 2 > /sys/class/remote/amremote/protocol 2>/dev/null
+fi
+
 #check for dreambox specific passthrough helper lib
 if [ -e @libdir@/libpassthrough.so ]; then
 	LIBS="$LIBS @libdir@/libpassthrough.so"
@@ -1510,12 +1580,56 @@ if [ -f "$hds_bara" ] && [ ! -e /etc/enigma2/hds-bara-pornire.oprita ] && mkdir 
 	flock -w 1 "$hds_bara_d/lock" true < /dev/null > /dev/null 2>&1
 fi
 hds_e2_up=$(cut -d. -f1 /proc/uptime 2>/dev/null)
+# HDS_GUI_ASTEAPTA_BEGIN
+# A stop during startup must not start a decoder in level 4. A stop request is
+# latched independently of pause, so a quick 4 -> 3 still stops the old child.
+if [ -e "$HDS_GUI_NIVEL/pauza" ] || [ -e "$HDS_GUI_NIVEL/stop" ]; then
+	hds_nivel_asteapta
+	exit 0
+fi
+hds_gui_term=0
+hds_gui_trimis=0
+trap 'hds_gui_term=1' TERM
+: > "$HDS_GUI_NIVEL/activ" || exit 1
 if [ -n "$hds_dep" ]; then
 	mkdir -p /home/root/logs
-	ENIGMA_DEBUG_LVL=4 ENIGMA_DEBUG_TIME=2 LD_PRELOAD=$LIBS @bindir@/enigma2 >> /home/root/logs/enigma2-debug.log 2>&1
+	ENIGMA_DEBUG_LVL=4 ENIGMA_DEBUG_TIME=2 LD_PRELOAD=$LIBS @bindir@/enigma2 >> /home/root/logs/enigma2-debug.log 2>&1 &
 else
-	LD_PRELOAD=$LIBS @bindir@/enigma2
+	LD_PRELOAD=$LIBS @bindir@/enigma2 &
 fi
+hds_gui_pid=$!
+hds_gui_identitate=""
+hds_gui_viu() {
+	# A reaped PID can be reused. Read the direct child's identity with built-ins;
+	# a zombie has already released its devices and only needs wait below.
+	IFS= read -r hds_gui_stat 2>/dev/null < "/proc/$hds_gui_pid/stat" || return 1
+	set -- ${hds_gui_stat##*) }
+	[ "$#" -ge 20 ] && [ "$2" = "$$" ] && [ "$1" != Z ] || return 1
+	shift 19
+	[ -n "$hds_gui_identitate" ] || hds_gui_identitate=$1
+	[ "$1" = "$hds_gui_identitate" ]
+}
+while hds_gui_viu; do
+	if [ -e "$HDS_GUI_NIVEL/stop" ] || [ "$hds_gui_term" = 1 ]; then
+		if [ "$hds_gui_trimis" = 0 ]; then
+			# During native/Python startup TERM may still have its default action.
+			# Wait for the child's handler instead of terminating it in driver setup.
+			hds_gui_cgt=$(sed -n 's/^SigCgt:[[:space:]]*//p' "/proc/$hds_gui_pid/status" 2>/dev/null)
+			case $hds_gui_cgt in
+				*[4567cdefCDEF]???)
+					hds_gui_trimis=1
+					kill -TERM "$hds_gui_pid" 2>/dev/null || :
+					;;
+			esac
+		fi
+	fi
+	sleep 1
+done
+wait "$hds_gui_pid"
+ret=$?
+trap - TERM
+rm -f "$HDS_GUI_NIVEL/activ" "$HDS_GUI_NIVEL/stop"
+# HDS_GUI_ASTEAPTA_END
 
 # enigma2 exit codes:
 #
@@ -1524,8 +1638,6 @@ fi
 # 2 - reboot
 #
 # >128 signal
-
-ret=$?
 
 # HDS_IESIRE_BEGIN
 # Keep the last exit in RAM before any diagnosis or pause; the watchdog can distinguish a stopped interface from
@@ -1548,6 +1660,7 @@ case $ret in
 	15) hds_iesire_fel=kodi ;;
 	*) [ "$ret" -gt 128 ] && hds_iesire_fel=semnal ;;
 esac
+
 {
 	printf 'cod=%s\nuptime=%s\nparinte=%s\n' "$ret" "$hds_iesire_up" "$$"
 	[ -z "$hds_iesire_fel" ] || printf 'fel=%s\n' "$hds_iesire_fel"
@@ -2240,3 +2353,7 @@ case $ret in
 	*)
 		;;
 esac
+
+# Keep the supervisor alive in level 4, without a respawn loop. The next level 3
+# releases it only after the old child really ended and the usual cleanup ran.
+hds_nivel_asteapta

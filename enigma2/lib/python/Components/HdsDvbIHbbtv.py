@@ -59,8 +59,9 @@ def din_info(info, constants, state=None):
             return None
         if state is None:
             from Components import HdsDvbIDate
-            state = HdsDvbIDate.stare()
-        urls = state.get('hbbtv', {}).get(source, [])
+            urls = HdsDvbIDate.aplicatiiHbbtv(source)
+        else:
+            urls = state.get('hbbtv', {}).get(source, [])
         apps = []
         for url in urls[:8] if isinstance(urls, list) else ():
             if not _http(url):

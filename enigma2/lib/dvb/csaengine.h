@@ -94,6 +94,42 @@ extern csa_counters g_csa_counters;
 typedef void (*csa_key_verdict_fn)(const uint8_t *cw, int parity, bool works);
 extern std::atomic<csa_key_verdict_fn> g_csa_key_verdict;
 
+/* Numeric observation of one recorder's call into its descrambler. No key,
+   service address or global CSA counters are needed by the stream monitor. */
+struct eDVBStreamHealth
+{
+	uint64_t input_bytes = 0, engine = 0;
+	int64_t input_ms = 0, wait_start_ms = 0, wait_end_ms = 0, wait_total_ms = 0;
+	bool waiting = false, decoder_wait = false;
+};
+
+class eDVBStreamObservation
+{
+public:
+	void input(int len);
+	void engine(uint64_t identity);
+	void wait(bool active, bool decoder = false);
+	bool snapshot(eDVBStreamHealth &health) const;
+private:
+	std::atomic<uint64_t> m_bytes{0}, m_engine{0};
+	std::atomic<int64_t> m_input_ms{0}, m_wait_start{0}, m_wait_end{0}, m_wait_total{0};
+	std::atomic<unsigned> m_sequence{0};
+	std::atomic<bool> m_waiting{false}, m_decoder_wait{false};
+};
+
+/* Scoped on the recorder thread, including waits inside descramble(). Restoring
+   the previous observer makes nested calls safe; no pointer escapes that call. */
+class eDVBStreamObservationScope
+{
+public:
+	explicit eDVBStreamObservationScope(eDVBStreamObservation &observation);
+	~eDVBStreamObservationScope();
+	static eDVBStreamObservation *current();
+private:
+	eDVBStreamObservation *m_previous;
+	static thread_local eDVBStreamObservation *s_current;
+};
+
 /**
  * eDVBCSAEngine - Low-Level CSA Descrambler
  *
@@ -154,6 +190,7 @@ public:
 	unsigned long pesRejected() const { return m_rejected.load(std::memory_order_relaxed); }
 
 private:
+	const uint64_t m_observation_identity;
 	struct KeyGeneration
 	{
 		dvbcsa_bs_key_t* key;

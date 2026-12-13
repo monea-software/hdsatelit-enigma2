@@ -351,6 +351,8 @@ PAGINA = """<!DOCTYPE html>
   .mesaj{margin:10px 0 0;line-height:1.45;font-size:.92rem;}
   .eroare{color:#ffb4a8;}
   .ascuns{display:none;}
+  #alegerePornire{max-width:min(560px,calc(100vw - 32px));background:var(--panou);color:var(--text);border:1px solid var(--bordura);border-radius:10px;padding:20px;}
+  #alegerePornire::backdrop{background:rgba(0,0,0,.65);}
   table{width:100%;border-collapse:collapse;font-size:.92rem;}
   td{padding:8px 6px;border-bottom:1px solid var(--bordura);vertical-align:middle;}
   td.actiune{text-align:right;white-space:nowrap;width:1%;}
@@ -412,9 +414,13 @@ PAGINA = """<!DOCTYPE html>
       <div class="actiuni" style="margin-top:12px"><button type="submit" class="verde" id="salveaza">Salvează locul</button><button type="button" id="renunta" class="ascuns">Renunță</button></div>
       <div id="mesajFormular" class="mesaj"></div>
     </form>
+    <dialog id="alegerePornire" aria-labelledby="intrebarePornire">
+      <p id="intrebarePornire">Montezi acest loc și după repornire?</p>
+      <div class="actiuni"><button type="button" id="pornireDa">Da</button><button type="button" id="pornireNu">Nu</button><button type="button" id="pornireRenunta">Renunță</button></div>
+    </dialog>
   </section>
   <p class="nota">Locurile SMB și NFS se montează pe receptor: apar și în Player media, ca un disc. Folosește pt. înregistrări verifică scrierea și viteza, apoi alege locul pentru înregistrări. Parolele stau criptate pe receptor și se văd în lista de mai sus.</p>
-  <p class="nota">Nimic nu se montează singur. Pentru montare după pornire, bifează Montat și după repornire la locul dorit.</p>
+  <p class="nota">La pornire se montează numai locurile salvate cu această alegere.</p>
   <p class="nota">Același ecran este pe televizor, în __DRUM_MENIU__.</p>
 </div>
 </main>
@@ -474,6 +480,9 @@ function arata(d){
     var n = document.createElement("div"); n.className = "nume"; n.textContent = l.nume;
     var e = document.createElement("span"); e.className = "eticheta"; e.textContent = l.fel_scurt; n.appendChild(e);
     info.appendChild(n);
+    if(l.montabil){
+      info.appendChild(buton("Montat și după repornire: %s".replace("%s", l.pornire ? "Da" : "Nu"), "", function(){ editeaza(l); $("f_pornire").focus(); }));
+    }
     var a = document.createElement("div"); a.className = "mic"; a.textContent = l.adresa + (l.utilizator ? " · " + l.utilizator : "") + (l.parola ? " / " + l.parola : ""); info.appendChild(a);
     if(l.montat){ var p = document.createElement("div"); p.className = "mic"; p.textContent = l.punct; info.appendChild(p); }
     var s = document.createElement("div"); s.className = "stare " + l.stare; s.textContent = l.stare_text; info.appendChild(s);
@@ -582,6 +591,8 @@ function editeaza(l){
 }
 function dinCautare(x){
   goleste();
+  // Loc nou: alegerea explicita ramane Nu pana la confirmarea salvarii, ca pe receptor.
+  $("f_pornire").checked = false;
   $("f_fel").value = x.fel; $("f_nume").value = x.nume; $("f_gazda").value = x.gazda; $("f_port").value = x.port || 0;
   if(x.fel === "dlna"){ $("f_dosar").value = "0"; }
   $("f_control").value = x.control || "";
@@ -595,6 +606,26 @@ $("f_fel").addEventListener("change", potriveste);
 $("renunta").addEventListener("click", function(){ goleste(); mesaj("mesajFormular", "", false); });
 $("formular").addEventListener("submit", function(ev){
   ev.preventDefault();
+  var fel = $("f_fel").value;
+  if(!$("f_id").value && (fel === "smb" || fel === "nfs")){
+    if(!$("alegerePornire").open){
+      $("alegerePornire").showModal();
+      $($("f_pornire").checked ? "pornireDa" : "pornireNu").focus();
+    }
+    return;
+  }
+  salveazaFormular();
+});
+function alegePornirea(alegere){
+  $("alegerePornire").close();
+  if(alegere === null){ return; }
+  $("f_pornire").checked = alegere;
+  salveazaFormular();
+}
+$("pornireDa").addEventListener("click", function(){ alegePornirea(true); });
+$("pornireNu").addEventListener("click", function(){ alegePornirea(false); });
+$("pornireRenunta").addEventListener("click", function(){ alegePornirea(null); });
+function salveazaFormular(){
   var q = new URLSearchParams();
   q.set("fel", $("f_fel").value); q.set("nume", $("f_nume").value); q.set("gazda", $("f_gazda").value);
   q.set("dosar", $("f_dosar").value); q.set("utilizator", $("f_utilizator").value); q.set("port", $("f_port").value || "0");
@@ -618,7 +649,7 @@ $("formular").addEventListener("submit", function(ev){
       citeste();
     });
   }).catch(function(){ blocheazaFormular(false); mesaj("mesajFormular", "Receptorul nu răspunde.", true); });
-});
+}
 function ceDosare(automat){
   var q = new URLSearchParams();
   q.set("fel", $("f_fel").value); q.set("gazda", $("f_gazda").value); q.set("utilizator", $("f_utilizator").value);
@@ -751,9 +782,13 @@ TEXTE_PAGINA = {
 			"înregistrări verifică scrierea și viteza, apoi alege locul pentru înregistrări. Parolele stau "
 			"criptate pe receptor și se văd în lista de mai sus."),
 		N_("Același ecran este pe televizor, în __DRUM_MENIU__."),
-		N_("Nimic nu se montează singur. Pentru montare după pornire, bifează Montat și după repornire la locul dorit."),
+		N_("La pornire se montează numai locurile salvate cu această alegere."),
+		N_("Montezi acest loc și după repornire?"),
+		N_("Da"), N_("Nu"),
 	),
 	"js": (
+		N_("Montat și după repornire: %s"),
+		N_("Da"), N_("Nu"),
 		N_("Calculatorul cu Windows sau NAS-ul: scrie numele dosarului partajat (de pildă Filme). Pe Windows, "
 			"utilizatorul este contul tău."),
 		N_("NAS sau Linux: dosarul exportat (de pildă volume1/filme). Fără parolă."),

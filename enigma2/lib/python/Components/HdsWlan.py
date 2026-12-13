@@ -16,6 +16,7 @@
 # pe PC sa-l incarce cu module false.
 
 import os
+import time
 
 from Components import WlanTools
 
@@ -23,6 +24,8 @@ INTERFACES_FILE = "/etc/network/interfaces"
 ASSOCIATE_TIMEOUT = 30
 ADDRESS_TIMEOUT = 20
 POLL_MS = 1000
+OPERATION_TIMEOUT = 30
+RESTORE_TIMEOUT = 20
 
 
 def securityText(security):
@@ -122,7 +125,7 @@ def writeBack(path, data, private):
 				os.unlink(path)
 			return True
 		tmp = path + ".tmp"
-		fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600 if private else 0o644)
+		fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600 if private else 0o644)
 		try:
 			rest = data
 			while rest:
@@ -170,6 +173,16 @@ class ConectareWlan(object):
 		self.address = ""
 		self.backup = {}
 		self._wpa2_tried = False
+		self._generation = 0
+		self._started = False
+		self._restoring = False
+		self._changed = False
+		self._phaseStarted = time.monotonic()
+		self._controlFactory = control
+		self._networkId = None
+		self._staleAddresses = set()
+		self._addressCleared = False
+		self._finalConf = ""
 		self.oldUp = self.oldDhcp = self.oldConfigStrings = None
 		self.control = control(iface)
 		self.timer = timer()
@@ -183,15 +196,43 @@ class ConectareWlan(object):
 
 	def setText(self, text):
 		self.text = text
-		self.show(text)
+		if not self.closed:
+			self.show(text)
+
+	def enterPhase(self, phase):
+		self._generation += 1
+		self.phase = phase
+		self.seconds = 0
+		self.pending = False
+		self._phaseStarted = time.monotonic()
+
+	def guarded(self, callback, restoring=False):
+		"""Each continuation belongs to one phase and may run only once."""
+		generation = self._generation
+		called = [False]
+		def done(*args):
+			if called[0] or generation != self._generation or self.result is not None:
+				return
+			if self.closed and not restoring:
+				return
+			called[0] = True
+			callback(*args)
+		return done
 
 	def stop(self):
-		"""Ecranul s-a inchis (sau pagina web a pornit alta conectare): nimic nu mai continua."""
+		"""Detach the UI, but finish rollback of an unfinished transaction."""
 		self.closed = True
-		self.timer.stop()
-		self.control.stop()
+		if self.running:
+			self.fail(_("Cancelled."))
+		elif not self._restoring:
+			self._generation += 1
+			self.timer.stop()
+			self.control.stop()
 
 	def begin(self):
+		if self.closed or self._started:
+			return
+		self._started = True
 		net = self.net()
 		self.running = True
 		self.setText(_("Saving the settings for %s...") % self.name)
@@ -208,10 +249,11 @@ class ConectareWlan(object):
 			return
 		del password
 		old = self.backup[WlanTools.SUPPLICANT_CONF]
-		text = WlanTools.updateConf(old.decode("utf-8", "replace") if old else "", self.ssid, block)
-		if not WlanTools.writeConfAtomic(WlanTools.SUPPLICANT_CONF, text):
+		self._finalConf = WlanTools.updateConf(old.decode("utf-8", "surrogateescape") if old else "", self.ssid, block)
+		if not WlanTools.writeConfAtomic(WlanTools.SUPPLICANT_CONF, WlanTools.connectionConf(self._finalConf, self.ssid)):
 			self.fail(_("The WiFi settings could not be saved."), restore=False)
 			return
+		self._changed = True
 		driver = WlanTools.getWlanDriver(self.iface) or "nl80211"
 		net.setAdapterAttribute(self.iface, "up", True)
 		if self.oldDhcp is None:
@@ -223,47 +265,96 @@ class ConectareWlan(object):
 			self.fail(_("The network settings could not be saved."))
 			return
 		self.setText(_("Starting WiFi on %s...") % self.iface)
-		# a supplicant started for scanning must go before ifup starts the one from the settings
-		net.deactivateInterface(self.iface, self.deactivated)
+		self.enterPhase("snapshot")
+		self.timer.start(POLL_MS, False)
+		self.control.status(self.guarded(self.beforeDown))
+
+	def beforeDown(self, status):
+		if status.get("ip_address"):
+			self._staleAddresses.add(status["ip_address"])
+		self.startInterface()
+
+	def startInterface(self):
+		self.enterPhase("down")
+		self.net().deactivateInterface(self.iface, self.guarded(self.deactivated))
 
 	def deactivated(self, ok=True):
 		if self.closed or not self.running:
 			return
-		self.net().activateInterface(self.iface, self.activated)
+		if not ok:
+			self.fail(_("Could not connect to %s. Check the password and the signal.") % self.name)
+			return
+		self.enterPhase("clear-address")
+		self.control.addressCleared(self.guarded(self.cleared))
+
+	def cleared(self, empty):
+		self._addressCleared = bool(empty)
+		self.enterPhase("up")
+		self.net().activateInterface(self.iface, self.guarded(self.activated))
 
 	def activated(self, ok=True):
 		if self.closed or not self.running:
 			return
-		self.phase = "associate"
-		self.seconds = 0
-		self.timer.start(POLL_MS, False)
+		if not ok:
+			self.fail(_("Could not connect to %s. Check the password and the signal.") % self.name)
+			return
+		self.enterPhase("select")
+		self.control.selectNetwork(self.ssid, self.guarded(self.selected))
+
+	def selected(self, identity):
+		if identity is None:
+			self.fail(_("Could not connect to %s. Check the password and the signal.") % self.name)
+			return
+		self._networkId = str(identity)
+		self.enterPhase("associate")
 
 	def poll(self):
-		if self.closed or not self.running or self.pending:
+		if self.result is not None or not (self.running or self._restoring):
 			return
 		self.seconds += 1
+		elapsed = max(self.seconds, time.monotonic() - self._phaseStarted)
+		limit = (ADDRESS_TIMEOUT if self.phase == "address" else
+			ASSOCIATE_TIMEOUT if self.phase == "associate" else
+			RESTORE_TIMEOUT if self._restoring else OPERATION_TIMEOUT)
+		if elapsed >= limit:
+			if self._restoring:
+				self.reason += "\n" + _("The previous settings could not be written back completely.")
+				self.finishFailed()
+			elif self.phase == "associate" and self.retryWpa2():
+				pass
+			elif self.phase == "address":
+				self.fail(_("Connected to %s, but no IP address was received.") % self.name)
+			else:
+				self.fail(_("Could not connect to %s. Check the password and the signal.") % self.name)
+			return
+		if self.closed or not self.running or self.pending or self.phase not in ("associate", "address"):
+			return
 		self.pending = True
-		self.control.status(self.gotStatus)
+		self.control.status(self.guarded(self.gotStatus))
 
 	def gotStatus(self, status):
 		self.pending = False
 		if self.closed or not self.running:
 			return
 		state = status.get("wpa_state", "")
-		if self.phase == "associate":
-			if state == "COMPLETED":
-				self.phase = "address"
-				self.seconds = 0
-			elif self.seconds >= ASSOCIATE_TIMEOUT:
-				if self.retryWpa2():
-					return
-				self.fail(_("Could not connect to %s. Check the password and the signal.") % self.name)
-				return
-			else:
-				self.setText(_("Connecting to %s (%d s)...") % (self.name, self.seconds))
-				return
+		matched = (state == "COMPLETED" and connectedSsid(status) == self.ssid and
+			self._networkId is not None and status.get("id") == self._networkId)
 		address = status.get("ip_address")
-		if address and state == "COMPLETED":
+		if not matched:
+			if address:
+				self._staleAddresses.add(address)
+				self._addressCleared = False
+			self.setText(_("Connecting to %s (%d s)...") % (self.name, self.seconds))
+			# Keep the address deadline when association is lost; repeated old statuses must not extend it.
+			if self.phase == "associate" and self.seconds >= ASSOCIATE_TIMEOUT:
+				if not self.retryWpa2():
+					self.fail(_("Could not connect to %s. Check the password and the signal.") % self.name)
+			return
+		if self.phase == "associate":
+			self.enterPhase("address")
+		if not address:
+			self._addressCleared = True
+		if address and (address not in self._staleAddresses or self._addressCleared or self.oldDhcp is False):
 			self.succeed(address)
 		elif self.seconds >= ADDRESS_TIMEOUT:
 			self.fail(_("Connected to %s, but no IP address was received.") % self.name)
@@ -275,20 +366,35 @@ class ConectareWlan(object):
 			return False
 		self._wpa2_tried = True
 		try:
-			with open(WlanTools.SUPPLICANT_CONF, encoding="utf-8") as stream:
-				text = WlanTools.wpa2Fallback(stream.read(), self.ssid)
-			if text is None or not WlanTools.writeConfAtomic(WlanTools.SUPPLICANT_CONF, text):
+			if self._finalConf:
+				text = WlanTools.wpa2Fallback(self._finalConf, self.ssid)
+			else:
+				with open(WlanTools.SUPPLICANT_CONF, encoding="utf-8") as stream:
+					text = WlanTools.wpa2Fallback(stream.read(), self.ssid)
+			if text is None or not WlanTools.writeConfAtomic(WlanTools.SUPPLICANT_CONF, WlanTools.connectionConf(text, self.ssid)):
 				return False
 		except OSError:
 			return False
-		self.timer.stop()
+		self._finalConf = text
+		self._networkId = None
+		self._addressCleared = False
+		if self.control is not None:
+			self.control.stop()
+			self.control = self._controlFactory(self.iface)
 		self.setText(_("Trying WPA2 on %s...") % self.name)
-		self.net().deactivateInterface(self.iface, self.deactivated)
+		self.startInterface()
 		return True
 
 	def succeed(self, address):
+		if self.closed or not self.running or self.result is not None:
+			return
+		if not WlanTools.writeConfAtomic(WlanTools.SUPPLICANT_CONF, self._finalConf):
+			self.fail(_("The WiFi settings could not be saved."))
+			return
 		self.running = False
+		self._generation += 1
 		self.timer.stop()
+		self.control.stop()
 		self.result = True
 		self.address = address
 		self.net().getInterfaces()
@@ -301,12 +407,18 @@ class ConectareWlan(object):
 			self.fail(_("Cancelled."))
 
 	def fail(self, reason, restore=True):
+		if self.result is not None or self._restoring:
+			return
 		self.running = False
-		self.timer.stop()
+		self._generation += 1
+		self.control.stop()
 		self.reason = reason
-		if not restore:
+		if not restore or not self._changed:
 			self.finishFailed()
 			return
+		self._restoring = True
+		self.enterPhase("restore-down")
+		self.timer.start(POLL_MS, False)
 		self.setText(reason + "\n" + _("Restoring the previous settings..."))
 		ok = True
 		for path, data in self.backup.items():
@@ -316,7 +428,7 @@ class ConectareWlan(object):
 		self.restoreAttribute("configStrings", self.oldConfigStrings)
 		if not ok:
 			self.reason += "\n" + _("The previous settings could not be written back completely.")
-		self.net().deactivateInterface(self.iface, self.restoredDown)
+		self.net().deactivateInterface(self.iface, self.guarded(self.restoredDown, restoring=True))
 
 	def restoreAttribute(self, name, value):
 		if value is None:
@@ -325,19 +437,25 @@ class ConectareWlan(object):
 			self.net().setAdapterAttribute(self.iface, name, value)
 
 	def restoredDown(self, ok=True):
-		if self.closed:
-			return
+		if not ok:
+			self.reason += "\n" + _("The previous settings could not be written back completely.")
 		if self.oldUp is True:
-			self.net().activateInterface(self.iface, self.restoredUp)
+			self.enterPhase("restore-up")
+			self.net().activateInterface(self.iface, self.guarded(self.restoredUp, restoring=True))
 		else:
 			self.restoredUp()
 
 	def restoredUp(self, ok=True):
-		if self.closed:
-			return
-		self.finishFailed(_("The previous settings are back."))
+		self.finishFailed(_("The previous settings are back.") if ok else
+			_("The previous settings could not be written back completely."))
 
 	def finishFailed(self, extra=""):
+		if self.result is not None:
+			return
+		self._restoring = False
+		self._generation += 1
+		self.timer.stop()
 		self.result = False
 		self.setText(self.reason + ("\n" + extra if extra else ""))
-		self.finished(False)
+		if not self.closed:
+			self.finished(False)

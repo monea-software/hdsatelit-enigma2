@@ -376,7 +376,7 @@ hds_AsCharPtr(PyObject *obj, char **cptr, int *alloc)
    Restul tipurilor si alegerea metodelor raman in grija SWIG. */
 %define HDS_CONSTRUCTOR_INTREGI(Clasa, Numar)
 %pythonprepend Clasa::Clasa %{
-    if len(args) == Numar:
+    if len(args) == Numar and Numar >= 2 and (isinstance(args[0], float) or isinstance(args[1], float) or (Numar == 4 and (isinstance(args[2], float) or isinstance(args[3], float)))):
         args = tuple(int(a) if isinstance(a, float) else a for a in args)
 %}
 %enddef

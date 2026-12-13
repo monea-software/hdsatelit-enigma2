@@ -22,14 +22,14 @@ hds_lib_dvb_dvbinclude_HEADERS = \
 	lib/dvb/dvbapi_compat.h lib/dvb/cahandler.h lib/dvb/crc32.h lib/dvb/csaengine.h lib/dvb/csasession.h \
 	lib/dvb/cwhandler.h lib/dvb/hdsdvbapistream.h lib/dvb/db.h lib/dvb/decoder.h lib/dvb/demux.h \
 	lib/dvb/dvb.h lib/dvb/dvbtime.h lib/dvb/eit.h lib/dvb/epgcache.h lib/dvb/esection.h lib/dvb/frontend.h \
-	lib/dvb/frontendparms.h lib/dvb/hdsait.h lib/dvb/hdsatsc.h lib/dvb/hdsfastscan.h lib/dvb/hdsfastscantabele.h \
+	lib/dvb/frontendparms.h lib/dvb/hdsait.h lib/dvb/hdshbbtvpermis.h lib/dvb/hdsatsc.h lib/dvb/hdsfastscan.h lib/dvb/hdsfastscantabele.h \
 	lib/dvb/hdscalitate.h lib/dvb/hdscademux.h lib/dvb/hdscedare.h lib/dvb/hdscitirifrontend.h lib/dvb/hdsepgloc.h \
 	lib/dvb/hdsepgpoarta.h lib/dvb/hdsgrad.h lib/dvb/hdslistetext.h lib/dvb/hdsjurnaldecodor.h \
 	lib/dvb/hdsjurnaltuner.h lib/dvb/hdsmultistream.h lib/dvb/hdsmotorpozitie.h lib/dvb/hdst2mi.h \
 	lib/dvb/hdspazademux.h lib/dvb/hdspazaphi.h lib/dvb/hdspazavideo.h lib/dvb/hdsretea.h \
 	lib/dvb/hdsrotire.h lib/dvb/hdsscanreguli.h lib/dvb/hdsspectru.h lib/dvb/hdsspectru_tabele.h \
 	lib/dvb/hdsstatdvb5.h lib/dvb/hdsteletext.h lib/dvb/hdsterestru.h lib/dvb/hdstipales.h \
-	lib/dvb/hdsurmamotor.h lib/dvb/hdsunicable.h lib/dvb/hdsvct.h lib/dvb/hdsvtuner.h lib/dvb/idemux.h \
+	lib/dvb/hdsurmamotor.h lib/dvb/hdsunicable.h lib/dvb/hdsvct.h lib/dvb/hdsvideoevent.h lib/dvb/hdsvtuner.h lib/dvb/idemux.h \
 	lib/dvb/idvb.h lib/dvb/isection.h lib/dvb/list.h lib/dvb/metaparser.h lib/dvb/pesparse.h lib/dvb/pmt.h \
 	lib/dvb/pvrparse.h lib/dvb/radiotext.h lib/dvb/rotor_calc.h lib/dvb/scan.h lib/dvb/sec.h lib/dvb/specs.h \
 	lib/dvb/subtitle.h lib/dvb/teletext.h lib/dvb/tstools.h lib/dvb/volume.h
@@ -37,8 +37,12 @@ lib_dvb_libenigma_dvb_a_CPPFLAGS = -I$(top_builddir)/lib/dvb -I$(top_srcdir)/lib
 lib_dvb_libenigma_dvb_a_CXXFLAGS = $(hds_lib_dvb_AM_CXXFLAGS)
 lib_dvb_libenigma_dvb_a_CFLAGS = $(hds_lib_dvb_AM_CFLAGS)
 
+# Dreambox One si Two (HAVE_DREAMBOX_MESON): numerele si aritmetica decodorului meson64 (decoder.cpp, volume.cpp)
+noinst_HEADERS += \
+	lib/dvb/hdsdreammeson.h
+
 hds_lib_dvb_dvbinclude_HEADERS += \
 	lib/dvb/hdsfbclease.h
 
 noinst_HEADERS += \
-	lib/dvb/hdsdreamcadru.h
+	lib/dvb/hdsdreamcadru.h lib/dvb/hdsvorbirets.h

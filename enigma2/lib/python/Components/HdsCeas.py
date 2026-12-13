@@ -63,6 +63,7 @@
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
 
 import calendar
+import math
 import os
 import re
 import time
@@ -392,6 +393,279 @@ def _peFirulPrincipal(functie):
 	reactor.callFromThread(functie)
 
 
+# O corectie mare inapoi se verifica pe ceasul monoton inainte de confirmare.
+PRAG_MODUL_S = 120
+TOLERANTA_MODUL_S = 2.0
+VERIFICARE_MODUL_MS = 400
+LIMITA_CITIRE_MODUL_S = 5
+
+
+def abatereNtp(text):
+	"""Numai offset-ul unei corectii anuntate de program, nu un mesaj de interogare."""
+	for rand in reversed(text.splitlines()):
+		if not any(x in rand.lower() for x in ("setting time", "step time", "adjust time")):
+			continue
+		m = re.search(r"offset\s+([+-]?[0-9]+(?:\.[0-9]+)?)", rand, re.I)
+		if m:
+			v = float(m.group(1))
+			if math.isfinite(v):
+				return v
+	return None
+
+
+class ExecutorModulCeas(object):
+	"""Scriptul validat de API, cu termen si recoltare, pe lucrator.
+	Nu foloseste un shell intermediar, nu citeste configurari si nu pastreaza iesire privata.
+	Callback-ul vine numai dupa iesirea scriptului: un stop vechi nu poate urma unui start.
+	"""
+	def __init__(self, fir=None, pe_fir=None, popen=None):
+		self.fir = fir or _firNou
+		self.pe_fir = pe_fir or _peFirulPrincipal
+		self.popen = popen
+		self.neincheiat = False
+		self.proces = None
+
+	def porneste(self, argv, gata):
+		def lucru():
+			import subprocess
+			import signal
+			p = None
+			cod = -1
+			try:
+				p = (self.popen or subprocess.Popen)(list(argv[1:]), executable=argv[0],
+					stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+					start_new_session=True)
+				self.proces = p
+				try:
+					cod = p.wait(timeout=12)
+				except subprocess.TimeoutExpired:
+					os.killpg(p.pid, getattr(signal, "SIGKILL", 9))
+					# Niciun callback de succes inaintea recoltarii. Si wait are termen.
+					p.wait(timeout=3)
+			except Exception as e:
+				_jurnal("scriptul modulului pentru ceas: %s" % type(e).__name__)
+				if p is not None and p.poll() is None:
+					# Nu anuntam ca a terminat un script care mai poate executa stop.
+					try:
+						p.kill()
+						p.wait(timeout=3)
+					except Exception:
+						self.neincheiat = True
+			self.pe_fir(lambda: gata(cod, ""))
+		try:
+			self.fir(lucru)
+		except Exception:
+			return False
+		return True
+
+
+def identitateProceseCeas(sistem, pids):
+	"""PID, executabil si timpul pornirii din /proc; un PID refolosit nu este acelasi modul."""
+	rezultat = []
+	try:
+		for pid in sorted(pids):
+			prefix = "/proc/%d/" % int(pid)
+			stat = sistem.citeste(prefix + "stat", 4096)
+			# comm poate contine spatii si paranteze. Dupa ultima paranteza urmeaza campul 3.
+			pornit = int(stat.rsplit(")", 1)[1].split()[19])
+			exe = sistem.legatura(prefix + "exe")
+			rezultat.append((int(pid), exe, pornit))
+	except (OSError, ValueError, IndexError, TypeError):
+		return None
+	return tuple(rezultat) if rezultat else None
+
+
+class ModulPentruCeas(object):
+	"""Adaptor local peste API-ul modulelor. Citirile si construirea operatiei sunt pe fir.
+	Generatia si identitatea se verifica din nou in planul operatiei, inaintea scriptului.
+	Oprirea proprie lasa marcajul existent, ca paza sa nu porneasca modulul in fereastra NTP.
+	O comanda noua a utilizatorului invalideaza revenirea, inclusiv in cazul aceleiasi alegeri.
+	"""
+	def __init__(self, api=None, sistem=None, cititor=None, executor=None, temporizator=None):
+		if api is None:
+			from Components import HdsModuleAcces as api
+		self.api = api
+		self.sistem = sistem or api.SistemAcces()
+		self.cititor = cititor or api.CitirePeFir()
+		self.executor = executor
+		self.temporizator = temporizator
+		self._anulat = False
+		self._script_neincheiat = None
+		self._constructie = None
+		self._operatia = None
+
+	def citeste(self, gata):
+		api, sistem = self.api, self.sistem
+		generatie = api.generatie()
+		if api.in_curs() is not None:
+			gata(None)
+			return
+
+		def lucru():
+			for fel in api.feluri(sistem):
+				st = api.citeste(sistem, fel)
+				e = st.ales_emulator()
+				if e is not None and e.pids and e.verificabil and not api.oprit_de_om(sistem, fel):
+					procese = identitateProceseCeas(sistem, e.pids)
+					if procese is None:
+						continue
+					return {"fel": fel, "sufix": e.sufix, "cale": e.cale,
+						"pids": tuple(e.pids), "procese": procese, "generatie": generatie}
+			return None
+
+		def primit(r, eroare):
+			gata(r if eroare is None and api.generatie() == generatie and api.in_curs() is None else None)
+		if not self.cititor.porneste(lucru, primit):
+			gata(None)
+
+	def anuleazaCitirea(self):
+		self.cititor.opreste()
+
+	def anuleazaOprirea(self):
+		self._anulat = True
+
+	def curataOprireaProprie(self, identitate):
+		"""Readuce intentia initiala dupa esec, fara sa stearga oprirea sau alegerea noua a omului.
+		Merge si dupa mainloop: numai legatura aleasa si marcajul RAM, prin API-ul existent.
+		"""
+		api = self.api
+		try:
+			if api.generatie() != identitate["generatie"]:
+				return False
+			curenta = api.in_curs()
+			if curenta is not None and curenta is not self._operatia:
+				return False
+			alegere = self.sistem.legatura(api.DOSAR_SCRIPTURI + "/" + identitate["fel"])
+			if os.path.basename(alegere) != os.path.basename(identitate["cale"]):
+				return False
+			api.tine_minte_oprirea({"ok": True, "fel": identitate["fel"], "motiv": "pornit"}, self.sistem)
+			return True
+		except (OSError, ValueError, KeyError):
+			return False
+
+
+	def operatie(self, actiune, identitate, gata):
+		self._anulat = False
+		punte = self
+		api, sistem = self.api, self.sistem
+		asteptata = identitate["generatie"]
+		if self._script_neincheiat is not None:
+			if self._script_neincheiat.proces.poll() is None:
+				gata({"ok": False, "motiv": "ceas_script_neincheiat"})
+				return
+			self._script_neincheiat = None
+		if api.generatie() != asteptata or api.in_curs() is not None:
+			gata({"ok": False, "motiv": "stare_schimbata"})
+			return
+
+		class OperatieCeas(api.Operatie):
+			def _citeste_plan(op, s):
+				st = api.citeste(s, op.fel)
+				e = st.ales_emulator()
+				op.ceas_admis = (e is not None and e.sufix == identitate["sufix"] and
+					e.cale == identitate["cale"] and e.verificabil and
+					((tuple(e.pids) == identitate["pids"] and
+						identitateProceseCeas(s, e.pids) == identitate["procese"]) if actiune == "opreste" else True) and
+					(not api.oprit_de_om(s, op.fel) if actiune == "opreste" else True))
+				return st
+
+			def _planifica(op, st):
+				if punte._anulat or not op.ceas_admis or api.generatie() != asteptata:
+					op._termina(False, "stare_schimbata")
+					return False
+				return super(OperatieCeas, op)._planifica(st)
+
+			def _cu_pcsc(op):
+				# Acesta era deja activ: revenirea nu instaleaza servicii sau pachete.
+				pass
+
+			def _urmatorul(op):
+				if op.gata:
+					return
+				if not op._pasi:
+					op._termina(True, op._final[0], nume=op._final[1], ramane_ales=op._ramane_ales)
+					return
+				fel_pas, sufix, cuvant = op._pasi.pop(0)
+				if fel_pas != "script" or cuvant not in ("stop", "start"):
+					op._termina(False, "stare_schimbata")
+					return
+
+				def primit(argv):
+					if punte._anulat or api.generatie() != asteptata:
+						op._termina(False, "stare_schimbata")
+					else:
+						op._fa_pasul("script", sufix, cuvant, argv)
+				# argv_pregatit ar potrivi configurari. Revenirea ceasului foloseste
+				# numai scriptul verificat, pastrand configuratia modulului intacta.
+				op._pe_fir(lambda s: api.argv_script(s, op.fel, sufix, cuvant), primit, sufix)
+
+			def _script_gata(op, pas, cod, iesire):
+				if getattr(op.executor, "neincheiat", False):
+					punte._script_neincheiat = op.executor
+					op._termina(False, "ceas_script_neincheiat")
+				else:
+					super(OperatieCeas, op)._script_gata(pas, cod, iesire)
+
+			def _termen(op):
+				# Executorul propriu are termen si wait. API-ul nu poate elibera
+				# rezervarea inaintea lui, altfel un stop lent ar urma unui start.
+				if op._pas is None:
+					super(OperatieCeas, op)._termen()
+
+			def _termina(op, ok, motiv, **extra):
+				if op.gata:
+					return
+				if (not ok and actiune == "porneste" and getattr(op, "ceas_admis", False)
+						and api.generatie() == asteptata):
+					# Stopul temporar nu devine o oprire manuala permanenta cand
+					# revenirea esueaza. Intentia initiala ramane: modulul era pornit.
+					api.tine_minte_oprirea({"ok": True, "fel": op.fel, "motiv": "pornit"}, op.sistem)
+				if ok and motiv in ("pornit", "ruleaza_deja"):
+					api.tine_minte_oprirea({"ok": True, "fel": op.fel, "motiv": "pornit"}, op.sistem)
+					motiv = "ceas_pornit"
+				elif motiv == "nu_a_pornit":
+					# Fara instalarea automata de biblioteci sau alta relansare.
+					motiv = "ceas_nu_a_pornit"
+				super(OperatieCeas, op)._termina(ok, motiv, **extra)
+
+		def rezultat(r):
+			self._operatia = None
+			r = dict(r)
+			r["generatie"] = api.generatie()
+			gata(r)
+
+		semn = self._constructie = object()
+		ceas_constructie = [None]
+
+		def expirat():
+			if self._constructie is not semn:
+				return
+			self._constructie = None
+			self.cititor.opreste()
+			gata({"ok": False, "motiv": "stare_schimbata"})
+
+		def construit(op, eroare):
+			if self._constructie is not semn:
+				return
+			self._constructie = None
+			ceas_constructie[0].opreste()
+			if eroare is not None:
+				gata({"ok": False, "motiv": "necunoscut"})
+			elif self._anulat or api.generatie() != asteptata or api.in_curs() is not None:
+				gata({"ok": False, "motiv": "stare_schimbata"})
+			else:
+				self._operatia = op
+				op.porneste()
+		ceas_constructie[0] = (self.temporizator or api.Temporizator)(LIMITA_CITIRE_MODUL_S, expirat)
+		if not self.cititor.porneste(lambda: OperatieCeas(actiune, fel=identitate["fel"],
+				sufix=identitate["sufix"], sistem=sistem, la_final=rezultat,
+				executor=self.executor or ExecutorModulCeas(), temporizator=self.temporizator,
+				limita=20), construit):
+			self._constructie = None
+			ceas_constructie[0].opreste()
+			gata({"ok": False, "motiv": "ocupat"})
+
+
 class Executor(object):
 	"""porneste(argv, la_final) -> obiect cu opreste(); la_final(cod) vine pe firul enigma2. Fara interpretor de comenzi."""
 
@@ -399,13 +673,23 @@ class Executor(object):
 		from enigma import eConsoleAppContainer
 		c = eConsoleAppContainer()
 
+		iesire = [""]
+
+		def date(text):
+			if isinstance(text, bytes):
+				text = text.decode("ascii", "replace")
+			iesire[0] = (iesire[0] + text)[-8192:]
+
 		def inchis(cod):
 			del c.appClosed[:]
-			la_final(cod)
+			del c.dataAvail[:]
+			la_final(cod, abatereNtp(iesire[0]))
 
+		c.dataAvail.append(date)
 		c.appClosed.append(inchis)
 		if c.execute(*argv):
 			del c.appClosed[:]
+			del c.dataAvail[:]
 			return None
 		return c
 
@@ -660,13 +944,26 @@ def scrieOprireBrusca(acum, semn=SEMN_OPRIRE_BRUSCA, caderi=CADERI, uptime=cites
 
 class Sincronizator(object):
 	def __init__(self, fabrica_timer=None, executor=None, mono=None, perete=None, handler=None, cale_ceas=None,
-			exista=None, config=None, cale_sigura=None, citeste_data_https=None, pune_ceas=None, fir=None, pe_fir=None):
+			exista=None, config=None, cale_sigura=None, citeste_data_https=None, pune_ceas=None, fir=None, pe_fir=None, modul=None):
 		# a treia sursa (HTTPS): cererea (pe fir), mutarea ceasului, firul si intoarcerea pe firul enigma2
 		self.citeste_data_https = citeste_data_https or citesteDataHttps
 		self.pune_ceas = pune_ceas or puneCeas
 		self.fir = fir or _firNou
 		self.pe_fir = pe_fir or _peFirulPrincipal
 		self.https_in_curs = False
+		self._inchis = False
+		self._ntp_semn = None
+		self._ntp_neincheiat = None
+		self._ntp_pid_asteptat = -1
+		self._dupa_inchidere = []
+		self._asteapta_pornirea = []
+		self.timerPornire = (fabrica_timer or _timerEnigma)()
+		self.timerPornire.callback.append(self._elibereazaPornirea)
+		self._coordonare = None
+		self._corectie_neconfirmata = False
+		self._modul = modul
+		self.timerModul = (fabrica_timer or _timerEnigma)()
+		self.timerModul.callback.append(self._pasModul)
 		# oprirea brusca de dinainte (punctul 7 din cap); caile si uptime-ul se schimba numai in probe
 		self.semn_oprire = SEMN_OPRIRE_BRUSCA
 		self.caderi = CADERI
@@ -797,11 +1094,26 @@ class Sincronizator(object):
 	# ---- NTP ----
 
 	def inCurs(self):
-		return self.proces is not None
+		return self.proces is not None or self._coordonare is not None
 
-	def sincronizeaza(self):
+	def sincronizeaza(self, _reluare=False):
 		"""O incercare NTP acum (si din „Sincronizeaza acum”). Intoarce (pornit, mesaj)."""
-		if self.proces is not None:
+		if self._inchis:
+			return False, _("Sincronizarea a fost anulată.")
+		if self._ntp_neincheiat is not None:
+			# kill() inchide tevile; numai waitpid al acestui copil confirma iesirea.
+			iesit = False
+			if self._ntp_pid_asteptat > 0:
+				try:
+					iesit = os.waitpid(self._ntp_pid_asteptat, getattr(os, "WNOHANG", 1))[0] > 0
+				except ChildProcessError:
+					iesit = True
+				except (OSError, AttributeError):
+					pass
+			if not iesit:
+				return False, _("Programul NTP nu a pornit.")
+			self._ntp_neincheiat = None
+		if self.proces is not None or (self._coordonare is not None and not _reluare):
 			return True, _("Sincronizarea este deja în curs.")
 		if self.mod() == "dvb":
 			return False, _("Sursa aleasă este numai transponderul: ora se ia la acordul pe un canal.")
@@ -812,18 +1124,29 @@ class Sincronizator(object):
 		argv = comandaNtp(server, self.exista)
 		if argv is None:
 			self._rezultat("esuat", server, "", _("Imaginea nu are niciun program NTP (ntpdate sau ntpd)."))
-			self._programeaza(False)
-			self._dupaEsecNtp()
+			if not _reluare:
+				self._programeaza(False)
+				self._dupaEsecNtp()
 			return False, self.ultima["motiv"]
 		self.timerNtp.stop()
 		self.expirat = False
 		self.inceput = (self.perete(), self.mono(), server, os.path.basename(argv[0]))
-		proces = self.executor.porneste(argv, self._laSfarsit)
+		semn = self._ntp_semn = object()
+		try:
+			proces = self.executor.porneste(argv, lambda cod, dovada=None: self._laSfarsit(cod, dovada, semn))
+		except Exception as e:
+			_jurnal("pornirea NTP: %s" % type(e).__name__)
+			proces = None
+		# Si executorii artificiali pot incheia chiar din porneste().
+		if self._ntp_semn is not semn:
+			return True, _("Se sincronizează ora cu %s.") % server
 		if proces is None:
+			self._ntp_semn = None
 			self.inceput = None
 			self._rezultat("esuat", server, os.path.basename(argv[0]), _("Programul NTP nu a pornit."))
-			self._programeaza(False)
-			self._dupaEsecNtp()
+			if not _reluare:
+				self._programeaza(False)
+				self._dupaEsecNtp()
 			return False, self.ultima["motiv"]
 		self.proces = proces
 		self.timerLimita.start(TIMP_MAXIM_NTP_S * 1000, True)
@@ -858,12 +1181,24 @@ class Sincronizator(object):
 				self.timerLimita.start(5000, True)
 				return
 		try:
+			self._ntp_pid_asteptat = int(self.proces.getPID())
+		except Exception:
+			self._ntp_pid_asteptat = -1
+		try:
 			self.proces.kill()
 		except Exception as e:
 			_jurnal("oprirea procesului NTP: %r" % (e,))
+		# Containerul inchide tevile fara appClosed. Nu autorizam alt NTP pana la
+		# confirmarea iesirii procesului; un rezultat vechi nu apartine unei cereri noi.
+		self._ntp_neincheiat = self._ntp_semn
 		self._laSfarsit(-1)
 
-	def _laSfarsit(self, cod):
+	def _laSfarsit(self, cod, dovada=None, semn=None):
+		if semn is not None and semn is not self._ntp_semn:
+			if semn is self._ntp_neincheiat:
+				self._ntp_neincheiat = None
+			return
+		self._ntp_semn = None
 		self.timerLimita.stop()
 		self.proces = None
 		inceput = self.inceput
@@ -872,7 +1207,36 @@ class Sincronizator(object):
 			return
 		p0, m0, server, program = inceput
 		pas = (self.perete() - p0) - (self.mono() - m0)
+		if self._inchis and self._coordonare is None:
+			self._inchidereGata()
+			return
+		c = self._coordonare
+		if c is not None and c.get("faza") == "ntp":
+			c["final"] = (cod, inceput, pas)
+			c["faza"] = "restabileste"
+			if cod == 0 and not self.expirat:
+				c["ancora"] = (self.perete(), self.mono())
+			else:
+				c["eroare"] = "NTP nereusit"
+			self._restabilesteModul(c)
+			return
+		corectie = dovada if dovada is not None and math.isfinite(dovada) else pas
+		if cod == 0 and not self.expirat and corectie < -PRAG_MODUL_S:
+			self._corectie_neconfirmata = True
+			# Offset-ul programului ramane dovada si daca alt proces a anulat deja pasul.
+			acum = self.mono()
+			ancora = p0 + (acum - m0) + corectie if dovada is not None else self.perete()
+			self._coordonare = {"faza": "verifica", "ancora": (ancora, acum),
+				"final": (cod, inceput, corectie), "oprit": False}
+			self.timerModul.start(VERIFICARE_MODUL_MS, True)
+			return
+		self._finalNtp(cod, inceput, pas)
+
+	def _finalNtp(self, cod, inceput, pas):
+		p0, m0, server, program = inceput
+
 		if cod == 0 and not self.expirat:
+			self._corectie_neconfirmata = False
 			self.ntp_reusit_mono = self.mono()
 			self._rezultat("reusit", server, program, "", pas)
 			h = self.handler()
@@ -917,12 +1281,191 @@ class Sincronizator(object):
 			self._programeaza(False)
 			self._dupaEsecNtp()
 
+		self._elibereazaPornirea()
+
+	def _oraStabila(self, c):
+		ora, mono = c["ancora"]
+		return abs(self.perete() - (ora + self.mono() - mono)) <= TOLERANTA_MODUL_S
+
+	def _esecModul(self, c, motiv):
+		if self._coordonare is not c:
+			return
+		_jurnal("coordonarea modulului cu NTP: %s" % motiv)
+		c["final"] = (-1, c["final"][1], c["final"][2])
+		c["eroare"] = motiv
+		self.ntp_reusit_mono = None
+		self.aplicaSursa()
+		if c.get("oprit") and c.get("faza") != "porneste":
+			self._restabilesteModul(c)
+		else:
+			self._incheieModul(c)
+
+	def _incheieModul(self, c):
+		if self._coordonare is not c:
+			return
+		self.timerModul.stop()
+		self._coordonare = None
+		cod, inceput, pas = c["final"]
+		if self._inchis:
+			self._inchidereGata()
+			return
+		self._finalNtp(cod, inceput, pas)
+		if c.get("eroare"):
+			self.ultima["motiv"] = _("Corecția orei sau revenirea modulului nu a putut fi confirmată.")
+
+	def _pasModul(self):
+		c = self._coordonare
+		if c is None:
+			return
+		faza = c["faza"]
+		if faza == "verifica":
+			if self._oraStabila(c):
+				self._incheieModul(c)
+				return
+			try:
+				if self._modul is None:
+					self._modul = ModulPentruCeas()
+				c["faza"] = "citeste"
+				self.timerModul.start(LIMITA_CITIRE_MODUL_S * 1000, True)
+				self._modul.citeste(lambda r: self._modulCitit(c, r))
+			except Exception as e:
+				self._esecModul(c, type(e).__name__)
+		elif faza == "citeste":
+			self._modul.anuleazaCitirea()
+			self._esecModul(c, "termen citire")
+		elif faza == "verifica_final":
+			if not self._oraStabila(c):
+				self._esecModul(c, "ceasul a revenit dupa pornire")
+			else:
+				self._incheieModul(c)
+
+	def _modulCitit(self, c, identitate):
+		if self._coordonare is not c or c["faza"] != "citeste":
+			return
+		self.timerModul.stop()
+		if not identitate or self._inchis or self.mod() == "dvb":
+			self._esecModul(c, "modul absent, ocupat sau sincronizare anulata")
+			return
+		c["identitate"] = dict(identitate)
+		c["faza"] = "opreste"
+		try:
+			self._modul.operatie("opreste", c["identitate"], lambda r: self._modulOprit(c, r))
+		except Exception as e:
+			self._esecModul(c, type(e).__name__)
+
+	def _modulOprit(self, c, r):
+		if self._coordonare is not c or c["faza"] != "opreste":
+			return
+		if r.get("generatie") is not None:
+			c["identitate"]["generatie"] = r["generatie"]
+		# Chiar un stop nereusit poate sa fi oprit partial modulul. Revenirea
+		# revalideaza alegerea si lipsa procesului prin acelasi API.
+		c["oprit"] = r.get("motiv") != "stare_schimbata"
+		if not r.get("ok") or self._inchis or self.mod() == "dvb":
+			self._esecModul(c, "oprire nereusita sau anulare")
+			return
+		c["faza"] = "ntp"
+		pornit, mesaj = self.sincronizeaza(_reluare=True)
+		if not pornit:
+			self._esecModul(c, "NTP nu a pornit")
+
+	def _restabilesteModul(self, c):
+		if self._coordonare is not c:
+			return
+		c["faza"] = "porneste"
+		try:
+			self._modul.operatie("porneste", c["identitate"], lambda r: self._modulPornit(c, r))
+		except Exception as e:
+			self._esecModul(c, type(e).__name__)
+
+	def _modulPornit(self, c, r):
+		if self._coordonare is not c or c["faza"] != "porneste":
+			return
+		c["oprit"] = False
+		if not r.get("ok"):
+			if hasattr(self._modul, "curataOprireaProprie"):
+				identitate = dict(c["identitate"])
+				if r.get("generatie") is not None:
+					identitate["generatie"] = r["generatie"]
+				self._modul.curataOprireaProprie(identitate)
+			self._esecModul(c, "revenire neconfirmata: %s" % r.get("motiv"))
+		elif c.get("eroare") or self._inchis:
+			self._incheieModul(c)
+		else:
+			c["faza"] = "verifica_final"
+			self.timerModul.start(VERIFICARE_MODUL_MS, True)
+
+
+	def inainteDePornireaModulului(self, gata):
+		"""Hook pentru pornirea automata: asteptare asincrona, inclusiv fara retea."""
+		if self._inchis:
+			return False
+		if self.mod() == "dvb" or self.ntpProaspat():
+			gata()
+			return True
+		prima = not self._asteapta_pornirea
+		self._asteapta_pornirea.append(gata)
+		if prima:
+			self.timerPornire.start((TIMP_MAXIM_NTP_S + 5) * 1000, True)
+		if not self.inCurs():
+			pornit, mesaj = self.sincronizeaza()
+			if not pornit:
+				self._elibereazaPornirea()
+		return True
+
+	def _elibereazaPornirea(self):
+		self.timerPornire.stop()
+		asteptatori, self._asteapta_pornirea = self._asteapta_pornirea, []
+		if not self._inchis:
+			for gata in asteptatori:
+				try:
+					gata()
+				except Exception as e:
+					_jurnal("pornirea dupa ceas: %s" % type(e).__name__)
+
+	def pregatesteOprirea(self, gata=None):
+		"""Se cheama INAINTE de quitMainloop; compensarea mai are nevoie de bucla GUI.
+		gata() vine dupa verificarea revenirii (sau dupa anularea prin alegerea omului).
+		"""
+		self._inchis = True
+		self.timerNtp.stop()
+		self.timerPornire.stop()
+		self._asteapta_pornirea = []
+		if gata is not None:
+			self._dupa_inchidere.append(gata)
+		c = self._coordonare
+		if c is None:
+			if self.proces is not None:
+				self._limita()
+			else:
+				self._inchidereGata()
+			return
+		if c["faza"] == "opreste" and hasattr(self._modul, "anuleazaOprirea"):
+			self._modul.anuleazaOprirea()
+		if c["faza"] == "ntp":
+			self._limita()
+		elif c["faza"] in ("verifica", "citeste", "verifica_final"):
+			if c["faza"] == "citeste":
+				self._modul.anuleazaCitirea()
+			self._incheieModul(c)
+
+	def _inchidereGata(self):
+		if self._coordonare is not None or self.proces is not None:
+			return
+		asteptatori, self._dupa_inchidere = self._dupa_inchidere, []
+		for gata in asteptatori:
+			try:
+				gata()
+			except Exception as e:
+				_jurnal("inchiderea dupa ceas: %s" % type(e).__name__)
+
+
 	# ---- a treia sursa: ora prin HTTPS de la serverul nostru (punctul 6 din cap) ----
 
 	def _dupaEsecNtp(self):
 		"""Dupa o incercare NTP nereusita: o cerere HEAD pe un fir, numai cat ora nu e sigura, sursa e "auto" sau "ntp"
 		si nu merge deja una. -> True daca a pornit-o."""
-		if self.mod() not in ("auto", "ntp") or self.https_in_curs or self.oraSigura():
+		if self._inchis or self._corectie_neconfirmata or self._coordonare is not None or self.mod() not in ("auto", "ntp") or self.https_in_curs or self.oraSigura():
 			return False
 		self.https_in_curs = True
 		citeste = self.citeste_data_https
@@ -953,6 +1496,8 @@ class Sincronizator(object):
 	def _dupaHttps(self, r):
 		"""Pe firul enigma2, cu raspunsul cererii HEAD."""
 		self.https_in_curs = False
+		if self._inchis or self._corectie_neconfirmata or self._coordonare is not None:
+			return False
 		r = r or {}
 		if not r.get("ok"):
 			cod = r.get("cod") or "retea"
@@ -1014,7 +1559,7 @@ class Sincronizator(object):
 			"motiv": motiv}
 
 	def _programeaza(self, reusit):
-		if self.mod() not in ("auto", "ntp"):
+		if self._inchis or self.mod() not in ("auto", "ntp"):
 			return
 		if reusit:
 			self.esecuri = 0
@@ -1027,14 +1572,14 @@ class Sincronizator(object):
 	# ---- fake-hwclock (numai ora sigura) ----
 
 	def stareCod(self):
-		return stareOra(self.handler())
+		return NECUNOSCUTA if self._corectie_neconfirmata else stareOra(self.handler())
 
 	def numeStare(self):
 		cod = self.stareCod()
 		return NUME_STARI[cod] if cod is not None else "necunoscuta (fara C++)"
 
 	def oraSigura(self):
-		return oraSigura(self.handler())
+		return not self._corectie_neconfirmata and oraSigura(self.handler())
 
 	def _salveazaSigur(self, cand):
 		"""Programeaza ora sigura pe lucrator; starea C++ si ceasul se citesc pe interfata."""
@@ -1053,6 +1598,8 @@ class Sincronizator(object):
 
 	def verificaStare(self):
 		"""La trecerea la ora sigura (sau la schimbarea sursei ei), ora se salveaza pe loc."""
+		if self._corectie_neconfirmata:
+			return
 		cod = self.stareCod()
 		inainte = self.stare_vazuta
 		self.stare_vazuta = cod
@@ -1080,12 +1627,22 @@ class Sincronizator(object):
 			_jurnal("verificaStare: %r" % (e,))
 
 	def _salvarePeriodica(self):
+		if self._corectie_neconfirmata:
+			return
 		if self.oraSigura():
 			self._salveazaSigur("salvarea periodica")
 		else:
 			self._nesalvat("salvarea periodica")
 
 	def laOprire(self):
+		self.pregatesteOprirea()
+		c = self._coordonare
+		if (c is not None and c["faza"] in ("ntp", "porneste") and
+				hasattr(self._modul, "curataOprireaProprie")):
+			# Daca apelantul vechi a parasit deja mainloop, nu lasam oprirea
+			# temporara sa blocheze pornirea la urmatoarea interfata.
+			self._modul.curataOprireaProprie(c["identitate"])
+
 		for t in (self.timerNtp, self.timerLimita, self.timerSalvare, self.timerSursa):
 			try:
 				t.stop()
@@ -1109,7 +1666,7 @@ class Sincronizator(object):
 
 	def stare(self):
 		h = self.handler()
-		cod = stareOra(h)
+		cod = self.stareCod()
 		confirmata = None
 		if cod is not None:
 			confirmata = cod >= SIGURA_INTERNET
@@ -1257,6 +1814,18 @@ def laOprire():
 		salveazaLaOprire()
 	else:
 		_jurnal("la oprire: fake-hwclock nescris, ora nu e sigura")
+
+
+def pregatesteOprirea(gata):
+	"""Apelantul amana quitMainloop pana la gata, cat GUI poate verifica compensarea."""
+	if _unic[0] is None:
+		gata()
+	else:
+		_unic[0].pregatesteOprirea(gata)
+
+
+def inainteDePornireaModulului(gata):
+	return sincronizator().inainteDePornireaModulului(gata)
 
 
 def stare():

@@ -763,8 +763,9 @@ int eLabel::event(int event, void *data, void *data2)
 					eRect bbox = m_line->getBoundBox();
 					dy = (tsize.height() - bbox.height()) / 2 - bbox.top();
 				}
+				/* HDSatelit: the shadow and outline passes draw the colour emoji as masks in their colour */
 				if (m_have_shadow_color)
-					painter.renderPara(m_line, ePoint(dx - m_shadow_offset.x(), dy - m_shadow_offset.y()));
+					painter.renderPara(m_line, ePoint(dx - m_shadow_offset.x(), dy - m_shadow_offset.y()), gPainter::RT_EMOJI_MONO);
 				else
 				{
 					if (m_text_border_width > 0)
@@ -799,7 +800,7 @@ int eLabel::event(int event, void *data, void *data2)
 				/* if we don't have shadow, m_shadow_offset will be 0,0 */
 			eRect textRect(-m_shadow_offset.x(), -m_shadow_offset.y(), tsize.width(), tsize.height());
 			if (m_have_shadow_color)
-				painter.renderText(textRect, colored.text, flags);
+				painter.renderText(textRect, colored.text, flags | gPainter::RT_EMOJI_MONO);
 			else
 			{
 				if (m_text_border_width > 0)
@@ -945,9 +946,10 @@ void eLabel::paintTextBorder(gPainter &painter, const eRect &rect, const std::st
 			if ((!x && !y) || x * x + y * y > w * w + w)
 				continue;
 			if (line)
-				painter.renderPara(line, ePoint(offset.x() + x, offset.y() + y));
+				painter.renderPara(line, ePoint(offset.x() + x, offset.y() + y), gPainter::RT_EMOJI_MONO);
 			else
-				painter.renderText(eRect(rect.left() + x, rect.top() + y, rect.width(), rect.height()), text, flags);
+				painter.renderText(eRect(rect.left() + x, rect.top() + y, rect.width(), rect.height()), text,
+					flags | gPainter::RT_EMOJI_MONO);
 		}
 	if (m_have_foreground_color)
 		painter.setForegroundColor(m_foreground_color);

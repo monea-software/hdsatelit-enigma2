@@ -514,27 +514,46 @@ def eCanal(ref):
 	return ref_buna(ref) and not steaguri(ref) & (DOSAR | MARCAJ | MARCAJ_NUMEROTAT | ASCUNS)
 
 
-# Canalele de internet (Components/HdsIptvSurse.refCanal): 4097 cu calea releului local; ghidul lor sta in acelasi cache, sub SID/TSID/ONID
-_CALE_IPTV = "http%3a//127.0.0.1%3a8897/tv/"
+# Tipurile citite de eEPGCache.lookupEvent, fara schimbarea playerului ales in lista.
+_TIPURI_EPG_IPTV = (4097, 5001, 5002)
+_SCHEME_EPG_IPTV = ("http", "https", "rtsp", "rtmp", "mms", "udp")
 
 
 def _eIptv(campuri, cale):
-	return campuri[0] == 4097 and (not cale or cale.lower().startswith(_CALE_IPTV))
+	# SID/TSID/ONID sunt citite nativ pe 16 biti. Nu trunchiem o alta identitate
+	# la aceeasi cheie si nu tratam o referinta de film (tip de serviciu/SID zero) drept canal.
+	if campuri[0] not in _TIPURI_EPG_IPTV or not 0 < campuri[2] <= 0xFFFF or not 0 < campuri[3] <= 0xFFFF:
+		return False
+	if not all(0 <= v <= 0xFFFF for v in campuri[4:6]) or not any(campuri[4:6]):
+		return False
+	if not cale:
+		return True
+	adresa = _decodeazaCale(cale)
+	if any(ch.isspace() or ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F for ch in adresa):
+		return False
+	try:
+		from urllib.parse import urlsplit
+		u = urlsplit(adresa)
+		return u.scheme.lower() in _SCHEME_EPG_IPTV and bool(u.hostname) and (u.port is None or u.port > 0)
+	except ValueError:
+		return False
 
 
 def ref_epg(ref):
-	"""Referinta DVB fara nume si fara cale, cu hex mare (cum o scrie toString), pentru cache-ul EPG; la un canal de internet,
-	4097 fara cale (ghidul lui adus de Components/HdsIptvEpg); None altfel."""
+	"""Referinta de cache fara URL/nume, cu tipul real si toate campurile identitatii
+	(inclusiv namespace), fara cereri catre flux. None pentru o intrare care nu este canal."""
+	if not eCanal(ref) or any(ch in ref for ch in "\t\r\n"):
+		return None
 	c = _campuri(ref)
 	if c is None:
 		return None
 	campuri, cale = c
-	if campuri[1] & (DOSAR | MARCAJ):
+	if campuri[1] & (DOSAR | MARCAJ | 128):  # isGroup: nu fabricam cheia unui canal dintr-un grup
 		return None
 	if campuri[0] == 1 and not cale:
 		return "1:0:" + ":".join("%X" % v for v in campuri[2:10]) + ":"
 	if _eIptv(campuri, cale):
-		return "4097:0:" + ":".join("%X" % v for v in campuri[2:10]) + ":"
+		return "%d:0:" % campuri[0] + ":".join("%X" % v for v in campuri[2:10]) + ":"
 	return None
 
 
@@ -1969,20 +1988,43 @@ def h_remotecontrol(c):
 	cod = c.intreg("command")
 	fel = c.arg("type").strip().lower()
 
-	def raspuns(bun, text):
+	def raspuns(bun, text, stare=None):
 		if c.fel == "web":
-			return _xml(c.r, "e2remotecontrol", [("e2result", bool(bun)), ("e2resulttext", text)])
-		return _json(c.r, {"result": bool(bun), "message": text})
+			campuri = [("e2result", bool(bun)), ("e2resulttext", text)]
+			if stare is not None:
+				campuri.extend(("e2" + key, value) for key, value in stare.items())
+			return _xml(c.r, "e2remotecontrol", campuri)
+		return _json(c.r, dict(result=bool(bun), message=text, **(stare or {})))
 
 	if cod is None or not 0 < cod <= 0x2FF or fel == "ascii":
 		return raspuns(False, _t("Tasta nu e cunoscută."))
+	stare = None
 	try:
 		# type=long (ca interfata web OE-Alliance) sau lung=1 (panoul si ajutorul API al receptorului): aceeasi apasare lunga
-		c.L.trimiteTasta(cod, fel == "long" or c.arg("lung").strip().lower() in ("1", "da"))
+		lung = fel == "long" or c.arg("lung").strip().lower() in ("1", "da")
+		faze = c.r.args.get(b"flag")
+		owner = c.arg("observer")
+		if owner:
+			from . import observator_intrare
+			if lung:
+				raise ValueError("observer: lung")
+		if faze is not None:
+			if lung or len(faze) != 1 or faze[0] not in (b"0", b"1", b"2"):
+				return raspuns(False, _t("Faza tastei: 0=apăsat, 2=repetat, 1=eliberat. Nu o combina cu lung."))
+			from . import tasta_tinuta
+			if owner:
+				stare = observator_intrare.run_web(owner, lambda: tasta_tinuta.event(cod, int(faze[0])))
+			else:
+				stare = tasta_tinuta.event(cod, int(faze[0]))
+		else:
+			if owner:
+				observator_intrare.run_web(owner, lambda: c.L.trimiteTasta(cod, lung))
+			else:
+				c.L.trimiteTasta(cod, lung)
 	except Exception as eroare:
 		_jurnal("tasta %d: %s" % (cod, eroare))
 		return raspuns(False, _t("Tasta nu a plecat."))
-	return raspuns(True, "%d" % cod)
+	return raspuns(True, "%d" % cod, stare)
 
 
 def h_vol(c):
@@ -2430,7 +2472,7 @@ def h_epgnownext(c):
 
 
 def _sref(c):
-	ref = c.arg("sRef", maxim=MAX_REF).strip()
+	ref = c.arg("sRef", maxim=MAX_REF + 1).strip(" ")
 	return ref if eCanal(ref) else None
 
 
@@ -2625,7 +2667,7 @@ class _CerereDinEveniment(_Cerere):
 def h_timeraddbyeventid(c):
 	ref = _sref(c)
 	# canalele de internet au ghid, dar nu se pot inregistra (eServiceFactoryMP3::record): raspunsul ramane cel de dinainte
-	epgref = ref_epg(ref) if ref and not ref.startswith("4097:") else None
+	epgref = ref_epg(ref) if ref and _campuri(ref)[0][0] == 1 else None
 	eventid = c.intreg("eventid")
 	if epgref is None or eventid is None or not 0 <= eventid <= 65535:
 		return _comanda(c, False, _t("Canalul sau identificatorul emisiunii nu este bun."))

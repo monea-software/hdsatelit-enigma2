@@ -25,6 +25,10 @@ Reguli:
   - se face pe un fir, la INTARZIERE secunde dupa pornirea interfetei (dupa lucrul greu de la pornire), cu pauze scurte in
     citirea listei; in jurnalul enigma2 numai dosarul si cate randuri, niciun nume de canal.
 Modulul nu importa enigma: probele de pe PC il incarca singur, cu dosare de proba."""
+import codecs
+import contextlib
+import heapq
+import itertools
 import hashlib
 import io
 import os
@@ -54,7 +58,126 @@ _AMPRENTA = re.compile(r"^# amprenta: ([0-9a-f]{16})$", re.M)
 _CONTROL = re.compile(u"[\u0000-\u001f\u007f-\u009f|]")
 _BUCHET = re.compile(r'FROM BOUQUET "([^"/]+)"')
 _SERVICIU = re.compile(r"^#SERVICE 1:0:([0-9a-fA-F]+):([0-9a-fA-F]+):([0-9a-fA-F]+):([0-9a-fA-F]+):([0-9a-fA-F]+):", re.M)
-_SCRIERE = threading.RLock()
+_SCRIERE = threading.RLock()  # Numai apelantii de fundal, niciodata interfata.
+_PUBLICA = threading.RLock()
+_LOCAL = threading.local()
+_PORNIRE = threading.Lock()
+_fir = None
+BUCATA = 16384
+FELIE_S = .002
+
+
+def _pas(fortat=False):
+	"""Checkpoint intre unitati. Nu asteapta pe GUI sau sub lacatul publicarii.
+	Un apel nativ aflat deja in executie ramane indivizibil."""
+	if threading.current_thread() is threading.main_thread() or getattr(_LOCAL, "fara", False):
+		return
+	acum = time.monotonic()
+	n = getattr(_LOCAL, "unitati", 0) + 1
+	_LOCAL.unitati = n
+	if not fortat and n < PAUZA_LA and acum - getattr(_LOCAL, "inceput", 0.0) < FELIE_S:
+		return
+	_LOCAL.unitati = 0
+	# Alt apel sincron poate avansa cat lotul acesta cedeaza. Nu reluam parserul.
+	adancime = getattr(_LOCAL, "serial", 0)
+	for _ in range(adancime):
+		_SCRIERE.release()
+	try:
+		from Tools.HdsFereastraZap import cedeaza
+		cedeaza()
+		# Cedeaza GIL si intre unitatile rapide; evita cate 1ms pentru fiecare
+		# bucata mica de disc. Dupa consumarea bugetului facem pauza intreaga.
+		pauza = PAUZA if acum - getattr(_LOCAL, "dormi_la", 0.0) >= FELIE_S else 0
+		time.sleep(pauza)
+		if pauza:
+			_LOCAL.dormi_la = time.monotonic()
+	finally:
+		for _ in range(adancime):
+			_SCRIERE.acquire()
+		_LOCAL.inceput = time.monotonic()
+
+
+@contextlib.contextmanager
+def _operatie(pauza):
+	# Contractul callbackului explicit ramane la 64 de servicii valide.
+	vechi = getattr(_LOCAL, "fara", False)
+	_LOCAL.fara = vechi or pauza is not None
+	fundal = threading.current_thread() is not threading.main_thread()
+	if fundal:
+		_SCRIERE.acquire()
+		_LOCAL.serial = getattr(_LOCAL, "serial", 0) + 1
+	try:
+		_pas(True)
+		yield
+	finally:
+		if fundal:
+			_LOCAL.serial -= 1
+			_SCRIERE.release()
+		_LOCAL.fara = vechi
+
+
+def _sortate(valori):
+	"""Sortari native limitate, apoi interclasare cooperanta, aceeasi ordine."""
+	it = iter(valori)
+	loturi = []
+	while True:
+		b = list(itertools.islice(it, 256))
+		if not b:
+			break
+		_pas(True)
+		loturi.append(sorted(b))
+	for v in heapq.merge(*loturi):
+		_pas()
+		yield v
+
+
+def _linii(text, simple=False, toate=False):
+	"""Fara split/replace native peste intreaga baza. Pastram si ultimul rand gol."""
+	if isinstance(text, bytes):
+		dec = codecs.getincrementaldecoder("utf-8")("replace")
+	else:
+		dec = None
+	coada = []
+	for i in range(0, len(text), BUCATA):
+		_pas(True)
+		b = text[i:i + BUCATA]
+		if dec:
+			b = dec.decode(b, final=i + BUCATA >= len(text))
+		if simple:
+			b = b.replace("\r", "")
+		if toate:
+			parti = re.split(r"[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]", b)
+		else:
+			parti = b.split("\n")
+		if len(parti) == 1:
+			coada.append(parti[0])
+			continue
+		_pas(True)
+		yield "".join(coada + [parti[0]])
+		for rand in parti[1:-1]:
+			_pas()
+			yield rand
+		coada = [parti[-1]]
+	_pas(True)
+	yield "".join(coada)
+
+
+def _potriviri(model, text):
+	# Numele din index pot contine si newline. Regex-ul lor ramane identic;
+	# o cautare nativa fara potrivire (cel mult BUCHET_MAXIM) e indivizibila.
+	if model is _BUCHET:
+		it = model.finditer(text)
+		while True:
+			_pas()
+			try:
+				m = next(it)
+			except StopIteration:
+				return
+			yield m.group(1)
+	for rand in _linii(text):
+		for m in model.finditer(rand):
+			_pas()
+			yield m.groups()[0] if len(m.groups()) == 1 else m.groups()
 
 
 def _jurnal(text):
@@ -63,12 +186,20 @@ def _jurnal(text):
 
 def _taie(text, octeti):
 	"""text fara | si fara caractere de control, cel mult `octeti` octeti UTF-8, taiat pe granita unei litere"""
-	text = _CONTROL.sub(" ", text or "").strip()
-	text = re.sub(r"\s+", " ", text)
-	b = text.encode("utf-8")
-	if len(b) <= octeti:
-		return text
-	return b[:octeti].decode("utf-8", "ignore").rstrip()
+	rez = ""
+	text = text or ""
+	for i in range(0, len(text), BUCATA):
+		_pas()
+		bucata = re.sub(r"\s+", " ", _CONTROL.sub(" ", text[i:i + BUCATA]))
+		if not rez:
+			bucata = bucata.lstrip()
+		elif rez.endswith(" ") and bucata.startswith(" "):
+			bucata = bucata[1:]
+		rez += bucata
+		b = rez.encode("utf-8")
+		if len(b) > octeti:
+			return b[:octeti].decode("utf-8", "ignore").rstrip()
+	return rez.rstrip()
 
 
 def pozitia(ns):
@@ -87,6 +218,7 @@ def _caids(date):
 	rez = []
 	furnizor = ""
 	for camp in date.split(","):
+		_pas()
 		if camp.startswith("p:"):
 			furnizor = camp[2:]
 		elif camp.startswith("C:"):
@@ -100,19 +232,22 @@ def _caids(date):
 
 
 def servicii(text, pauza=None):
+	"""Parser sincron; callbackul explicit ramane la fiecare 64 de servicii valide."""
+	with _operatie(pauza):
+		return _servicii(text, pauza)
+
+
+def _servicii(text, pauza=None):
 	"""Serviciile din textul unui lamedb (formatul 4 sau 5): [(sid, ns, tsid, onid, tip, nume, furnizor, [caid])], in ordinea
 	din fisier. Un rand stricat se sare. `pauza()` se cheama la fiecare PAUZA_LA servicii."""
-	if pauza is None and threading.current_thread() is not threading.main_thread():
-		pauza = lambda: time.sleep(PAUZA)
-	if isinstance(text, bytes):
-		text = text.decode("utf-8", "replace")
-	randuri = text.replace("\r", "").split("\n")
-	m = re.match(r"^eDVB services /(\d+)/", randuri[0] if randuri else "")
+	randuri = iter(_linii(text, simple=True))
+	m = re.match(r"^eDVB services /(\d+)/", next(randuri, ""))
 	if not m:
 		return []
 	rez = []
 	if m.group(1) == "5":
-		for rand in randuri[1:]:
+		for rand in randuri:
+			_pas()
 			if not rand.startswith("s:"):
 				continue
 			poz = rand.find(',"')
@@ -130,14 +265,19 @@ def servicii(text, pauza=None):
 			if pauza and len(rez) % PAUZA_LA == 0:
 				pauza()
 		return rez
-	try:
-		i = randuri.index("services") + 1
-	except ValueError:
+	for rand in randuri:
+		_pas()
+		if rand == "services":
+			break
+	else:
 		return []
-	n = len(randuri)
-	while i + 2 < n and randuri[i] != "end":
-		cheie, nume, date = randuri[i], randuri[i + 1], randuri[i + 2]
-		i += 3
+	for cheie in randuri:
+		_pas()
+		if cheie == "end":
+			break
+		nume, date = next(randuri, None), next(randuri, None)
+		if nume is None or date is None:
+			break
 		parti = cheie.split(":")
 		try:
 			sid, ns, tsid, onid = (int(x, 16) for x in parti[:4])
@@ -152,21 +292,35 @@ def servicii(text, pauza=None):
 
 
 def _citeste(cale, maxim):
+	dec = codecs.getincrementaldecoder("utf-8")("replace")
+	bucati = []
 	with io.open(cale, "rb") as f:
-		return f.read(maxim).decode("utf-8", "replace")
+		ramas = maxim
+		while ramas:
+			_pas(True)
+			b = f.read(min(BUCATA, ramas))
+			if not b:
+				break
+			ramas -= len(b)
+			bucati.append(dec.decode(b))
+	bucati.append(dec.decode(b"", final=True))
+	_pas(True)
+	return "".join(bucati)
 
 
 def fisiere_buchete(dosar=DOSAR_ENIGMA):
 	"""Caile buchetelor omului, in ordinea din bouquets.tv si bouquets.radio (numai fisiere din dosar, fara cai)"""
 	rez = []
+	vazute = set()
 	for nume in FISIERE_BUCHETE:
 		try:
 			text = _citeste(posixpath.join(dosar, nume), BUCHET_MAXIM)
 		except (IOError, OSError):
 			continue
-		for b in _BUCHET.findall(text):
+		for b in _potriviri(_BUCHET, text):
 			cale = posixpath.join(dosar, b)
-			if cale not in rez and os.path.isfile(cale):
+			if cale not in vazute and os.path.isfile(cale):
+				vazute.add(cale)
 				rez.append(cale)
 	return rez
 
@@ -179,7 +333,7 @@ def din_buchete(dosar=DOSAR_ENIGMA):
 			text = _citeste(cale, BUCHET_MAXIM)
 		except (IOError, OSError):
 			continue
-		for _tip, sid, tsid, onid, _ns in _SERVICIU.findall(text):
+		for _tip, sid, tsid, onid, _ns in _potriviri(_SERVICIU, text):
 			cheie = (int(sid, 16), int(tsid, 16), int(onid, 16))
 			if cheie not in vazute:
 				vazute.add(cheie)
@@ -192,9 +346,16 @@ def randuri(lista, ordine=(), maxim=RANDURI_MAXIM):
 	CAID-uri, o pereche SID + CAID-uri o singura data, cel mult `maxim`."""
 	dupa_cheie = {}
 	for s in lista:
+		_pas()
 		dupa_cheie.setdefault((s[0], s[2], s[3]), s)
 	alese, vazute = [], set()
-	for s in [dupa_cheie[k] for k in ordine if k in dupa_cheie] + list(lista):
+	def favorite():
+		for k in ordine:
+			_pas()
+			if k in dupa_cheie:
+				yield dupa_cheie[k]
+	for s in itertools.chain(favorite(), lista):
+		_pas()
 		sid, ns, _tsid, _onid, tip, nume, furnizor, caids = s
 		if not caids or not 0 < sid <= 0xFFFF:
 			continue
@@ -210,16 +371,51 @@ def randuri(lista, ordine=(), maxim=RANDURI_MAXIM):
 	return alese
 
 
+_BUCHETE_TINUTE = {}
+
+
+def _numeBuchete(dosar):
+	"""Numele buchetelor din bouquets.tv si bouquets.radio (si cele care inca lipsesc), citite din nou numai cand se schimba
+	unul din cele doua fisiere (inod, marime, date): la zi, amprenta ramane numai pe metadate."""
+	semn = []
+	for n in FISIERE_BUCHETE:
+		try:
+			st = os.stat(posixpath.join(dosar, n))
+			semn.append((n, st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns))
+		except OSError:
+			semn.append((n, None))
+	semn = tuple(semn)
+	tinut = _BUCHETE_TINUTE.get(dosar)
+	if tinut is not None and tinut[0] == semn:
+		return tinut[1]
+	nume = []
+	vazute = set()
+	for n in FISIERE_BUCHETE:
+		try:
+			text = _citeste(posixpath.join(dosar, n), BUCHET_MAXIM)
+		except (IOError, OSError):
+			continue
+		for b in _potriviri(_BUCHET, text):
+			b = posixpath.basename(b)
+			if b and b not in vazute:
+				vazute.add(b)
+				nume.append(b)
+	_BUCHETE_TINUTE[dosar] = (semn, tuple(nume))
+	return tuple(nume)
+
+
 def amprenta(dosar=DOSAR_ENIGMA, _produse=()):
-	"""Metadate precise, fara citirea listelor. Un buchet poate avea orice nume:
-	includem conservator fisierele din dosar, exceptand produsele acestui lot.
-	Subdosarele nu pot fi referite de listele de buchete."""
+	"""Metadate precise, fara citirea listelor de canale, ale fisierelor din care se face continutul: lamedb, bouquets.tv,
+	bouquets.radio si buchetele numite in ele (din_buchete nu citeste altele), exceptand produsele acestui lot.
+	PRN0712A: inainte intrau toate fisierele dosarului, deci orice fisier de stare scris intre timp (settings, baza
+	canalelor, starea DVB-I) facea lista "schimbata": pe ZGEMMA H8.2H Plus .132 (lista mare) fisierul se refacea la fiecare
+	pornire a interfetei (scris 113, scris 114; firul hds-srvid2 4,7 s de procesor in 30 s) si o data lotul a cazut cu
+	ValueError dupa toata parsarea."""
 	h = hashlib.sha1()
-	try:
-		nume = sorted(os.listdir(dosar))
-	except OSError:
-		nume = []
-	for nume_fisier in nume:
+	nume = set(LAMEDB + FISIERE_BUCHETE)
+	nume.update(_numeBuchete(dosar))
+	for nume_fisier in _sortate(nume):
+		_pas()
 		if any(nume_fisier == p or nume_fisier.startswith(p + ".hds-") for p in _produse):
 			continue
 		cale = posixpath.join(dosar, nume_fisier)
@@ -236,7 +432,8 @@ def amprenta(dosar=DOSAR_ENIGMA, _produse=()):
 
 def continut(dosar=DOSAR_ENIGMA, pauza=None):
 	"""(textul fisierului, cate randuri) din lista de canale a receptorului; (None, 0) fara lamedb"""
-	return _Lot(dosar, pauza).continut()
+	with _operatie(pauza):
+		return _Lot(dosar, pauza).continut()
 
 
 def _continut(dosar, pauza, semn):
@@ -294,7 +491,7 @@ class _Lot:
 
 
 def _randuri_date(text):
-	return [r for r in text.splitlines() if r.strip() and not r.lstrip().startswith("#")]
+	return [r for r in _linii(text, toate=True) if r.strip() and not r.lstrip().startswith("#")]
 
 
 def prefix_familie(dosar, modul=None):
@@ -302,11 +499,15 @@ def prefix_familie(dosar, modul=None):
 	comun mai multor module (/etc/tuxbox/config cu oscam.conf si ncam.conf) se alege <x> cu care incepe numele modulului
 	(oscam-emu -> oscam, ncam -> ncam), cel mai lung; cand nu se poate hotari (mai multe si niciunul nu se potriveste), None."""
 	try:
-		nume = sorted(os.listdir(dosar))
+		nume = list(_sortate(os.listdir(dosar)))
 	except OSError:
 		return None
-	candidati = [n[:-5] for n in nume if n.endswith(".conf") and len(n) > 5 and
-		any((n[:-5] + s) in nume for s in SEMNE_FAMILIE)]
+	insi = set(nume)
+	candidati = []
+	for n in nume:
+		_pas()
+		if n.endswith(".conf") and len(n) > 5 and any((n[:-5] + s) in insi for s in SEMNE_FAMILIE):
+			candidati.append(n[:-5])
 	if modul:
 		potrivite = [x for x in candidati if modul.lower().startswith(x.lower())]
 		if potrivite:
@@ -334,7 +535,7 @@ def al_omului(dosar, x):
 def scrie(dosar, dosar_enigma=DOSAR_ENIGMA, pauza=None, modul=None):
 	"""Pune <x>.srvid2 in `dosar` (al modulului cu sufixul `modul`) cand se cuvine. Intoarce ('scris', n), ('la_zi', 0),
 	('al_omului', fisier), ('alt_modul', '') sau ('fara_lista', 0)."""
-	with _SCRIERE:
+	with _operatie(pauza):
 		return _scrie(dosar, modul, _Lot(dosar_enigma, pauza, [(dosar, modul)]))
 
 
@@ -353,6 +554,18 @@ def _ocroteste(dosar, x):
 	return motiv
 
 
+
+def _semneDestinatie(cale):
+	"""Detecteaza un alt scriitor cat lotul nostru a cedat la citire."""
+	rez = []
+	for p in (cale, cale[:-1]):  # srvid2 si srvid, prioritatea fisierului personal
+		try:
+			st = os.stat(p)
+			rez.append((st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns))
+		except FileNotFoundError:
+			rez.append(None)
+	return tuple(rez)
+
 def _scrie(dosar, modul, lot):
 	x = prefix_familie(dosar, modul)
 	if x is None:
@@ -370,7 +583,8 @@ def _scrie(dosar, modul, lot):
 	m = _AMPRENTA.search(vechi)
 	semn = lot.verifica()
 	if vechi.startswith(MARCA) and m and m.group(1) == semn:
-		return "la_zi", 0
+		motiv = _ocroteste(dosar, x)
+		return ("al_omului", motiv) if motiv else ("la_zi", 0)
 	try:
 		text, n = lot.continut()
 	except (IOError, OSError, ValueError):
@@ -380,6 +594,10 @@ def _scrie(dosar, modul, lot):
 		if motiv:
 			return "al_omului", motiv
 		raise
+	# Si iesirile fara scriere pot urma unei pauze in amprenta/generare.
+	motiv = _ocroteste(dosar, x)
+	if motiv:
+		return "al_omului", motiv
 	if text is None or not n:
 		return "fara_lista", 0
 	if text == vechi:
@@ -388,14 +606,31 @@ def _scrie(dosar, modul, lot):
 	try:
 		os.close(fd)
 		with io.open(nou, "w", encoding="utf-8", newline="\n") as f:
-			f.write(text)
+			for i in range(0, len(text), BUCATA):
+				_pas(True)
+				f.write(text[i:i + BUCATA])
 		os.chmod(nou, 0o644)
 		# Parsarea poate dura: fisierul personal aparut intre timp are prioritate.
 		motiv = _ocroteste(dosar, x)
 		if motiv:
 			return "al_omului", motiv
 		lot.verifica()
-		os.replace(nou, cale)
+		while True:
+			_pas(True)
+			# Citirea si amprenta pot ceda; numai stat+replace raman sub lacat.
+			inainte = _semneDestinatie(cale)
+			motiv = _ocroteste(dosar, x)
+			if motiv:
+				return "al_omului", motiv
+			actual = _citeste(cale, SRVID_MAXIM) if os.path.isfile(cale) else None
+			lot.verifica()
+			with _PUBLICA:
+				if inainte != _semneDestinatie(cale):
+					continue
+				if actual == text:
+					return "la_zi", 0
+				os.replace(nou, cale)
+				break
 	finally:
 		try:
 			os.remove(nou)
@@ -426,12 +661,11 @@ def dosare_alese(H=None, sistem=None):
 
 def asigura(H=None, dosar_enigma=DOSAR_ENIGMA, pauza=None):
 	"""srvid2 in dosarul fiecarui modul ales; [(dosar, rezultat)]"""
-	with _SCRIERE:
+	with _operatie(pauza):
 		return _asigura(H, dosar_enigma, pauza)
 
 
 def _asigura(H, dosar_enigma, pauza):
-	pauza = pauza or (lambda: time.sleep(PAUZA))
 	destinatii = dosare_alese(H)
 	lot = _Lot(dosar_enigma, pauza, destinatii)
 	rez = []
@@ -447,15 +681,23 @@ def _asigura(H, dosar_enigma, pauza):
 
 def porneste(intarziere=INTARZIERE):
 	"""Din pornirea interfetei (HdsModuleLipsa.porneste): asigura() pe un fir, dupa `intarziere` secunde. Nu arunca."""
+	global _fir
 	def lucreaza():
 		time.sleep(intarziere)
 		try:
+			from Components import HdsDateFundal
+			HdsDateFundal.asteaptaPornirea()
+			_pas(True)
 			asigura()
 		except Exception as e:
 			_jurnal("eroare %s" % e.__class__.__name__)
 	try:
-		fir = threading.Thread(target=lucreaza, name="hds-srvid2")
-		fir.daemon = True
-		fir.start()
+		from Tools.HdsFirFundal import FirFundal
+		with _PORNIRE:
+			if _fir is not None and _fir.is_alive():
+				return
+			fir = FirFundal(target=lucreaza, name="hds-srvid2")
+			_fir = fir
+			fir.start()
 	except Exception as e:
 		_jurnal("firul nu a pornit: %s" % e.__class__.__name__)

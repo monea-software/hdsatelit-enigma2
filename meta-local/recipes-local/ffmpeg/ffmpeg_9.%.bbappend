@@ -1,12 +1,12 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 # Configuratia decodoarelor OE-Alliance, inclusiv peticul AC-4 al stratului comun.
-# libbluray ramane exclus prin politica discurilor imaginii.
+# Citirea Blu-ray ramane activa in varianta completa a bibliotecilor.
 # NAND mic: aceeasi ABI, configuratia restransa probata anterior. Construirea
 # feedului seteaza HDS_FFMPEG_COMPLET=1 explicit; r14 inlocuieste r13.mic prin
 # mecanismul obisnuit de actualizare, fara suprascriere manuala de biblioteci.
 HDS_FFMPEG_COMPLET ?= "${@'0' if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') else '1'}"
-PR:append = "${@'.hds14.1' if d.getVar('HDS_FFMPEG_COMPLET') == '1' else '.hds13.mic'}"
+PR:append = "${@'.hds14.2' if d.getVar('HDS_FFMPEG_COMPLET') == '1' else '.hds13.mic'}"
 LICENSE_FLAGS = ""
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 SRC_URI:append = "${@' file://0002-mpegh-stereo-implicit.patch file://0003-video-frame-cache.patch file://hdsframecache.h file://0004-mpegh-pts-numarat.patch' if d.getVar('HDS_FFMPEG_COMPLET') == '1' else ''}"
@@ -16,11 +16,11 @@ python do_patch:append() {
     if d.getVar('HDS_FFMPEG_COMPLET') == '1':
         shutil.copyfile(d.getVar('UNPACKDIR') + '/hdsframecache.h', d.getVar('S') + '/libavcodec/hdsframecache.h')
 }
-PACKAGECONFIG:remove = "libbluray dav1d"
+PACKAGECONFIG:remove = "dav1d"
 PACKAGECONFIG[libuavs3d] = "--enable-libuavs3d,--disable-libuavs3d,uavs3d"
 PACKAGECONFIG[libmpeghdec] = "--enable-libmpeghdec,--disable-libmpeghdec,mpeghdec"
 # OE-Core 9 uses libdav1d; the old alias otherwise adds both enable and disable.
-PACKAGECONFIG:append = "${@' libuavs3d libmpeghdec libdav1d' if d.getVar('HDS_FFMPEG_COMPLET') == '1' else ''}"
+PACKAGECONFIG:append = "${@' libbluray libuavs3d libmpeghdec libdav1d' if d.getVar('HDS_FFMPEG_COMPLET') == '1' else ''}"
 # r0 permits an executable stack and prints its banner into rawvideo stdout.
 # An update from the small variant must also replace that already-installed decoder.
 RDEPENDS:libavcodec:append = "${@' uavs3d (>= 1.2.0+git0+0e20d2c291-r2)' if d.getVar('HDS_FFMPEG_COMPLET') == '1' else ''}"

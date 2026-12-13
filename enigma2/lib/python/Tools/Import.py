@@ -102,6 +102,57 @@ def _importComponenta(name):
 _CONVERTOARE_VPN = ("AglareVpn", "LukaVpn")
 
 
+def _antetELF(cale):
+	"""Citeste identitatea procesului din antet, fara incarcarea binarului."""
+	try:
+		with open(cale, "rb") as stream:
+			date = stream.read(64)
+	except OSError:
+		return None
+	if len(date) < 52 or date[:4] != b"\x7fELF" or date[4] not in (1, 2) or date[5] not in (1, 2) or date[6] != 1:
+		return None
+	marime = 52 if date[4] == 1 else 64
+	ordine = "little" if date[5] == 1 else "big"
+	pozitie = 40 if date[4] == 1 else 52
+	if len(date) < marime or int.from_bytes(date[20:24], ordine) != 1 or int.from_bytes(date[pozitie:pozitie + 2], ordine) != marime:
+		return None
+	masina = int.from_bytes(date[18:20], ordine)
+	return (date[4], date[5], masina) if masina else None
+
+
+def _importExtensie(name):
+	"""Alege sursa existenta numai pentru un ELF dovedit incompatibil."""
+	if name in sys.modules or not name.startswith(("Plugins.Extensions.", "Plugins.SystemPlugins.")):
+		return _importComponenta(name)
+	from importlib import machinery, util
+	from os.path import dirname, isfile, join
+	class SursaELF:
+		def find_spec(self, fullname, path=None, target=None):
+			if fullname != name or target is not None:
+				return None
+			spec = machinery.PathFinder.find_spec(fullname, path)
+			if spec is None or not isinstance(spec.loader, machinery.ExtensionFileLoader):
+				return None
+			elf = _antetELF(spec.origin)
+			proces = _antetELF("/proc/self/exe") if elf is not None else None
+			if proces is None or elf == proces:
+				return None
+			# Calea si parintele sunt cele alese de importul standard sub
+			# lacatul modulului; nu publicam manual nimic in sys.modules.
+			sursa = join(dirname(spec.origin), "__init__.py" if spec.submodule_search_locations is not None else fullname.rsplit(".", 1)[-1] + ".py")
+			if not isfile(sursa):
+				from gettext import gettext as _
+				raise ImportError(_("Extensia %s are un binar ELF incompatibil, iar sursa Python originală lipsește: %s") % (fullname, sursa), name=fullname, path=spec.origin)
+			return util.spec_from_file_location(fullname, sursa)
+	cautator = SursaELF()
+	sys.meta_path.insert(0, cautator)
+	try:
+		return _importComponenta(name)
+	finally:
+		if cautator in sys.meta_path:
+			sys.meta_path.remove(cautator)
+
+
 def my_import(name):
 	inceput = _ceasImport()
 	incarcat = name in sys.modules
@@ -113,7 +164,7 @@ def my_import(name):
 			from types import SimpleNamespace
 			return SimpleNamespace(**{clasa: HdsVpnStare})
 		try:
-			mod = _importComponenta(name)
+			mod = _importExtensie(name)
 		except ModuleNotFoundError as eroare:
 			if eroare.name not in ("distutils", "distutils.version"):
 				raise
@@ -121,7 +172,7 @@ def my_import(name):
 			# Daca lipseste si adaptorul, coada de module cere pachetul lui cunoscut.
 			import _distutils_hack
 			_distutils_hack.add_shim()
-			mod = __import__(name)
+			mod = _importExtensie(name)
 		except ImportError as eroare:
 			rezerva = _componentaDinImagine(name, eroare)
 			if rezerva is not None:

@@ -115,6 +115,10 @@ _JMX_FISIERE = ("globalfunctions.py", "downloads.py", "buildxml.py")
 _JMX_PRINCIPAL = (("globalfunctions", "refreshBouquets"),)
 
 RETETE = (
+	# Initializarea si descarcarea sunt serializate impreuna; widgeturile trec prin proxy.
+	Reteta('Levi45FreeServer', 'Plugins.Extensions.Levi45FreeServer.plugin', 'Levi45FreeServerScreen',
+		pasi=('start_download',), ajutatoare=('scrape_next_url',), fisiere=('plugin.py',),
+		amprente={'b7e4a239ad80a790': '3.6'}),
 	# Enumerarea metadatelor si asteptarea comenzii raman impreuna pe lucrator.
 	# Construirea randurilor native se intoarce pe UI, ca publicarea listei.
 	Reteta("Uninstaller", "Plugins.Extensions.Uninstaller.plugin", "Uninstaller",
@@ -560,6 +564,447 @@ def _prinsa(orig, text):
 	return prinsa
 
 
+# Contract verificat pe octetii pachetului 1.0.64.3. Nicio sursa a extensiei nu
+# este distribuita aici: functiile instalate sunt executate numai in memorie.
+_ET_MODUL = 'Plugins.Extensions.EnigmaTranslate.core'
+_ET_SHA = '0934ac0c010c705e3a9fe516612f05f8df9c0145ac8ba0ac6074b3fd112ecec8'
+_ET_TTX_SHA = 'd950c7cef6a00d53b6d7b248e5b25663117659f977bd495007587e3b656802e0'
+_ET_HELPERI = ('check_native_subtitles', 'detect_teletext_info')
+
+
+def _etPrimitiv(x):
+	if type(x) in (str, bytes, int, float, bool, type(None)):
+		return x
+	if type(x) in (tuple, list, set):
+		return type(x)(_etPrimitiv(v) for v in x)
+	raise TypeError('fotografie de subtitrari neasteptata')
+
+
+def _etSemnCod(c):
+	from types import CodeType
+	return (c.co_code, c.co_names, c.co_varnames, c.co_freevars, c.co_cellvars,
+		c.co_argcount, c.co_posonlyargcount, c.co_kwonlyargcount, c.co_flags,
+		c.co_exceptiontable, tuple(_etSemnCod(v) if isinstance(v, CodeType) else v for v in c.co_consts))
+
+
+def _etToken(om):
+	sesiune = om.session
+	nav = getattr(sesiune, 'nav', None)
+	ref = nav.getCurrentlyPlayingServiceReference() if nav else None
+	return (id(sesiune), id(nav), ref.toString() if ref else '',
+		getattr(om, '_session_generation', 0), om.current_service_ref)
+
+
+def _etFotografie(om, nume, originale):
+	"""Numai pe UI. Niciun obiect nativ nu paraseste registrul local de piste."""
+	from types import SimpleNamespace as Date, FunctionType, MethodType
+	assert _pePrincipal()
+	registru = {}
+	def pista(t):
+		if type(t) in (list, tuple):
+			d = _etPrimitiv(t)
+		else:
+			d = Date()
+			if nume == 'detect_teletext_info':
+				def camp(a, metoda):
+					v = None
+					if hasattr(t, a):
+						v = _etPrimitiv(getattr(t, a))
+						setattr(d, a, v)
+					if not v and hasattr(t, metoda):
+						v = _etPrimitiv(getattr(t, metoda)())
+						setattr(d, metoda, lambda v=v: v)
+					return v
+				if camp('type', 'getType') == 1:
+					for a, metoda in (('pid', 'getPid'), ('page', 'getPage'), ('language', 'getLanguage')):
+						camp(a, metoda)
+				registru[id(d)] = t
+				return d
+			# Se conserva prezenta atributelor, inclusiv valoarea None/0.
+			atribute = ('type', 'pid', 'page', 'language') if nume == 'detect_teletext_info' else ()
+			metode = ('getType', 'getPid', 'getPage', 'getLanguage') if nume == 'detect_teletext_info' else ()
+			if nume == 'check_native_subtitles':
+				if hasattr(t, 'getLanguage'):
+					metode = ('getLanguage',)
+				elif hasattr(t, 'language'):
+					atribute = ('language',)
+				elif hasattr(t, 'getDescription'):
+					metode = ('getDescription',)
+			for a in atribute:
+				if hasattr(t, a):
+					setattr(d, a, _etPrimitiv(getattr(t, a)))
+			for a in metode:
+				if hasattr(t, a):
+					try:
+						v = _etPrimitiv(getattr(t, a)())
+						setattr(d, a, lambda v=v: v)
+					except Exception:
+						def esec():
+							raise RuntimeError('limbajul pistei nu este disponibil')
+						setattr(d, a, esec)
+		registru[id(d)] = t
+		return d
+	def lista(handler):
+		try:
+			return [pista(t) for t in (handler.getSubtitleList() or [])] if handler and hasattr(handler, 'getSubtitleList') else []
+		except Exception:
+			return []
+	sesiune = om.session
+	f = Date(session=None)
+	for a in ('current_service_ref', 'current_service_name', 'is_encrypted', 'ignored_epg_event', '_empty_native_services'):
+		if hasattr(om, a):
+			setattr(f, a, _etPrimitiv(getattr(om, a)))
+	scaneaza = bool(sesiune)
+	if nume == 'check_native_subtitles':
+		valori = {}
+		event = None
+		if scaneaza:
+			valori['ignore_native_subs'] = _etPrimitiv(om.get_effective_setting('ignore_native_subs'))
+			scaneaza = not valori['ignore_native_subs'] and om.current_service_ref not in (getattr(f, '_empty_native_services', None) or ())
+			if scaneaza:
+				event = _etPrimitiv(om.get_current_epg_event_id())
+				scaneaza = not (getattr(f, 'ignored_epg_event', None) and f.ignored_epg_event == event)
+			if scaneaza:
+				valori['dst_lang'] = _etPrimitiv(om.get_effective_setting('dst_lang'))
+		f.get_effective_setting = lambda a: valori[a]
+		f.get_current_epg_event_id = lambda: event
+	tracks = []
+	if scaneaza:
+		try:
+			service = sesiune.nav.getCurrentService() if getattr(sesiune, 'nav', None) else None
+		except Exception:
+			if nume != 'detect_teletext_info':
+				raise
+			service = None
+		handler = None
+		if service and hasattr(service, 'subtitle'):
+			try:
+				handler = service.subtitle()
+			except Exception:
+				pass
+		if nume == 'check_native_subtitles' and not handler and service and hasattr(service, 'subtitles'):
+			try:
+				handler = service.subtitles()
+			except Exception:
+				pass
+		tracks = lista(handler)
+		if nume == 'check_native_subtitles' and not tracks:
+			bar = getattr(sesiune, 'infobar', None)
+			if not bar:
+				bar = next((d for d in getattr(sesiune, 'dialog_stack', ()) if hasattr(d, 'enableSubtitle')), None)
+			if bar and hasattr(bar, 'getCurrentServiceSubtitle'):
+				try:
+					tracks = lista(bar.getCurrentServiceSubtitle())
+				except Exception:
+					pass
+	h = Date(getSubtitleList=lambda: tracks)
+	serviciu = Date(subtitle=lambda: h)
+	f.session = Date(nav=Date(getCurrentService=lambda: serviciu), infobar=None) if sesiune else None
+	cereri = []
+	f.gui_q = Date(put=lambda x: cereri.append(x))
+	if nume == 'detect_teletext_info':
+		s = originale['select_best_subtitle_track']
+		selecteaza = FunctionType(s.__code__, {'__builtins__': s.__builtins__}, s.__name__, s.__defaults__)
+		f.select_best_subtitle_track = MethodType(selecteaza, f)
+	orig = originale[nume]
+	cfg = orig.__globals__['settings'].config.plugins.enigmatranslate
+	config = Date(stream_port=Date(value=_etPrimitiv(getattr(cfg.stream_port, 'value', 8001))),
+		teletext_page=Date(value=_etPrimitiv(getattr(cfg.teletext_page, 'value', 'auto'))))
+	globale = {n: orig.__globals__[n] for n in ('subprocess', 'json', 'threading', 'os', '__name__', '__package__') if n in orig.__globals__}
+	globale['settings'] = Date(config=Date(plugins=Date(enigmatranslate=config)))
+	# Singurul import relativ al helperului este un parser pur verificat. Nu
+	# importam modulul complet al extensiei pe lucrator si nu-i mutam globalele.
+	builtins = dict(orig.__builtins__)
+	importa = builtins['__import__']
+	parser = originale['_hds_parser']
+	def importaParser(n, globals=None, locals=None, fromlist=(), level=0):
+		if n == 'teletext' and level == 1 and tuple(fromlist) == ('parse_pmt_teletext_descriptors',):
+			return Date(parse_pmt_teletext_descriptors=parser)
+		return importa(n, globals, locals, fromlist, level)
+	builtins['__import__'] = importaParser
+	globale['__builtins__'] = builtins
+	fun = FunctionType(orig.__code__, globale, orig.__name__, orig.__defaults__, orig.__closure__)
+	return f, fun, cereri, registru
+
+
+class _EtCerere:
+	def __init__(self, nume, a, k):
+		self.nume, self.a = nume, _etPrimitiv(a)
+		self.k = {n: _etPrimitiv(v) for n, v in k.items()}
+		self.gata = threading.Event()
+		self.terminat = threading.Event()
+		self.rezultat = self.eroare = None
+		self.anulata = False
+		self.reincearca = 0
+
+
+class _EtSubtitrari:
+	"""Un generator UI, un lucrator fizic si o cerere de pe lucratorul extensiei."""
+	def __init__(self, om, originale, generatoare):
+		self.om, self.originale, self.generatoare = om, originale, generatoare
+		self.flux = self.cerere = self.fir = None
+		self.punte = deque()
+		self.lacat = threading.Lock()
+		self.inPas = False
+		self.token = self.radacina = None
+		self.ceas, self.legatura = _faCeas(self.tic)
+		self.ceas.start(100, True)
+
+	def anuleaza(self):
+		# stop() poate fi chiar in prefixul/sufixul generatorului curent.
+		if not self.inPas and self.flux is not None:
+			self.flux.close()
+			self.flux = None
+		if not self.inPas and self.cerere is not None:
+			self.cerere.anulata = True
+			self.cerere.eroare = RuntimeError('verificare de subtitrari anulata')
+			self.cerere.gata.set()
+			self.cerere = None
+		with self.lacat:
+			while self.punte:
+				c = self.punte.popleft()
+				c.eroare = RuntimeError('verificare de subtitrari anulata')
+				c.gata.set()
+
+	def cere(self, nume, a, k):
+		if not _pePrincipal():
+			c = _EtCerere(nume, a, k)
+			c.asteptat = (id(self.om.session), getattr(self.om, '_session_generation', 0), self.om.current_service_ref)
+			with self.lacat:
+				if self.punte:
+					raise RuntimeError('verificarea de subtitrari este ocupata')
+				self.punte.append(c)
+			c.gata.wait()
+			if c.eroare is not None:
+				raise c.eroare
+			return c.rezultat
+		# Apelantii instalati sunt convertiti in generatoare. Un apelant extern
+		# necunoscut isi pastreaza contractul sincron, fara presupuneri noi.
+		return self.originale[nume](self.om, *a, **k)
+
+	def intra(self, nume, a, k):
+		assert _pePrincipal()
+		if self.flux is None and self.cerere is not None:
+			if nume == '_on_gui_tick' and _etToken(self.om) == self.token:
+				return
+			self.anuleaza()
+		if self.flux is not None:
+			if _etToken(self.om) == self.token and (nume == '_on_gui_tick' or (nume, a, k) == self.radacina):
+				return
+			self.anuleaza()
+		self.radacina = (nume, a, k)
+		self.flux = self.generatoare[nume](self.om, *a, **k)
+		self.avans()
+		self.ceas.start(20, True)
+
+	def avans(self, valoare=None, eroare=None):
+		self.inPas = True
+		try:
+			c = self.flux.throw(eroare) if eroare is not None else self.flux.send(valoare)
+			self.cerere = c
+			self.token = _etToken(self.om)
+		except StopIteration:
+			self.flux = self.cerere = None
+		except Exception as e:
+			self.flux = self.cerere = None
+			self.om._handle_callback_error(e, self.radacina[0])
+		finally:
+			self.inPas = False
+
+	def pregateste(self, c):
+		from types import SimpleNamespace
+		f, fun, actiuni, registru = _etFotografie(self.om, c.nume, self.originale)
+		c.fotografie, c.actiuni, c.registru = f, actiuni, registru
+		date = c.date = SimpleNamespace(rezultat=None, eroare=None, terminat=c.terminat)
+		a, k = c.a, c.k
+		def lucru():
+			try:
+				date.rezultat = fun(f, *a, **k)
+			except BaseException as e:
+				date.eroare = e
+			finally:
+				date.terminat.set()
+		return lucru
+
+	def tic(self):
+		try:
+			if self.cerere is not None and _etToken(self.om) != self.token:
+				self.anuleaza()
+			if self.fir is not None:
+				if not self.fir.terminat.is_set():
+					return
+				c, self.fir = self.fir, None
+				if c is self.cerere and not c.anulata:
+					c.rezultat, c.eroare = c.date.rezultat, c.date.eroare
+					try:
+						if c.eroare is None and c.nume == 'check_native_subtitles':
+							if hasattr(c.fotografie, 'channel_has_text_subs'):
+								self.om.channel_has_text_subs = c.fotografie.channel_has_text_subs
+							for cmd, piste in c.actiuni:
+								if cmd != 'enable_native_sub':
+									raise ValueError('actiune de subtitrare neasteptata')
+								c.rezultat = self.om._do_enable_native_sub(c.registru.get(id(piste), piste))
+					except Exception as e:
+						c.eroare = e
+					if c is not self.cerere or c.anulata:
+						return
+					if _etToken(self.om) != self.token:
+						self.anuleaza()
+						return
+					self.cerere = None
+					if self.flux is not None:
+						self.avans(c.rezultat, c.eroare)
+					else:
+						c.gata.set()
+			if self.cerere is None and self.flux is None:
+				with self.lacat:
+					if self.punte:
+						self.cerere = self.punte.popleft()
+						self.token = _etToken(self.om)
+						c = self.cerere
+						if c.asteptat != (id(self.om.session), getattr(self.om, '_session_generation', 0), self.om.current_service_ref):
+							c.eroare = RuntimeError('verificare de subtitrari anulata')
+							c.gata.set()
+							self.cerere = None
+			c = self.cerere
+			if c is not None and self.fir is None:
+				if time.monotonic() < c.reincearca:
+					return
+				try:
+					lucru = self.pregateste(c)
+				except Exception as e:
+					self.cerere = None
+					if self.flux is not None:
+						self.avans(eroare=e)
+					else:
+						c.eroare = e
+						c.gata.set()
+					return
+				try:
+					import _thread
+					_thread.start_new_thread(lucru, ())
+					self.fir = c
+				except RuntimeError as e:
+					# Refuzul nativ este recuperabil; nu executam I/O pe UI.
+					if not c.reincearca:
+						_jurnal('subtitrarile asteapta un fir disponibil: %s' % type(e).__name__)
+					c.reincearca = time.monotonic() + 0.25
+				except Exception as e:
+					self.cerere = None
+					if self.flux is not None:
+						self.avans(eroare=e)
+					else:
+						c.eroare = e
+						c.gata.set()
+		except Exception as e:
+			self.anuleaza()
+			self.om._handle_callback_error(e, 'verificare subtitrari')
+		finally:
+			self.ceas.start(20 if self.cerere is not None or self.fir is not None else 100, True)
+
+
+def _leagaSubtitrari(modul):
+	"""Verifica octetii SI functiile incarcate inaintea oricarei adaptari."""
+	import ast
+	from types import FunctionType, CodeType
+	if not _pePrincipal():
+		return False
+	clasa = getattr(modul, 'Controller', None)
+	if clasa is None or getattr(clasa, '_hds_subtitrari', False):
+		return False
+	cale = getattr(modul, '__file__', '')
+	if not cale.endswith('.py'):
+		return False
+	with open(cale, 'rb') as f:
+		sursa = f.read()
+	if hashlib.sha256(sursa).hexdigest() != _ET_SHA:
+		_jurnal('subtitrari: versiune neverificata; extensia ramane neschimbata')
+		return False
+	arbore = ast.parse(sursa, filename=cale)
+	nod = next(n for n in arbore.body if isinstance(n, ast.ClassDef) and n.name == 'Controller')
+	metode = {n.name: n for n in nod.body if isinstance(n, ast.FunctionDef)}
+	nume = _ET_HELPERI + ('select_best_subtitle_track', 'start', '_start_internal', '_on_service_started', '_on_gui_tick', 'stop', '__init__')
+	originale = {n: clasa.__dict__[n] for n in nume}
+	for n in nume:
+		c = next(c for c in compile(ast.Module(body=[metode[n]], type_ignores=[]), cale, 'exec').co_consts if isinstance(c, CodeType))
+		if not isinstance(originale[n], FunctionType) or _etSemnCod(c) != _etSemnCod(originale[n].__code__):
+			_jurnal('subtitrari: cod incarcat diferit de contract; extensia ramane neschimbata')
+			return False
+	with open(os.path.join(os.path.dirname(cale), 'teletext.py'), 'rb') as f:
+		ttx = f.read()
+	if hashlib.sha256(ttx).hexdigest() != _ET_TTX_SHA:
+		_jurnal('subtitrari: parser neverificat; extensia ramane neschimbata')
+		return False
+	parser = next(n for n in ast.parse(ttx).body if isinstance(n, ast.FunctionDef) and n.name == 'parse_pmt_teletext_descriptors')
+	pc = next(c for c in compile(ast.Module(body=[parser], type_ignores=[]), cale, 'exec').co_consts if isinstance(c, CodeType))
+	import builtins
+	originale['_hds_parser'] = FunctionType(pc, {'__builtins__': vars(builtins)}, parser.name)
+	# Un singleton deja creat pastreaza metoda bound in eTimer.callback.
+	# Schimbarea clasei singure nu inlocuieste acel callback vechi.
+	ctrl = getattr(modul, '_CONTROLLER_INSTANCE', None)
+	callbackuri, pozitii = None, []
+	if ctrl is not None:
+		if type(ctrl) is not clasa:
+			return False
+		ceas = getattr(ctrl, 'gui_timer', None)
+		if ceas is not None:
+			callbackuri = getattr(ceas, 'callback', None)
+			if type(callbackuri) is not list:
+				return False
+			pozitii = [i for i, cb in enumerate(callbackuri) if getattr(cb, '__self__', None) is ctrl and getattr(cb, '__func__', None) is originale['_on_gui_tick']]
+	class Suspenda(ast.NodeTransformer):
+		def visit_Call(self, n):
+			n = self.generic_visit(n)
+			if isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and n.func.value.id == 'self':
+				a = n.func.attr
+				if a in _ET_HELPERI:
+					return ast.copy_location(ast.Yield(value=ast.Call(func=ast.Name(id='_hds_et_cerere', ctx=ast.Load()), args=[ast.Constant(a), ast.Tuple(elts=n.args, ctx=ast.Load()), ast.Dict(keys=[ast.Constant(k.arg) for k in n.keywords], values=[k.value for k in n.keywords])], keywords=[])), n)
+				if a == '_start_internal':
+					return ast.copy_location(ast.YieldFrom(value=ast.Call(func=ast.Name(id='_hds_et_intern', ctx=ast.Load()), args=[n.func.value] + n.args, keywords=n.keywords)), n)
+			return n
+	g = {}
+	globale = dict(modul.__dict__, _hds_et_cerere=_EtCerere, _hds_et_intern=lambda om, *a, **k: g['_start_internal'](om, *a, **k))
+	for n in ('start', '_start_internal', '_on_service_started', '_on_gui_tick'):
+		m = ast.fix_missing_locations(Suspenda().visit(ast.Module(body=[metode[n]], type_ignores=[])))
+		espatiu = {}
+		exec(compile(m, cale, 'exec'), globale, espatiu)
+		g[n] = espatiu[n]
+	def stare(om):
+		s = getattr(om, '_hds_et_stare', None)
+		if s is None:
+			assert _pePrincipal()
+			s = om._hds_et_stare = _EtSubtitrari(om, originale, g)
+		return s
+	from functools import wraps
+	def intrare(n):
+		@wraps(originale[n])
+		def apel(om, *a, **k):
+			return stare(om).intra(n, a, k)
+		return apel
+	def helper(n):
+		@wraps(originale[n])
+		def apel(om, *a, **k):
+			return stare(om).cere(n, a, k)
+		return apel
+	@wraps(originale['__init__'])
+	def initial(om, *a, **k):
+		originale['__init__'](om, *a, **k)
+		stare(om)
+	@wraps(originale['stop'])
+	def stop(om, *a, **k):
+		s = getattr(om, '_hds_et_stare', None)
+		if s is not None:
+			s.anuleaza()
+		return originale['stop'](om, *a, **k)
+	for n in ('start', '_start_internal', '_on_service_started', '_on_gui_tick'):
+		setattr(clasa, n, intrare(n))
+	for n in _ET_HELPERI:
+		setattr(clasa, n, helper(n))
+	for i in pozitii:
+		callbackuri[i] = ctrl._on_gui_tick
+	clasa.__init__, clasa.stop, clasa._hds_subtitrari = initial, stop, True
+	return True
+
 def lega(reteta, modul, radacina_fisiere=None):
 	"""Leaga reteta de modulul importat. -> versiunea legata, sau None (pluginul ramane cum e)."""
 	cheie = (reteta.modul, reteta.clasa)
@@ -623,6 +1068,22 @@ def lega(reteta, modul, radacina_fisiere=None):
 
 
 def _dupaImport(nume, modul):
+	if nume == 'Plugins.Extensions.vavoo.vUtils':
+		from Components.HdsJurnalPluginFundal import adapteaza
+		def anunta(stare):
+			from Tools.Notifications import AddPopup
+			from Screens.MessageBox import MessageBox
+			AddPopup(_("Jurnalul extensiei: %d rânduri refuzate, %d erori de scriere, %d porniri amânate. Verifică spațiul liber și jurnalul consolei.") % stare,
+				MessageBox.TYPE_WARNING, 10, 'HdsJurnalPluginFundal')
+		adapteaza(modul, _faCeas, anunta)
+	if nume == _ET_MODUL:
+		try:
+			_leagaSubtitrari(modul)
+		except Exception as e:
+			_jurnal('subtitrari: contract indisponibil: %s' % type(e).__name__)
+		return
+	if nume == 'Plugins.Extensions.DreamExplorer.plugin':
+		_leagaStergereaFisierului(modul)
 	if nume in ('Plugins.Extensions.TiviMateE2.ui_preload', 'Plugins.Extensions.TiviMateE2.storage', 'Plugins.Extensions.UltraStalker.log'):
 		from Components.HdsCachePluginuri import adapteaza
 		adapteaza(modul)
@@ -746,7 +1207,7 @@ class _Cautator(object):
 	"""In sys.meta_path: pentru modulele din RETETE ia specificatia de la ceilalti cautatori si ii pune _Incarcator."""
 
 	def __init__(self):
-		self.nume = frozenset(['ssl', 'Plugins.Extensions.MultiBootSelector.plugin', 'Plugins.Extensions.TiviMateE2.ui_preload', 'Plugins.Extensions.TiviMateE2.storage', 'Plugins.Extensions.UltraStalker.log', 'Plugins.Extensions.E2iPTVLab.screen2', 'Plugins.Extensions.NeoRadio.plugin', 'Plugins.Extensions.LinuxsatPanel.plugin', 'Components.Renderer.g17RefTV', 'Plugins.Extensions.UltraStalker.ui_screens_home', 'Plugins.Extensions.YouTube.compat', 'Plugins.Extensions.GTIPTVPlayerPro.opaque_row_art', 'Plugins.Extensions.GTIPTVPlayerPro.native_live_category_list', 'Plugins.Extensions.IPTVPlayer.components.iptvextmovieplayer', 'Plugins.Extensions.MOHBoot.ui'] + [r.modul for r in RETETE] + [l.modul for l in LIMITE] + list(FUNCTII_IO) + list(DOWNLOAD_MODULE) + list(FUNCTII_DATE) + list(ICON_MODULE))
+		self.nume = frozenset([_ET_MODUL, 'Plugins.Extensions.DreamExplorer.plugin', 'ssl', 'Plugins.Extensions.MultiBootSelector.plugin', 'Plugins.Extensions.TiviMateE2.ui_preload', 'Plugins.Extensions.TiviMateE2.storage', 'Plugins.Extensions.UltraStalker.log', 'Plugins.Extensions.E2iPTVLab.screen2', 'Plugins.Extensions.NeoRadio.plugin', 'Plugins.Extensions.LinuxsatPanel.plugin', 'Components.Renderer.g17RefTV', 'Plugins.Extensions.UltraStalker.ui_screens_home', 'Plugins.Extensions.YouTube.compat', 'Plugins.Extensions.GTIPTVPlayerPro.opaque_row_art', 'Plugins.Extensions.GTIPTVPlayerPro.native_live_category_list', 'Plugins.Extensions.IPTVPlayer.components.iptvextmovieplayer', 'Plugins.Extensions.MOHBoot.ui'] + [r.modul for r in RETETE] + [l.modul for l in LIMITE] + list(FUNCTII_IO) + list(DOWNLOAD_MODULE) + list(FUNCTII_DATE) + list(ICON_MODULE))
 
 	def find_spec(self, nume, cale=None, tinta=None):
 		if nume not in self.nume or getattr(_local, "caut", False):
@@ -783,7 +1244,7 @@ def instaleaza():
 		if _cautator[0] is None:
 			_cautator[0] = _Cautator()
 			sys.meta_path.insert(0, _cautator[0])
-		for nume in ['Plugins.Extensions.MultiBootSelector.plugin', 'Plugins.Extensions.TiviMateE2.ui_preload', 'Plugins.Extensions.TiviMateE2.storage', 'Plugins.Extensions.UltraStalker.log', 'Plugins.Extensions.E2iPTVLab.screen2', 'Plugins.Extensions.NeoRadio.plugin', 'Plugins.Extensions.LinuxsatPanel.plugin', 'Components.Renderer.g17RefTV', 'Plugins.Extensions.UltraStalker.ui_screens_home', 'Plugins.Extensions.YouTube.compat', 'Plugins.Extensions.GTIPTVPlayerPro.opaque_row_art', 'Plugins.Extensions.GTIPTVPlayerPro.native_live_category_list', 'Plugins.Extensions.IPTVPlayer.components.iptvextmovieplayer', 'Plugins.Extensions.MOHBoot.ui'] + [r.modul for r in RETETE] + [l.modul for l in LIMITE] + list(FUNCTII_IO) + list(DOWNLOAD_MODULE) + list(FUNCTII_DATE) + list(ICON_MODULE):
+		for nume in [_ET_MODUL, 'Plugins.Extensions.DreamExplorer.plugin', 'Plugins.Extensions.MultiBootSelector.plugin', 'Plugins.Extensions.TiviMateE2.ui_preload', 'Plugins.Extensions.TiviMateE2.storage', 'Plugins.Extensions.UltraStalker.log', 'Plugins.Extensions.E2iPTVLab.screen2', 'Plugins.Extensions.NeoRadio.plugin', 'Plugins.Extensions.LinuxsatPanel.plugin', 'Components.Renderer.g17RefTV', 'Plugins.Extensions.UltraStalker.ui_screens_home', 'Plugins.Extensions.YouTube.compat', 'Plugins.Extensions.GTIPTVPlayerPro.opaque_row_art', 'Plugins.Extensions.GTIPTVPlayerPro.native_live_category_list', 'Plugins.Extensions.IPTVPlayer.components.iptvextmovieplayer', 'Plugins.Extensions.MOHBoot.ui'] + [r.modul for r in RETETE] + [l.modul for l in LIMITE] + list(FUNCTII_IO) + list(DOWNLOAD_MODULE) + list(FUNCTII_DATE) + list(ICON_MODULE):
 			m = sys.modules.get(nume)
 			if m is not None:
 				_dupaImport(nume, m)
@@ -804,6 +1265,62 @@ def _pePrincipalSiAsteapta(functie):
 	peFirulPrincipal.__name__ = getattr(functie, "__name__", "functie")
 	peFirulPrincipal.__doc__ = getattr(functie, "__doc__", None)
 	return peFirulPrincipal
+
+
+_STERGERE_VERIFICATA = {
+	'plugin.py': '42c574738f9fe6364a8a3538e10d346b86fb63173c1a35aa19ad98f6dbb32c91',
+	'plugin.pyc': 'aac67b6595db764d278c95cf539b9ad9619d876a72d702ea408d813eec46634a',
+}
+
+
+def _leagaStergereaFisierului(modul):
+	"""Confirma tinta pe UI inainte de coada; metoda originala lucreaza cu o fotografie."""
+	clasa = getattr(modul, 'DreamExplorerII', None)
+	original = getattr(clasa, 'callbackExecDelete', None)
+	if original is None or getattr(original, '_hds_stergere', False):
+		return
+	cale = getattr(modul, '__file__', '') or ''
+	suma = _STERGERE_VERIFICATA.get(os.path.basename(cale))
+	if suma is None:
+		return
+	try:
+		with open(cale, 'rb') as f:
+			if hashlib.sha256(f.read()).hexdigest() != suma:
+				return
+	except OSError:
+		return
+	reteta = Reteta('DreamExplorer', 'Plugins.Extensions.DreamExplorer.plugin', 'DreamExplorerII', (), (), {})
+
+	def sterge(self, answer):
+		if answer is not True or not _activ[0] or not _pePrincipal():
+			return original(self, answer)
+		widget = self['filelist']
+		fotografie = {'getCurrentDirectory': widget.getCurrentDirectory(), 'getFilename': widget.getFilename()}
+		# Pastreaza inclusiv eroarea sincrona a unei selectii fara nume.
+		fotografie['getCurrentDirectory'] + fotografie['getFilename']
+		lucrator = _Lucrator.al(self, reteta)
+
+		class Element:
+			def __getattr__(self, nume):
+				if nume in fotografie:
+					return lambda: fotografie[nume]
+				return getattr(_PeFirulPrincipal(lucrator, widget), nume)
+
+		class Sesiune:
+			def open(self, *a, **k):
+				dialog = lucrator.trimite(lucrator.ecran.session.open, a, k, True)
+				return _PeFirulPrincipal(lucrator, dialog)
+
+		class Ecran:
+			session = Sesiune()
+			def __getitem__(self, cheie):
+				return Element() if cheie == 'filelist' else lucrator.proxy[cheie]
+
+		return lucrator.cere('callbackExecDelete', lambda _proxy: original(Ecran(), answer), (), {})
+	sterge._hds_stergere = True
+	sterge._hds_original = original
+	clasa.callbackExecDelete = sterge
+	_jurnal('DreamExplorer: stergerea fisierului confirmat merge pe lucrator')
 
 
 def _intrare(reteta, nume, orig):

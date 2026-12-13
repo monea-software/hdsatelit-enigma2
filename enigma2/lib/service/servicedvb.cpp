@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <lib/service/servicedvb.h>
+#include <lib/dvb/hdsvorbirets.h>
 #include <lib/service/servicefcc.h>
 #include <lib/service/hdsreleut2.h>
 #include <lib/service/hdsfluxhttp.h>
@@ -16,6 +17,8 @@
 #include <lib/dvb/dvb.h>
 #include <lib/dvb/db.h>
 #include <lib/dvb/decoder.h>
+#include <lib/dvb/hdshbbtvpermis.h>
+#include <lib/dvb/demux.h>
 #include <lib/dvb/hdsurmamotor.h>
 #if HAVE_HISILICON
 #include <lib/base/eenv.h>
@@ -1068,6 +1071,7 @@ RESULT eServiceFactoryDVB::lookupService(ePtr<eDVBService> &service, const eServ
 eDVBServicePlay::eDVBServicePlay(const eServiceReference &ref, eDVBService *service):
 	m_reference(ref), m_dvb_service(service), m_have_video_pid(0), m_is_paused(0)
 {
+	hdsSpeechChanged();
 	m_is_primary = 1;
 	m_hds_video_target = 0;
 	m_is_pvr = !m_reference.path.empty();
@@ -1269,6 +1273,8 @@ void eDVBServicePlay::serviceEvent(int event)
 	}
 	case eDVBServicePMTHandler::eventNewProgramInfo:
 	{
+		if (!m_timeshift_active)
+			hdsSpeechChanged();
 		eDebug("eventNewProgramInfo %d %d", m_timeshift_enabled, m_timeshift_active);
 		m_hds_amana_gui = m_is_primary && !m_is_pvr && !m_is_stream &&
 			!m_timeshift_enabled && !m_timeshift_active;
@@ -1360,6 +1366,7 @@ void eDVBServicePlay::serviceEventTimeshift(int event)
 		eDebug("eventNewProgramInfo TS");
 		if (m_timeshift_active)
 		{
+			hdsSpeechChanged();
 			updateDecoder();
 			if (m_first_program_info & 2)
 			{
@@ -1445,6 +1452,8 @@ void eDVBServicePlay::serviceEventTimeshift(int event)
 
 RESULT eDVBServicePlay::start()
 {
+	m_hds_speech_started = true;
+	hdsSpeechChanged();
 	if (m_hds_ca_start_timer)
 		m_hds_ca_start_timer->stop();
 	m_hds_ca_start_armed = m_hds_ca_start_checked = m_hds_ca_start_done = false;
@@ -1476,10 +1485,17 @@ RESULT eDVBServicePlay::start()
 		/* AIT-ul HbbTV numai pe canalul viu din fereastra principala (nu la fisiere, fluxuri, PiP) si numai cu HbbTV
 		   pornit din setari (0.2.8, setarea principala "HbbTV", config.plugins.hdsnavigator.hbbtv, PORNITA din fabrica din 09.11.2026):
 		   oprita, niciun filtru de sectiuni pentru AIT; o cheie lipsa sau necitita lasa HbbTV pornit, ca din fabrica */
-	std::string hbbtv_setare;
-	bool cu_hbbtv = ePythonConfigQuery::getConfigValue("config.plugins.hdsnavigator.hbbtv", hbbtv_setare) != 0
-		|| hbbtv_setare != "False";
-	m_service_handler.setAITReading(!m_is_pvr && m_is_primary && cu_hbbtv);
+	/* HBC1112A: regula e in lib/dvb/hdshbbtvpermis.h (modul sigur = niciodata; cheia lipsa din interfata = alegerea din
+	   fisierul settings; inainte cheia lipsa sau scrisa altfel decat "False" lasa AIT-ul citit si cu HbbTV oprit) */
+	bool cu_hbbtv = false;
+	if (!m_is_pvr && m_is_primary)
+	{
+		std::string hbbtv_setare;
+		bool citita = ePythonConfigQuery::getConfigValue("config.plugins.hdsnavigator.hbbtv", hbbtv_setare) == 0;
+		cu_hbbtv = hdshbbtvpermis::citesteAit(citita, hbbtv_setare,
+			(citita && !hbbtv_setare.empty()) ? std::string() : hdshbbtvpermis::citesteSettings(), getenv("HDS_MOD_SIGUR"));
+	}
+	m_service_handler.setAITReading(cu_hbbtv);
 		/* CA PMT-ul din memorie la zap (lib/dvb/pmt.h, m_ca_din_memorie): numai canalul viu din fereastra principala;
 		   inregistrarile, PiP-ul si fisierele raman pe drumul obisnuit (dupa PAT si PMT) */
 	m_service_handler.setCaDinMemorie(!m_is_pvr && m_is_primary);
@@ -1510,6 +1526,9 @@ RESULT eDVBServicePlay::start()
 
 RESULT eDVBServicePlay::stop()
 {
+	hdsStopSpeechPES();
+	m_hds_speech_started = false;
+	hdsSpeechChanged();
 	if (m_hds_ca_start_timer)
 		m_hds_ca_start_timer->stop();
 	m_hds_ca_start_done = true;
@@ -1802,7 +1821,7 @@ RESULT eDVBServicePlay::seekTo(pts_t to)
 		return -1;
 	
 	m_cue->seekTo(0, to);
-	++m_hds_speech_epoch;
+	hdsSpeechChanged();
 	m_dvb_subtitle_pages.clear();
 	m_subtitle_pages.clear();
 	hdsSubtitrareLiniste(hdssub::LINISTE_PORNIRE_MS);
@@ -1834,7 +1853,7 @@ RESULT eDVBServicePlay::seekRelative(int direction, pts_t to)
 		return 0;
 	
 	m_cue->seekTo(mode, to);
-	++m_hds_speech_epoch;
+	hdsSpeechChanged();
 	m_dvb_subtitle_pages.clear();
 	m_subtitle_pages.clear();
 	hdsSubtitrareLiniste(hdssub::LINISTE_PORNIRE_MS);
@@ -2206,6 +2225,40 @@ std::string eDVBServicePlay::getInfoString(int w)
 	return iServiceInformation::getInfoString(w);
 }
 
+void eDVBServicePlay::hdsSpeechChanged()
+{
+	/* All service lifecycle changes and info reads run on the main loop. A new
+	   instance must not reuse the epoch of an earlier visit to the same channel. */
+	static unsigned int serial = 0;
+	m_hds_speech_epoch = ++serial;
+}
+
+void eDVBServicePlay::hdsSpeechObserve()
+{
+	iDVBDemux *demux = m_decode_demux;
+	bool running = false;
+	if (m_soft_active && !m_timeshift_active && m_soft_decoder && m_soft_decoder->isRunning())
+	{
+		iDVBDemux *playback = m_soft_decoder->getDecodeDemux();
+		running = playback == demux;
+	}
+	if (demux != m_hds_speech_demux_seen || running != m_hds_speech_loop_seen)
+	{
+		m_hds_speech_demux_seen = demux;
+		m_hds_speech_loop_seen = running;
+		hdsSpeechChanged();
+	}
+}
+
+/* The nonvirtual observation accessor is integrated separately with the demux
+   owner. Older headers compile too, but cannot certify a device's adapter. */
+template <typename T> static auto hdsSpeechAdapter(T *demux, int)
+	-> decltype(demux->hdsAdapter())
+{
+	return demux->hdsAdapter();
+}
+template <typename T> static int hdsSpeechAdapter(T *, long) { return -1; }
+
 PyObject *eDVBServicePlay::getInfoObject(int w)
 {
 	if (w == sHdsServiceAudioOff || w == sHdsServiceAudioOn)
@@ -2213,17 +2266,105 @@ PyObject *eDVBServicePlay::getInfoObject(int w)
 		hdsCedeazaSunetul(w == sHdsServiceAudioOff);
 		Py_RETURN_TRUE;
 	}
+	if (w == sHdsSpeechEpoch || w == sHdsSpeechDvb)
+		hdsSpeechObserve();
 	if (w == sHdsSpeechEpoch)
 		return PyLong_FromUnsignedLong(m_hds_speech_epoch);
+
+ if (w == sHdsSpeechStop)
+ {
+  hdsStopSpeechPES();
+  m_hds_speech_cedat = false;
+  if (m_soft_decoder)
+  {
+   auto copy = m_soft_decoder->speechAudio();
+   if (copy) copy->stop();
+  }
+  Py_RETURN_TRUE;
+ }
+ if (w == sHdsSpeechAudio)
+ {
+  if (!m_soft_active || !m_soft_decoder || !m_soft_decoder->isRunning() || m_timeshift_active) Py_RETURN_NONE;
+  auto copy = m_soft_decoder->speechAudio();
+  eDVBServicePMTHandler::program program;
+  int track = getCurrentTrack();
+  if (!copy || m_service_handler.getProgramInfo(program) || track < 0 || track >= (int)program.audioStreams.size()) Py_RETURN_NONE;
+  std::vector<unsigned char> data;
+  bool gap = false;
+  if (!copy->take(program.audioStreams[track].pid, data, gap)) return PyDict_New();
+  PyObject *bytes = PyBytes_FromStringAndSize(data.empty() ? "" : (const char*)data.data(), data.size());
+  if (!bytes) return nullptr;
+  PyObject *d = Py_BuildValue("{s:O,s:s,s:i}", "date", bytes, "fel", "pes", "salt", gap ? 1 : 0);
+  Py_DECREF(bytes);
+  return d;
+ }
+ if (w == sHdsSpeechCapture && !hdsRedareDinFisier())
+ {
+  if (m_hds_speech_cedat) return Py_BuildValue("{s:O,s:i}", "cedat", Py_True, "salt", 1);
+  if (m_timeshift_active || m_soft_active || getInfo(sIsCrypted) != 0 || !m_decode_demux) Py_RETURN_NONE;
+  eDVBServicePMTHandler::program program;
+  int track = getCurrentTrack();
+  if (m_service_handler.getProgramInfo(program) || track < 0 || track >= (int)program.audioStreams.size()) Py_RETURN_NONE;
+  int pid = program.audioStreams[track].pid;
+  if (pid <= 0 || pid >= 8191) Py_RETURN_NONE;
+  uint8_t decoder = 0, id = 0;
+  if (m_decode_demux->getCADemuxID(decoder)) Py_RETURN_NONE;
+  if (m_hds_speech_reader && m_hds_speech_pid != pid) hdsStopSpeechPES();
+  if (!m_hds_speech_reader)
+  {
+   eUsePtr<iDVBChannel> channel;
+   if (m_service_handler.getChannel(channel)) Py_RETURN_NONE;
+   auto live = static_cast<eDVBChannel*>((iDVBChannel*)channel); // -fno-rtti: eDVBChannel e singura implementare
+   ePtr<eDVBResourceManager> manager;
+   if (!live || eDVBResourceManager::getInstance(manager) || !manager ||
+       live->getSpeechDemux(decoder, m_hds_speech_demux)) Py_RETURN_NONE;
+   if (!m_hds_speech_copy) m_hds_speech_copy = std::make_shared<HdsVorbireTs>();
+   if (m_hds_speech_demux->get().createPESReader(eApp, m_hds_speech_reader) || !m_hds_speech_reader ||
+       m_hds_speech_reader->setReadInterval(100))
+   {
+    hdsStopSpeechPES(); Py_RETURN_NONE;
+   }
+   m_hds_speech_reader->setBufferSize(65536);
+   m_hds_speech_reader->connectRead(sigc::mem_fun(*this, &eDVBServicePlay::hdsSpeechPESData), m_hds_speech_read_conn);
+   if (m_hds_speech_reader->start(pid)) { hdsStopSpeechPES(); Py_RETURN_NONE; }
+   m_hds_speech_pid = pid;
+   m_hds_speech_release = manager->hdsReleaseSpeech.connect(sigc::mem_fun(*this, &eDVBServicePlay::hdsReleaseSpeechPES));
+  }
+  if (m_hds_speech_demux->get().getCADemuxID(id)) { hdsStopSpeechPES(); Py_RETURN_NONE; }
+  std::vector<unsigned char> data;
+  bool gap = false;
+  m_hds_speech_copy->take(pid, data, gap);
+  PyObject *bytes = PyBytes_FromStringAndSize(data.empty() ? "" : (const char*)data.data(), data.size());
+  if (!bytes) return nullptr;
+  PyObject *d = Py_BuildValue("{s:O,s:O,s:O,s:i,s:i,s:i,s:i,s:i,s:O,s:s,s:i}",
+      "native_pes", Py_True, "reserved", Py_True, "source_bound", Py_True,
+      "adapter", m_hds_speech_demux->get().getAdapterNumber(), "demux", (int)id,
+      "decoder", (int)decoder, "source", m_hds_speech_demux->get().getSource(), "pid", pid,
+      "date", bytes, "fel", "pes", "salt", gap ? 1 : 0);
+  Py_DECREF(bytes);
+  return d;
+ }
 	if (w == sHdsSpeechDvb)
 	{
-		/* A separate PES tap follows the existing playback demux. No source or decoder commands. */
-		if (!hdsRedareDinFisier() || !m_decode_demux)
+		/* Observe only the demux already selected by updateDecoder. The PMT
+		   and decoder can arrive later than the service reference or cached PIDs. */
+		if (!m_hds_speech_started || !m_is_primary || !m_decoder || !m_decode_demux)
 			Py_RETURN_NONE;
+		eDVBServicePMTHandler &handler = m_timeshift_active ? m_service_handler_timeshift : m_service_handler;
+		eDVBServicePMTHandler::program program;
+		if (handler.getProgramInfo(program) || program.pmtPid < 0)
+			Py_RETURN_NONE;
+		bool ts = m_soft_active && !m_timeshift_active;
+		if (ts && !m_hds_speech_loop_seen)
+			Py_RETURN_NONE;
+		/* Resource-manager decoding demuxes are eDVBDemux instances. Their
+		   adapter is unrelated to the frontend number or the data demux ID. */
+		int adapter = hdsSpeechAdapter(static_cast<eDVBDemux*>(m_decode_demux.operator->()), 0);
 		uint8_t id;
-		if (m_decode_demux->getCADemuxID(id))
+		if (adapter < 0 || m_decode_demux->getCADemuxID(id))
 			Py_RETURN_NONE;
-		return Py_BuildValue("{s:i,s:I}", "demux", (int)id, "salt", m_hds_speech_epoch);
+		return Py_BuildValue("{s:i,s:i,s:I,s:i}", "adapter", adapter, "demux", (int)id,
+			"salt", m_hds_speech_epoch, "ts", ts ? 1 : 0);
 	}
 	switch (w)
 	{
@@ -2362,6 +2503,8 @@ int eDVBServicePlay::selectAudioStream(int i)
 		eDebug("getPlayPosition ret %d, pos %lld in selectAudioStream", ret, (long long)position);
 	}
 
+	if (apid != m_current_audio_pid)
+		hdsSpeechChanged();
 	m_current_audio_pid = apid;
 
 	/* egalizatorul din procesor: numai serviciul principal, in direct (demux -1 la inregistrari si timeshift). Cand
@@ -3110,6 +3253,7 @@ void eDVBServicePlay::switchToLive()
 
 void eDVBServicePlay::resetTimeshift(int start)
 {
+	hdsSpeechChanged();
 	m_cue = 0;
 	m_decode_demux = 0;
 	m_decoder = 0;
@@ -3907,6 +4051,7 @@ void eDVBServicePlay::softCsaActivated(bool active)
 
 void eDVBServicePlay::softCsaReleaseDecoder()
 {
+	hdsSpeechChanged();
 	/* like resetTimeshift: the decoder, its demux and the parsers on it go; the subtitles chosen come back on the next
 	   decoder (m_timeshift_changed, getCachedSubtitle in updateDecoder) */
 	if (m_soft_decoder)
@@ -5061,3 +5206,23 @@ PyObject *eDVBService::getInfoObject(const eServiceReference &ref, int w)
 }
 
 eAutoInitPtr<eServiceFactoryDVB> init_eServiceFactoryDVB(eAutoInitNumbers::service+1, "eServiceFactoryDVB");
+
+void eDVBServicePlay::hdsSpeechPESData(const __u8 *data, int size)
+{
+ if (m_hds_speech_copy && size > 0) m_hds_speech_copy->feedPes(data, size);
+}
+void eDVBServicePlay::hdsStopSpeechPES()
+{
+ m_hds_speech_release.disconnect();
+ m_hds_speech_read_conn = 0;
+ if (m_hds_speech_reader) m_hds_speech_reader->stop();
+ m_hds_speech_reader = 0; // closes the fd before the lease can be reused
+ if (m_hds_speech_copy) m_hds_speech_copy->stop();
+ m_hds_speech_pid = -1;
+ m_hds_speech_demux = 0;
+}
+void eDVBServicePlay::hdsReleaseSpeechPES()
+{
+ hdsStopSpeechPES();
+ m_hds_speech_cedat = true; // until the speech consumer acknowledges Stop; no reacquire during PiP/record allocation
+}

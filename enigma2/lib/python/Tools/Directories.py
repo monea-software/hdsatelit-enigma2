@@ -119,6 +119,9 @@ def _inaltimeEcran(nr):
 
 def _cautaSuprascriere(scope, base):
 	from sys import modules
+	pregatite = modules.get("Tools.HdsResurseTema")
+	if pregatite is not None and pregatite.activa():
+		return _cautaSuprascriereDirect(scope, base)
 	memorie = modules.get("Tools.HdsCautareTema")
 	if memorie is None:
 		return _cautaSuprascriereDirect(scope, base)
@@ -160,13 +163,23 @@ def _cautaSuprascriereDirect(scope, base):
 				dupa += [os_path.join(defaultPaths[SCOPE_LCDSKIN][0], afisaj, "fonts"), os_path.join(defaultPaths[SCOPE_LCDSKIN][0], afisaj)]
 	for dosar in locuri:
 		cale = os_path.join(dosar, base)
-		if os_path.isfile(cale):
+		if _resursaIsFile(cale):
 			return cale
 	for dosar in dupa:
 		cale = os_path.join(dosar, base)
-		if os_path.isfile(cale) and not (scope == SCOPE_CURRENT_SKIN and _gasitDeCautareaNoastra(base)):
+		if _resursaIsFile(cale) and not (scope == SCOPE_CURRENT_SKIN and _gasitDeCautareaNoastra(base)):
 			return cale
 	return ""
+
+
+def _resursaIsFile(cale):
+	from sys import modules
+	pregatite = modules.get("Tools.HdsResurseTema")
+	if pregatite is not None:
+		gasit, rezultat = pregatite.consulta("isfile", cale)
+		if gasit:
+			return rezultat
+	return os_path.isfile(cale)
 
 
 def _gasitDeCautareaNoastra(base):
@@ -193,9 +206,11 @@ def _pictogramaCurenta(base):
 	"""Aceeasi ordine de cautare, memorata numai pana la urmatoarea tura GUI."""
 	cheie = None
 	try:
+		from sys import modules
+		pregatite = modules.get("Tools.HdsResurseTema")
 		from threading import current_thread, main_thread
 		from Components.config import config
-		if current_thread() is main_thread():
+		if current_thread() is main_thread() and not (pregatite is not None and pregatite.activa()):
 			ceas = _ceasPictograme[0]
 			if ceas is None:
 				from enigma import eTimer
@@ -402,6 +417,13 @@ def removeDir(path):
 	return ret
 
 def fileExists(f, mode='r'):
+	if mode == 'r':
+		from sys import modules
+		pregatite = modules.get('Tools.HdsResurseTema')
+		if pregatite is not None:
+			gasit, rezultat = pregatite.consulta('r', f)
+			if gasit:
+				return rezultat
 	# Resursele temei se verifica o data in fiecare ecran. In afara construirii,
 	# fisierele dinamice si verificarile de scriere raman citite pe loc.
 	if mode == 'r' and isinstance(f, str) and f.startswith('/usr/share/enigma2/'):

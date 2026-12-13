@@ -2973,6 +2973,8 @@
 		<widget name="linieJos" conditional="linieJos" position="48,390" size="1020,1" backgroundColor="hdsTrack" zPosition="2" />
 		<widget name="tastaOk" conditional="tastaOk" position="48,404" size="64,40" font="HdsBold;24" foregroundColor="hdsText" backgroundColor="hdsCell" halign="center" valign="center" noWrap="1" zPosition="2" cornerRadius="6" />
 		<widget name="indiciu" conditional="indiciu" position="124,404" size="944,40" font="HdsRegular;26" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="top" noWrap="1" zPosition="2" />
+		<widget name="tastaGalbena" conditional="tastaGalbena" position="560,414" size="20,20" backgroundColor="key_yellow" zPosition="2" />
+		<widget name="indiciuGalben" conditional="indiciuGalben" position="596,404" size="472,40" font="HdsRegular;26" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="top" noWrap="1" zPosition="2" />
 		<widget name="icon" conditional="icon" position="0,0" size="1,1" transparent="1" zPosition="0" />
 		<widget name="ErrorPixmap" conditional="ErrorPixmap" position="0,0" size="1,1" transparent="1" zPosition="0" />
 		<widget name="InfoPixmap" conditional="InfoPixmap" position="0,0" size="1,1" transparent="1" zPosition="0" />

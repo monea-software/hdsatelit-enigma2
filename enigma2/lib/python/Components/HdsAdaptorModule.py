@@ -214,42 +214,103 @@ def _leaga(sistem, p, tinta):
 	nou = os.path.join(dosar, '.' + nume + '.nou')
 	if os.path.lexists(nou):
 		os.remove(nou)
-	os.symlink(tinta, nou)
-	os.replace(nou, c)
+	try:
+		os.symlink(tinta, nou)
+		os.replace(nou, c)
+	finally:
+		if os.path.islink(nou):
+			os.remove(nou)
 
 
-def _sincronizeaza(sistem):
-	fel = _fel_principal(sistem)
+def _paza():
+	try:
+		from Components import HdsPazaScripturi as P
+	except ImportError:
+		import HdsPazaScripturi as P
+	return P
+
+
+def _plan_local(sistem, generatie=0):
+	P = _paza()
+	s = P.Fotografie(sistem)
+	fel = _fel_principal(s)
+	operatii = []
 	if not fel:
-		return []
-	dorite = scripturi_dosar(sistem)
-	noastre = ale_noastre(sistem, fel)
-	facute = []
+		p = s.incheie('adaptor', generatie, operatii)
+		p['garzi'] = [DOSAR_SCRIPTURI]
+		return p
+	dorite = scripturi_dosar(s)
+	noastre = ale_noastre(s, fel)
 	for ident in sorted(dorite):
 		cale, text = dorite[ident]
-		dorit = text_adaptor(cale, descriere(text, ident), programe(sistem, text), _interpretor(sistem, text))
+		s.urmarite.clear()
+		dorit = text_adaptor(cale, descriere(text, ident), programe(s, text), _interpretor(s, text))
+		dependente = tuple(sorted(s.urmarite | {cale}))
 		p = DOSAR_SCRIPTURI + '/' + fel + '.' + ident
 		if ident in noastre:
 			if noastre[ident] == dorit:
 				continue
-		elif sistem.exista(p):
-			continue   # al altcuiva (de pilda scriptul OE-A al aceluiasi pachet): nu se atinge
-		_scrie(sistem, p, dorit)
-		facute.append(('scris', fel + '.' + ident))
+		elif s.exista(p):
+			continue
+		operatii.append(P._operatie(s, 'scrie', p, dorit, surse=dependente,
+			fapte=[('scris', fel + '.' + ident)]))
 	for ident in sorted(noastre):
 		if ident in dorite:
 			continue
 		nume = fel + '.' + ident
+		link = DOSAR_SCRIPTURI + '/' + fel
+		gol = link + '.' + SUFIX_GOL
 		try:
-			ales = posixpath.basename(sistem.legatura(DOSAR_SCRIPTURI + '/' + fel)) == nume
+			vechi = s.legatura(link)
 		except (OSError, ValueError):
-			ales = False
-		if ales and sistem.exista(DOSAR_SCRIPTURI + '/' + fel + '.' + SUFIX_GOL):
-			_leaga(sistem, DOSAR_SCRIPTURI + '/' + fel, fel + '.' + SUFIX_GOL)
-			facute.append(('legatura', fel + '.' + SUFIX_GOL))
-		os.remove(sistem.cale(DOSAR_SCRIPTURI + '/' + nume))
-		facute.append(('sters', nume))
-	return facute
+			vechi = None
+		ales = vechi is not None and posixpath.basename(vechi) == nume and s.exista(gol)
+		fapte = ([('legatura', fel + '.' + SUFIX_GOL)] if ales else []) + [('sters', nume)]
+		operatii.append(P._operatie(s, 'sterge', DOSAR_SCRIPTURI + '/' + nume,
+			surse=(link, gol), fapte=fapte, link=link if ales else None,
+			tinta=fel + '.' + SUFIX_GOL, vechi=vechi, schimbate=[link] if ales else []))
+	p = s.incheie('adaptor', generatie, operatii)
+	p['garzi'] = [x for x in (DOSAR, DOSAR_SCRIPTURI) if x in s.semne]
+	return p
+
+
+def pregateste_plan(sistem=None, generatie=0, separat=None):
+	sistem = sistem or Sistem()
+	if separat is None:
+		separat = os.name == 'posix' and sistem.radacina in ('/', '')
+	if separat:
+		from Tools.HdsProcesLent import ruleaza
+		return ruleaza('Components.HdsAdaptorModule',
+			dict(radacina=sistem.radacina, generatie=generatie))
+	return _plan_local(sistem, generatie)
+
+
+def _executa_plan(sistem, op):
+	if op['fel'] == 'scrie':
+		_scrie(sistem, op['cale'], op['date'])
+	elif op['fel'] == 'sterge':
+		if op['link']:
+			_leaga(sistem, op['link'], op['tinta'])
+		try:
+			os.remove(sistem.cale(op['cale']))
+		except OSError:
+			if op['link']:
+				_leaga(sistem, op['link'], op['vechi'])
+			raise
+	else:
+		raise ValueError('Operatie de adaptor necunoscuta')
+
+
+def aplica_plan(sistem, plan, identitate, generatie):
+	return _paza().AplicarePlan(sistem, plan, 'adaptor', identitate, generatie, _executa_plan)
+
+
+def _sincronizeaza(sistem):
+	p = pregateste_plan(sistem)
+	a = aplica_plan(sistem, p, p['identitate'], p['generatie'])
+	while a.pas(p['generatie']):
+		pass
+	return a.facute
 
 
 def sincronizeaza(sistem=None):
@@ -265,3 +326,22 @@ def sincronizeaza(sistem=None):
 	for fapta, nume in facute:
 		_jurnal("%s %s" % (fapta, nume))
 	return facute
+
+
+def _serveste_plan():
+	import json
+	import sys
+	os.setpriority(os.PRIO_PROCESS, 0, 19)
+	q = json.loads(sys.stdin.buffer.read(32769))
+	if set(q) != {'radacina', 'generatie'} or type(q['radacina']) is not str or type(q['generatie']) is not int:
+		raise ValueError('Cerere de plan invalida')
+	p = _plan_local(Sistem(q['radacina']), q['generatie'])
+	p['nice'] = os.getpriority(os.PRIO_PROCESS, 0)
+	sys.stdout.write(json.dumps(p, ensure_ascii=True))
+
+
+if __name__ == '__main__':
+	import sys
+	if sys.argv[1:] != ['--hds-proces'] or os.name != 'posix':
+		raise SystemExit(2)
+	_serveste_plan()

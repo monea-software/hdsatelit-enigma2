@@ -55,6 +55,11 @@ def _ep():
 	return HdsEcranePornire
 
 
+def _sigla():
+	from Components import HdsSiglaAnimata
+	return HdsSiglaAnimata
+
+
 def _jurnal(text):
 	try:
 		from . import plugin
@@ -174,11 +179,28 @@ def porneste_pe_fir(request, lucru, steag, timeout_s, fabrica_ceas=None):
 	return NOT_DONE_YET
 
 
-def rute(baza, resource, ep=None, fabrica_ceas=None):
+def rute(baza, resource, ep=None, fabrica_ceas=None, sigla=None):
 	"""Resursele: ({nume: resursa de sub /api}, resursa paginii /screens). `baza` e HdsJsonResource din plugin.py."""
 
 	def m():
 		return ep or _ep()
+
+	class SiglaResource(baza):
+		def render_GET(self, request):
+			return self._raspunde(request, dict(result=True, **(sigla or _sigla()).stare()))
+
+	class SiglaSetareResource(baza):
+		schimbaCeva = True
+
+		def render_POST(self, request):
+			alegere = _arg(request, b"activa")
+			if alegere not in ("da", "nu"):
+				return self._eroare(request, _t("Alege Da sau Nu."), 400)
+			try:
+				stare = (sigla or _sigla()).seteaza(alegere == "da")
+			except OSError:
+				return self._eroare(request, _t("Nu s-a putut salva alegerea."), 500)
+			return self._raspunde(request, dict(result=True, **stare))
 
 	class EcraneResource(baza):
 		"""GET /api/screens: numai citire."""
@@ -308,6 +330,8 @@ def rute(baza, resource, ep=None, fabrica_ceas=None):
 			return pagina(request)
 
 	api = {
+		b"screen-animation": SiglaResource(),
+		b"screen-animation-set": SiglaSetareResource(),
 		b"screens": EcraneResource(),
 		b"screen-photo": PozaResource(),
 		b"screen-select": AlegeResource(),
@@ -422,6 +446,11 @@ PAGINA = """<!DOCTYPE html>
 <main>
 <h1>Ecranul de pornire</h1>
 <p class="sub">Alege poza pe care o arată receptorul când pornește. Se vede de la următoarea pornire.</p>
+<section class="card">
+  <label for="siglaAnimata">Sigla animată la pornire</label>
+  <select id="siglaAnimata" disabled><option value="da">Da</option><option value="nu">Nu</option></select>
+  <p class="sub" id="stareSiglaAnimata" role="status"></p>
+</section>
 <p class="sub" id="notaComunitate" role="status"></p>
 <p class="sub"><span>Aprecierile se dau pe site, cu contul:</span>
 <a href="https://stb.hdsatelit.com/sigle-de-pornire/" target="_blank" rel="noopener noreferrer">https://stb.hdsatelit.com/sigle-de-pornire/</a></p>
@@ -848,6 +877,25 @@ document.getElementById("trimite").onclick = function(){
   });
 };
 
+function arataSiglaAnimata(d){
+  var alegere = document.getElementById("siglaAnimata");
+  alegere.value = d.activa ? "da" : "nu";
+  alegere.disabled = false;
+  document.getElementById("stareSiglaAnimata").textContent = d.message || "";
+}
+document.getElementById("siglaAnimata").onchange = function(){
+  this.disabled = true;
+  cerere("/api/screen-animation-set?activa=" + this.value, "POST").then(function(d){
+    if(!d.result){ throw new Error(d.message || "Nu s-a putut."); }
+    arataSiglaAnimata(d);
+  }).catch(function(e){
+    spune("stareSiglaAnimata", "Eroare: " + e.message, "rau");
+    cerere("/api/screen-animation").then(arataSiglaAnimata);
+  });
+};
+cerere("/api/screen-animation").then(arataSiglaAnimata).catch(function(e){
+  spune("stareSiglaAnimata", "Eroare: " + e.message, "rau");
+});
 incarca();
 </script>
 </body>
@@ -865,6 +913,7 @@ def N_(text):
 
 TEXTE_PAGINA = {
 	"html": (
+		N_("Sigla animată la pornire"), N_("Da"), N_("Nu"),
 		N_("Ecranul de pornire"),
 		N_("Alege poza pe care o arată receptorul când pornește. Se vede de la următoarea pornire."),
 		N_("Pune la loc ecranele șterse"),

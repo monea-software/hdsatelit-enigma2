@@ -1236,7 +1236,14 @@ class CautareCam(object):
 
 	def _lucreaza(self):
 		try:
-			self.rezultat = cauta(**self.argumente)
+			if os.name == 'posix' and not any(k in self.argumente for k in ('sistem', 'sonda')):
+				from Tools.HdsProcesLent import ruleaza
+				# Copilul exclude tot procesul interfetei, nu doar propriul PID.
+				self.rezultat = ruleaza('Components.HdsInterfeteCam',
+					{'argumente': self.argumente, 'pid_propriu': os.getpid()},
+					timeout=max(30, self.argumente.get('limita', LIMITA_CAUTARE) + 10))
+			else:
+				self.rezultat = cauta(**self.argumente)
 		except Exception as e:
 			self.eroare = '%s: %s' % (e.__class__.__name__, e)
 			self.rezultat = {'result': False, 'message': self.eroare, 'cam_uri': []}
@@ -1272,3 +1279,12 @@ def rezultat(reincarca=False, asteptare=LIMITA_CAUTARE + 2, **argumente):
 	"""Pentru un fir de lucru (cererea web): rezultatul, dupa cel mult `asteptare` secunde; None daca nu s-a terminat.
 	Nu se cheama pe firul principal al enigma2."""
 	return cautare(reincarca, **argumente).asteapta(asteptare)
+
+
+if __name__ == '__main__':
+	if sys.argv[1:] != ['--hds-proces']:
+		raise SystemExit(2)
+	import json
+	cerere = json.loads(sys.stdin.buffer.read(32769))
+	rez = cauta(sistem=Sistem(pid_propriu=int(cerere['pid_propriu'])), **cerere['argumente'])
+	json.dump(rez, sys.stdout, ensure_ascii=True)

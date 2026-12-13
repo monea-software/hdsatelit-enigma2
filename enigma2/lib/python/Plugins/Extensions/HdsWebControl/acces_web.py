@@ -88,6 +88,9 @@ def stare(C=None, nav=None):
 	nav = _nav(nav)
 	corp = {"result": True, "activ": False, "canal": u"", "acces": u"", "sisteme": [], "caids": [], "acum": None,
 		"cam": u"", "de_la_cam": []}
+	from Components import HdsDiagnosticAcces as D
+	corp["diagnostic_modul"] = D.stare_carduri()
+	corp["diagnostic_modul"]["text"] = D.text_carduri(corp["diagnostic_modul"], _t)
 	service = nav.getCurrentService() if nav is not None else None
 	ref = nav.getCurrentlyPlayingServiceReference() if nav is not None else None
 	if service is None or ref is None:
@@ -145,6 +148,7 @@ PANOU_HTML = u"""
       <div class="status-linie acces-linie ascuns" id="accesRand"><span>Acces</span><span class="acces-val" id="stAcces">-</span></div>
       <div class="acces-pasi ascuns" id="accesPasi" aria-live="polite"><div class="acces-sub">Pașii decriptării</div>
         <ul class="acces-pasi-lista" id="accesPasiLista"></ul></div>
+      <div class="acces-diagnostic ascuns" id="accesDiagnostic" aria-live="polite"></div>
       <details class="acces-detalii ascuns" id="accesDetalii"><summary>Detaliile accesului</summary>
         <div class="acces-cam" id="accesCam"></div>
         <ul class="acces-randuri" id="accesDeLaCam"></ul>
@@ -152,7 +156,8 @@ PANOU_HTML = u"""
         <ul class="acces-caids" id="accesCaids"></ul>
       </details>"""
 
-PANOU_CSS = u"""  .acces-linie.ascuns,.acces-detalii.ascuns{display:none;}
+PANOU_CSS = u"""  .acces-linie.ascuns,.acces-detalii.ascuns,.acces-diagnostic.ascuns{display:none;}
+  .acces-diagnostic{padding:6px 0;font-size:.9rem;line-height:1.4;}
   .acces-val{text-align:right;}
   .acces-caseta{display:inline-block;background:#4fd18b;color:#0b1a12;border-radius:4px;padding:1px 8px;font-weight:bold;margin-left:6px;}
   .acces-detalii{padding:6px 0;border-bottom:1px solid var(--bordura);font-size:.9rem;}
@@ -174,6 +179,9 @@ PANOU_JS = u"""var accesCriptat = false, ACCES_PASI_MS = 2000;
 function accesDeseneaza(d){
   var rand = document.getElementById("accesRand"), det = document.getElementById("accesDetalii");
   accesCriptat = !!(d && d.result && d.activ && d.acces === "criptat");
+  var diagnostic = document.getElementById("accesDiagnostic");
+  diagnostic.classList.toggle("ascuns", !accesCriptat);
+  diagnostic.textContent = accesCriptat ? (d.diagnostic_modul || {}).text || "" : "";
   if(!accesCriptat){ accesPasiDeseneaza(null); }
   if(!d || !d.result || !d.activ){ rand.classList.add("ascuns"); det.classList.add("ascuns"); return; }
   rand.classList.remove("ascuns");

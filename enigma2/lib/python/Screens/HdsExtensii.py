@@ -24,10 +24,15 @@ import time
 
 from enigma import eListboxPythonMultiContent, eTimer, ePoint, eSize, gRGB, getDesktop, \
 	RT_HALIGN_LEFT, RT_HALIGN_RIGHT, RT_HALIGN_CENTER, RT_VALIGN_CENTER, BT_SCALE
+try:
+	from enigma import RT_VALIGN_TOP, RT_WRAP
+except ImportError:  # probe pe PC cu un enigma fals mai vechi
+	RT_VALIGN_TOP, RT_WRAP = 0, 0
 
 from Screens.Screen import Screen
 from Screens.HelpMenu import HelpableScreen
 from Screens.MessageBox import MessageBox
+from Components import HdsGrilaDerulare as GD
 from Screens.VirtualKeyBoard import VirtualKeyBoard
 from Components.ActionMap import ActionMap, HelpableActionMap
 from Components.Button import Button
@@ -49,6 +54,15 @@ try:
 	from Components import HdsMeniuOrdine as O
 except ImportError:
 	import HdsMeniuOrdine as O
+# DAL0912A: fila Instalate ca dale (grila de pictograme), dupa setarea config.usage.hds_extensii_aspect
+try:
+	from Components import HdsExtensiiDale as DL
+except ImportError:
+	import HdsExtensiiDale as DL
+try:
+	from Components import HdsDale
+except ImportError:
+	import HdsDale
 from Tools.Directories import resolveFilename, SCOPE_PLUGINS, SCOPE_SKIN_IMAGE
 
 def _t(text):
@@ -442,6 +456,40 @@ def _timpPagina(pagina):
 _text_versiuni = L.textVersiuni
 
 
+def aspectMeniuVazut():
+	"""Aspectul meniului principal asa cum se vede: dale numai cand skinul le are (Screens/Menu.py), altfel lista."""
+	try:
+		from Screens.Menu import aspectDale, skinulAreDale
+		return 'dale' if aspectDale() and skinulAreDale() else 'lista'
+	except Exception:
+		return DL.aspectMeniu()
+
+
+# DAL0912A: atributele listei din skin luate si de grila (locul, marimea, culorile, bara); cele de rand (degradeul,
+# colturile, spatiile si chenarul randului ales din tema Simplu) nu, fiindca dala isi deseneaza singura fondul
+ATRIBUTE_GRILA = ('position', 'size', 'zPosition', 'transparent', 'backgroundColor', 'foregroundColor', 'scrollbarMode')
+# elementele asezate din cod, fara rand in skin (grila dalelor si eticheta ascunsa care masoara numele)
+WIDGETURI_DIN_COD = ('grila', 'dalaMasura')
+_fonduriDala = {}
+
+
+def _fondDala(stare, procent, latime, inaltime):
+	"""Fondul unei dale (imaginea dalelor meniului, HDSatelit/meniu/dala/<stare>-<procent>.png) la marimea celulei;
+	None fara imagine (alt skin): atunci dala e un dreptunghi plin cu chenar."""
+	cheie = (stare, procent, latime, inaltime)
+	if cheie not in _fonduriDala:
+		ptr = None
+		try:
+			import skin
+			cale = os.path.join(skin.DOSAR_HDS, 'meniu', 'dala', '%s-%d.png' % (stare, procent))
+			if os.path.isfile(cale):
+				ptr = skin.incarcaPixmapScalat(cale, latime, inaltime, getDesktop(0))
+		except Exception as e:
+			_jurnal('fondul dalei %s: %s' % (stare, e))
+		_fonduriDala[cheie] = ptr
+	return _fonduriDala[cheie]
+
+
 class HdsExtensii(Screen, HelpableScreen):
 	# rezerva pentru un skin fara ecranul HdsExtensii (skinul HDSatelit are unul complet)
 	skin = """
@@ -506,6 +554,18 @@ class HdsExtensii(Screen, HelpableScreen):
 
 		self['file'] = MenuList([], content=eListboxPythonMultiContent)
 		self['lista'] = MenuList([], content=eListboxPythonMultiContent)
+		# DAL0912A: fila Instalate ca dale. Grila e un al doilea MenuList, fara rand in skin (ecranul il face oricum, iar
+		# skinAttributes gol il scuteste de „skin is missing”), asezat din cod peste lista (_pregatesteGrila); lista ramane
+		# cum o da tema pentru celelalte file si pentru cine o vrea. dalaMasura: eticheta ascunsa care masoara numele.
+		self['grila'] = MenuList([], enableWrapAround=True, content=eListboxPythonMultiContent)
+		self['grila'].skinAttributes = []
+		self['dalaMasura'] = Label('')
+		self['dalaMasura'].skinAttributes = []
+		self.aspect = DL.aspect(meniu=aspectMeniuVazut())
+		self.grilaGata = False
+		self.grilaActiva = False
+		self.dalaAleasa = None
+		self.latimiDala = {}
 		self['stare'] = Label('')
 		self['pista'] = Label('')
 		self['semn'] = Label('')
@@ -550,17 +610,24 @@ class HdsExtensii(Screen, HelpableScreen):
 		}, -1)
 		# P+/P- (si |<< >>|) pe pagini: contextul listei de canale; tastele colorate din el merg la aceleasi functii
 		# MENU: Actualizeaza tot, din orice fila, cand sunt actualizari
+		# DAL0912A: in grila (fila Instalate pe dale) CH+/CH- schimba fila, fiindca sagetile misca dala aleasa; paginile
+		# raman pe |<< >>|; in liste CH+/CH- sunt pagini, ca pana acum
 		self['pagini'] = ActionMap(['ChannelSelectBaseActions', 'MenuActions', 'EPGSelectActions'], {
 			'menu': self.keyMeniu,
 			'info': self.keySursa,
-			'nextBouquet': self.keyPaginaSus,
-			'prevBouquet': self.keyPaginaJos,
+			'nextBouquet': self.keyCanalPlus,
+			'prevBouquet': self.keyCanalMinus,
 			'nextMarker': self.keyPaginaJos,
 			'prevMarker': self.keyPaginaSus,
 			'showAllServices': self.keyRosu,
 			'showSatellites': self.keyVerde,
 			'showProviders': self.keyGalben,
 			'showFavourites': self.keyAlbastru,
+		}, -1)
+		# DAL0912A: tasta 0 comuta Extensiile intre lista si dale si tine minte alegerea (tastele colorate sunt ocupate;
+		# dalele Extensiilor nu au cifre)
+		self['aspectExtensii'] = HelpableActionMap(self, 'NumberActions', {
+			'0': (self.keyComutaAspect, _t('Extensiile ca listă sau ca dale')),
 		}, -1)
 
 		self.timerSemn = eTimer()
@@ -586,6 +653,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		self.timerCatalogPrimaCitire = eTimer()
 		self.timerCatalogPrimaCitire.callback.append(self._preiaPrimaCitireCatalog)
 
+		self["derulare"] = GD.componenta()
 		self.onLayoutFinish.append(self._pregateste)
 		# la intrare nicio fereastra peste lista: motivul fiecarui plugin sta pe randul lui. Ce a mai ramas de anuntat s-a vazut
 		# la pornire (mytest.py); fereastra ramane numai dupa o instalare (_dupaActiune)
@@ -639,12 +707,183 @@ class HdsExtensii(Screen, HelpableScreen):
 			self.locDescriere = (d.position().x(), d.position().y(), d.size().width(), d.size().height(), e.position().y())
 		except Exception:
 			self.locDescriere = None
+		self._pregatesteGrila()
 		self['semn'].hide()
 		self['pista'].hide()
 		self.catalogPrimaCitire = _cerePrimaCitireCatalog()
 		self._mesaj(_t('Se încarcă lista de extensii...'), 'eticheta')
 		self.timerCatalogPrimaCitire.start(PAS_SEMN_FIR, False)
 		self._semn()
+
+	# ------------------------------------------------------------ dalele (DAL0912A)
+
+	def _pregatesteGrila(self):
+		"""Grila peste lista: atributele listei din skin (ATRIBUTE_GRILA), apoi orientarea in grila (lib/gui/elistbox.cpp,
+		orGrid: Stanga/Dreapta o dala, Sus/Jos un rand), marimea celulei (HdsExtensiiDale.asezare), fonturile si fondurile.
+		Selectia nativa umple celula cu culoarea fundalului listei, deci nu se vede (ca la dalele meniului): dala aleasa
+		isi ia fondul ei in _dala. Orice eroare lasa Extensiile ca lista."""
+		g, lista, masura = self['grila'], self['lista'], self['dalaMasura']
+		self.grilaGata = False
+		try:
+			g.hide()
+			masura.hide()
+		except Exception:
+			pass
+		try:
+			import skin
+			from enigma import eListbox, gFont
+			inst = g.instance
+			atribute = [(a, v) for (a, v) in (getattr(lista, 'skinAttributes', None) or []) if a in ATRIBUTE_GRILA or
+				str(a).startswith('scrollbar') and a != 'scrollbarScroll']
+			skin.applyAllAttributes(inst, getDesktop(0), atribute, self.scale)
+			inst.move(lista.instance.position())
+			inst.resize(eSize(max(1, lista.instance.size().width() - int(32 * _factor())), lista.instance.size().height()))
+			inst.setScrollbarMode(eListbox.showNever)
+			fundal = dict(atribute).get('backgroundColor') or 'hdsPanelDialog'
+			try:
+				inst.setBackgroundColorSelected(skin.parseColor(fundal))
+			except Exception:
+				inst.setBackgroundColorSelected(gRGB(_culoare('celula')))
+			inst.setOrientation(eListbox.orGrid)
+			w, h = inst.size().width(), inst.size().height()
+			try:
+				procent = skin.getFontScalePercent()
+			except Exception:
+				procent = 100
+			self.asezareDala = a = DL.asezare(w, h, _factor(), procent)
+			l, hc = a['celula']
+			sp = a['spatiu']
+			g.l.setFont(0, gFont(HdsDale.FONT_DALA, a['nume'][4]))
+			g.l.setFont(1, gFont(HdsDale.FONT_DALA, a['insigna'][2]))
+			g.l.setItemHeight(hc)
+			inst.setItemWidth(l)
+			inst.setItemSpacing(ePoint(sp, sp))
+			g.l.setBuildFunc(self._dala)
+			g.onSelectionChanged.append(self._laSchimbareGrila)
+			pf = HdsDale.procentFond(procent)
+			self.fonduriDala = (_fondDala('normala', pf, l, hc), _fondDala('aleasa', pf, l, hc))
+			# eticheta de masura pe un rand, destul de lata (cu marimea 0 calculateSize rupea textul pe cuvinte si dadea
+			# latimea celui mai lung cuvant: numele lungi pareau ca incap)
+			masura.instance.setFont(gFont(HdsDale.FONT_DALA, a['nume'][4]))
+			masura.instance.setNoWrap(1)
+			masura.instance.resize(eSize(4 * w, 2 * a['nume'][5]))
+			self.grilaGata = True
+		except Exception as e:
+			_jurnal('dalele nu se pot aseza, Extensiile raman lista: %s' % e)
+
+	def _lista(self):
+		"""Lista care se vede acum: grila (fila Instalate pe dale) sau lista."""
+		return self['grila'] if self.grilaActiva else self['lista']
+
+	def _grilaPentru(self, fila):
+		return self.grilaGata and DL.esteGrila(fila, self.aspect)
+
+	def _puneGrila(self, da):
+		if da == self.grilaActiva:
+			return
+		self.grilaActiva = da
+		try:
+			if da:
+				self['lista'].hide()
+				self['grila'].show()
+			else:
+				self['grila'].hide()
+				self['lista'].show()
+		except Exception:
+			pass
+
+	def _cheieDala(self, fel, obj):
+		return (fel, id(obj))
+
+	def _derulareGrila(self):
+		if not self.grilaActiva:
+			self["derulare"].hide()
+			return
+		inst = self["grila"].instance
+		if inst is None:
+			return
+		a = self.asezareDala
+		cols = a["coloane"]
+		self["derulare"].actualizeaza((len(self.randuri) + cols - 1) // cols, a["randuri"],
+			inst.getTopIndex() // cols, GD.zonaLanga(inst, max(16, int(32 * _factor()))))
+
+	def _laSchimbareGrila(self):
+		# vine inaintea redesenarii celor doua dale (lista redeseneaza dala veche si cea noua dupa anunt)
+		fel, obj, _x = self._selectat()
+		self.dalaAleasa = self._cheieDala(fel, obj) if fel else None
+		self._laSchimbare()
+
+	def _latimeNume(self, text):
+		if text not in self.latimiDala:
+			w = 0
+			try:
+				inst = self['dalaMasura'].instance
+				inst.setText(text)
+				w = int(inst.calculateSize().width())
+			except Exception:
+				w = 0
+			if w <= 0:
+				w = int(len(text) * self.asezareDala['nume'][4] * 0.6)
+			self.latimiDala[text] = w
+		return self.latimiDala[text]
+
+	def _dala(self, fel, obj, extra):
+		"""O dala a grilei: fondul (normala sau aleasa), pictograma extensiei, numele pe cel mult doua randuri si insigna
+		randului din lista (Actualizare, Nu pornește...). Numele care nu incape se vede intreg pe dala aleasa, pe un rand
+		care deruleaza (derularea randului ales din lib/gui/elistbox.cpp merge si in grila)."""
+		a = self.asezareDala
+		c = self.c
+		aleasa = self.dalaAleasa == self._cheieDala(fel, obj)
+		l, h = a['celula']
+		dx, dy, dl, dh = a['dala']
+		e = [None]
+		fond = self.fonduriDala[1 if aleasa else 0]
+		if fond is not None:
+			e.append(MultiContentEntryPixmapAlphaBlend(pos=(0, 0), size=(l, h), png=fond))
+		else:
+			chenar = max(2, int(3 * _factor()))
+			culoare = c['brand'] if aleasa else c['celula']
+			e.append(MultiContentEntryText(pos=(dx, dy), size=(dl, dh), font=0, text='', backcolor=culoare,
+				backcolor_sel=culoare, border_width=chenar, border_color=c['focus'] if aleasa else c['pista']))
+		if fel == 'retea':
+			ic, titlu, insigna, culori = 'fisier', _t('Caută și în rețea'), None, None
+		else:
+			ic, titlu, _sub, insigna, culori, _mic = self._descriereRand(fel, obj, extra)
+		ix, iy, il, ih = a['icoana']
+		png = icoanaRand(fel, obj, ic, 88)
+		if png is not None:
+			pw, ph = _marime_pixmap(png)
+			scara = min(1.0, float(il) / pw, float(ih) / ph) if pw and ph else 0
+			pw, ph = int(pw * scara), int(ph * scara)
+			if pw and ph:
+				e.append(MultiContentEntryPixmapAlphaBlend(pos=(ix + (il - pw) // 2, iy + (ih - ph) // 2), size=(pw, ph),
+					png=png, flags=BT_SCALE))
+		nx, ny, nl, nh, _font_nume, rand = a['nume']
+		randuri, incape = HdsDale.rupeNume(titlu or '', self._latimeNume, nl - HdsDale.REZERVA_NUME)
+		doua, unul = DL.numeDala(randuri, incape)
+		culoare = c['alb'] if aleasa else c['text2']
+		if aleasa and unul:
+			e.append(MultiContentEntryText(pos=(nx, ny), size=(nl, rand), font=0, flags=RT_HALIGN_CENTER | RT_VALIGN_TOP,
+				text=unul, color=culoare, color_sel=culoare))
+		else:
+			e.append(MultiContentEntryText(pos=(nx, ny), size=(nl, nh), font=0,
+				flags=RT_HALIGN_CENTER | RT_VALIGN_TOP | RT_WRAP, text=doua, color=culoare, color_sel=culoare))
+		if insigna and culori:
+			iy2, ih2, ifont, dreapta = a['insigna']
+			li = min(dl - int(16 * _factor()), DL.latimeInsigna(insigna, ifont))
+			fundal, text = culori
+			e.append(MultiContentEntryText(pos=(dreapta - li, iy2), size=(li, ih2), font=1,
+				flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER, text=insigna, color=text, color_sel=text, backcolor=fundal,
+				backcolor_sel=fundal))
+		return e
+
+	def _alegeRand(self, fel, obj):
+		"""Cursorul pe randul (fel, obj), daca e in fila aratata (dupa comutarea lista / dale)."""
+		if not fel:
+			return
+		i = next((k for k, r in enumerate(self.randuri) if r[0] == fel and r[1] is obj), None)
+		if i is not None:
+			self._lista().moveToIndex(i)
 
 	def _preiaPrimaCitireCatalog(self):
 		if getattr(self, '_inchisSortare', False):
@@ -778,6 +1017,12 @@ class HdsExtensii(Screen, HelpableScreen):
 			self.generatieVersiuni = generatie
 			self._arataFila()
 		self._verificaLocuriFisiere()
+		# DAL0912A: lista / dale schimbat din pagina web sau din setari: fila se arata din nou, randul ramane
+		aspect_ = DL.aspect(meniu=aspectMeniuVazut())
+		if aspect_ != self.aspect:
+			fel, obj, _x = self._selectat()
+			self.aspect = aspect_
+			self._aplicaAspect(fel, obj)
 		# ordinea sau pluginurile ascunse schimbate din pagina web (0.7.5): lista se reface, fila si randul raman
 		ordine = (L.ordineExtensii(), O.sortareExtensii(L))
 		if ordine != getattr(self, 'semnOrdine', ordine):
@@ -912,6 +1157,9 @@ class HdsExtensii(Screen, HelpableScreen):
 			rez.insert(0, ('dinfisier', None, None))
 		if fila == 'disponibile':
 			rez = L.strangeDosare(rez, self.dosare, L.dosareDeschiseImplicit(rez, self.filtru, fila))
+		# DAL0912A: pe dale fara titlurile de sectiune (starea e pe insigna dalei)
+		if self._grilaPentru(fila):
+			rez = DL.randuriGrila(rez)
 		return rez
 
 	def _dupaRepornire(self):
@@ -1067,6 +1315,10 @@ class HdsExtensii(Screen, HelpableScreen):
 	def _descriereRand(self, fel, obj, extra):
 		"""(icoana, titlu, subtitlu, insigna, (fundal, text) insignei, textul mic din dreapta); randul retelei tine de
 		cautarea acestui ecran, celelalte vin din Components/HdsExtensiiLucru.py (aceleasi si in pagina web)"""
+		try:
+			from Components import HdsVarianteExtensii as V
+		except ImportError:  # probe PC cu Components in sys.path
+			import HdsVarianteExtensii as V
 		c = self.c
 		if fel == 'retea':
 			if self.cautareRetea is not None:
@@ -1083,7 +1335,7 @@ class HdsExtensii(Screen, HelpableScreen):
 					sub = _t('%d fișiere găsite în rețea') % n
 				return ('fisier', _t('Caută din nou în rețea'), sub, None, None, '')
 			return ('fisier', _t('Caută și în rețea'), _t('Dosarele de rețea nu se caută singure: pot răspunde greu.'), None, None, '')
-		ic, titlu, subtitlu, insigna, culoare, mic = L.descriereRand(self.catalog, fel, obj, extra)
+		ic, titlu, subtitlu, insigna, culoare, mic = V.descriereRand(L, self.catalog, fel, obj, extra)
 		return (ic, titlu, subtitlu, insigna, (c[culoare], c['intunecat']) if culoare else None, mic)
 
 	def _randSectiune(self, titlu, numar):
@@ -1146,19 +1398,24 @@ class HdsExtensii(Screen, HelpableScreen):
 		# randul tinut minte se citeste inainte de setList: setList anunta o schimbare de selectie (_laSchimbare), care
 		# scria in pozitii[fila noua] randul ales in fila de dinainte (prima intrare intr-o fila nu incepea sus)
 		i = self.pozitii.get(fid, 0) if pastreaza else 0
+		# DAL0912A: fila Instalate pe dale (grila) sau lista; randul ales se tine minte inainte de schimbare
+		self._puneGrila(self._grilaPentru(fid))
 		self.randuri = self._randuriFila(fid)
 		if id_:
 			i = next((k for k, r in enumerate(self.randuri) if O.identitateExtensie(L, r, self.pluginuri) == id_), i)
 		self._filaAratata = fid
 		self._sortareAratata = az
-		self['lista'].setList(list(self.randuri))
+		if self.grilaActiva and self.randuri:
+			r = self.randuri[max(0, min(i, len(self.randuri) - 1))]
+			self.dalaAleasa = self._cheieDala(r[0], r[1])
+		self._lista().setList(list(self.randuri))
 		self._deseneazaFile()
 		if self.randuri:
 			i = max(0, min(i, len(self.randuri) - 1))
 			# pe titlul unei sectiuni nu sta cursorul: textul lui are culoarea randului ales, deci randul ar parea gol
 			while i < len(self.randuri) - 1 and self.randuri[i][0] == 'sectiune':
 				i += 1
-			self['lista'].moveToIndex(i)
+			self._lista().moveToIndex(i)
 		if not self.randuri or (fid == 'fisiere' and not any(r[0] == 'fisier' for r in self.randuri)):
 			self['gol'].setText(self._textGol(fid))
 			self['gol'].show()
@@ -1167,6 +1424,8 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._laSchimbare()
 
 	def _textGol(self, fid):
+		if fid == 'limbi':
+			return _t('Nu sunt pachete de limbă în lista receptorului.')
 		surse = self.catalog.configurare.surse
 		if fid == 'disponibile':
 			text = L.textGolDisponibile(self.catalog)
@@ -1187,15 +1446,16 @@ class HdsExtensii(Screen, HelpableScreen):
 		return _t('Nimic aici.')
 
 	def _selectat(self):
-		cur = self['lista'].getCurrent()
+		cur = self._lista().getCurrent()
 		if not cur:
 			return None, None, None
 		return cur[0], cur[1], cur[2]
 
 	def _laSchimbare(self):
+		self._derulareGrila()
 		fid = self._idFila()
 		if self.randuri:
-			self.pozitii[fid] = self['lista'].getSelectionIndex()
+			self.pozitii[fid] = self._lista().getSelectionIndex()
 		fel, obj, extra = self._selectat()
 		if fel == 'plugin':
 			try:
@@ -1214,6 +1474,10 @@ class HdsExtensii(Screen, HelpableScreen):
 			pass
 
 	def _detalii(self, fel, obj, extra):
+		try:
+			from Components import HdsVarianteExtensii as V
+		except ImportError:  # probe PC cu Components in sys.path
+			import HdsVarianteExtensii as V
 		if fel == 'retea':
 			# randul retelei tine de cautarea acestui ecran; celelalte vin din Components/HdsExtensiiLucru.py
 			d = {'icoana': None, 'titlu': '', 'insigna': '', 'culoare': 'eticheta', 'etichete': [], 'valori': [],
@@ -1231,10 +1495,14 @@ class HdsExtensii(Screen, HelpableScreen):
 				'singure: unul care nu răspunde ar ține lista pe loc. Cu OK se caută și în ele, iar lista se poate '
 				'folosi între timp.'))
 		else:
-			d = L.detalii(self.catalog, fel, obj, extra)
+			d = V.detalii(L, self.catalog, fel, obj, extra)
 			if fel == 'plugin' and self._idFila() == 'instalate':
 				# ordinea si ascunderea (0.7.5), numai in fila Instalate
 				d['indiciu'] = ' · '.join(x for x in (d['indiciu'], _t('MENU mută sau ascunde')) if x)
+			if self._idFila() == 'instalate' and self.grilaGata:
+				# DAL0912A: tasta 0 (lista / dale) si, pe dale, tastele filelor
+				parti = [d['indiciu']] + ([_t('CH+/CH- schimbă fila'), _t('0 listă')] if self.grilaActiva else [_t('0 dale')])
+				d['indiciu'] = ' · '.join(x for x in parti if x)
 		ptr = icoanaRand(fel, obj, d['icoana'], 160) if d['icoana'] else None
 		try:
 			if ptr is not None:
@@ -1482,6 +1750,13 @@ class HdsExtensii(Screen, HelpableScreen):
 		ultima = L.STARE['ultima_descarcare']
 		if ultima and 0 <= acum - ultima < DESCARCARE_AUTOMATA:
 			return
+		# Ora din catalog supravietuieste repornirii interfetei. Lista adusa recent
+		# de alta pagina sau inaintea repornirii nu cere inca un opkg update.
+		# O sursa noua trebuie insa descarcata, chiar daca alta lista e proaspata.
+		lista = self.catalog.varsta_liste
+		surse = {n for n, _adresa in self.catalog.configurare.surse}
+		if lista and 0 <= acum - lista < DESCARCARE_AUTOMATA and surse.issubset(self.catalog.surse_cu_lista):
+			return
 		self._descarcaLista(cerut=False)
 
 	def _descarcaLista(self, cerut=True):
@@ -1621,16 +1896,16 @@ class HdsExtensii(Screen, HelpableScreen):
 		# mesajul din linia de stare (un refuz, un motiv) tine de randul pe care a aparut: se sterge cand alegi alt rand
 		# (inainte ramanea pana la schimbarea filei). Doar la tastele de mutare: setList anunta si el o schimbare de
 		# selectie (randul 0, apoi cel tinut minte), iar un mesaj pus chiar atunci (sfarsitul descarcarii) trebuie sa ramana.
-		inainte = self['lista'].getSelectionIndex()
+		inainte = self._lista().getSelectionIndex()
 		miscare()
 		self._treciPesteSectiune(inainte)
-		if self.mesajStare and self['lista'].getSelectionIndex() != inainte:
+		if self.mesajStare and self._lista().getSelectionIndex() != inainte:
 			self.mesajStare = ''
 			self._stare()
 
 	def _treciPesteSectiune(self, inainte):
 		"""Cursorul nu sta pe un titlu de sectiune: merge mai departe in acelasi sens; la capatul listei ramane unde era."""
-		lista = self['lista']
+		lista = self._lista()
 		acum = lista.getSelectionIndex()
 		if self._selectat()[0] != 'sectiune':
 			return
@@ -1644,16 +1919,53 @@ class HdsExtensii(Screen, HelpableScreen):
 		lista.moveToIndex(inainte)
 
 	def keyUp(self):
-		self._muta(self['lista'].up)
+		self._muta(self._lista().up)
 
 	def keyDown(self):
-		self._muta(self['lista'].down)
+		self._muta(self._lista().down)
 
 	def keyPaginaSus(self):
-		self._muta(self['lista'].pageUp)
+		self._muta(self._lista().pageUp)
 
 	def keyPaginaJos(self):
-		self._muta(self['lista'].pageDown)
+		self._muta(self._lista().pageDown)
+
+	def keyCanalPlus(self):
+		# DAL0912A: in grila (fila Instalate pe dale) fila urmatoare, fiindca acolo Stanga/Dreapta misca dala; in filele
+		# care raman liste tot pagina, ca pana acum (pe Viper CH/PAGE e singura tasta de pagina), iar filele tot cu
+		# Stanga/Dreapta
+		if self.grilaActiva:
+			self._mutaFila(1)
+		else:
+			self.keyPaginaSus()
+
+	def keyCanalMinus(self):
+		if self.grilaActiva:
+			self._mutaFila(-1)
+		else:
+			self.keyPaginaJos()
+
+	def _mutaInGrila(self, pas):
+		from enigma import eListbox
+		inst = self['grila'].instance
+		self._muta(lambda: inst.moveSelection(eListbox.moveLeft if pas < 0 else eListbox.moveRight))
+
+	def keyComutaAspect(self):
+		"""Tasta 0 (si MENU in Instalate): Extensiile din lista in dale si invers, tinut minte in setari
+		(Components/HdsExtensiiDale.comuta). Randul ales ramane ales."""
+		if not self.grilaGata:
+			self._mesaj(_t('Dalele nu se pot arăta cu tema aleasă.'), 'chihlimbar')
+			return
+		fel, obj, _x = self._selectat()
+		self.aspect = DL.comuta(meniu=aspectMeniuVazut())
+		self._aplicaAspect(fel, obj)
+		self._mesaj(_t('Extensiile se văd acum ca dale. Tasta 0: listă.') if self.aspect == 'dale' else
+			_t('Extensiile se văd acum ca listă. Tasta 0: dale.'), 'eticheta')
+
+	def _aplicaAspect(self, fel=None, obj=None):
+		self.dalaAleasa = None
+		self._arataFila()
+		self._alegeRand(fel, obj)
 
 	def _mutaFila(self, pas):
 		n = len(self.file)
@@ -1664,9 +1976,16 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._arataFila()
 
 	def keyLeft(self):
+		# DAL0912A: pe dale Stanga/Dreapta misca dala aleasa (filele: CH+/CH-); o grila goala schimba fila, ca lista
+		if self.grilaActiva and self.randuri:
+			self._mutaInGrila(-1)
+			return
 		self._mutaFila(-1)
 
 	def keyRight(self):
+		if self.grilaActiva and self.randuri:
+			self._mutaInGrila(1)
+			return
 		self._mutaFila(1)
 
 	def keyCancel(self):
@@ -1845,6 +2164,8 @@ class HdsExtensii(Screen, HelpableScreen):
 		fel, obj, extra = self._selectat()
 		lista = []
 		titlu = _t(TITLU)
+		if self._pachetReinstalare() is not None:
+			lista.append((_t('Reinstalează IPAudioPro'), ('reinstaleaza', L.idRand((fel, obj, extra)))))
 		if self._idFila() == 'instalate' and not self.cautare:
 			az = O.sortareExtensii(L)
 			if fel == 'plugin':
@@ -1856,6 +2177,10 @@ class HdsExtensii(Screen, HelpableScreen):
 				lista.append((_t('Ascunde „%s”') % _t('Instalează fișiere .ipk'), ('ascunde-rand-ipk', None)))
 			lista.append((_t('Sortare automată A-Z: %s') % (_t('Da') if az else _t('Nu')),
 				('sortare-nu' if az else 'sortare-da', L.idRand(self._selectat()))))
+			# DAL0912A: comutarea lista / dale si din MENU (tot ce face tasta 0)
+			if self.grilaGata:
+				lista.append((_t('Arată ca listă (tasta 0)') if self.aspect == 'dale' else _t('Arată ca dale (tasta 0)'),
+					('aspect', None)))
 			n = L.nrAscunse(self.pluginuri, plugins)
 			if n:
 				lista.append((L.textArataToate(n), ('arata', None)))
@@ -1876,8 +2201,20 @@ class HdsExtensii(Screen, HelpableScreen):
 		if not ales or not ales[1]:
 			return
 		pas, id_ = ales[1]
+		if pas == 'reinstaleaza':
+			if getattr(self, '_inchisSortare', False):
+				return
+			p = self._pachetReinstalare()
+			if p is None or L.idRand(self._selectat()) != id_:
+				self._mesaj(_t('Alegerea s-a schimbat. Alege din nou extensia.'), 'chihlimbar')
+				return
+			self._planInstalare(p)
+			return
 		if pas == 'tot':
 			self._actualizeazaTot()
+			return
+		if pas == 'aspect':
+			self.keyComutaAspect()
 			return
 		fid = self._idFila()
 		if pas in ('sortare-da', 'sortare-nu'):
@@ -2138,15 +2475,32 @@ class HdsExtensii(Screen, HelpableScreen):
 		spreActualizare(self.session, eroare)
 
 	def _planInstalare(self, p):
+		try:
+			from Components import HdsVarianteExtensii as V
+		except ImportError:  # probe PC cu Components in sys.path
+			import HdsVarianteExtensii as V
 		if not self._poateLucra():
 			return
-		self._dinPlan(L.planInstalare(self.catalog, p, opkgArguments, self._notaExterne))
+		self._dinPlan(V.planInstalare(L, self.catalog, p, opkgArguments, self._notaExterne))
+
+	def _pachetReinstalare(self):
+		"""Identitatea instalata din catalogul curent, inclusiv pluginul indisponibil sau nepornit."""
+		fel, obj, extra = self._selectat()
+		p = obj if fel == 'pachet' else extra if fel in ('plugin', 'indisponibil') else None
+		if p is None or p.nume != 'enigma2-plugin-extensions-ipaudiopro':
+			return None
+		p = self.catalog.pachete.get(p.nume)
+		return p if p is not None and p.instalat else None
 
 	def _planActualizare(self, pachete):
+		try:
+			from Components import HdsVarianteExtensii as V
+		except ImportError:  # probe PC cu Components in sys.path
+			import HdsVarianteExtensii as V
 		pachete = [p for p in pachete if p.actualizare and P.nume_valid(p.nume)]
 		if not pachete or not self._poateLucra():
 			return
-		self._dinPlan(L.planActualizare(self.catalog, pachete, opkgArguments, self._notaExterne))
+		self._dinPlan(V.planActualizare(L, self.catalog, pachete, opkgArguments, self._notaExterne))
 
 	def _planStergere(self, p):
 		if not self._poateLucra():
@@ -2158,6 +2512,10 @@ class HdsExtensii(Screen, HelpableScreen):
 			self._planFisier(f)
 
 	def _planFisier(self, f):
+		try:
+			from Components import HdsVarianteExtensii as V
+		except ImportError:  # probe PC cu Components in sys.path
+			import HdsVarianteExtensii as V
 		if getattr(self, '_inchisSortare', False):
 			return
 		if not f.utf8:
@@ -2196,7 +2554,7 @@ class HdsExtensii(Screen, HelpableScreen):
 				self.onExecBegin.append(arata)
 
 		try:
-			self._planFisierLucrare = LucrareFundal(lambda: L.planFisier(fisier, opkgArguments, catalog), gata)
+			self._planFisierLucrare = LucrareFundal(lambda: V.planFisier(L, fisier, opkgArguments, catalog), gata)
 		except Exception as eroare:
 			_jurnal('pornirea verificarii fisierului: %s' % type(eroare).__name__)
 			self._mesaj(_t('Fișierul nu a putut fi verificat.'), 'rau')
@@ -2415,7 +2773,7 @@ class HdsExtensiiActiune(Screen):
 			return False
 		try:
 			from Tools.LoadPixmap import LoadPixmap
-			ptr = LoadPixmap(os.path.join(dosar, 'plugin.png'), cached=False)
+			ptr = LoadPixmap(os.path.join(dosar, 'plugin.png'), panaLaSchimbare=True)
 			pw, ph = _marime_pixmap(ptr) if ptr is not None else (0, 0)
 			if not (pw and ph):
 				return False

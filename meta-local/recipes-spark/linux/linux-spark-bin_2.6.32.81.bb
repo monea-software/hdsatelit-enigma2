@@ -8,7 +8,7 @@
 # Fisierele NU sunt in depozit: stau in dosarul local HDS_SPARK_BIN_DIR (in WSL ~/oe/hds-binare/spark-gis8120, pe E:),
 # puse acolo de oe-build/sh4-musl/pregateste-binare-spark.py, iar sumele lor SHA256 sunt fixate aici, in
 # files/hds-spark/gis8120-binare.sha256. Orice fisier lipsa sau schimbat opreste constructia.
-# Sursa GPL: nucleul din github.com/OpenVisionE2/linux-sh4-2.6.32.71 (ramura stmicro, 291283ec7f „Update to 2.6.32.81”,
+# Sursa GPL: nucleul din github.com/OpenVisionE2/linux-sh4-2.6.32.71 (ramura stmicro, 291283ec7f "Update to 2.6.32.81",
 # 27.05.2021; nucleul de pe receptorul testerului e construit pe 08.06.2021), driverele din github.com/Duckbox-Developers/driver; firmware-ul
 # ST231 (audio.elf, video.elf), fdma si stmfb sunt inchise (LICENSE CLOSED in OE-A 5.1: stslave-fw, stlinux24-sh4-*-fw).
 SUMMARY = "Nucleul Linux 2.6.32.81_stm24_0217 al placii spark (binar), modulele si firmware-ul ST"
@@ -89,10 +89,15 @@ do_deploy() {
 }
 addtask deploy after do_install before do_build
 
-PACKAGES = "kernel-image kernel-image-${KERNEL_VERSION} kernel-base kernel-modules spark-bin-drivere spark-bin-firmware"
+# RST0812A (08.12.2026): numele pachetului cu versiunea nucleului ca la kernel.bbclass (KERNEL_VERSION_PKG_NAME =
+# legitimize_package_name(KERNEL_VERSION): "_" -> "-", litere mici). opkg-build primeste numai [a-z0-9.+-] in numele
+# pachetului, iar "kernel-image-2.6.32.81_stm24_0217" oprea do_package_write_ipk („contains illegal characters”, gis8120,
+# coada 08.12 14:04). KERNEL_VERSION ramane cel adevarat (calea modulelor, RPROVIDES kernel-${KERNEL_VERSION}).
+KERNEL_VERSION_PKG_NAME = "${@d.getVar('KERNEL_VERSION').replace('_', '-').lower()}"
+PACKAGES = "kernel-image kernel-image-${KERNEL_VERSION_PKG_NAME} kernel-base kernel-modules spark-bin-drivere spark-bin-firmware"
 # nucleul sta in mtd5, nu in radacina; pachetul e numai evidenta (din sistem pornit nu se scrie in flash)
 ALLOW_EMPTY:kernel-image = "1"
-ALLOW_EMPTY:kernel-image-${KERNEL_VERSION} = "1"
+ALLOW_EMPTY:kernel-image-${KERNEL_VERSION_PKG_NAME} = "1"
 ALLOW_EMPTY:kernel-base = "1"
 ALLOW_EMPTY:kernel-modules = "1"
 RDEPENDS:kernel-modules = "spark-bin-drivere"
@@ -103,5 +108,25 @@ RPROVIDES:spark-bin-drivere = "kernel-${KERNEL_VERSION}"
 # spark-bin-drivere. pregateste-binare-spark.py spune in raport daca tun.ko e printre modulele testerului ("tun": da/nu);
 # daca nu e (si nici in nucleu), randul acesta se scoate si OpenVPN ramane fara tun pe spark (de scris motivul).
 RPROVIDES:spark-bin-drivere += "kernel-module-tun"
+# SPK0712A (07.12.2026): bitbake cere un furnizor pentru ORICE kernel-module-* din RDEPENDS si RRECOMMENDS (taskdata.add_tasks
+# le pune in aceeasi lista), iar nucleele OE il dau prin PACKAGES_DYNAMIC (kernel.bbclass: "^${KERNEL_PACKAGE_NAME}-module-.*").
+# Nucleul binar nu mosteneste kernel.bbclass, deci fara randul de mai jos citirea cadea la primul kernel-module-* cerut
+# (coada CNS0412A 07.12 08:39: kernel-module-crypto_algapi din RRECOMMENDS:packagegroup-base-wifi; in lantul imaginii sunt 67).
+# Ca la orice nucleu OE: un modul recomandat care nu exista nu se instaleaza (opkg sare peste Recommends lipsa).
+PACKAGES_DYNAMIC += "^kernel-module-.*"
+# Modulele compilate IN nucleu (modules.builtin al receptorului testerului, lista in linux-spark-bin-module-in-nucleu.inc):
+# functia lor e deja in uImage, deci spark-bin-drivere (instalat mereu) le da ca pachete virtuale, cu numele OE
+# (litere mici, "_" -> "-", ca legitimize_package_name din kernel-module-split) si, pentru cele cu "_", si cu numele scris
+# asa (packagegroup-base cere "kernel-module-crypto_algapi"). Asa se implinesc si RDEPENDS-urile tari pe ele, nu numai
+# recomandarile.
+require linux-spark-bin-module-in-nucleu.inc
+RPROVIDES:spark-bin-drivere += "${@' '.join(sorted(set('kernel-module-' + v for n in d.getVar('HDS_SPARK_MODULE_IN_NUCLEU').split() for v in (n.lower().replace('_', '-'), n.lower()))))}"
 INSANE_SKIP:spark-bin-drivere += "already-stripped arch ldflags file-rdeps"
 INSANE_SKIP:spark-bin-firmware += "already-stripped arch ldflags file-rdeps"
+# RST0812A (08.12.2026): binarele testerului se pun exact cum sunt. Fara randurile de mai jos, do_package le dezbraca si muta
+# informatiile de depanare in .debug/ langa fiecare .ko, iar reteta n-are pachet -dbg, deci .debug ramaneau in spark-bin-drivere:
+# do_package_qa cadea cu 44 de „non debug package contains .debug directory ... [debug-files]” (bitbake -c package_qa
+# linux-spark-bin pe gis8120, 08.12 ~12:58). Si fara cadere, un .ko dezbracat n-ar mai avea suma din catalogul gis8120.json
+# (poarta vendor verifica fiecare fisier), iar audio.elf/video.elf sunt ELF ST231, pe care strip-ul sh4 nu trebuie sa le atinga.
+INHIBIT_PACKAGE_STRIP = "1"
+INHIBIT_PACKAGE_DEBUG_SPLIT = "1"

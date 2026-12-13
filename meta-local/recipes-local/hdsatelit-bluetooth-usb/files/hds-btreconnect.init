@@ -1,0 +1,32 @@
+#!/bin/sh
+# HDSatelit: reconectare HoG pe dm900/dm920. BlueZ porneste prin init-ul sau.
+DAEMON=/usr/lib/hdsatelit/hds-btreconnect.sh
+PID=/run/hds-btreconnect.pid
+running() {
+    [ -r "$PID" ] || return 1
+    pid=$(cat "$PID")
+    case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+    [ -r "/proc/$pid/cmdline" ] || return 1
+    tr '\000' ' ' < "/proc/$pid/cmdline" | grep -q '/usr/lib/hdsatelit/hds-bt-keyremap.py --reconnect'
+}
+case "$1" in
+    start)
+        [ -x "$DAEMON" ] || exit 0
+        running && exit 0
+        start-stop-daemon --start --quiet --background --startas "$DAEMON"
+        ;;
+    stop)
+        if running; then
+            start-stop-daemon --stop --quiet --retry TERM/5/KILL/1 --pidfile "$PID"
+        fi
+        rm -f "$PID"
+        ;;
+    restart)
+        "$0" stop
+        "$0" start
+        ;;
+    status)
+        running
+        ;;
+    *) exit 2 ;;
+esac

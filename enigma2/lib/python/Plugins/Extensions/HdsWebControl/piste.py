@@ -139,6 +139,8 @@ def _nuVine(e, r):
 	dar pagina nu (Components/HdsSubtitrareLipsa.py, acelasi semn ca mesajul de pe televizor); altfel ""."""
 	try:
 		from Components import HdsSubtitrareLipsa
+		if not HdsSubtitrareLipsa._mesajPornit():
+			return ""
 		return HdsSubtitrareLipsa.text_pentru_web(e, r.gets("sServiceref") or "")
 	except Exception:
 		return ""

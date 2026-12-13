@@ -50,14 +50,25 @@
 # "Nameserver settings" se pierdeau la repornire. Acum 50default ia lista din /etc/enigma2/nameserversdns.conf (numele din
 # OE-Alliance), pe care o scrie numai OK in "Nameserver settings" (Components/HdsRetea.py scrieDns, si din web); fara fisier,
 # ca inainte. Perechea din imagine: Components/Network.py pune lista la loc si la pornirea interfetei.
-PR:append = ".hds6"
+#
+# crond pornit mereu (.hds7, Actualizarea 7 de 0.8.0, 09.12.2026, UNI0912A; AS822, SimpleZOOMPanel pe Novaler 4K PRO): pana la
+# .hds6 /etc/init.d/crond pornea crond numai daca exista deja o sarcina, deci o sarcina scrisa de un plugin dupa pornire
+# nu rula pana la repornire, iar tabelul lui root lipsea ("crontab -l" iesea cu "can't open 'root'"). Ca in OE-Alliance
+# (busybox-cron si cronie pornesc crond fara conditie): crond pornit mereu, tabelul root gol (0600) creat de postinst si
+# de init cand lipseste, /etc/init.d/busybox-cron (numele OE-Alliance, chemat de pluginuri) ca legatura spre crond, iar
+# postinst-ul porneste crond. Pe toate masinile si arhitecturile. ATENTIE: pachetele busybox* NU trec prin actualizarea din
+# meniu (Components/HdsActualizari.py TIPARE_IMAGINE_NOUA "biblioteci" si scriptul feedului), deci .hds7 vine cu o imagine
+# noua; pe receptoarele care au deja 0.8.0 reparatia o duce pachetul hdsatelit-cron (cerut de enigma2-hdsatelit).
+# Tot .hds7: scriptul cauta crond dupa linia de comanda, nu dupa nume: pornit ca /etc/init.d/crond, se gasea pe sine
+# (start nu mai pornea crond, stop/restart se omora singur), deci nici pluginurile care chemau crond restart nu-l porneau.
+PR:append = ".hds7"
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
 SRC_URI += "file://hds-udhcpc-50default file://hds-crond.cfg file://hds-crond file://hds-klogd-randuri-repetate.patch"
 
 PACKAGES =+ "${PN}-cron"
-FILES:${PN}-cron = "${sysconfdir}/init.d/crond ${sysconfdir}/cron"
+FILES:${PN}-cron = "${sysconfdir}/init.d/crond ${sysconfdir}/init.d/busybox-cron ${sysconfdir}/cron"
 RDEPENDS:${PN}-cron = "${PN}"
 RDEPENDS:${PN} += "${PN}-cron"
 INITSCRIPT_PACKAGES += "${PN}-cron"
@@ -92,6 +103,16 @@ if [ -d "$v" ] && [ ! -L "$v" ]; then
 fi
 if [ ! -e "$v" ] && [ ! -L "$v" ]; then
 	ln -s cron/crontabs "$v"
+fi
+# .hds7: tabelul lui root (gol, 0600) cand lipseste; unul existent ramane neatins
+r=$D${sysconfdir}/cron/crontabs/root
+if [ ! -e "$r" ] && [ ! -L "$r" ]; then
+	: > "$r"
+	chmod 0600 "$r"
+fi
+# .hds7: pe receptor (actualizare sau instalare) crond porneste acum, nu abia la repornire; scriptul nu porneste o a doua copie
+if [ -z "$D" ] && [ -x ${sysconfdir}/init.d/crond ]; then
+	${sysconfdir}/init.d/crond start > /dev/null 2>&1 || true
 fi
 }
 
@@ -129,10 +150,16 @@ do_install:append() {
     cat ${D}${sysconfdir}/busybox.links* | grep -qx '/usr/bin/crontab' || bbfatal "busybox: crontab lipseste din busybox.links"
     rm -f ${D}${sysconfdir}/init.d/busybox-cron
     install -m 0755 ${UNPACKDIR}/hds-crond ${D}${sysconfdir}/init.d/crond
+    ln -s crond ${D}${sysconfdir}/init.d/busybox-cron
     if grep -q "$(printf '\r')" ${D}${sysconfdir}/init.d/crond; then
         bbfatal "busybox: /etc/init.d/crond are sfarsit de rand CRLF"
     fi
-    grep -q 'are_sarcini || return 0\|if ! are_sarcini' ${D}${sysconfdir}/init.d/crond || bbfatal "busybox: /etc/init.d/crond porneste fara sa caute sarcini"
+    # .hds7: crond porneste mereu, cu tabelul root; fara conditia veche "numai cu sarcini"
+    grep -q '^tabel_root() {$' ${D}${sysconfdir}/init.d/crond || bbfatal "busybox: /etc/init.d/crond fara tabelul root (.hds7)"
+    grep -q 'are_sarcini' ${D}${sysconfdir}/init.d/crond && bbfatal "busybox: /etc/init.d/crond porneste iar numai cu sarcini (.hds6)"
+    grep -q '^pid_crond() {$' ${D}${sysconfdir}/init.d/crond || bbfatal "busybox: /etc/init.d/crond cauta crond dupa nume (se gasea pe sine)"
+    grep -v '^[[:space:]]*#' ${D}${sysconfdir}/init.d/crond | grep -q 'start-stop-daemon' && bbfatal "busybox: /etc/init.d/crond foloseste iar start-stop-daemon -n crond"
+    [ "$(readlink ${D}${sysconfdir}/init.d/busybox-cron)" = crond ] || bbfatal "busybox: /etc/init.d/busybox-cron nu trimite la crond"
     install -d -m 0700 ${D}${sysconfdir}/cron/crontabs
     # klogd fara potop (0.7.5): klogd e cel din busybox, peticit, cu klogctl
     grep -q '^CONFIG_KLOGD=y$' ${B}/.config || bbfatal "busybox: CONFIG_KLOGD nu e pus (peticul klogd n-ar ajunge in imagine)"

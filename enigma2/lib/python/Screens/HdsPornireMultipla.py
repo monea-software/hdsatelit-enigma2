@@ -87,7 +87,7 @@ class HdsPornireMultipla(Screen):
 		def lucreaza():
 			inceput = time.time()
 			try:
-				semn = P.semnDiscuri() if semnCompatibil else None
+				semn = (getattr(P, "semnLista", None) or P.semnDiscuri)() if semnCompatibil else None
 				citire["semn"] = semn
 				if verifica and semn == semnVechi and not stareVeche.get("eroare") and not stareVeche.get("indisponibil"):
 					citire["neschimbat"] = True
@@ -119,6 +119,8 @@ class HdsPornireMultipla(Screen):
 		self.stare, self.citire = self.citire["stare"], None
 		if neschimbat:
 			return
+		self.setTitle(_(P.BA_BUTON) if self.stare.get("schema") == getattr(P, "FEL_BA", None) and
+			self.stare.get("schema") else _(P.TITLU))
 		ales = self._ales()
 		randuri = [(text, l) for text, l in zip(P.randuri(self.stare), self.stare["locuri"])]
 		if self.stare.get("incarcator"):
@@ -155,6 +157,9 @@ class HdsPornireMultipla(Screen):
 
 	def butoane(self):
 		l = self._ales()
+		if l and l.get("pregatire"):
+			self["key_green"].setText(_(P.BA_BUTON))
+			return
 		self["key_green"].setText(_(P.PASTREAZA) if l and l.get('pastreaza') else _(P.BUTON) if l and l.get("alegere") else "")
 
 	def alege(self):
@@ -163,6 +168,14 @@ class HdsPornireMultipla(Screen):
 			return
 		l = self._ales()
 		if not l:
+			return
+		if l.get("fel") == getattr(P, "FEL_BA", None):
+			if not l.get("pregatire"):
+				self.session.open(MessageBox, P.textRefuz(l), MessageBox.TYPE_ERROR, timeout=10)
+				return
+			asteptat = (l.get("date"), l["imagine"])
+			self.session.openWithCallback(lambda da: self.confirmatBa(da, l["loc"], asteptat), MessageBox,
+				_(P.BA_INTREBARE) % l["imagine"], MessageBox.TYPE_YESNO, default=False)
 			return
 		if l.get("acum"):
 			if l.get('pastreaza'):
@@ -207,6 +220,20 @@ class HdsPornireMultipla(Screen):
 			from Screens.MessageBox import MessageBox
 			self.session.open(MessageBox, text, MessageBox.TYPE_ERROR, timeout=10)
 			self.citeste()
+
+	def confirmatBa(self, da, loc, asteptat):
+		if not da or self.inchis:
+			return
+		ok, text = P.baPregatesteFundal(loc, asteptat=asteptat, rezultat=self.dupaBa)
+		if not ok:
+			self.dupaBa(ok, text)
+
+	def dupaBa(self, ok, text):
+		if self.inchis:
+			return
+		from Screens.MessageBox import MessageBox
+		self.session.open(MessageBox, text, MessageBox.TYPE_INFO if ok else MessageBox.TYPE_ERROR, timeout=10)
+		self.citeste()
 
 
 class HdsKexecInstalare(Screen):

@@ -1,16 +1,16 @@
 # HD Satelit: regulile garzii de model pentru Galaxy Innovations S 8120 (masina spark, placa Fulan, ST STx7111, SH4),
-# NECONFIRMAT. SPK0512C, 05.12.2026. Fara fisierul acesta reteta imaginii e sarita la citire („nu exista reguli”).
+# NECONFIRMAT. SPK0512C, 05.12.2026. Fara fisierul acesta reteta imaginii e sarita la citire ("nu exista reguli").
 # Memoria interna e NAND (stocare=nand): garda din enigma2.sh si Components/HdsPazaModel.py citesc cipul din
 # /proc/stb/info/chipset, tipul placii din /proc/stb/info/boxtype si partitiile din /proc/mtd.
 # - chip=STi7111 si boxtype=spark: ce scrie e2_proc.ko al placii (Duckbox-Developers/driver, e2_proc_main.c: info_chipset_read
-#   da „STi7111”, info_model_read, folosit si pentru stb/info/model si pentru stb/info/boxtype, da „spark” cand driverul e
+#   da "STi7111", info_model_read, folosit si pentru stb/info/model si pentru stb/info/boxtype, da "spark" cand driverul e
 #   facut pentru SPARK); in e2_proc.ko din imaginea de pe receptorul testerului sunt chiar sirurile
-#   „STi7111” si „spark”. Garda compara cipul fara majuscule; „sti7111” nu e printre cipurile cunoscute, deci o nepotrivire
+#   "STi7111" si "spark". Garda compara cipul fara majuscule; "sti7111" nu e printre cipurile cunoscute, deci o nepotrivire
 #   citita nu ar opri pornirea (numai o diferenta dovedita opreste).
 # - partitiile: /proc/mtd al testerului (forumul nostru, subiectul 948; R/SPK0412A/DATE-WLAD.md): NOR mtd0 Boot firmware 512 KiB, mtd1 Kernel 7 MiB,
-#   mtd2 Reserve 512 KiB; NAND mtd3 Spark Kernel 8 MiB, mtd4 Spark Rootfs 376 MiB, mtd5 „kernel (E2)” 8 MiB, mtd6
-#   „rootfs (E2)” 119 MiB. Numele curatate ca in garda (orice alt semn decat litere, cifre si _ devine _).
-# - kernel_name/rootfs_name: partitiile Enigma2 se numesc „kernel (E2)” si „rootfs (E2)”, nu kernel/rootfs; MTD_KERNEL=mtd5 si
+#   mtd2 Reserve 512 KiB; NAND mtd3 Spark Kernel 8 MiB, mtd4 Spark Rootfs 376 MiB, mtd5 "kernel (E2)" 8 MiB, mtd6
+#   "rootfs (E2)" 119 MiB. Numele curatate ca in garda (orice alt semn decat litere, cifre si _ devine _).
+# - kernel_name/rootfs_name: partitiile Enigma2 se numesc "kernel (E2)" si "rootfs (E2)", nu kernel/rootfs; MTD_KERNEL=mtd5 si
 #   MTD_ROOTFS=mtd6 din conf/machine/spark.conf (ca OE-A 5.1).
 # hw=- : placa nu are antet de fabrica (HW=) de citit.
 # confirmat=nu: pana citeste un tester /proc/stb/info/chipset, boxtype si /proc/mtd sub imaginea noastra.

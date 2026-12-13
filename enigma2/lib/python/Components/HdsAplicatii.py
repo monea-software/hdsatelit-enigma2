@@ -102,7 +102,7 @@ HARTI_TASTE = {
 	# siturile obisnuite (pagini cu legaturi): Inapoi = pagina de dinainte, ALBASTRU = indicatorul (ca in navigator)
 	"pagina": {
 		KEY_RED: OPRITA, KEY_GREEN: OPRITA, KEY_YELLOW: OPRITA,
-		KEY_MENU: OPRITA, KEY_INFO: OPRITA, KEY_TEXT: OPRITA,
+		KEY_MENU: OPRITA, KEY_INFO: OPRITA,
 	},
 }
 
@@ -191,13 +191,13 @@ SCURTATURI_DRM = (
 		"agent": AGENT_CHROME_PC, "taste": "pagina", "motor": "wpe", "script": "netflix-fara-vp9.js", "culoare": "#B20710"},
 	{"id": "disney-plus", "titlu": "Disney+", "url": "https://www.disneyplus.com/", "drm": "widevine", "vizibil": "0",
 		"descriere": N_("Contul tău Disney+, în navigatorul HD Satelit Browser, cu modulul Widevine. Cel mult 720p."),
-		"agent": AGENT_CHROME_PC, "taste": "pagina", "motor": "chromium", "culoare": "#0B2C6B"},
+		"agent": AGENT_CHROME_PC, "taste": "pagina", "motor": "chromium", "script": "servicii-taste.js", "culoare": "#0B2C6B"},
 	{"id": "hbo-max", "titlu": "HBO Max", "url": "https://play.hbomax.com/", "drm": "widevine", "vizibil": "0",
 		"descriere": N_("Contul tău HBO Max, în navigatorul HD Satelit Browser, cu modulul Widevine. Cel mult 720p."),
-		"agent": AGENT_CHROME_PC, "taste": "pagina", "motor": "chromium", "culoare": "#2A1B7A"},
+		"agent": AGENT_CHROME_PC, "taste": "pagina", "motor": "chromium", "script": "servicii-taste.js", "culoare": "#2A1B7A"},
 	{"id": "skyshowtime", "titlu": "SkyShowtime", "url": "https://www.skyshowtime.com/", "drm": "widevine", "vizibil": "0",
 		"descriere": N_("Your SkyShowtime account in HD Satelit Browser with Widevine."),
-		"agent": AGENT_CHROME_PC, "taste": "pagina", "motor": "chromium", "culoare": "#185D73"},
+		"agent": AGENT_CHROME_PC, "taste": "pagina", "motor": "chromium", "script": "servicii-taste.js", "culoare": "#185D73"},
 )
 # Modulul Widevine si instalatorul lui (coordonatorul, 13.11.2026 09:30): O SINGURA cale, comuna pentru HD Satelit Browser
 # (--widevine-cdm-path) si Media Center (legatura din dosarul lui cdm, facuta de pachetul KOD); instalatorul e
@@ -217,14 +217,26 @@ def widevinePrezent(exista=os.path.exists):
 	return any(exista(c) for c in WIDEVINE_CAI)
 
 
-def vizibilePrinFeed(fisier=None):
+def vizibilePrinFeed(fisier=None, masina=None):
 	"""Id-urile aratate de pachetul din feed (VIZIBILE); {} fara fisier sau cu fisier stricat."""
 	try:
 		with open(fisier or VIZIBILE, "rb") as f:
 			d = json.loads(f.read(16 * 1024).decode("utf-8"))
 	except (IOError, OSError, ValueError, UnicodeDecodeError):
 		return {}
-	return dict((k, bool(v)) for k, v in d.items() if isinstance(k, str)) if isinstance(d, dict) else {}
+	if not isinstance(d, dict):
+		return {}
+	# Pachetul nou e legat de masina probata. Un pachet copiat pe alta placa nu arata cardurile.
+	if "schema" in d:
+		if masina is None:
+			from Components.HdsPlatforma import masinaDinReguli
+			masina = masinaDinReguli()
+		if type(d.get("schema")) is not int or d["schema"] != 1 or not masina or d.get("masina") != masina:
+			return {}
+		d = d.get("servicii")
+		if not isinstance(d, dict):
+			return {}
+	return dict((k, True) for k, v in d.items() if isinstance(k, str) and v is True)
 
 
 def instaleazaWidevine(session, gata=None, importa=None):
@@ -924,7 +936,7 @@ def optiuniProgram(cale, citeste=None):
 		"widevine-cdm-path": (b"\x00widevine-cdm-path\x00",)}
 	# Lansatorul nostru Chromium este un script Python; optiunile sunt intre ghilimele.
 	if cale == PROGRAME["chromium"]:
-		for n in ("agent", "script"):
+		for n in ("agent", "script", "widevine-cdm-path"):
 			semne[n] += (('"%s"' % n).encode("ascii"), ("'%s'" % n).encode("ascii"))
 	try:
 		if citeste is not None:
@@ -1168,6 +1180,8 @@ def descriereIntreaga(a, traducere=None, video=None):
 	parti = [t(a["descriere"]) if a.get("descriere") else t(a["titlu"]) if a.get("titlu_tradus") else a["titlu"]]
 	if a.get("dupa"):
 		parti.append(a["dupa"])
+	if a.get("taste") == "pagina":
+		parti.append(t(N_("ALBASTRU: pointer. Săgeți: mișcare. OK: clic. TEXT: tastatură. EXIT: închide.")))
 	nota = notaVideo(a, video)
 	if nota:
 		parti.append(t(nota))

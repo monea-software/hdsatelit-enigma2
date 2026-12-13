@@ -119,11 +119,14 @@ def curat(nume):
 
 
 def curata(lista):
-	"""Numele curate, in ordinea primita, cel mult NUME_MAX; cele care nu raman nimic se sar."""
+	"""Numele curate, in ordinea primita, cel mult NUME_MAX; cele care nu raman nimic se sar, iar un nume care
+	apare a doua oara (acelasi om cu cont de forum si cont de receptor, MLT0812A) ramane numai prima data."""
 	rez = []
+	vazute = set()
 	for n in lista if isinstance(lista, list) else []:
 		n = curat(n)
-		if n:
+		if n and n.lower() not in vazute:
+			vazute.add(n.lower())
 			rez.append(n)
 			if len(rez) >= NUME_MAX:
 				break

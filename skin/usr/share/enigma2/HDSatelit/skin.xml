@@ -94,6 +94,7 @@
 		<alias name="PlayList" font="HdsRegular" size="30" height="54" />
 		<alias name="TimerList0" font="HdsBold" size="32" height="100" />
 		<alias name="TimerList1" font="HdsRegular" size="28" height="40" />
+		<alias name="TimerListTimeFont" font="HdsRegular" size="32" height="44" />
 		<alias name="MovieListOriginal0" font="HdsBold" size="32" height="101" />
 		<alias name="MovieListOriginal1" font="HdsRegular" size="24" height="26" />
 		<alias name="MovieListOriginal2" font="HdsCond" size="26" height="40" />
@@ -215,7 +216,8 @@
 		<parameter name="PluginBrowserWidth" value="1176" />
 		<parameter name="TimerListName" value="24,6,520,44" />
 		<parameter name="TimerListDescription" value="560,6,-80,44" />
-		<parameter name="TimerListTime" value="24,52,-290,40" />
+		<parameter name="TimerListTime" value="24,50,-290,46" />
+		<parameter name="TimerListTimeColor" value="16777215,16777215" />
 		<parameter name="TimerListState" value="-280,52,256,40" />
 		<parameter name="TimerListIcon" value="-64,6,44,44" />
 		<parameter name="TimerListImage" value="liste/temporizator_%s.png" />
@@ -305,7 +307,7 @@
 		     se vede o sigla adevarata (setarea "Siglele canalelor (piconuri)" pornita si sigla gasita pentru canal): numarul,
 		     numele, ora si numele emisiunii de acum se muta atunci la dreapta cu 174 px (regulile din vecini,
 		     Components/HdsPiconBare.py); fara sigla raman in stanga, fara loc gol -->
-		<widget source="session.CurrentService" render="Picon" position="24,32" size="150,90" alphatest="blend" zPosition="2" vecini="24,18,120,56=198,120|152,18,756,56=326,582|24,18,884,56=198,710|24,82,100,44=198,100|152,82,1294,44=326,1120">
+		<widget source="session.CurrentService" render="Picon" position="24,32" size="150,90" alphatest="blend" zPosition="2" vecini="24,18,120,56=198,120|152,18,516,56=326,342|24,18,644,56=198,470|24,82,100,44=198,100|152,82,1294,44=326,1120">
 			<convert type="ServiceName">Reference</convert>
 		</widget>
 		<!-- numarul din lista de canale; numele dupa el (Name,IfNumber) sau, la un canal fara numar (pornit din Sateliti,
@@ -313,12 +315,15 @@
 		<widget source="session.CurrentService" render="Label" position="24,18" size="120,56" font="HdsBold;44" foregroundColor="hdsBrandLight" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2">
 			<convert type="HdsInfo">ChannelNumber,Infobar</convert>
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="152,18" size="756,56" font="HdsBold;44" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2">
+		<widget source="session.CurrentService" render="Label" position="152,18" size="516,56" font="HdsBold;44" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2">
 			<convert type="HdsInfo">Name,IfNumber</convert>
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="24,18" size="884,56" font="HdsBold;44" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2">
+		<widget source="session.CurrentService" render="Label" position="24,18" size="644,56" font="HdsBold;44" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2">
 			<convert type="HdsInfo">Name,IfNoNumber</convert>
 		</widget>
+		<!-- Debitul primei bare: acelasi convertor pentru fundal si valoare, gol cand nu se masoara. -->
+		<widget source="session.CurrentService" render="FixedLabel" position="1356,12" size="232,42" backgroundColor="hdsCell" zPosition="2"><convert type="HdsInfo">Bitrate,Mbps,FirstBar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="Label" position="1364,12" size="216,42" font="HdsCond;28" foregroundColor="hdsBrandLight" backgroundColor="hdsCell" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">Bitrate,Mbps,FirstBar</convert></widget>
 		<widget source="global.CurrentTime" render="Label" position="1600,18" size="152,56" font="HdsBold;44" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="right" valign="center" zPosition="2">
 			<convert type="ClockToText">Format:%H:%M</convert>
 		</widget>
@@ -356,28 +361,28 @@
 			<convert type="EventTime">Progress</convert>
 		</widget>
 		<!-- radio: RADIO aprins in locul rezolutiei (IsSD..IsUHD sunt false pe radio); sigla lipsa = picon_default neutru -->
-		<widget source="session.CurrentService" render="FixedLabel" position="914,33" size="80,30" backgroundColor="hdsBrand" zPosition="2">
+		<widget source="session.CurrentService" render="FixedLabel" position="674,33" size="80,30" backgroundColor="hdsBrand" zPosition="2">
 			<convert type="HdsInfo">IsRadio</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="914,33" size="80,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+		<widget source="session.CurrentService" render="Label" position="674,33" size="80,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">Flag,radio</convert>
 		</widget>
 		<!-- DVB-I: canalul are si varianta de internet (Components/HdsDvbIDate, HdsInfo HasDvbI); in randul
 		     etichetelor, la capatul locului numelui (un nume foarte lung trece pe sub ea), inaintea lui "In retea" -->
-		<widget source="session.CurrentService" render="FixedLabel" position="828,33" size="80,30" backgroundColor="hdsBrand" zPosition="5">
+		<widget source="session.CurrentService" render="FixedLabel" position="588,33" size="80,30" backgroundColor="hdsBrand" zPosition="5">
 			<convert type="HdsInfo">HasDvbI</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="828,33" size="80,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsBrand" transparent="1" halign="center" valign="center" noWrap="1" zPosition="6">
+		<widget source="session.CurrentService" render="Label" position="588,33" size="80,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsBrand" transparent="1" halign="center" valign="center" noWrap="1" zPosition="6">
 			<convert type="HdsInfo">DvbIText</convert>
 		</widget>
 		<!-- in retea: canalul televizorului e transmis acum spre un browser sau un player extern (HdsTransmis); in randul etichetelor, peste capatul unui nume foarte lung numai cat se transmite -->
-		<widget source="session.CurrentService" render="FixedLabel" position="758,33" size="150,30" backgroundColor="hdsBrandLight" zPosition="5">
+		<widget source="session.CurrentService" render="FixedLabel" position="518,33" size="150,30" backgroundColor="hdsBrandLight" zPosition="5">
 			<convert type="HdsTransmis">Activ</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="758,33" size="150,30" font="HdsBold;22" foregroundColor="hdsPanelSolid" backgroundColor="hdsBrandLight" transparent="1" halign="center" valign="center" noWrap="1" zPosition="6">
+		<widget source="session.CurrentService" render="Label" position="518,33" size="150,30" font="HdsBold;22" foregroundColor="hdsPanelSolid" backgroundColor="hdsBrandLight" transparent="1" halign="center" valign="center" noWrap="1" zPosition="6">
 			<convert type="HdsTransmis">Text</convert>
 		</widget>
 		<!-- prin internet: canalul merge acum de pe internet (buchetul DVB-I sau trecerea singura pe internet);
@@ -436,37 +441,37 @@
 		<widget source="session.CurrentService" render="Label" position="760,144" size="740,40" font="HdsCond;30" foregroundColor="hdsGood" backgroundColor="hdsPanel" transparent="1" halign="right" valign="center" noWrap="1" zPosition="4"><convert type="HdsSignal">EcmLine</convert></widget>
 		<!-- etichete scurte: stinse = Label,flag_* gri; aprinse = fundal FixedLabel conditionat + Flag,<x> (text doar cand e adevarat) -->
 		<!-- rezolutia: SD / HD / FHD / UHD se exclud, stau in acelasi loc, doar aprinse -->
-		<widget source="session.CurrentService" render="FixedLabel" position="920,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
+		<widget source="session.CurrentService" render="FixedLabel" position="680,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
 			<convert type="HdsInfo">IsSD</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="920,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+		<widget source="session.CurrentService" render="Label" position="680,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">Flag,sd</convert>
 		</widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="920,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
+		<widget source="session.CurrentService" render="FixedLabel" position="680,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
 			<convert type="HdsInfo">IsHD</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="920,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+		<widget source="session.CurrentService" render="Label" position="680,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">Flag,hd</convert>
 		</widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="920,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
+		<widget source="session.CurrentService" render="FixedLabel" position="680,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
 			<convert type="HdsInfo">IsFHD</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="920,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+		<widget source="session.CurrentService" render="Label" position="680,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">Flag,fhd</convert>
 		</widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="920,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
+		<widget source="session.CurrentService" render="FixedLabel" position="680,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
 			<convert type="HdsInfo">IsUHD</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="920,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+		<widget source="session.CurrentService" render="Label" position="680,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">Flag,uhd</convert>
 		</widget>
 		<!-- 0.8.0 (FX1, Lanus): the video codec under the resolution label, only with "Codecul video în bara canalului"
 		     (config.usage.hds_codec_bara, off by default); the 19 px between the label row and the programme row -->
-		<widget source="session.CurrentService" render="Label" position="910,63" size="90,19" font="HdsCond;18" foregroundColor="hdsText2" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+		<widget source="session.CurrentService" render="Label" position="670,63" size="90,19" font="HdsCond;18" foregroundColor="hdsText2" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">VideoCodecBar</convert>
 		</widget>
 		<!-- 0.8.0 (FX1, tamiciav7): processor, memory and temperature under the labels on the right, only with "Procesorul,
@@ -480,85 +485,85 @@
 		<widget source="session.CurrentService" render="Label" position="1174,63" size="86,19" font="HdsCond;18" foregroundColor="hdsText2" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="4"><convert type="HdsSignal">SysMem</convert></widget>
 		<widget source="session.CurrentService" render="HdsSysIcon" hdsIcon="temp" position="1280,63" size="19,19" alphatest="blend" scale="1" zPosition="4"><convert type="HdsSignal">SysTemp</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="1304,63" size="86,19" font="HdsCond;18" foregroundColor="hdsText2" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="4"><convert type="HdsSignal">SysTemp</convert></widget>
-		<widget source="session.CurrentService" render="Label" position="998,33" size="70,30" font="HdsBold;22" foregroundColor="hdsDisabled" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3">
+		<widget source="session.CurrentService" render="Label" position="758,33" size="70,30" font="HdsBold;22" foregroundColor="hdsDisabled" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3">
 			<convert type="HdsInfo">Label,flag_hdr</convert>
 		</widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="998,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
+		<widget source="session.CurrentService" render="FixedLabel" position="758,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
 			<convert type="HdsInfo">IsHDR</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="998,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+		<widget source="session.CurrentService" render="Label" position="758,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">Flag,hdr</convert>
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="1076,33" size="70,30" font="HdsBold;22" foregroundColor="hdsDisabled" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3">
+		<widget source="session.CurrentService" render="Label" position="836,33" size="70,30" font="HdsBold;22" foregroundColor="hdsDisabled" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3">
 			<convert type="HdsInfo">Label,flag_169</convert>
 		</widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="1076,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
+		<widget source="session.CurrentService" render="FixedLabel" position="836,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
 			<convert type="HdsInfo">Is169</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="1076,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+		<widget source="session.CurrentService" render="Label" position="836,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">Flag,169</convert>
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="1154,33" size="70,30" font="HdsBold;22" foregroundColor="hdsDisabled" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3">
+		<widget source="session.CurrentService" render="Label" position="914,33" size="70,30" font="HdsBold;22" foregroundColor="hdsDisabled" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3">
 			<convert type="HdsInfo">Label,flag_51</convert>
 		</widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="1154,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
+		<widget source="session.CurrentService" render="FixedLabel" position="914,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
 			<convert type="HdsInfo">Is51</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="1154,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+		<widget source="session.CurrentService" render="Label" position="914,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">Flag,51</convert>
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="1232,33" size="70,30" font="HdsBold;22" foregroundColor="hdsDisabled" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3">
+		<widget source="session.CurrentService" render="Label" position="992,33" size="70,30" font="HdsBold;22" foregroundColor="hdsDisabled" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3">
 			<convert type="HdsInfo">Label,flag_txt</convert>
 		</widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="1232,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
+		<widget source="session.CurrentService" render="FixedLabel" position="992,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
 			<convert type="HdsInfo">HasTxt</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="1232,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+		<widget source="session.CurrentService" render="Label" position="992,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">Flag,txt</convert>
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="1310,33" size="70,30" font="HdsBold;22" foregroundColor="hdsDisabled" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3">
+		<widget source="session.CurrentService" render="Label" position="1070,33" size="70,30" font="HdsBold;22" foregroundColor="hdsDisabled" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3">
 			<convert type="HdsInfo">Label,flag_sub</convert>
 		</widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="1310,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
+		<widget source="session.CurrentService" render="FixedLabel" position="1070,33" size="70,30" backgroundColor="hdsBrand" zPosition="2">
 			<convert type="HdsInfo">HasSub</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="1310,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+		<widget source="session.CurrentService" render="Label" position="1070,33" size="70,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">Flag,sub</convert>
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="1388,33" size="80,30" font="HdsBold;22" foregroundColor="hdsDisabled" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3">
+		<widget source="session.CurrentService" render="Label" position="1148,33" size="80,30" font="HdsBold;22" foregroundColor="hdsDisabled" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3">
 			<convert type="HdsInfo">Label,flag_hbbtv</convert>
 		</widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="1388,33" size="80,30" backgroundColor="hdsBrand" zPosition="2">
+		<widget source="session.CurrentService" render="FixedLabel" position="1148,33" size="80,30" backgroundColor="hdsBrand" zPosition="2">
 			<convert type="HdsInfo">HasHbbtv</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
 		<!-- semnul rosu HbbTV: AIT-ul canalului are o aplicatie de pornit la ROSU si setarea semnului e pornita;
 		     rosul acopera fundalul albastru de dedesubt, textul alb (zPosition 4) ramane deasupra -->
-		<widget source="session.CurrentService" render="FixedLabel" position="1388,33" size="80,30" backgroundColor="key_red" zPosition="3">
+		<widget source="session.CurrentService" render="FixedLabel" position="1148,33" size="80,30" backgroundColor="key_red" zPosition="3">
 			<convert type="HdsInfo">HbbtvRosu</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="1388,33" size="80,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+		<widget source="session.CurrentService" render="Label" position="1148,33" size="80,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">Flag,hbbtv</convert>
 		</widget>
 		<!-- acces: CRIPTAT pe chihlimbar sau FTA pe verde, text inchis -->
-		<widget source="session.CurrentService" render="FixedLabel" position="1476,33" size="110,30" backgroundColor="hdsCryptBadge" zPosition="2">
+		<widget source="session.CurrentService" render="FixedLabel" position="1236,33" size="110,30" backgroundColor="hdsCryptBadge" zPosition="2">
 			<convert type="HdsInfo">IsCrypted</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="1476,33" size="110,30" font="HdsBold;22" foregroundColor="hdsPanelSolid" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+		<widget source="session.CurrentService" render="Label" position="1236,33" size="110,30" font="HdsBold;22" foregroundColor="hdsPanelSolid" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">Flag,crypt</convert>
 		</widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="1476,33" size="110,30" backgroundColor="hdsFtaBadge" zPosition="2">
+		<widget source="session.CurrentService" render="FixedLabel" position="1236,33" size="110,30" backgroundColor="hdsFtaBadge" zPosition="2">
 			<convert type="HdsInfo">IsFta</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="1476,33" size="110,30" font="HdsBold;22" foregroundColor="hdsPanelSolid" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+		<widget source="session.CurrentService" render="Label" position="1236,33" size="110,30" font="HdsBold;22" foregroundColor="hdsPanelSolid" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">Flag,fta</convert>
 		</widget>
 		<!-- cerute de cod pe alte imagini (texte de butoane ale imaginii); ascunse intentionat -->
@@ -1613,6 +1618,8 @@
 		<widget name="linieJos" conditional="linieJos" position="48,390" size="1020,1" backgroundColor="hdsLine" zPosition="2" />
 		<widget name="tastaOk" conditional="tastaOk" position="48,404" size="64,40" font="HdsBold;24" foregroundColor="hdsText" backgroundColor="hdsCell" halign="center" valign="center" noWrap="1" zPosition="2" />
 		<widget name="indiciu" conditional="indiciu" position="124,404" size="944,40" font="HdsRegular;26" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="top" noWrap="1" zPosition="2" />
+		<widget name="tastaGalbena" conditional="tastaGalbena" position="560,414" size="20,20" backgroundColor="key_yellow" zPosition="2" />
+		<widget name="indiciuGalben" conditional="indiciuGalben" position="596,404" size="472,40" font="HdsRegular;26" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="top" noWrap="1" zPosition="2" />
 		<widget name="icon" conditional="icon" position="0,0" size="1,1" transparent="1" zPosition="0" />
 		<widget name="ErrorPixmap" conditional="ErrorPixmap" position="0,0" size="1,1" transparent="1" zPosition="0" />
 		<widget name="InfoPixmap" conditional="InfoPixmap" position="0,0" size="1,1" transparent="1" zPosition="0" />

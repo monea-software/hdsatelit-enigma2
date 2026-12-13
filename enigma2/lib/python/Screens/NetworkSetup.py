@@ -157,7 +157,7 @@ class NetworkAdapterSelection(Screen,HelpableScreen):
 		num_configured_if = len(iNetwork.getConfiguredAdapters())
 		if num_configured_if >= 2:
 			self["key_yellow"].setText(_("Default"))
-			self["introduction"].setText(self.defaulttext)
+			self["introduction"].setText(self.edittext + "\n" + self.defaulttext)
 			self["DefaultInterfaceAction"].setEnabled(True)
 		else:
 			self["key_yellow"].setText("")

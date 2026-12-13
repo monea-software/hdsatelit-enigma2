@@ -44,11 +44,13 @@ NUME_POZA = "hdsVremeaPoza"
 NUME_TEXT = "hdsVremeaText"
 
 
-def locOsd(mod, bara):
+def locOsd(mod, bara, permanent=False):
 	"""Locul panoului acum, sau nimic cand alegerea il ascunde."""
 	if bara and mod in ("bara", "ambele"):
 		return "bara"
 	if bara and mod == "principal":
+		return "principal"
+	if permanent and mod in ("principal", "ambele"):
 		return "principal"
 	return ""
 
@@ -101,6 +103,18 @@ def _textScurt(widget, text, latime=None):
 
 def _cautaFir(nume, rezultat):
 	rezultat.put(V.cautaOraseRezultat(nume))
+
+
+def _randAlegere(widget, text, latime):
+	"""Prescurteaza eticheta lunga, pastrand valoarea aleasa la vedere."""
+	if latime and widget.instance is not None and ": " in text:
+		eticheta, valoare = text.rsplit(": ", 1)
+		sfarsit = ": " + valoare
+		widget.setText(sfarsit)
+		loc = latime - widget.instance.calculateSize().width()
+		if loc > 0:
+			return _textScurt(widget, eticheta, loc) + sfarsit
+	return _textScurt(widget, text, latime)
 
 
 def _semnalInchis():
@@ -211,14 +225,18 @@ class HdsVremea(Screen):
 		index = self["lista"].getSelectionIndex() or 0
 		latime = self["lista"].instance.size().width() - 24 if self["lista"].instance else None
 		textOras = _textScurt(self["masura"], _("Oraș: %s") % oras, latime)
-		self["lista"].setList([textOras,
+		randuri = [textOras,
 			_("Unitate: %s") % _(dict(UNITATI).get(s.get("unitate"), "Celsius")),
 			_("Vremea pe TV: %s") % _(dict(LOCURI).get(s.get("tema"), "Nu")),
 			_("Prognoza din colț: %s") % _(dict(ZILE).get(s.get("zile", "1"), "1 zi")),
 			_("Scara panoului meteo: %s") % dict(SCARI).get(s.get("scara", "100"), "100%"),
 			_("Locul vremii în bara canalului: %s") % _(dict(LOCURI_BARA).get(s.get("loc_bara", "sus"), "Sus, lângă ceas")),
 			_("Orașul din extensia meteo: %s") % _(dict(ORAS_VECHI)[s.get("oras_vechi", False)]),
-			_("Bara meteo orizontală sus: %s") % _(dict(ORAS_VECHI)[s.get("bara_orizontala", False)])])
+			_("Bara meteo orizontală sus: %s") % _(dict(ORAS_VECHI)[s.get("bara_orizontala", False)]),
+			_("Prognoza barei orizontale: %s") % _(dict(ZILE).get(s.get("zile_bara", "3"), "3 zile")),
+			_("Panou meteo compact: %s") % _(dict(ORAS_VECHI)[s.get("compact", False)]),
+			_("Panoul principal rămâne vizibil: %s") % _(dict(ORAS_VECHI)[s.get("permanent", False)])]
+		self["lista"].setList([textOras] + [_randAlegere(self["masura"], text, latime) for text in randuri[1:]])
 		self["lista"].moveToIndex(index)
 		d = V.date()
 		unitate = s.get("unitate", "C")
@@ -270,7 +288,8 @@ class HdsVremea(Screen):
 		index = self["lista"].getSelectionIndex() or 0
 		return {1: ("unitate", UNITATI), 2: ("tema", LOCURI),
 			3: ("zile", ZILE), 4: ("scara", SCARI), 5: ("loc_bara", LOCURI_BARA),
-			6: ("oras_vechi", ORAS_VECHI), 7: ("bara_orizontala", ORAS_VECHI)}.get(index, ("tema", LOCURI))
+			6: ("oras_vechi", ORAS_VECHI), 7: ("bara_orizontala", ORAS_VECHI),
+			8: ("zile_bara", ZILE), 9: ("compact", ORAS_VECHI), 10: ("permanent", ORAS_VECHI)}.get(index, ("tema", LOCURI))
 
 	def schimba(self, pas):
 		if self.cautare is not None:
@@ -387,7 +406,7 @@ def skinOsd(zile, scara):
 	return ET.tostring(root, encoding="unicode")
 
 
-def skinOrizontal():
+def skinOrizontal(zile="3", compact=False):
 	"""Panou propriu la 720p, scalat de mecanismul comun al ecranelor."""
 	from xml.etree import ElementTree as ET
 	root = ET.Element("screen", name="HdsVremeaOsd", position="48,27", size="1184,312",
@@ -406,25 +425,54 @@ def skinOrizontal():
 	text("apus", 276, 216, 244, 30, 19)
 	text("ploaie", 16, 246, 504, 30)
 	text("legenda", 16, 282, 1152, 28, 17)
-	for i in range(3):
+	for i in range(int(zile)):
 		x = 536 + i * 216
 		ET.SubElement(root, "eLabel", position="%d,12" % (x - 8), size="1,256", backgroundColor="#60708090")
 		text("zi%d" % i, x, 12, 208, 30, 22)
 		ET.SubElement(root, "widget", name="poza%d" % i, position="%d,48" % (x + 64), size="76,76", alphatest="blend", scale="1")
 		text("limite%d" % i, x, 128, 208, 66, 19)
 		text("ploaie%d" % i, x, 208, 208, 64, 19)
+	latime = 536 + int(zile) * 216
+	root.set("size", "%d,312" % latime)
+	next(e for e in root.findall("widget") if e.get("name") == "legenda").set("size", "%d,28" % (latime - 32))
+	if compact:
+		return _skinCompact(ET.tostring(root, encoding="unicode"))
+	return ET.tostring(root, encoding="unicode")
+
+
+def _skinCompact(skin):
+	"""Varianta optionala de 85%, cu toate campurile si aceeasi sursa de date."""
+	from xml.etree import ElementTree as ET
+	root = ET.fromstring(skin)
+	for el in root.iter():
+		pozitie = [int(v) for v in el.get("position", "0,0").split(",")]
+		for atribut in ("size", "position"):
+			if el.get(atribut):
+				valori = [int(v) for v in el.get(atribut).split(",")]
+				if atribut == "size":
+					# Aceeasi margine se rotunjeste o singura data pentru doua randuri vecine.
+					valori = [round((p + v) * .85) - round(p * .85) for p, v in zip(pozitie, valori)]
+				else:
+					valori = [round(v * .85) for v in valori]
+				el.set(atribut, ",".join(str(v) for v in valori))
+		if el.get("font"):
+			font, marime = el.get("font").split(";")
+			el.set("font", "%s;%d" % (font, round(int(marime) * .85)))
 	return ET.tostring(root, encoding="unicode")
 
 
 class HdsVremeaOsd(Screen):
 	"""Panou mic, fara taste proprii, folosit de bara principala."""
 
-	def __init__(self, session, zile=None, scara=None, orizontala=False):
+	def __init__(self, session, zile=None, scara=None, orizontala=False, compact=None):
 		s = V.setari()
 		self.orizontala = orizontala
+		self.compact = s.get("compact", False) if compact is None else compact
+		self.zile_bara = s.get("zile_bara", "3")
 		self.zile = zile or (s.get("zile", "1") if s.get("tema") == "principal" else "1")
 		self.scara = scara or s.get("scara", "100")
-		self.skin = scaledSkin(skinOrizontal() if orizontala else skinOsd(self.zile, self.scara))
+		skin = skinOrizontal(self.zile_bara, self.compact) if orizontala else skinOsd(self.zile, self.scara)
+		self.skin = scaledSkin(_skinCompact(skin) if self.compact and not orizontala else skin)
 		Screen.__init__(self, session)
 		for nume in ("temperatura", "oras", "stare") + ("maine", "poimaine")[:int(self.zile) - 1]:
 			self[nume] = Label("")
@@ -432,7 +480,7 @@ class HdsVremeaOsd(Screen):
 		if orizontala:
 			for nume in ("resimtita", "interval", "umiditate", "vant", "rasarit", "apus", "ploaie", "legenda"):
 				self[nume] = Label("")
-			for i in range(3):
+			for i in range(int(self.zile_bara)):
 				for nume in ("zi", "limite", "ploaie"):
 					self[nume + str(i)] = Label("")
 				self["poza%d" % i] = Pixmap()
@@ -464,7 +512,7 @@ class HdsVremeaOsd(Screen):
 			vant=_("Vânt: %s %s") % (d["vant"], d["directie"]),
 			ploaie=_("Precipitații azi: %s") % azi["precipitatii"],
 			rasarit=_("Răsărit: %s") % azi["rasarit"], apus=_("Apus: %s") % azi["apus"])
-		for i, zi in enumerate(d["zile"]):
+		for i, zi in enumerate(d["zile"][:int(self.zile_bara)]):
 			texte["zi%d" % i] = zi["nume"]
 			texte["limite%d" % i] = _("Min: %s\nMax: %s") % (zi["minim"], zi["maxim"])
 			texte["ploaie%d" % i] = _("Precipitații:\n%s") % zi["precipitatii"]
@@ -599,7 +647,8 @@ class LegaturaVremea(object):
 		self.legaturi = []
 		self._leaga(bara, "onLayoutFinish", self._dupaSkin)
 		self._leaga(bara, "onShow", self.actualizeaza)
-		self._leaga(bara, "onHide", self.ascunde)
+		self._leaga(bara, "onHide", self._baraAscunsa)
+		self._leaga(bara, "onShown", self.actualizeaza)
 		self._leaga(bara, "onExecEnd", self.ascunde)
 		self._leaga(bara, "onClose", self.inchide)
 		self._leaga(bara.session.nav, "event", self._serviciu)
@@ -615,13 +664,21 @@ class LegaturaVremea(object):
 			self.standby = None
 		self.ceas.start(1000, False)
 		self._ceasMerge = True
+		V.observaSetari(self.actualizeaza)
+
+	def _baraAscunsa(self):
+		self.ascunde()
+		self.actualizeaza()
 
 	def _ceasDupaBara(self):
 		"""PRF0212D (02.12.2026, Eduard 11:17: mai rapida decat oricare alta imagine): ceasul de 1 s merge numai cat bara
 		se vede. Cu bara ascunsa locOsd nu da niciun loc, deci fiecare pas doar ascundea ce era deja ascuns (o trezire a
 		buclei enigma2 pe secunda in repaus); bara aratata (onShow) cheama actualizeaza si il porneste din nou."""
 		b = self.bara
-		vazuta = b is not None and bool(getattr(b, "shown", False))
+		s = V.setari() if b is not None else {}
+		vazuta = b is not None and (bool(getattr(b, "shown", False)) or
+			(s.get("permanent", False) and s.get("tema") in ("principal", "ambele")))
+		vazuta = vazuta and bool(getattr(b, "execing", False)) and b.session.current_dialog is b
 		if vazuta and not self._ceasMerge:
 			self.ceas.start(1000, False)
 			self._ceasMerge = True
@@ -671,12 +728,15 @@ class LegaturaVremea(object):
 			self.bara[nume].hide()
 
 	def ascunde(self):
+		self.ceas.stop()
+		self._ceasMerge = False
 		if self.panou is not None:
 			self.panou.hide()
 		if self.bara is not None:
 			self._ascundeInBara()
 
 	def inchide(self):
+		V.uitaSetari(self.actualizeaza)
 		self.ceas.stop()
 		self._ceasMerge = False
 		if self.actualizeaza in self.ceas.callback:
@@ -715,7 +775,7 @@ class LegaturaVremea(object):
 			self.ascunde()
 			return
 		s = V.setari()
-		loc = locOsd(s.get("tema", "nu"), bool(b.shown))
+		loc = locOsd(s.get("tema", "nu"), bool(b.shown), s.get("permanent", False))
 		if not loc or not b.execing or b.session.current_dialog is not b:
 			self.ascunde()
 			return
@@ -743,14 +803,17 @@ class LegaturaVremea(object):
 			self._arataInBara(d, s.get("unitate", "C"))
 			return
 		self._ascundeInBara()
-		zile = s.get("zile", "1") if loc == "principal" else "1"
+		zile = s.get("zile", "1")
 		scara = s.get("scara", "100")
+		compact = s.get("compact", False)
+		zile_bara = s.get("zile_bara", "3")
 		if (getattr(self.panou, "zile", "1"), getattr(self.panou, "scara", "100"),
-			getattr(self.panou, "orizontala", False)) != (zile, scara, orizontala):
+			getattr(self.panou, "orizontala", False), getattr(self.panou, "compact", False),
+			getattr(self.panou, "zile_bara", "3")) != (zile, scara, orizontala, compact, zile_bara):
 			vechi = self.panou
 			vechi.hide()
 			# A failed instantiation leaves the old panel available for a retry.
-			nou = b.session.instantiateDialog(HdsVremeaOsd, zile=zile, scara=scara, orizontala=orizontala)
+			nou = b.session.instantiateDialog(HdsVremeaOsd, zile=zile, scara=scara, orizontala=orizontala, compact=compact)
 			self.panou = nou
 			b.session.deleteDialog(vechi)
 		self.panou.actualizeaza(d, s.get("unitate", "C"))

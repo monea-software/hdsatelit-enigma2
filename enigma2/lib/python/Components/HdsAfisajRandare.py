@@ -17,7 +17,7 @@ from weakref import ref
 
 from PIL import Image, ImageDraw, ImageFont
 
-MARIMI = ((96, 64), (400, 240), (480, 320), (800, 480))
+MARIMI = ((240, 80), (96, 64), (400, 240), (480, 320), (800, 480))
 T, S, C, G, R = "#DCE9F4", "#A5B9CE", "#42DDE5", "#F2BD68", "#FF7D8D"
 # Temele mari (alese la „Tema afișajului”): literele cele mai mari care incap, citite de la cativa metri.
 TEME_MARI = ("picon_mare", "text_mare", "ora_urmatoarea", "picon_ora", "picon_emisiune", "picon_ora_emisiune")
@@ -840,6 +840,34 @@ def _temaPicon(c, tema, m, sus, lat, jos, ceasul):
 		_baraEmisiune(c, (m, jos - hb, lat, hb))
 
 
+def _dreamtwo(scena):
+	# Three readable rows at the panel's native aspect ratio, without large assets.
+	im = Image.new("RGB", (240, 80), "black")
+	if scena.get("stins"):
+		return im
+	draw = ImageDraw.Draw(im)
+	def rand(text, y, size, culoare):
+		text = " ".join(str(text or "").split())
+		f = font(_familie(text, "condensed"), size)
+		text = _scurt(text, f, 232)
+		b = f.getbbox(text)
+		x = max(4, (240 - int(f.getlength(text))) // 2)
+		draw.text((x, y - b[1]), text, font=f, fill=culoare)
+	canal = scena.get("canal") or {}
+	ep = canal.get("emisiune") or {}
+	rand(scena.get("ceas") or "--:--", 2, 30, T)
+	rand(canal.get("nume") or scena.get("titlu") or "HD Satelit", 35, 18, C)
+	rand(ep.get("titlu") or scena.get("detaliu") or scena.get("valoare") or scena.get("data"), 57, 14, T)
+	p = scena.get("progres")
+	if isinstance(p, (int, float)) and 0 <= p <= 1:
+		draw.rectangle((4, 76, 235, 79), fill=PISTA_BARA)
+		if p > 0:
+			draw.rectangle((4, 76, 4 + int(231 * p), 79), fill=C)
+	if scena.get("inregistrari"):
+		draw.rectangle((232, 2, 237, 7), fill=R)
+	return im
+
+
 def _compact(scena):
 	# A native layout for the small color panel. No large-screen resources are required.
 	im = Image.new("RGB", (96, 64), "black")
@@ -876,6 +904,8 @@ def randeaza(scena, marime=(480, 320), audit=None):
 		return randeazaPanou(scena, marime, audit)
 	if marime not in MARIMI:
 		raise ValueError("Rezolutie fara compozitie nativa: %s" % (marime,))
+	if marime == (240, 80):
+		return _dreamtwo(scena)
 	if marime == (96, 64):
 		return _compact(scena)
 	s = scena

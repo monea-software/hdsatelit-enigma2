@@ -14,6 +14,8 @@ Unealta e folosita LA FEL de reteta (classes/hds-nand-mica.bbclass) si de proba 
   scoate RADACINA LISTA            pastreaza numai inchiderea dependintelor radacinilor din LISTA (files/
                                    hds-nand-mica-dm500hd.txt) si scoate restul ca `opkg remove --force-depends`: fisierele,
                                    metadatele opkg, alternativele ramase fara tinta, legaturile rc rupte
+  fisiere RADACINA LISTA           taie fisierele din randurile „fisier” ale LISTEI (NFV1112A: hwdb.bin si hwdb.d, typelib-urile
+                                   glib, alsa ucm, pydoc_data); o cale fara potrivire opreste constructia
   tine RADACINA                    pachetele imaginii tinute pe loc in status (hold), dupa curatenia OE
   importuri RADACINA [LISTA]       paza: modulele Python incarcate la pornirea enigma2 (si scripturile .py pornite dupa
                                    cale) gasesc in radacina tot ce importa; un import lipsa = enigma2 nu porneste
@@ -65,9 +67,11 @@ MODULE_INCLUSE = set(sys.builtin_module_names) | {
 # ---------------------------------------------------------------- lista radacinilor
 
 def citeste_lista(cale):
-	"""LISTA: randuri „radacina p1 p2 ...”, „scot p1 ...”, „importuri-ignorate m1 ...”, „pastreaza-py /cale ...”;
+	"""LISTA: randuri „radacina p1 p2 ...”, „scot p1 ...”, „importuri-ignorate m1 ...”, „pastreaza-py /cale ...”,
+	„fisier cale ...” (NFV1112A: fisiere taiate dupa scoaterea pachetelor, caile relative la radacina, cu * si ?);
 	numele pot avea * si ?; un nume care se termina cu ? e optional (lipsa lui nu opreste)."""
-	rez = {'radacina': [], 'scot': [], 'importuri-ignorate': [], 'pastreaza-py': [], 'recomandari': [], 'taiere-permisa': []}
+	rez = {'radacina': [], 'scot': [], 'importuri-ignorate': [], 'pastreaza-py': [], 'recomandari': [], 'taiere-permisa': [],
+		'fisier': []}
 	with open(cale, encoding='utf-8') as f:
 		for nr, rand in enumerate(f, 1):
 			rand = rand.split('#', 1)[0].strip()
@@ -338,6 +342,41 @@ def scoate(rad, lista):
 		'scoase_din_graf': scoase_din_graf, 'dependinte_taiate': ['%s -> %s' % x for x in taiate], 'alternative_schimbate': schimbate, 'alternative_sterse': sterse,
 		'legaturi_rc_sterse': rupte, 'lista_pastrate': {n: pastrate[n] for n in sorted(pastrate)},
 		'lista_scoase': de_scos}
+
+
+def fisiere(rad, lista, cere_toate=True):
+	"""NFV1112A (11.12.2026): taie fisierele din randurile „fisier” ale listei. Pentru ce nu e al unui pachet care se poate
+	scoate: hwdb.bin e facut la constructie de eudev (udevadm hwdb), nu apartine niciunui pachet, iar fisierele
+	bibliotecilor ramase (typelib-urile glib, alsa-ucm) nu se pot scoate cu pachetul lor fara sa taie o dependinta tare.
+	Fiecare cale trebuie sa dea cel putin o potrivire (paza: o cale care nu mai exista inseamna ca imaginea s-a schimbat si
+	masurarea de marime nu mai e valabila); cai absolute sau cu .. sunt refuzate."""
+	import glob
+	l = citeste_lista(lista)
+	taiate, lipsa, octeti = {}, [], 0
+	for model in l['fisier']:
+		if model.startswith('/') or '..' in model.split('/'):
+			raise ValueError('fisier: calea trebuie sa fie relativa la radacina, fara ..: %s' % model)
+		gasite = sorted(glob.glob(os.path.join(rad, model)))
+		if not gasite:
+			lipsa.append(model)
+			continue
+		n = 0
+		for p in gasite:
+			if os.path.islink(p) or os.path.isfile(p):
+				octeti += 0 if os.path.islink(p) else os.path.getsize(p)
+				os.unlink(p)
+				n += 1
+			elif os.path.isdir(p):
+				for d, ds, fs in os.walk(p):
+					for f in fs:
+						q = os.path.join(d, f)
+						octeti += 0 if os.path.islink(q) else os.path.getsize(q)
+						n += 1
+				shutil.rmtree(p)
+		taiate[model] = n
+	if lipsa and cere_toate:
+		raise ValueError('fisier: nicio potrivire pentru ' + ', '.join(lipsa))
+	return {'taiate': taiate, 'lipsa': lipsa, 'octeti_taiati': octeti}
 
 
 def tine(rad):
@@ -636,16 +675,37 @@ def fara_py(rad, lista=None):
 			perechi.append((p, cale))
 	if magic_rau:
 		raise ValueError('%d .pyc au alt numar magic decat Python-ul de constructie %s' % (magic_rau, sys.version.split()[0]))
+	# MOD0512A (06.12.2026): Python-ul OE-Alliance (python3-native al constructiei si cel de pe receptor) e peticit sa tina
+	# .pyc-ul langa sursa: importlib.util.cache_from_source('X.py') da 'X.pyc', nu __pycache__/. Capul compilat cu el
+	# suprascria X.pyc-ul adevarat facut de pyc_fara_coloane, deci fiecare modul enigma2 se rula pe sine la nesfarsit
+	# (RecursionError; poarta smoke PC a DM800SE nand-mica, 06.12 01:58). Acolo capul nu se compileaza deloc: importurile
+	# iau X.pyc (UNCHECKED_HASH, fara scriere), iar `python3 X.py` compileaza capul in memorie. Pe un Python obisnuit
+	# (__pycache__) capul se compileaza in __pycache__, ca pana acum. La sfarsit niciun X.pyc nu are voie sa fie capul.
 	for p, cale in perechi:
 		octeti += os.path.getsize(p)
 		mod = stat.S_IMODE(os.stat(p).st_mode)
 		with open(p, 'w', encoding='utf-8', newline='\n') as h:
 			h.write(CAP_PY)
 		os.chmod(p, mod)
-		py_compile.compile(p, cfile=importlib.util.cache_from_source(p), dfile=cale, doraise=True,
-			invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+		cf = importlib.util.cache_from_source(p)
+		if os.path.normpath(cf) != os.path.normpath(p + 'c'):
+			py_compile.compile(p, cfile=cf, dfile=cale, doraise=True,
+				invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
 		inlocuite += 1
-	return {'py_inlocuite': inlocuite, 'octeti_sursa': octeti, 'py_pastrate': sorted(pastrate)}
+	cap_in_pyc = [cale for p, cale in perechi if _pyc_e_cap(p + 'c')]
+	if cap_in_pyc:
+		raise ValueError('%d .pyc contin capul in locul codului (de pilda %s)' % (len(cap_in_pyc), cap_in_pyc[0]))
+	x = os.path.join(rad, 'x.py')
+	return {'py_inlocuite': inlocuite, 'octeti_sursa': octeti, 'py_pastrate': sorted(pastrate),
+		'pyc_langa_sursa': os.path.normpath(importlib.util.cache_from_source(x)) == os.path.normpath(x + 'c')}
+
+
+def _pyc_e_cap(cale):
+	"""True daca .pyc-ul de la cale e capul CAP_PY compilat (codul lui citeste .pyc-ul de alaturi prin _hds_m)"""
+	import marshal
+	with open(cale, 'rb') as h:
+		c = marshal.loads(h.read()[16:])
+	return '_hds_m' in c.co_names and '_hds_c' in c.co_names
 
 
 # ---------------------------------------------------------------- partitia root
@@ -840,6 +900,10 @@ def main(argv=None):
 	a = sp.add_parser('fara-py')
 	a.add_argument('radacina')
 	a.add_argument('lista', nargs='?')
+	a = sp.add_parser('fisiere')
+	a.add_argument('radacina')
+	a.add_argument('lista')
+	a.add_argument('--fara-cerere', action='store_true', help='o cale fara potrivire nu opreste')
 	a = sp.add_parser('pyc')
 	a.add_argument('radacina')
 	a = sp.add_parser('tine')
@@ -881,6 +945,8 @@ def main(argv=None):
 			rez = importuri(x.radacina, x.lista)
 		elif x.cmd == 'fara-py':
 			rez = fara_py(x.radacina, x.lista)
+		elif x.cmd == 'fisiere':
+			rez = fisiere(x.radacina, x.lista, not x.fara_cerere)
 		elif x.cmd == 'pyc':
 			rez = pyc_fara_coloane(x.radacina)
 		elif x.cmd == 'tine':

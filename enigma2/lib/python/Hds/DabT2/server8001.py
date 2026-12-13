@@ -39,6 +39,7 @@ nu oprea sesiunea prin care releul isi lua canalul de aici: ea mai tinea tunerul
 canalul urmator, de pe alt transponder, ramanea negru (allocate Channel: res -6). La zap, la_zap (cu serviciul de dinainte,
 nav.hdsRefDinainteDeZap) si la_grup opresc intai, pe loc, sesiunile de pe receptor ale canalului vechi, cand canalul cerut e
 pe alt transponder si nu are tuner (Server.lasa_releul_vechi); abia apoi vine intaietatea fata de clientii din retea.
+Aceeasi eliberare se aplica cititorilor locali ai serviciului TV vechi cand acesta este DVB direct.
 
 0.7.7, INTAIETATEA INREGISTRARILOR: la fel pentru o inregistrare adevarata (temporizatorul, inregistrarea pe loc), prin
 extensia de inregistrare la_inregistrare (pusa de porneste la COADA extensiilor de inregistrare, deci dupa releele DAB+ /
@@ -835,17 +836,19 @@ class Server(object):
 
     def lasa_releul_vechi(self, vechi, cerut, liber):
         """Firul principal, la zap (la_zap, la_grup), cand televizorul pleaca de pe `vechi` (textul serviciului de dinainte).
-        Daca `vechi` e un canal redat printr-un releu de pe receptor (ref_releu: calea http://127.0.0.1:<orice port>/<referinta>,
-        si cu adresa scrisa direct in buchet, nu numai canalele din lista Stream Relay a imaginii), sesiunea prin care releul
-        isi ia canalul de aici mai tine tunerul cateva secunde: releul afla abia acum ca playerul a plecat si isi inchide
-        cererea dupa aceea (~3 s, cu un singur tuner), iar canalul cerut ar gasi tunerul ocupat (allocate Channel: res -6,
-        ecran negru). `cerut`: textul serviciului cerut (canal DVB sau alt canal prin releu, a carui referinta o cere apoi
+        `vechi` poate fi DVB direct sau un canal redat printr-un releu de pe receptor (ref_releu: calea
+        http://127.0.0.1:<orice port>/<referinta>, inclusiv adresa scrisa direct in buchet). Cititorii locali ai
+        serviciului vechi mai pot tine tunerul pana afla ca televizorul a plecat; noua acordare l-ar gasi ocupat
+        (allocate Channel: res -6). `cerut`: textul serviciului cerut (canal DVB sau alt canal prin releu, a carui referinta o cere apoi
         releul) sau lista alternativelor unui grup; `liber()`: True cand televizorul are tuner pentru el. Cand niciunul
         dintre cele cerute nu e pe transponderul canalului vechi si televizorul n-are tuner, sesiunile de pe receptor ale
         canalului vechi se opresc pe loc; daca tunerul tot nu e liber (obiectul inregistrarii tinut de un ciclu de
         referinte), gunoiul se strange o data. Cele din retea raman pentru cedeaza_televizorului. -> cate sesiuni s-au
         oprit."""
         tinta = ref_releu(vechi)
+        prin_releu = tinta is not None
+        if not tinta and _ref_dvb_fara_cale(vechi):
+            tinta = vechi
         if not tinta:
             return 0
         cerute = [ref_releu(r) or r for r in (cerut if isinstance(cerut, (list, tuple)) else [cerut])]
@@ -853,13 +856,15 @@ class Server(object):
         if not cerute or any(_acelasi_transponder(tinta, r) for r in cerute):
             return 0
         cheie = _cheie_ref(tinta)
-        ale_releului = [ses for ses in self.sesiuni if not ses.oprita.is_set() and _cheie_ref(ses.ref) == cheie
+        locale = [ses for ses in self.sesiuni if not ses.oprita.is_set() and _cheie_ref(ses.ref) == cheie
             and _de_pe_receptor(ses)]
-        if not ale_releului or liber():
+        if not locale or liber():
             return 0
-        jurnal.noteaza(ET, 'televizorul pleaca de pe %s (prin releul de pe receptor) spre %s si n-are tuner liber: opresc pe '
-            'loc %d sesiuni ale releului' % (cheie, ', '.join(_cheie_ref(r) for r in cerute), len(ale_releului)))
-        for ses in ale_releului:
+        jurnal.noteaza(ET, 'televizorul pleaca de pe %s (%s) spre %s si n-are tuner liber: opresc pe '
+            'loc %d sesiuni %s' % (cheie, 'prin releul de pe receptor' if prin_releu else 'DVB direct',
+            ', '.join(_cheie_ref(r) for r in cerute), len(locale),
+            'ale releului' if prin_releu else 'locale ale serviciului vechi'))
+        for ses in locale:
             self._opreste_inregistrarea(ses)
         self._porneste_ceasul()
         if not liber():
@@ -868,9 +873,10 @@ class Server(object):
             # probe SF8008: 33 s si 112 s cu ecran negru): gunoiul se strange acum, o data
             t = _monoton()
             n = gc.collect()
-            jurnal.noteaza(ET, 'dupa oprirea releului tunerul era tot ocupat: gunoiul strans (%d obiecte, %d ms), tuner '
-                'liber: %s' % (n, int((_monoton() - t) * 1000), 'da' if liber() else 'nu'))
-        return len(ale_releului)
+            jurnal.noteaza(ET, 'dupa oprirea %s tunerul era tot ocupat: gunoiul strans (%d obiecte, %d ms), tuner '
+                'liber: %s' % ('releului' if prin_releu else 'cititorilor locali ai serviciului DVB direct',
+                n, int((_monoton() - t) * 1000), 'da' if liber() else 'nu'))
+        return len(locale)
 
     def cedeaza_televizorului(self, ref, liber):
         """Firul principal, la zap (la_zap), dupa oprirea serviciului vechi. `ref`: textul referintei cerute de
@@ -1213,7 +1219,7 @@ def _text_serviciu(ref):
 
 
 def la_zap(nav, playref, *rest):
-    """Navigation.playServiceExtensions: intai sesiunile releului de pe receptor al canalului de pe care pleaca
+    """Navigation.playServiceExtensions: intai sesiunile locale ale canalului de pe care pleaca
     televizorul (Server.lasa_releul_vechi, cu nav.hdsRefDinainteDeZap; nu mai au cui da fluxul), apoi intaietatea
     televizorului fata de sesiunile cerute din retea (Server.cedeaza_televizorului). Referinta ramane neschimbata; nicio
     eroare nu opreste zap-ul."""
@@ -1226,7 +1232,7 @@ def la_zap(nav, playref, *rest):
         liber = (lambda: _tuner_liber(playref)) if tinta is None else (lambda: _tuner_liber_text(tinta))
         s.lasa_releul_vechi(_text_serviciu(getattr(nav, 'hdsRefDinainteDeZap', None)), text, liber)
     except Exception:
-        jurnal.eroare(ET, 'plecarea de pe releul de pe receptor')
+        jurnal.eroare(ET, 'plecarea de pe serviciul TV vechi')
     try:
         s.cedeaza_televizorului(text, lambda: _tuner_liber(playref))
     except Exception:
@@ -1358,7 +1364,7 @@ def la_grup(nav, grup, liber, inregistrare=False, *rest):
         if not alternative:
             return
         if not inregistrare:
-            # Navigation alege alternativa inainte sa opreasca serviciul vechi: televizorul inca reda canalul releului
+            # Navigation alege alternativa inainte sa opreasca serviciul vechi: televizorul inca reda acel canal
             s.lasa_releul_vechi(_ref_tv(nav), alternative, liber)
             s.cedeaza_televizorului(alternative, liber)
             return

@@ -130,6 +130,8 @@ E_FARA_SISTEM = -9
 E_OPRIT = -10
 E_TERMEN = -11
 E_MEMORIE = -12
+E_STRUCTURI = -13
+ERORI += ("Discul are structuri incompatibile sau nu poate fi citit. Folosește recuperarea numai pentru citire din Montarea discurilor, pe alt suport.",)
 
 # termenul unei verificari (masurat pe receptorul de probe, 13.11.2026: un FAT32 sanatos de 160 MB in 1 s, unul cu tabela stricata in 9 s, dar
 # unul de 4 GB cu tabela stricata nu se terminase nici dupa 7 minute); un hard disk mare cu ext4 cere cateva minute. Peste termen
@@ -369,6 +371,38 @@ class Unelte(object):
 		except (IOError, OSError):
 			pass
 		return self.iesire(("blkid", "-o", "value", "-s", "TYPE", _cale(self.dev, dispozitiv))).strip()
+
+	def diagnosticDisc(self, disc, oprire=None):
+		return diagnosticDisc(_cale(self.dev, disc), oprire)
+
+
+def _recuperare():
+	try:
+		from Components import HdsRecuperareDisc
+		return HdsRecuperareDisc
+	except ImportError:
+		import importlib.util
+		spec = importlib.util.spec_from_file_location("hds_recuperare_disc", os.path.join(os.path.dirname(__file__), "HdsRecuperareDisc.py"))
+		m = importlib.util.module_from_spec(spec)
+		spec.loader.exec_module(m)
+		return m
+
+
+def diagnosticDisc(cale, oprire=None):
+	# Un dispozitiv absent nu are structuri de diagnosticat. Uneltele de scriere
+	# primesc in continuare calea, care trebuie sa existe la executia lor.
+	if not os.path.exists(cale):
+		return None
+	try:
+		return _recuperare().verificaScriere(cale, oprire)
+	except (OSError, ValueError):
+		return {"suspect": True, "probleme": ["SOURCE_UNREADABLE"], "ext": []}
+
+
+def _structuriSuspecte(u, disc, oprire=None):
+	functie = getattr(u, "diagnosticDisc", None)
+	d = functie(disc, oprire) if functie is not None else diagnosticDisc(_cale(u.dev, disc), oprire)
+	return bool(d and d["suspect"])
 
 
 def _pastreazaCoada(cale, maxim):
@@ -918,7 +952,12 @@ def _monteazaLaLoc(montari, u, scriere=False):
 	bun = True
 	for sursa, loc, tip, optiuni in sorted(montari, key=lambda x: len(x[1])):
 		u.faDosar(loc)
-		if scriere:
+		d = diagnosticDisc(sursa)
+		if d and d["suspect"]:
+			optiuni = ",".join([x for x in optiuni.split(",") if x not in ("ro", "rw")] + ["ro"])
+			if tip in ("ext3", "ext4") and "noload" not in optiuni.split(","):
+				optiuni += ",noload"
+		elif scriere:
 			optiuni = _pentruScriere(optiuni)
 		if u.ruleaza(("mount", "-t", tip, "-o", optiuni, sursa, loc)) != 0:
 			_jurnal("mount %s %s a cazut" % (sursa, loc))
@@ -942,6 +981,8 @@ def formateaza(disc, sistem=EXT4, unelte=None, marime_mb=0, verifica_nume=True):
 	u = _u(unelte)
 	if verifica_nume and not _DISC_RX.match(disc or ""):
 		return E_PARTITIE, ""
+	if _structuriSuspecte(u, disc):
+		return E_STRUCTURI, ""
 	if sistem not in SISTEME:
 		sistem = EXT4
 	bun, demontate = _demonteaza(montariDisc(disc, u), u)
@@ -1037,6 +1078,8 @@ def verifica(disc, unelte=None, verifica_nume=True, termen=None, oprire=None):
 	pana = time.monotonic() + termen if termen else None
 	if verifica_nume and not _DISC_RX.match(disc or ""):
 		return E_FSCK, ""
+	if _structuriSuspecte(u, disc, oprire):
+		return E_STRUCTURI, ""
 	montari = montariDisc(disc, u)
 	de_verificat = _partitiiDeVerificat(disc, u, montari)
 	if not de_verificat:

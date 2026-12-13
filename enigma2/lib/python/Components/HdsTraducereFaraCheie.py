@@ -36,3 +36,18 @@ def _identificator(cale):
     with os.fdopen(fd,'w',encoding='ascii') as f:
         f.write(value+'\n');f.flush();os.fsync(f.fileno())
     return value
+
+
+# Ultima observatie a clientului, numai RAM. Nu activeaza serviciul sau rezervele.
+_stare_lock = threading.Lock()
+_stare = {"stare": "necunoscut", "cod": None, "fel": None}
+
+
+def observa(cod=None, fel=None):
+    with _stare_lock:
+        _stare.update(stare="disponibil" if cod == 200 and not fel else "indisponibil", cod=cod, fel=fel)
+
+
+def stare():
+    with _stare_lock:
+        return dict(_stare)

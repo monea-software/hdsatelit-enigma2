@@ -37,6 +37,7 @@
 #include <vector>
 
 #include <gst/gst.h>
+#include <gio/gio.h>
 #include <lib/service/hdsvorbire.h>
 #include <gst/pbutils/missing-plugins.h>
 #include <sys/stat.h>
@@ -221,6 +222,12 @@ struct eServiceMP3::FirFilm
 	bool sunet_asteapta_alsa = false;
 	bool radio = false;
 	bool prima_pornire = true;
+	bool decodor_recuperabil = false;
+	/* 0: first start, 1: retiring that start, 2: the only retry. Never reset on pause/play. */
+	std::atomic<unsigned> decodor_generatie{0};
+	std::atomic<bool> decodor_terminat{false};
+	std::atomic<bool> decodor_anulat{false};
+	bool reface_decodor = false;
 	unsigned long long egal_pregatire = 0;
 	GstElement *sunet_nou;
 	bool opreste, oprit;
@@ -432,11 +439,162 @@ static gboolean saltaFilm(GstElement *pipeline, gint64 ns, int fel, bool fisier)
 	return bun;
 }
 
+static GQuark generatieDecodorFilm()
+{
+	return g_quark_from_static_string("hds-decodor-generatie");
+}
+
+/* Only the configured hardware sink may ask to reopen its own resources. Names alone
+   also match software sinks. Codec negotiation, HTTP and missing PTS are not this contract. */
+static bool refuzResurseDecodor(GstElement *pipeline, GstObject *source, const GError *err)
+{
+	if (!err || err->domain != GST_RESOURCE_ERROR || !GST_IS_ELEMENT(source) ||
+		(err->code != GST_RESOURCE_ERROR_OPEN_READ_WRITE && err->code != GST_RESOURCE_ERROR_READ &&
+		 err->code != GST_RESOURCE_ERROR_WRITE && err->code != GST_RESOURCE_ERROR_SETTINGS))
+		return false;
+	/* This context is intentionally nonpersistent. Its owner controls licence lifetime;
+   an ordinary IPTV recovery must not restart that separate playback contract. */
+	GstContext *native = gst_element_get_context(pipeline, "hds-native-license");
+	if (native)
+	{
+		gst_context_unref(native);
+		return false;
+	}
+	const char *proprietati[] = { "video-sink", "audio-sink" };
+	const char *fabrici[] = { "dvbvideosink", "dvbaudiosink" };
+	for (unsigned i = 0; i < 2; ++i)
+	{
+		GstElement *sink = NULL;
+		g_object_get(G_OBJECT(pipeline), proprietati[i], &sink, NULL);
+		GstElementFactory *fabrica = sink ? gst_element_get_factory(sink) : NULL;
+		bool acelasi = sink && GST_OBJECT(sink) == source && fabrica &&
+			!strcmp(gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(fabrica)), fabrici[i]);
+		if (sink) gst_object_unref(sink);
+		if (acelasi) return true;
+	}
+	return false;
+}
+
+static bool cereRecuperareDecodorFilm(std::shared_ptr<eServiceMP3::FirFilm> f, GstObject *source,
+	const GError *err, bool ruleaza, bool prerolled)
+{
+	if (!f || !ruleaza || prerolled || !f->decodor_recuperabil || f->decodor_terminat.load() || f->decodor_anulat.load() ||
+		!refuzResurseDecodor(f->pipeline, source, err))
+		return false;
+	std::lock_guard<std::mutex> l(f->lacat);
+	if (f->opreste || f->decodor_anulat.load() || f->decodor_generatie.load() != 0)
+		return false;
+	f->decodor_generatie.store(1);
+	f->reface_decodor = true;
+	f->semnal.notify_all();
+	eWarning("[eServiceMP3] native decoder resource refusal: element=%s domain=RESOURCE code=%d; retry 1/1 queued",
+		G_OBJECT_TYPE_NAME(source), err->code);
+	return true;
+}
+
+static void eticheteazaDecodorFilm(std::shared_ptr<eServiceMP3::FirFilm> f, GstMessage *message)
+{
+	if (!f || !f->decodor_recuperabil) return;
+	/* The sync callback never takes the queue lock: a state transition may call it
+   while another operation owns that lock. The label belongs to the message, not the pump. */
+	unsigned generatie = f->decodor_generatie.load();
+	gst_mini_object_set_qdata(GST_MINI_OBJECT(message), generatieDecodorFilm(),
+		GUINT_TO_POINTER(generatie + 1), NULL);
+	if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_EOS)
+		f->decodor_terminat.store(true);
+}
+
+static bool mesajVechiDecodorFilm(std::shared_ptr<eServiceMP3::FirFilm> f, GstMessage *message)
+{
+	return f && f->decodor_generatie.load() &&
+		GPOINTER_TO_UINT(gst_mini_object_get_qdata(GST_MINI_OBJECT(message), generatieDecodorFilm())) < 3;
+}
+
+/* Called with the queue lock held. NULL stops and closes only this playbin's sinks;
+   their next start recreates native descriptors, preserving sink settings and callbacks.
+   No device is opened or reset behind another owner's back. */
+static bool refaceDecodorFilm(std::shared_ptr<eServiceMP3::FirFilm> f, std::unique_lock<std::mutex> &l)
+{
+	if (!f->reface_decodor)
+		return false;
+	f->reface_decodor = false;
+	if (f->opreste || f->decodor_anulat.load())
+		return true;
+	l.unlock();
+	gchar *uri = NULL;
+	g_object_get(G_OBJECT(f->pipeline), "uri", &uri, NULL);
+	golesteSinkurile(f->pipeline);
+	GstStateChangeReturn rezultat = gst_element_set_state(f->pipeline, GST_STATE_NULL);
+	GstState acum = GST_STATE_VOID_PENDING, tinta = GST_STATE_VOID_PENDING;
+	GstStateChangeReturn verificat = gst_element_get_state(f->pipeline, &acum, &tinta, 0);
+	l.lock();
+	if (f->opreste || f->decodor_anulat.load())
+	{
+		g_free(uri);
+		return true;
+	}
+	bool inchis = rezultat == GST_STATE_CHANGE_SUCCESS && verificat == GST_STATE_CHANGE_SUCCESS &&
+		acum == GST_STATE_NULL && tinta == GST_STATE_VOID_PENDING;
+	/* A successful downward transition has joined the old streaming threads. Bus messages
+   already queued keep their old label, including downstream errors from the first refusal. */
+	f->decodor_generatie.store(2);
+	bool terminat = f->decodor_terminat.load();
+	GstState stare = f->pauza ? GST_STATE_PAUSED : GST_STATE_PLAYING;
+	f->schimba_starea = false;
+	l.unlock();
+	/* GstPipeline flushes its bus on NULL. A failed reset or an EOS must still reach
+   the service; otherwise there is neither a retry nor a terminal notification. */
+	GstBus *bus = gst_element_get_bus(f->pipeline);
+	if (bus)
+	{
+		gst_bus_set_flushing(bus, FALSE);
+		gst_object_unref(bus);
+	}
+	if (terminat)
+		gst_element_post_message(f->pipeline, gst_message_new_eos(GST_OBJECT(f->pipeline)));
+	else if (!inchis || !uri)
+	{
+		eWarning("[eServiceMP3] decoder retry cancelled: NULL result=%d check=%d state=%d pending=%d uri=%d",
+			(int)rezultat, (int)verificat, (int)acum, (int)tinta, uri != NULL);
+		GError *err = g_error_new_literal(GST_RESOURCE_ERROR, GST_RESOURCE_ERROR_FAILED, "decoder resources did not close");
+		gst_element_post_message(f->pipeline, gst_message_new_error(GST_OBJECT(f->pipeline), err, NULL));
+		g_error_free(err);
+	}
+	else
+	{
+		f->salturi_oprite.store(false);
+		/* Reinstall the exact URI. Persistent HTTP headers stay attached. Never log it. */
+		g_object_set(G_OBJECT(f->pipeline), "uri", uri, NULL);
+		l.lock();
+		if (f->opreste || f->decodor_anulat.load())
+		{
+			g_free(uri);
+			return true;
+		}
+		stare = f->pauza ? GST_STATE_PAUSED : GST_STATE_PLAYING;
+		f->schimba_starea = false;
+		l.unlock();
+		GstStateChangeReturn pornit = gst_element_set_state(f->pipeline, stare);
+		eWarning("[eServiceMP3] decoder retry 1/1 after confirmed NULL: target=%d result=%d", (int)stare, (int)pornit);
+		if (pornit == GST_STATE_CHANGE_FAILURE)
+		{
+			GError *err = g_error_new_literal(GST_RESOURCE_ERROR, GST_RESOURCE_ERROR_FAILED, "decoder retry failed");
+			gst_element_post_message(f->pipeline, gst_message_new_error(GST_OBJECT(f->pipeline), err, NULL));
+			g_error_free(err);
+		}
+	}
+	g_free(uri);
+	l.lock();
+	return true;
+}
+
 static void firFilm(std::shared_ptr<eServiceMP3::FirFilm> f)
 {
 	std::unique_lock<std::mutex> l(f->lacat);
 	while (!f->opreste)
 	{
+		if (refaceDecodorFilm(f, l))
+			continue;
 		if (f->schimba_sunetul)
 		{
 			f->reper_ceas = -1;
@@ -1265,6 +1423,9 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 		m_fir->pipeline = GST_ELEMENT(gst_object_ref(m_gst_playbin));
 		m_fir->text_sink = subsink ? GST_ELEMENT(gst_object_ref(subsink)) : NULL;
 		m_fir->radio = m_sourceinfo.is_streaming && m_ref.getData(0) == 2;
+#if HAVE_HISILICON
+		m_fir->decodor_recuperabil = m_sourceinfo.is_streaming && !m_fir->radio && !softwareVideo;
+#endif
 		m_fir->poarta = m_poarta;
 		m_fir->cale = m_ref.path;
 		std::thread(firFilm, m_fir).detach();
@@ -1540,6 +1701,12 @@ void eServiceMP3::startTimeout()
    turns it into the sentence on screen. */
 static std::string hdsDetaliuFlux(const GError *err, const gchar *debug)
 {
+	/* Error domains are stable names, not process-local quark numbers. Only the
+	   missing host/name codes prove this cause; translated text and URLs do not.
+	   The enum constants need no additional GIO symbols at link time. */
+	if (err && ((err->domain == g_quark_try_string("g-resolver-error-quark") && err->code == G_RESOLVER_ERROR_NOT_FOUND) ||
+			(err->domain == g_quark_try_string("g-io-error-quark") && err->code == G_IO_ERROR_HOST_NOT_FOUND)))
+		return "stream-error dns";
 	const char *surse[2] = { debug, err ? err->message : NULL };
 	for (int i = 0; i < 2; i++)
 	{
@@ -1559,16 +1726,32 @@ static std::string hdsDetaliuFlux(const GError *err, const gchar *debug)
 			}
 		}
 	}
-	for (int i = 0; i < 2; i++)
-	{
-		if (!surse[i])
-			continue;
-		std::string s(surse[i]);
-		std::transform(s.begin(), s.end(), s.begin(), ::tolower);
-		if (s.find("resolv") != std::string::npos || s.find("name or service not known") != std::string::npos)
-			return "stream-error dns";
-	}
 	return "stream-error";
+}
+
+static std::string hdsFluxEroareScurta(GstMessage *msg, const GError *err, const gchar *debug)
+{
+#if GST_CHECK_VERSION(1, 10, 0)
+	/* soup's NOT_FOUND also means HTTP 404. Its structured transport status
+	   2/3 (name/proxy name lookup failed) disambiguates it without debug text. */
+	GstObject *source = GST_MESSAGE_SRC(msg);
+	GstElementFactory *factory = GST_IS_ELEMENT(source) ? gst_element_get_factory(GST_ELEMENT(source)) : NULL;
+	if (err && err->domain == GST_RESOURCE_ERROR && factory &&
+			!strcmp(gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(factory)), "souphttpsrc"))
+	{
+		const GstStructure *details = NULL;
+		guint status = 0;
+		gst_message_parse_error_details(msg, &details);
+		if (details && gst_structure_get_uint(details, "http-status-code", &status))
+		{
+			if (status >= 300 && status <= 599)
+				return std::string("stream-error http-") + std::to_string(status);
+			if (err->code == GST_RESOURCE_ERROR_NOT_FOUND && (status == 2 || status == 3))
+				return "stream-error dns";
+		}
+	}
+#endif
+	return hdsDetaliuFlux(err, debug);
 }
 
 /* m_refuz is "lipsa|audio/...|1|": only the sound has no way while a picture plays, the film goes on (the only refusal
@@ -1619,6 +1802,7 @@ void eServiceMP3::sourceTimeout()
 	/* A queued connection timeout can outlive the refusal, stop or first playback. */
 	if (m_state != stRunning || m_prerolled || (!m_refuz.empty() && !refuzNeterminal(m_refuz)))
 		return;
+	if (m_fir) m_fir->decodor_anulat.store(true);
 	eDebug("eServiceMP3::http source timeout! issuing eof...");
 	m_event((iPlayableService*)this, evEOF);
 }
@@ -1630,6 +1814,8 @@ RESULT eServiceMP3::stop()
 
 	if (m_state == stStopped)
 		return -1;
+	/* Cancel recovery as soon as stop/zap arrives, before radio and cue teardown. */
+	if (m_fir) m_fir->decodor_anulat.store(true);
 
 	eDebug("eServiceMP3::stop %s: begin", m_sourceinfo.is_streaming ? "[stream]" : m_ref.path.c_str());
 	if (m_hds_radio)
@@ -3019,6 +3205,8 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 {
 	if (!msg)
 		return;
+	if (mesajVechiDecodorFilm(m_fir, msg))
+		return;
 	gchar *sourceName;
 	GstObject *source;
 	source = GST_MESSAGE_SRC(msg);
@@ -3115,6 +3303,12 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 			gchar *debug = NULL;
 			GError *err = NULL;
 			gst_message_parse_error (msg, &err, &debug);
+			if (cereRecuperareDecodorFilm(m_fir, source, err, m_state == stRunning, m_prerolled))
+			{
+				g_free(debug);
+				g_error_free(err);
+				break;
+			}
 			if (m_sourceinfo.is_streaming)
 			{
 				/* Quark numbers vary between processes. Use the actual bus domain and a standard message;
@@ -3197,7 +3391,7 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 				fel = "format";
 			else if ( err->domain == GST_RESOURCE_ERROR )
 				fel = "fisier";
-			std::string detaliu_flux = m_sourceinfo.is_streaming ? hdsDetaliuFlux(err, debug) : std::string();
+			std::string detaliu_flux = m_sourceinfo.is_streaming ? hdsFluxEroareScurta(msg, err, debug) : std::string();
 			g_free (debug);
 			bool primul = m_refuz.empty() || refuzNeterminal(m_refuz);
 			refuza(fel, m_capuri_lipsa.empty() ? lipsa : m_capuri_lipsa,
@@ -3592,6 +3786,7 @@ GstBusSyncReply eServiceMP3::gstBusSyncHandler(GstBus *bus, GstMessage *message,
 	std::lock_guard<std::mutex> l(poarta->lacat);
 	if (poarta->serviciu)
 	{
+		eticheteazaDecodorFilm(poarta->serviciu->m_fir, message);
 		/* A demuxer that found its index broken (qtdemux: "This file is corrupt") must get no
 		   more jumps: each one reads the broken sample table again (dm920, 0.7.9). Do not wait
 		   for the main loop: fast winding can already have a jump queued on the film thread.

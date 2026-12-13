@@ -62,6 +62,8 @@ class PictureInPicture(Screen):
 		return (self.instance.size().width(), self.instance.size().height())
 
 	def playService(self, service):
+		if getattr(getattr(self.session, "nav", None), "hdsKodiCedeaza", False) is True:
+			return False
 		if service and (service.flags & eServiceReference.isGroup):
 			ref = getBestPlayableServiceReference(service, eServiceReference())
 		else:

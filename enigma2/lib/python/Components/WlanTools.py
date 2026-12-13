@@ -174,7 +174,8 @@ def parseStatus(text):
 	for line in text.splitlines():
 		key, sep, value = line.partition("=")
 		if sep:
-			status[key.strip()] = value.strip()
+			key = key.strip()
+			status[key] = value if key == "ssid" else value.strip()
 	return status
 
 
@@ -246,11 +247,11 @@ def wpa2Fallback(text, ssid):
 	for saved_ssid, block in parseConf(text)[1]:
 		if saved_ssid != ssid:
 			continue
-		values = dict(line.strip().split("=", 1) for line in block.splitlines() if "=" in line)
+		values = dict(line.strip().split("=", 1) for line in block.rstrip("\n").split("\n") if "=" in line)
 		methods = values.get("key_mgmt", "").split()
 		if "SAE" not in methods or "WPA-PSK" not in methods or not values.get("psk"):
 			return None
-		lines = [line for line in block.splitlines()
+		lines = [line for line in block.rstrip("\n").split("\n")
 			if line.strip().split("=", 1)[0] not in ("key_mgmt", "sae_password", "proto", "ieee80211w")]
 		lines[-1:-1] = ["\tkey_mgmt=WPA-PSK", "\tproto=RSN", "\tieee80211w=1"]
 		return updateConf(text, ssid, "\n".join(lines) + "\n")
@@ -260,7 +261,7 @@ def wpa2Fallback(text, ssid):
 def ssidFromConfValue(value):
 	value = value.strip()
 	if len(value) >= 2 and value[0] == "\"" and value[-1] == "\"":
-		return value[1:-1].encode("utf-8")
+		return value[1:-1].encode("utf-8", "surrogateescape")
 	if value.startswith("P\"") and value.endswith("\""):
 		return decodeSsid(value[2:-1])
 	try:
@@ -275,7 +276,7 @@ def parseConf(text):
 	blocks = []
 	current = None
 	ssid = None
-	for line in text.splitlines():
+	for line in text.split("\n"):
 		stripped = line.strip()
 		if current is None:
 			if stripped.startswith("network={"):
@@ -340,6 +341,30 @@ def updateConf(text, ssid, block, country=None):
 	return "\n".join(header) + "\n\n" + "\n".join(b for s, b in blocks)
 
 
+def connectionConf(text, ssid):
+	"""Temporary association config; keep every saved profile, only the requested one enabled.
+	The caller persists the original enabled states after success, without reconfiguring the live selection."""
+	header, blocks = parseConf(text)
+	if sum(saved == ssid for saved, block in blocks) != 1:
+		raise ValueError("Numele rețelei Wi-Fi trebuie să aibă între 1 și 32 de octeți.")
+	staged = []
+	for saved, block in blocks:
+		lines = [line for line in block.rstrip("\n").split("\n") if line.strip().partition("=")[0].strip() != "disabled"]
+		lines.insert(-1, "\tdisabled=%d" % (saved != ssid))
+		staged.append("\n".join(lines) + "\n")
+	return "\n".join(header) + "\n\n" + "\n".join(staged)
+
+
+def networkIds(text, ssid):
+	"""Exact SSID bytes -> ids in LIST_NETWORKS (tab-separated, escaped SSIDs)."""
+	ids = []
+	for line in text.splitlines():
+		fields = line.split("\t")
+		if len(fields) == 4 and fields[0].isascii() and fields[0].isdigit() and decodeSsid(fields[1]) == ssid:
+			ids.append(fields[0])
+	return ids
+
+
 def removeNetwork(text, ssid):
 	header, blocks = parseConf(text)
 	return "\n".join(header) + "\n\n" + "\n".join(b for s, b in blocks if s != ssid and not isWildcardBlock(s, b))
@@ -353,7 +378,7 @@ def writeConfAtomic(path, text):
 		try:
 			if hasattr(os, "fchmod"):
 				os.fchmod(fd, 0o600)
-			data = text.encode("utf-8")
+			data = text.encode("utf-8", "surrogateescape")
 			while data:
 				written = os.write(fd, data)
 				if written <= 0:

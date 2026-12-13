@@ -1,11 +1,11 @@
-# HD Satelit 0.8.0 beta, Actualizarea 6
+# HD Satelit 0.8.1 beta pentru Amiko Viper 4K V20
 
-Sursa imaginii Enigma2 HD Satelit 0.8.0 (beta) pentru cele 25 de modele acoperite de Actualizarea 6, făcută de Monea
+Sursa imaginii Enigma2 HD Satelit 0.8.1 (beta) pentru receptorul de satelit Amiko Viper 4K V20, făcută de Monea
 Software pentru HD Satelit. Interfața e enigma2 pe Python 3, cu skinul HDSatelit și interfața web proprie.
 
 Imaginea gata construită și pașii de instalare de pe stick: https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
 
-[English below](#hd-satelit-080-beta-update-6)
+[English below](#hd-satelit-081-beta-for-the-amiko-viper-4k-v20)
 
 ## Ce e în depozit
 
@@ -15,8 +15,8 @@ Imaginea gata construită și pașii de instalare de pe stick: https://stb.hdsat
 | `meta-local/` | stratul OpenEmbedded HD Satelit: distribuția `hdsatelit`, imaginea `hdsatelit-image` și celelalte rețete |
 | `skin/usr/` | skinul HDSatelit (rețeta `hdsatelit-skin`) |
 
-Sunt fișierele din care s-a construit versiunea 0.8.0. Arborele git al dosarului `enigma2/` este
-`782d1a1ea1cb1f6884c6074b72e6aafd1589095b`, același cu cel construit (`git rev-parse HEAD:enigma2`). Aceasta este revizia sursei pentru Actualizarea 6 a versiunii 0.8.0, etichetată `v0.8.0-s4b`. Etichetele anterioare păstrează sursele versiunilor publicate. Stratul reunește rețetele finale pentru cele 25 de modele; comenzile de mai jos folosesc V20 ca exemplu.
+Sunt fișierele din care s-a construit versiunea 0.8.1. Arborele git al dosarului `enigma2/` este
+`0381b9e4b468afd96ca9b39f9e1a18704d8957e1`, același cu cel construit (`git rev-parse HEAD:enigma2`). Depozitul are câte un comit pe versiune.
 
 ## Construirea
 
@@ -71,7 +71,7 @@ navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-06 04:45:28 +0200" git commit -m "HD Satelit 0.8.0"
+   GIT_COMMITTER_DATE="2026-12-12 06:25:57 +0200" git commit -m "HD Satelit 0.8.1"
    ```
 
    `-f` adaugă și fișierele pe care `.gitignore` din cod le-ar sări; `git config` e numai pentru `git commit` pe un
@@ -86,7 +86,7 @@ navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
    bitbake hdsatelit-image
    ```
 
-   Rezultatul: `tmp/deploy/images/u57/hdsatelit-0.8.0-viper4kv20-<data>_mmc.zip`.
+   Rezultatul: `tmp/deploy/images/u57/hdsatelit-0.8.1-viper4kv20-<data>_mmc.zip`.
 
 Componentele fabricantului receptorului (driverele și bibliotecile Dinobot) sunt arhive binare închise. Le descarcă
 rețetele OE-Alliance la construire; nu sunt în acest depozit.
@@ -107,8 +107,8 @@ permite licența originală a acelei versiuni. Detalii în [enigma2/LICENSE](eni
 
 Fiecare rețetă din `meta-local/` are licența scrisă în ea (`LICENSE = ...`); programele altora aduse de rețete au
 licența lor.
-Componentele HD Satelit `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-skin` și `hdsatelit-watchdog` sunt publicate sub licența GPLv2, ca restul imaginii (hotărârea din
-23.10.2026). În rețetele versiunii 0.8.0 scrie încă `LICENSE = "CLOSED"`; se corectează în versiunea următoare.
+Componentele HD Satelit `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin` și `hdsatelit-watchdog` sunt publicate sub licența GPLv2, ca restul imaginii (hotărârea din
+23.10.2026). În rețetele versiunii 0.8.1 scrie încă `LICENSE = "CLOSED"`; se corectează în versiunea următoare.
 Tot așa, nota din [enigma2/README.md](enigma2/README.md) după care skinul HDSatelit e „declarat deocamdată închis” nu
 mai e valabilă: skinul, din `skin/` și din `enigma2/HDSatelit/`, e sub GPLv2.
 
@@ -121,9 +121,9 @@ contact@hdsatelit.com
 
 ---
 
-# HD Satelit 0.8.0 beta, Update 6
+# HD Satelit 0.8.1 beta for the Amiko Viper 4K V20
 
-Source code of the HD Satelit Enigma2 image 0.8.0 (beta) for the 25 receiver models covered by Update 6, made by
+Source code of the HD Satelit Enigma2 image 0.8.1 (beta) for the Amiko Viper 4K V20 satellite receiver, made by
 Monea Software for HD Satelit. The user interface is enigma2 on Python 3, with the HDSatelit skin and its own web
 interface.
 
@@ -138,8 +138,8 @@ https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 
-These are the files version 0.8.0 was built from. The git tree of the `enigma2/` folder is `782d1a1ea1cb1f6884c6074b72e6aafd1589095b`,
-the same as the one that was built (`git rev-parse HEAD:enigma2`). This is the source revision for Update 6 of version 0.8.0, tagged `v0.8.0-s4b`. Previous tags preserve the sources of published versions. The layer combines the final recipes for all 25 models; the commands below use V20 as an example.
+These are the files version 0.8.1 was built from. The git tree of the `enigma2/` folder is `0381b9e4b468afd96ca9b39f9e1a18704d8957e1`,
+the same as the one that was built (`git rev-parse HEAD:enigma2`). The repository has one commit per version.
 
 ## Building
 
@@ -195,7 +195,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-06 04:45:28 +0200" git commit -m "HD Satelit 0.8.0"
+   GIT_COMMITTER_DATE="2026-12-12 06:25:57 +0200" git commit -m "HD Satelit 0.8.1"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`
@@ -210,7 +210,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    bitbake hdsatelit-image
    ```
 
-   The result: `tmp/deploy/images/u57/hdsatelit-0.8.0-viper4kv20-<date>_mmc.zip`.
+   The result: `tmp/deploy/images/u57/hdsatelit-0.8.1-viper4kv20-<date>_mmc.zip`.
 
 The receiver manufacturer's components (the Dinobot drivers and libraries) are closed binary archives. The OE-Alliance
 recipes download them during the build; they are not in this repository.
@@ -231,8 +231,8 @@ the authors in [enigma2/AUTHORS](enigma2/AUTHORS) and [enigma2/CREDITS](enigma2/
 
 Each recipe in `meta-local/` states its license (`LICENSE = ...`); the third-party programs brought in by the recipes
 keep their own licenses.
-The HD Satelit components `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-skin` and `hdsatelit-watchdog` are published under the GPLv2 license, like the rest of the image
-(decision of 23.10.2026). The recipes of version 0.8.0 still say `LICENSE = "CLOSED"`; this is corrected in the
+The HD Satelit components `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin` and `hdsatelit-watchdog` are published under the GPLv2 license, like the rest of the image
+(decision of 23.10.2026). The recipes of version 0.8.1 still say `LICENSE = "CLOSED"`; this is corrected in the
 next version. Likewise, the note in [enigma2/README.md](enigma2/README.md) that the HDSatelit skin is "declared closed
 for now" no longer applies: the skin, in `skin/` and in `enigma2/HDSatelit/`, is under the GPLv2.
 
@@ -243,21 +243,50 @@ with Dream Multimedia or with the receiver manufacturer.
 
 contact@hdsatelit.com
 
-
-## Completarea sursei / Source completion
-
-`v0.8.0-s4b` completează `v0.8.0-s4`, care rămâne neschimbată. Tabelul arată hash-urile de arbore Git ale noii etichete.
-`v0.8.0-s4b` completes `v0.8.0-s4`, which remains unchanged. The table shows Git tree hashes of the new tag.
-
-Fișierul `po/enigma2.pot` este restaurat octet cu octet din sursa originală de referință.
-`po/enigma2.pot` is restored byte for byte from the original reference source.
-
 <!-- HDS-MODELE:inceput -->
 
 ## Modele si variante publicate / Published models and variants
 
 | Cheie / Key | Masina / Machine | Eticheta / Tag | Imagine / Image | Strat / Layer |
 |---|---|---|---|---|
+| `ax51` | `ax51` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `dagsmv200` | `dagsmv200` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `dm520` | `dm520` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `dm900` | `dm900` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `dm920` | `dm920` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `gbquad4kpro` | `gbquad4kpro` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `gbtrio4k` | `gbtrio4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `gbx34k` | `gbx34k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `gi11000` | `gi11000` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `mutant51` | `mutant51` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `protek4kx2` | `protek4kx2` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `pulse4k` | `pulse4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `pulse4kmini` | `pulse4kmini` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `sf8008m` | `sf8008m` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `ustym4kpro` | `ustym4kpro` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `viper4k` | `viper4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `viper4kv20` | `viper4kv20` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `viper4kv30` | `viper4kv30` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `viper4kv40` | `viper4kv40` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuduo2` | `vuduo2` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuduo4k` | `vuduo4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuduo4klite` | `vuduo4klite` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuduo4kse` | `vuduo4kse` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vusolo` | `vusolo` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vusolo2` | `vusolo2` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vusolo4k` | `vusolo4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vusolose` | `vusolose` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuultimo4k` | `vuultimo4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuuno4k` | `vuuno4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuuno4kse` | `vuuno4kse` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuzero4k` | `vuzero4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `zgemmah17combo` | `zgemmah17combo` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `zgemmah7` | `zgemmah7` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `zgemmah82hplus` | `zgemmah82hplus` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `zgemmah8se` | `zgemmah8se` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `zgemmah92hse` | `zgemmah92hse` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `zgemmah9combo` | `zgemmah9combo` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `zgemmah9twinse` | `zgemmah9twinse` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 
 <!-- HDS-MODELE:sfarsit -->
 
@@ -267,9 +296,9 @@ Fișierul `po/enigma2.pot` este restaurat octet cu octet din sursa originală de
 
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
-| `enigma2` | `782d1a1ea1cb1f6884c6074b72e6aafd1589095b` |
-| `meta-local` | `b7a37ef5b22be1c4ba548e090e683619e36f17b5` |
-| `skin/usr` | `21a96348fb15f73f17323fa3f8ba2631f5933d99` |
+| `enigma2` | `0381b9e4b468afd96ca9b39f9e1a18704d8957e1` |
+| `meta-local` | `fffe26b4d2277bf42a14bf9ec45da9fdf9ba474e` |
+| `skin/usr` | `abcf89438625fd44d947bd112175365242c6dba0` |
 
 `git rev-parse HEAD:enigma2`
 

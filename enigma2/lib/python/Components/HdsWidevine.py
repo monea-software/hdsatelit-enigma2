@@ -56,6 +56,7 @@ TEXT_INCEPE = N_("Modulul Widevine se descarcă de la Google. Durează câteva m
 TEXT_GATA = N_("Modulul Widevine e instalat (versiunea %s).")
 TEXT_EROARE = N_("Modulul Widevine nu s-a putut instala: %s")
 TEXT_OCUPAT = N_("Modulul Widevine se descarcă deja.")
+TEXT_TIMP = N_("Descărcarea continuă. Mai sunt aproximativ %d minute.")
 TEXT_TITLU = N_("Licența Google pentru modulul Widevine")
 TEXT_ACCEPT = N_("Accept")
 TEXT_NU_ACCEPT = N_("Nu accept")
@@ -142,6 +143,13 @@ def citesteRand(rand):
 			pass
 	elif rand.startswith("STARE "):
 		_stare["mesaj"] = rand[6:]
+	elif rand.startswith("RAMAS "):
+		try:
+			secunde = max(0, int(rand[6:]))
+			_stare["ramas_secunde"] = secunde
+			_stare["mesaj"] = _tr()(TEXT_TIMP) % max(1, (secunde + 59) // 60)
+		except ValueError:
+			pass
 	elif rand.startswith("GATA"):
 		return ("gata", rand[4:].strip())
 	elif rand.startswith("EROARE "):
@@ -216,7 +224,7 @@ def pornesteDescarcarea(accept, gata=None, dosar=None):
 	from enigma import eConsoleAppContainer
 	c = eConsoleAppContainer()
 	_lucru.update(c=c, rest=b"", gata=gata, versiune="", eroare=None)
-	_stare.update(faza="lucreaza", procent=0, mesaj=tr(TEXT_INCEPE))
+	_stare.update(faza="lucreaza", procent=0, mesaj=tr(TEXT_INCEPE), ramas_secunde=None)
 	c.dataAvail.append(_date)
 	c.appClosed.append(_sfarsit)
 	if c.execute(*argumente(dosar)):

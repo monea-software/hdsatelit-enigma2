@@ -34,6 +34,7 @@ import threading
 import time
 import unicodedata
 
+from . import film as FILM
 from . import identificare as ID
 
 
@@ -208,6 +209,8 @@ class FilmTv(object):
 		self.eveniment = eveniment    # {"titlu", "scurt", "extins", "inceput", "durata", "creata", "canal"}
 		self.info = ID.dinEveniment(eveniment.get("titlu"), eveniment.get("scurt"), eveniment.get("extins"),
 			eveniment.get("inceput"), eveniment.get("durata"))
+		self.info["sezon"] = eveniment.get("sezon")     # numai la filmele IPTV (S01E02 din numele serviciului)
+		self.info["episod"] = eveniment.get("episod")
 		self.lacat = threading.Lock()
 		self.identificare = {"stare": "nepornita", "candidati": [], "mesaj": u""}
 		self.ales = None              # candidatul ales (dict din identificare) sau None
@@ -219,6 +222,12 @@ class FilmTv(object):
 		self.lucreaza = False
 
 	def pentruCautare(self):
+		rez = self._pentruCautare()
+		if self.info.get("sezon") is not None:        # numai la episoadele de serial (filme IPTV)
+			rez.update({"sezon": self.info.get("sezon"), "episod": self.info.get("episod"), "serial": True})
+		return rez
+
+	def _pentruCautare(self):
 		"""Filmul pentru lucru.cauta: {"titlu", "an", "imdb", "tmdb"}."""
 		with self.lacat:
 			a = self.ales
@@ -259,7 +268,10 @@ def identificaPeFir(f, limbi=None, wd=None, gata=None):
 
 	def lucru():
 		try:
-			if not info.get("titlu") and not info.get("original"):
+			if info.get("sezon") is not None and info.get("titlu"):
+				# episod de serial (S01E02 din nume): se cauta serialul in Wikidata (ID-ul serialului), nu un film
+				rez = ID.identificaSerial(info, limbi, wd)
+			elif not info.get("titlu") and not info.get("original"):
 				rez = {"stare": "niciunul", "candidati": [], "mesaj": _t("Emisiunea de acum nu are titlu în ghid. Scrie titlul.")}
 			else:
 				rez = ID.identifica(info, limbi, wd)
@@ -469,6 +481,78 @@ def peServiciuDvb():
 	return felServiciu(service, ref)[0] is not None
 
 
+# ------------------------------------------------------------------ filme IPTV (flux http fara ghid)
+# Un film din lista IPTV (Stalker, Xtream) e un flux http: serviciul il numara drept "canal", dar nu are ghid, deci titlul
+# lipsea si omul era intrebat de fiecare data. Numele serviciului (numele filmului din lista IPTV) devine titlu, curatat
+# ca numele unui fisier (film.informatii: titlul, anul, S01E02), dar numai cand fluxul pare film VOD si nu canal live.
+# Semne de film (cel putin unul; „/live/” in cale il exclude): calea are /movie/, /movies/, /series/ sau /vod/ (Xtream),
+# numele are an in paranteza sau S01E02 / 1x02, sau serviciul raporteaza durata (>= 5 minute: un VOD are lungime, un
+# canal live de obicei nu). Fara semn, ramane cererea „scrie titlul”.
+
+DURATA_MIN_VOD_S = 300
+_CALE_VOD = ("/movie/", "/movies/", "/series/", "/vod/")
+_PREFIX_NUME = re.compile(r"(?i)^\s*(?:\|[A-Za-z0-9+]{1,6}\|\s*|\[[^\]]{1,10}\]\s*|\([^)]{1,6}\)\s*|"
+	r"(?:RO|EN|US|UK|DE|FR|IT|ES|HU|PL|TR|NL|PT|RU|GR|BG|AR|SE|NO|DK|FI|CZ|SK|RS|HR|AL|IN|MULTI|4K|UHD|FHD|HD|SD|VOD|"
+	r"MOVIE|MOVIES|FILM|FILME|SERIES|SERIAL|SERIALE|NETFLIX|HBO|AMAZON|DISNEY\+?)\s*[:|\-\u2013]+\s+|"
+	r"(?:RO|EN|US|UK|DE|FR|IT|ES|HU|PL|TR|NL|PT|RU|GR|BG|AR|MULTI|4K|UHD|FHD|VOD)\s*[:|]\s*)")
+_AN_SAU_EPISOD = re.compile(r"\((19[2-9]\d|20[0-4]\d)\)|(?i:\bS\d{1,2}[ ._-]?E\d{1,3}\b)|\b\d{1,2}x\d{2,3}\b")
+
+
+def curataNumeIptv(nume):
+	"""Numele din lista IPTV fara prefixele de tara si calitate („RO: ”, „|RO| ”, „[4K] ”, „VOD - ”)."""
+	t = u"%s" % (nume or u"")
+	for _ in range(6):
+		nou = _PREFIX_NUME.sub(u"", t, count=1)
+		if nou == t:
+			break
+		t = nou
+	return t.strip()
+
+
+def semnFilmIptv(nume, cale, lungime_s=0):
+	"""Semnul care arata ca fluxul http e un film VOD, nu un canal live: "cale", "nume", "durata" sau None."""
+	c = (cale or u"").lower()
+	if "/live/" in c:
+		return None
+	if any(s in c for s in _CALE_VOD):
+		return "cale"
+	if _AN_SAU_EPISOD.search(u"%s" % (nume or u"")):
+		return "nume"
+	try:
+		if lungime_s and float(lungime_s) >= DURATA_MIN_VOD_S:
+			return "durata"
+	except (TypeError, ValueError):
+		pass
+	return None
+
+
+def titluIptv(nume, cale, lungime_s=0):
+	"""Pentru un flux http fara ghid: {"titlu", "an", "sezon", "episod", "semn"} din numele serviciului, sau None cand
+	fluxul nu pare film sau dupa curatare nu ramane niciun titlu."""
+	if not (cale or u"").lower().startswith("http"):
+		return None
+	semn = semnFilmIptv(nume, cale, lungime_s)
+	if semn is None:
+		return None
+	curat = curataNumeIptv(nume).replace(u"/", u" ")
+	if not curat:
+		return None
+	i = FILM.informatii(curat + u".iptv")        # ".iptv": numele nu pierde o bucata dupa un punct din titlu
+	titlu = (i.get("titlu") or u"").strip()
+	if not titlu or not re.search(r"\w", titlu):
+		return None
+	return {"titlu": titlu, "an": i.get("an") or u"", "sezon": i.get("sezon"), "episod": i.get("episod"), "semn": semn}
+
+
+def _lungimeS(service):
+	try:
+		r = service.seek().getLength()
+		if r and r[0] == 0 and r[1] > 0:
+			return int(r[1] // 90000)
+	except Exception:
+		pass
+	return 0
+
 def _eveniment(service, ref, fel, cale):
 	ev = None
 	creata = 0
@@ -495,6 +579,17 @@ def _eveniment(service, ref, fel, cale):
 			pass
 	if not d["titlu"] and fel == "inregistrare":
 		d["titlu"] = d["canal"] or os.path.splitext(os.path.basename(cale))[0]
+	elif not d["titlu"] and fel == "canal":
+		# film IPTV (flux http fara ghid): titlul vine din numele serviciului; ghidul are intaietate, iar un canal live
+		# fara semn de film ramane fara titlu (omul il scrie)
+		try:
+			cale_http = ref.getPath() or u""
+		except Exception:
+			cale_http = u""
+		t = titluIptv(d["canal"], cale_http, _lungimeS(service))
+		if t:
+			d.update({"titlu": u"%s (%s)" % (t["titlu"], t["an"]) if t["an"] else t["titlu"], "sezon": t["sezon"],
+				"episod": t["episod"], "iptv": t["semn"]})
 	return d
 
 

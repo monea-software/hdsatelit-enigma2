@@ -208,3 +208,46 @@
         };
     }
 }());
+/* YSN0812A (AS735, Novaler 4K PRO 0.8.0; AS521, Novaler 4K): YouTube pentru televizor din meniul Aplicatii avea imagine
+ * fara sunet. Pagina cere sunetul opus; opus se decodeaza in procesor si pleaca placii ca PCM (AUDIOTYPE_RAW), iar
+ * serverul media al placilor Novaler (/dev/exe, ca pe ZGEMMA H8, unde PCM-ul la placa e masurat mut) n-are drum pentru PCM.
+ * Numai pe paginile YouTube sunetul opus si vorbis (si audio/webm, care le poarta numai pe ele) si AAC HE (mp4a.40.5,
+ * mp4a.40.29: sink-ul placii ia numai AAC LC, altfel tot PCM ar iesi) e refuzat in MediaSource.isTypeSupported,
+ * canPlayType si mediaCapabilities.decodingInfo, deci pagina cere AAC LC (mp4a.40.2), pe care il decodeaza placa, ca la
+ * YouTube-ul nativ. Nu depinde de lista lansatorului (window.hdsCodecuriFaraPlaca): enigma2 de pe Novaler si de pe alfe
+ * nu o pune. Blocul sta la coada fisierului, deci e invelisul exterior peste cele de mai sus. */
+(function () {
+    "use strict";
+    var loc = window.location;
+    if (!loc || !/(^|\.)youtube(-nocookie)?\.com$/i.test(loc.hostname || "")) return;
+    function rau(tip) {
+        var text = String(tip || "");
+        return /opus|vorbis|mp4a\.40\.(5|29)(?![0-9])/i.test(text) || /^\s*audio\/webm\s*(;|$)/i.test(text);
+    }
+    ["MediaSource", "WebKitMediaSource", "ManagedMediaSource"].forEach(function (nume) {
+        var MS = window[nume];
+        if (!MS || typeof MS.isTypeSupported !== "function") return;
+        var original = MS.isTypeSupported;
+        try {
+            Object.defineProperty(MS, "isTypeSupported", { configurable: true, writable: true, value: function (tip) {
+                return rau(tip) ? false : original.apply(this, arguments);
+            } });
+        } catch (error) { /* ramane cel original */ }
+    });
+    var Media = window.HTMLMediaElement;
+    if (Media && Media.prototype && typeof Media.prototype.canPlayType === "function") {
+        var poate = Media.prototype.canPlayType;
+        Media.prototype.canPlayType = function (tip) {
+            return rau(tip) ? "" : poate.apply(this, arguments);
+        };
+    }
+    var capabilitati = window.navigator && window.navigator.mediaCapabilities;
+    if (capabilitati && typeof capabilitati.decodingInfo === "function") {
+        var info = capabilitati.decodingInfo;
+        capabilitati.decodingInfo = function (cfg) {
+            if (rau(cfg && cfg.audio && cfg.audio.contentType) || rau(cfg && cfg.video && cfg.video.contentType))
+                return Promise.resolve({ supported: false, smooth: false, powerEfficient: false, configuration: cfg });
+            return info.apply(this, arguments);
+        };
+    }
+}());

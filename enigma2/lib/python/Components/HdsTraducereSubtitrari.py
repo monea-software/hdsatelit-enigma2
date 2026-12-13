@@ -276,6 +276,16 @@ MAX_CHEIE = 512
 # cel din fabrica
 SERVICII = ("azure", "gemini", "libre", "openai", "deepl", "groq", "cloudflare", "google", "propriu")
 SERVICIU_IMPLICIT = SERVICII[0]
+# SUB0512A (05.12.2026): „Pe receptor” = traducerea fara internet (Components/HdsTraducereLocala, procesul hds-traducator,
+# modelele OPUS-MT din feed), la coada listei (nimic nu se muta) si NUMAI pe receptoarele unde tine pasul (ARM cu NEON,
+# 4 nuclee; masurat: SF8008 ~2,2 s pe rand, ZGEMMA H8.2H Plus 60-200 s): in rest optiunea nu exista deloc.
+try:
+	from Components import HdsTraducereLocala as _Local
+except ImportError:
+	_Local = None
+SERVICIU_LOCAL = "receptor"
+if _Local is not None and _Local.potrivit():
+	SERVICII = SERVICII + (SERVICIU_LOCAL,)
 # rezervele din fabrica: lantul Azure -> Gemini -> serverul din casa (cele fara campurile complete se sar)
 REZERVE_IMPLICITE = "gemini,libre,openai"
 # ce cere fiecare serviciu: campurile obligatorii (cheie, regiune, adresa, model); la propriu ceLipseste spune si
@@ -290,6 +300,7 @@ CERE = {
 	"groq": ("cheie", "model"),
 	"cloudflare": ("cheie", "cont", "model"),
 	"propriu": ("adresa",),
+	SERVICIU_LOCAL: (),
 }
 MAX_CORP_PROPRIU = 1000       # corpul-sablon al adresei proprii (semne)
 MAX_CALE = 300
@@ -357,25 +368,20 @@ ETICHETE = {
 	"cloudflare": N_("Gratuit; ajunge pentru câteva filme pe zi"),
 	"google": u"",
 	"propriu": u"",
+	"receptor": N_("Fără internet și fără cheie; acum pentru subtitrări în engleză"),
 }
+if SERVICIU_LOCAL not in SERVICII:
+	ETICHETE.pop(SERVICIU_LOCAL)
 
 
 # ------------------------------------------------------------------ limbile
 
 # limbile tinta: codul ISO 639-1 si numele englezesc (msgid deja tradus in po pentru limbile meniului; celelalte sunt
 # texte noi); numele englezesc merge si in cererea catre modelele de limbaj
-LIMBI_TINTA = (
-	("ro", N_("Romanian")), ("en", N_("English")), ("de", N_("German")), ("fr", N_("French")),
-	("it", N_("Italian")), ("es", N_("Spanish")), ("pt", N_("Portuguese")), ("hu", N_("Hungarian")),
-	("cs", N_("Czech")), ("pl", N_("Polish")), ("nl", N_("Dutch")), ("ru", N_("Russian")), ("tr", N_("Turkish")),
-	("bg", N_("Bulgarian")), ("sr", N_("Serbian")), ("hr", N_("Croatian")), ("sl", N_("Slovenian")),
-	("sk", N_("Slovakian")), ("uk", N_("Ukrainian")), ("el", N_("Greek")), ("sq", N_("Albanian")),
-	("mk", N_("Macedonian")), ("sv", N_("Swedish")), ("no", N_("Norwegian")), ("da", N_("Danish")),
-	("fi", N_("Finnish")), ("et", N_("Estonian")), ("lv", N_("Latvian")), ("lt", N_("Lithuanian")),
-	("is", N_("Icelandic")), ("ca", N_("Catalan")), ("ar", N_("Arabic")), ("he", N_("Hebrew")),
-	("fa", N_("Persian")), ("hi", N_("Hindi")), ("zh", N_("Chinese")), ("ja", N_("Japanese")),
-	("ko", N_("Korean")), ("vi", N_("Vietnamese")), ("id", N_("Indonesian")), ("th", N_("Thai")),
-)
+try:
+	from Components.HdsLimbiTraducere import LIMBI_TINTA
+except ImportError:
+	from HdsLimbiTraducere import LIMBI_TINTA
 NUME_ENGLEZ = dict(LIMBI_TINTA)
 
 # codurile de 3 litere ale pistelor (ISO 639-2 T si B) -> 639-1
@@ -486,6 +492,8 @@ def initConfig():
 	s.teletext_mod = ConfigSelection(default="pagina", choices=[("pagina", _t(N_("În pagină"))),
 		("panou", _t(N_("Într-un panou")))])
 	s.hbbtv = ConfigYesNo(default=False)
+	# SUB0512A: rezultatul probei de viteza a traducerii pe receptor („semn=secunde”, Components/HdsTraducereLocala)
+	s.local_proba = ConfigText(default="", fixed_size=False)
 	# numele din alegerea Serviciul cu unde lucreaza fiecare (puse din nou la schimbarea adreselor si la ecran)
 	puneEticheteleServiciilor(s)
 	if s.serviciu.saved_value is None:
@@ -622,7 +630,23 @@ def punePrincipal(serviciu, s=None):
 		numeServiciu(vechi))
 
 
-def numeServiciu(serviciu, traducere=True):
+def numeServiciu(serviciu, traducere=True, adresa=None):
+	if serviciu == "grok":
+		return "Grok (xAI)"
+	if serviciu == "openai":
+		if adresa is None:
+			try:
+				from Components.config import config
+				adresa = config.hds_traducere.adresa_openai.value
+			except (ImportError, AttributeError, KeyError):
+				adresa = ""
+		from urllib.parse import urlsplit
+		try:
+			u = urlsplit(adresa or "")
+			if u.scheme == "https" and u.hostname == "api.x.ai" and not u.username and not u.password and u.port in (None, 443):
+				return "Grok (xAI)"
+		except ValueError:
+			pass
 	nume = {
 		"azure": "Azure Translator",
 		"google": "Google Cloud Translation",
@@ -634,20 +658,25 @@ def numeServiciu(serviciu, traducere=True):
 		"cloudflare": "Cloudflare Workers",
 		"openai": N_("Server compatibil OpenAI (de ex. Ollama)"),
 		"propriu": N_("Adresă proprie"),
+		"receptor": N_("Pe receptor"),
 	}.get(serviciu, serviciu)
-	return _t(nume) if traducere and serviciu in ("openai", "propriu") else nume
+	return _t(nume) if traducere and serviciu in ("openai", "propriu", "receptor") else nume
 
 
 # UNDE LUCREAZA fiecare serviciu, in paranteza dupa nume in toate listele (televizor, web, configurarea pas cu pas):
 # Azure, Gemini, DeepL, Google Cloud mereu pe internet; LibreTranslate, compatibil OpenAI si adresa proprie dupa
 # adresa pusa: in reteaua de acasa (aceeasi regula ca la http://, adresaInCasa; si adresa receptorului insusi) =
 # local, altfel pe internet; fara adresa inca, amandoua
-LOC_INTERNET, LOC_CASA, LOC_NESTIUT = "internet", "local", ""
-ETICHETE_LOC = {LOC_INTERNET: N_("pe internet"), LOC_CASA: N_("local"), LOC_NESTIUT: N_("local sau pe internet")}
+LOC_INTERNET, LOC_CASA, LOC_NESTIUT, LOC_RECEPTOR = "internet", "local", "", "receptor"
+ETICHETE_LOC = {LOC_INTERNET: N_("pe internet"), LOC_CASA: N_("local"), LOC_NESTIUT: N_("local sau pe internet"),
+	LOC_RECEPTOR: N_("fără internet")}
 
 
 def locServiciu(serviciu, s=None, adresa=None):
-	"""LOC_INTERNET, LOC_CASA sau LOC_NESTIUT (serviciu cu adresa, fara adresa sau cu una care nu se poate citi)"""
+	"""LOC_INTERNET, LOC_CASA sau LOC_NESTIUT (serviciu cu adresa, fara adresa sau cu una care nu se poate citi);
+	LOC_RECEPTOR pentru traducerea pe receptor"""
+	if serviciu == SERVICIU_LOCAL:
+		return LOC_RECEPTOR
 	if serviciu not in CU_ADRESA:
 		return LOC_INTERNET
 	if adresa is None:
@@ -666,8 +695,8 @@ def etichetaLoc(serviciu, s=None, adresa=None):
 def numeCuLoc(serviciu, s=None, adresa=None, scurt=False):
 	"""numele serviciului (tradus) cu unde lucreaza, in paranteza, de exemplu LibreTranslate (local); scurt = fara
 	partea (de ex. Ollama) din numele serverului compatibil OpenAI"""
-	nume = numeServiciu(serviciu)
-	if scurt:
+	nume = numeServiciu(serviciu, adresa=adresaServiciului(serviciu, s) if adresa is None else adresa)
+	if scurt and nume != "Grok (xAI)":
 		nume = nume.split(u" (")[0]
 	return u"%s (%s)" % (nume, etichetaLoc(serviciu, s, adresa))
 
@@ -707,6 +736,14 @@ def timpCitire(s=None):
 		return TIMP_CITIRE.get(s.citire.value, TIMP_CITIRE["normal"])
 	except Exception:
 		return TIMP_CITIRE["normal"]
+
+
+def pragLent(serviciu):
+	"""dupa cat o pagina tradusa e „prea tarziu” (mesajul _spuneDacaELent): pe receptor ~2 s sunt pretul stiut al
+	traducerii fara internet (spus in textul serviciului), deci acolo pragul e cel al lui HdsTraducereLocala"""
+	if serviciu == SERVICIU_LOCAL and _Local is not None:
+		return _Local.INTARZIERE_LENTA_MS
+	return INTARZIERE_LENTA_MS
 
 
 def limbaTinta(s=None):
@@ -803,6 +840,8 @@ def ceLipseste(cfg=None):
 	cfg = cfg or configuratia()
 	if cfg.get("chei_in_curs"):
 		return ["chei_in_curs"]
+	if cfg["serviciu"] == SERVICIU_LOCAL:
+		return _lipsaLocal(cfg)
 	lipsa = []
 	for camp in CERE.get(cfg["serviciu"], ()):
 		if not cfg.get(camp):
@@ -817,6 +856,24 @@ def ceLipseste(cfg=None):
 		elif clasaAdresa(cfg["adresa"]) == RECEPTOR:
 			lipsa.append("adresa_receptor")
 	return lipsa
+
+
+def _localAles():
+	"""omul a ales traducerea pe receptor (serviciul principal sau o rezerva): numai atunci se aduce modelul"""
+	try:
+		s = initConfig()
+		return s.serviciu.value == SERVICIU_LOCAL or SERVICIU_LOCAL in rezerve(s)
+	except Exception:
+		return False
+
+
+def _lipsaLocal(cfg):
+	"""ce lipseste serviciului local; programul, modelul si proba se cer numai de pe firul enigma2 (instalatorul porneste
+	un eTimer), adica din lantul paginii si din ecrane, niciodata de pe firele cererilor"""
+	if _Local is None:
+		return [u"receptor_nepotrivit"]
+	pe_fir_principal = threading.current_thread() is threading.main_thread()
+	return _Local.ceLipseste(cfg.get("tinta") or u"", porneste=pe_fir_principal and _localAles())
 
 
 def adresaBuna(adresa):
@@ -918,6 +975,12 @@ def _citesteProprii(fib, inet6):
 						gasite.add(b)
 	except (IOError, OSError, TypeError):
 		pass
+	if not gasite and fib == "/proc/net/fib_trie":
+		from Components.HdsStareRetea import _local_ipv4
+		for ip in _local_ipv4():
+			b = _ipv4Numeric(ip)
+			if b:
+				gasite.add(b)
 	try:
 		with open(inet6, "r", encoding="ascii", errors="replace") as f:
 			for rand in f:
@@ -1256,6 +1319,8 @@ def textCeLipseste(cfg=None):
 	lipsa = ceLipseste(cfg)
 	if not lipsa:
 		return u""
+	if cfg["serviciu"] == SERVICIU_LOCAL:
+		return _Local.textCeLipseste(lipsa[0]) if _Local is not None else u""
 	return _t("Pentru %s lipsește: %s.") % (numeServiciu(cfg["serviciu"]), u", ".join(_t(_TEXT_CAMP[c]) for c in lipsa))
 
 
@@ -2677,6 +2742,8 @@ def durataBlocarii(eroare, serviciu, alt_serviciu=True, caderi=1, refuzuri=1):
 	    mult PAUZA_S; fara alt serviciu in lant, primele CADERI_MAXIME - 1 nu asteapta (pagina urmatoare reincearca);
 	  alt raspuns neasteptat -> PAUZA_S dupa CADERI_MAXIME la rand"""
 	fel = eroare.fel
+	if serviciu == SERVICIU_LOCAL and fel in (E_LIPSA, E_LIMBA, E_TERMEN):
+		return 0		# pe receptor nimic de asteptat: un termen depasit = receptorul ocupat (paginile tarzii refac proba)
 	if fel == E_ADRESA:
 		return None
 	if fel == E_CHEIE:
@@ -3179,7 +3246,7 @@ def _faraGhilimele(t):
 	return t
 
 
-def curataModel(text, n):
+def curataModel(text, n, integral=False):
 	"""raspunsul unui model de limbaj -> n texte (sau un singur text pus pe primul element, celelalte goale)"""
 	t = _GANDURI.sub(u"", text or u"")
 	t = re.sub(r"^.*?</think>", u"", t, flags=re.S | re.I) if u"</think>" in t.lower() else t
@@ -3193,6 +3260,8 @@ def curataModel(text, n):
 			i = int(m.group(1))
 			if 1 <= i <= n and i not in numerotate:
 				numerotate[i] = _faraGhilimele(_PREFIXE.sub(u"", m.group(2)))
+	if integral and (n > 1 or numerotate) and (len(numerotate) != n or len([r for r in randuri if r]) != n):
+		raise EroareTraducere(E_RASPUNS, _t("Traducerea a venit incompletă. Reîncerc automat."))
 	if len(numerotate) == n:
 		return [numerotate[i + 1] for i in range(n)]
 	curate = [_faraGhilimele(_PREFIXE.sub(u"", _NUMAR.sub(lambda m: m.group(2), r))) for r in randuri]
@@ -3201,7 +3270,22 @@ def curataModel(text, n):
 		raise EroareTraducere(E_RASPUNS, _t("Modelul nu a dat nicio traducere."))
 	if len(curate) == n:
 		return curate
+	if integral:
+		raise EroareTraducere(E_RASPUNS, _t("Traducerea a venit incompletă. Reîncerc automat."))
 	return [u" ".join(curate)] + [u""] * (n - 1)
+
+
+def verificaIntegral(cfg, originale, traduse, sursa):
+	"""Validate the entire response inside the provider attempt, before success/cache."""
+	if not cfg.get("integral"):
+		return
+	if not isinstance(traduse, (list, tuple)) or len(traduse) != len(originale) or any(
+		not isinstance(t, str) or not t.strip() for t in traduse):
+		raise EroareTraducere(E_RASPUNS, _t("Traducerea a venit incompletă. Reîncerc automat."))
+	if sursa != cfg.get("tinta"):
+		for original, tradus in zip(originale, traduse):
+			if any(c.isalpha() for c in original) and normalizeaza(original).casefold() == normalizeaza(tradus).casefold():
+				raise EroareTraducere(E_RASPUNS, _t("Serviciul a întors textul netradus. Reîncerc automat."))
 
 
 def raspunsPropriu(cfg, cod, date):
@@ -3235,6 +3319,9 @@ def raspunsPropriu(cfg, cod, date):
 def raspuns(cfg, cod, date, n):
 	"""-> lista de n traduceri; altfel EroareTraducere (la propriu n e 1: un rand pe cerere)"""
 	serv = cfg["serviciu"]
+	if serv == "hds" and cod != 200:
+		fel = E_COTA if cod == 429 else E_RASPUNS
+		raise EroareTraducere(fel, _t("Serviciul HD Satelit este indisponibil acum (HTTP %d).") % cod, cod)
 	if serv == "propriu":
 		if n != 1:
 			raise EroareTraducere(E_RASPUNS, textEroare(E_RASPUNS, serv, cod), cod)
@@ -3273,18 +3360,27 @@ def raspuns(cfg, cod, date, n):
 			cand = j["candidates"][0]
 			parti = cand.get("content", {}).get("parts", [])
 			text = u"".join(p.get("text", u"") for p in parti if not p.get("thought"))
-			rez = curataModel(text, n)
+			if cfg.get("integral") and cand.get("finishReason") not in (None, "STOP"):
+				raise EroareTraducere(E_RASPUNS, _t("Traducerea a venit incompletă. Reîncerc automat."))
+			rez = curataModel(text, n, cfg.get("integral", False))
 		elif serv in _FORMAT_CHAT:
-			rez = curataModel(j["choices"][0]["message"]["content"], n)
+			choice = j["choices"][0]
+			if cfg.get("integral") and choice.get("finish_reason") not in (None, "stop", "end_turn"):
+				raise EroareTraducere(E_RASPUNS, _t("Traducerea a venit incompletă. Reîncerc automat."))
+			rez = curataModel(choice["message"]["content"], n, cfg.get("integral", False))
 		else:
 			raise KeyError(serv)
 	except (KeyError, IndexError, TypeError, AttributeError):
 		raise EroareTraducere(E_RASPUNS, textEroare(E_RASPUNS, serv, cod), cod)
-	if len(rez) != n or not all(isinstance(r, str) for r in rez):
+	if len(rez) != n or not all(isinstance(r, str) for r in rez) or (cfg.get("integral") and any(not r.strip() for r in rez)):
 		raise EroareTraducere(E_RASPUNS, textEroare(E_RASPUNS, serv, cod), cod)
 	if serv == "google":
 		rez = [_htmlInapoi(r) for r in rez]
 	rez = [u" ".join(r.split()) for r in rez]
+	if cfg.get("integral") and cfg.get("_sursa_integrala") != cfg.get("tinta"):
+		for original, tradus in zip(cfg.get("_originale", ()), rez):
+			if re.search(r"[^\W\d_]", original, re.UNICODE) and normalizeaza(original).casefold() == normalizeaza(tradus).casefold():
+				raise EroareTraducere(E_RASPUNS, _t("Serviciul a întors textul netradus. Reîncerc automat."))
 	if cfg.get("tinta") == "ro":
 		rez = [r.translate(_VIRGULITE) for r in rez]
 	return rez
@@ -3303,9 +3399,29 @@ def _htmlInapoi(t):
 def traduceAcum(cfg, texte, sursa, tinta, context=(), termen_s=8.0, trimite_=None, fel="subtitrari"):
 	"""o cerere intreaga, pe firul apelantului (firele de lucru, probele) -> lista de traduceri; fel "epg" = textele
 	ghidului (Components/HdsTraducereEpg.py; numai instructiunea modelelor difera)"""
+	if cfg.get("integral"):
+		cfg = dict(cfg, _originale=tuple(texte), _sursa_integrala=sursa)
 	lipsa = ceLipseste(cfg)
 	if lipsa:
 		raise EroareTraducere(E_LIPSA, textCeLipseste(cfg))
+	if cfg["serviciu"] == SERVICIU_LOCAL:
+		return _traduceLocal(cfg, texte, sursa, tinta, termen_s, fel)
+	if cfg["serviciu"] == "hds":
+		from Components import HdsTraducereFaraCheie as H
+		try:
+			adresa, antete, corp = cerere(cfg, texte, sursa, tinta, context, None, fel)
+			r = (trimite_ or trimite)(adresa, antete, corp, termen_s)
+			cod, date = r
+			rez = _cuAsteptarea(raspuns, r, cfg, cod, date, len(texte))
+		except EroareTraducere as e:
+			H.observa(e.cod, e.fel)
+			if e.fel in (E_TERMEN, E_RETEA):
+				e.text = _t("Serviciul HD Satelit este indisponibil acum. Cererea nu a primit răspuns.")
+				e.args = (e.text,)
+			raise
+		else:
+			H.observa(200)
+			return rez
 	if cfg["serviciu"] == "propriu":
 		# un rand pe cerere, pe rand, pe firul apelantului; cheia nu ramane in niciun mesaj de eroare
 		rez = []
@@ -3349,6 +3465,18 @@ def traduceAcum(cfg, texte, sursa, tinta, context=(), termen_s=8.0, trimite_=Non
 		elif cod == 200:
 			_DEEPL_ADRESA[amprenta] = adresa
 	return _cuAsteptarea(raspuns, r, cfg, cod, date, len(texte))
+
+
+def _traduceLocal(cfg, texte, sursa, tinta, termen_s, fel):
+	"""traducerea pe receptor (Components/HdsTraducereLocala); erorile ei devin felurile lantului: perechea fara model
+	sau alt fel de text decat subtitrarile -> E_LIMBA (trece la urmatorul serviciu, fara pauza: durataBlocarii)"""
+	if fel != "subtitrari" or _Local is None:
+		raise EroareTraducere(E_LIMBA, _t("Traducerea pe receptor lucrează numai pentru subtitrări."))
+	try:
+		return _Local.traduce(texte, sursa, tinta, termen_s)
+	except _Local.EroareLocala as e:
+		fel_ = {"limba": E_LIMBA, "termen": E_TERMEN, "program": E_RETEA}.get(e.fel, E_RASPUNS)
+		raise EroareTraducere(fel_, _t("Traducerea pe receptor nu a reușit (%s).") % e.fel)
 
 
 def _cuAsteptarea(functie, r, cfg, cod, date, n):
@@ -3465,10 +3593,11 @@ def cheieServiciu(cfg):
 	"""primul element al cheii din memorie: serviciul; la propriu si amprenta sablonului (adresa, metoda, corp,
 	raspuns, cale), ca dupa o setare reparata randurile sa se ceara din nou"""
 	serv = cfg["serviciu"]
+	sufix = ":integral-vor1112a" if cfg.get("integral") else ""
 	if serv != "propriu":
-		return serv
+		return serv + sufix
 	semn = u"|".join(cfg.get(k) or u"" for k in ("adresa", "metoda", "corp", "tip_corp", "raspuns", "cale"))
-	return "propriu:" + hashlib.sha256(semn.encode("utf-8")).hexdigest()[:16]
+	return "propriu:" + hashlib.sha256(semn.encode("utf-8")).hexdigest()[:16] + sufix
 
 
 class Lucrare(object):
@@ -3535,6 +3664,7 @@ class Traducator(object):
 		self.lipsa_spusa = False
 		self.lent_spus = False
 		self._intarziate = 0			# pagini la rand traduse prea tarziu sau sarite (serverul lent)
+		self._serv_lent = None		# serviciul ultimei pagini numarate acolo (pe receptor: proba refacuta, nu mesajul)
 		self._esecuri = 0			# loturi cazute la rand, de la ultima reusita
 		self._esec_de_la = None		# ceasul primului lot cazut de la ultima reusita
 		self.media_ms = None
@@ -3828,6 +3958,7 @@ class Traducator(object):
 				self.abandonate.extend(a[0] for a in l.asteptatori if getattr(l, "pista", self.pista) == self.pista)
 				if serverDinCasa(l.cfg):
 					self._intarziate += 1		# serverul din casa nu tine pasul cu subtitrarile
+					self._serv_lent = l.cfg.get("serviciu")
 		self.coada = pastrate
 
 	def _iaLot(self, acum):
@@ -3837,10 +3968,13 @@ class Traducator(object):
 		if not self.coada:
 			return None
 		luate, randuri, pastrate = [], [], deque()
+		maxim = MAX_RANDURI_CERERE
+		if self.coada and self.coada[0].lant and self.coada[0].lant[0].get("serviciu") == SERVICIU_LOCAL and _Local is not None:
+			maxim = _Local.MAX_RANDURI
 		while self.coada:
 			l = self.coada.popleft()
 			noi = [t for t in l.texte if t not in randuri]
-			if not luate or (l.semn == luate[0].semn and len(randuri) + len(noi) <= MAX_RANDURI_CERERE):
+			if not luate or (l.semn == luate[0].semn and len(randuri) + len(noi) <= maxim):
 				luate.append(l)
 				randuri.extend(noi)
 			else:
@@ -3951,11 +4085,14 @@ class Traducator(object):
 					else:
 						rez = traduceAcum(cfg_curent, list(lot.texte), lot.sursa, cfg_curent["tinta"], lot.context,
 							termen, self._trimite)
+						verificaIntegral(cfg_curent, lot.texte, rez, lot.sursa)
 				except EroareTraducere as e:
 					eroare = _curataEroare(e, chei_serv)
 				except Exception as e:
 					eroare = EroareTraducere(E_RASPUNS, faraSecrete(str(e), chei_serv)[:120])
 				else:
+					if cfg_curent.get("integral"):
+						self.eroare_integrala = {}
 					with self.lacat:
 						self.caderi.pop(serv, None)
 						self.blocat.pop(serv, None)
@@ -3968,6 +4105,8 @@ class Traducator(object):
 					lot.cfg = cfg_curent
 					return (lot, rez, None, int((self._acum() - inceput) * 1000), info)
 				info["erori"].append((cfg_curent, eroare))
+				if cfg_curent.get("integral"):
+					self.eroare_integrala = {"serviciu": serv, "fel": eroare.fel, "http": eroare.cod}
 				with self.lacat:
 					acum = self._acum()
 					if eroare.fel in (E_COTA, E_CHEIE):
@@ -3993,6 +4132,9 @@ class Traducator(object):
 							urmator = c
 							break
 					durata = durataBlocarii(eroare, serv, urmator is not None, self.caderi[serv], refuzuri)
+					integral_esec = bool(cfg_curent.get("integral") and eroare.fel == E_RASPUNS)
+					if integral_esec:
+						durata = max(durata or 0, PAUZA_COTA_S)
 					if durata is None or durata > 0:
 						self.blocat[serv] = (None if durata is None else acum + durata, eroare.fel, bool(eroare.pe_zi))
 					if eroare.fel == E_CHEIE and opritDupaRefuzuri(refuzuri) and serv not in self.oprite:
@@ -4001,7 +4143,7 @@ class Traducator(object):
 						info["oprite"].append(serv)
 					if eroare.fel == E_COTA and eroare.pe_zi:
 						info["pe_zi"] = serv
-					if urmator is None or not treceLaUrmatorul(eroare) or durata == 0:
+					if urmator is None or not (treceLaUrmatorul(eroare) or integral_esec) or durata == 0:
 						break
 					info["treceri"].append({"ora": time.strftime("%H:%M:%S"), "de_la": serv, "la": urmator["serviciu"],
 						"motiv": eroare.fel, "pe_zi": bool(eroare.pe_zi)})
@@ -4106,7 +4248,9 @@ class Traducator(object):
 		if w is None or not generatie:
 			return
 		try:
-			w.setTranslation(generatie, [])
+			HdsVorbireTV = sys.modules.get("Components.HdsVorbireTV")
+			refuz = HdsVorbireTV.esecNativ(generatie, getattr(self, "eroare_integrala", {})) if HdsVorbireTV is not None else None
+			w.setTranslation(generatie, refuz if refuz is not None else [])
 		except Exception as e:
 			_jurnal("setTranslation: %s" % e)
 
@@ -4152,14 +4296,16 @@ class Traducator(object):
 					# (ramane in memorie pentru o repetare)
 					self.contor["sarite"] += 1
 					self._tineMinte(pagina, traduse, ms, u"sarita")
-					self._intarziate = self._intarziate + 1 if intarziere > INTARZIERE_LENTA_MS else 0
+					self._intarziate = self._intarziate + 1 if intarziere > pragLent(serv) else 0
+					self._serv_lent = serv
 					continue
 				# a venit cat ecranul astepta gol: originalul nu s-a vazut
 				self.contor["la_timp"] += 1
 				self.contor["in_asteptare"] += 1
 				self._tineMinte(pagina, traduse, ms, u"serviciu" if serv == lot.principal else u"rezerva")
 				self._puneInNucleu(generatie, traduse)
-				self._intarziate = self._intarziate + 1 if intarziere > INTARZIERE_LENTA_MS else 0
+				self._intarziate = self._intarziate + 1 if intarziere > pragLent(serv) else 0
+				self._serv_lent = serv
 		self._spuneDacaELent()
 
 	def _spuneDacaELent(self):
@@ -4167,6 +4313,12 @@ class Traducator(object):
 		if self._intarziate >= PAGINI_LENTE and not self.lent_spus:
 			self.lent_spus = True
 			medie = int(self.media_ms or 0)
+			if getattr(self, "_serv_lent", None) == SERVICIU_LOCAL and _Local is not None:
+				# pe receptor nu e un server de schimbat: proba de viteza se reface (cu receptorul incarcat); daca iese
+				# lenta, serviciul ramane deoparte si lucreaza celelalte din lant
+				_jurnal("traducerea pe receptor vine prea tarziu (media %d ms): refac proba de viteza" % medie)
+				_Local.remasoara(limbaTinta())
+				return
 			_jurnal("traducerea vine prea tarziu (media %d ms)" % medie)
 			self._mesaj(_t("Traducerea subtitrărilor vine prea târziu: serverul răspunde în %s, în medie. Alege un "
 				"serviciu din internet (Gemini, gratuit, fără card) sau un model mai mic.") % (
@@ -4188,6 +4340,7 @@ class Traducator(object):
 		fel = eroare.fel if eroare.fel in FELURI_EROARE else E_RASPUNS
 		if fel == E_TERMEN and any(l.asteptatori for l in lot.lucrari):
 			self._intarziate += 1
+			self._serv_lent = getattr(lot, "principal", None)
 			self._spuneDacaELent()
 		fel_mesaj = info.get("mesaj")
 		if not fel_mesaj and fel in (E_RETEA, E_TERMEN, E_RASPUNS):
@@ -4494,6 +4647,7 @@ class Traducator(object):
 		return {
 			"pornit": bool(s.pornit.value),
 			"diagnostic": diagnosticPornire(s),
+			"diagnostic_serviciu": diagnosticServiciuHds(lant),
 			# televizorul stins: nimic nu se traduce (laPagina), deci contorul sta; fraza pentru ecran si web
 			"tv_stins": tv_stins,
 			"tv_stins_text": _t(TEXT_TV_STINS) if tv_stins else u"",
@@ -4573,6 +4727,20 @@ _PAS_PARAVAN = N_("Prima dată, Windows poate întreba dacă lași programul să
 	"through firewall”, „Change settings” și bifează programul (Ollama, LM Studio sau Docker) la „Private”. Rețeaua de "
 	"acasă trebuie să fie „Private network” (Settings, Network & internet, rețeaua ta, „Network profile type”).")
 INSTRUCTIUNI = {
+	# SUB0512A: traducerea pe receptor, fara cheie si fara internet (Components/HdsTraducereLocala)
+	"receptor": {
+		"pasi": (
+			N_("Alege „Pe receptor” ca serviciu principal sau ca rezervă. Nu ai nimic de scris și nicio cheie de pus."),
+			N_("Receptorul aduce singur din feed modelul de traducere pentru limba ta (~80 MB, pe stick dacă nu încape) "
+				"și măsoară o dată cât de repede traduce. Până atunci lucrează celelalte servicii."),
+			N_("Merge pentru subtitrările în engleză (teletext, DVB și fișiere), traduse în română, franceză, italiană "
+				"și arabă. Pentru alte limbi lucrează serviciul următor din listă."),
+		),
+		"cota": N_("Fără limită și fără cost: textul nu iese din receptor. Un rând se traduce în ~2 secunde, deci "
+			"subtitrarea poate apărea puțin mai târziu decât pe internet."),
+		"depasire": N_("Nu are limită. Pe receptoarele unde ar merge prea încet, opțiunea nu apare."),
+		"sursa": u"",
+	},
 	"azure": {
 		"pasi": (
 			N_("Intră pe azure.microsoft.com și apasă „Try Azure for free”. Te înscrii cu un cont Microsoft; Microsoft "
@@ -4805,6 +4973,10 @@ INSTRUCTIUNI = {
 }
 
 
+if SERVICIU_LOCAL not in SERVICII:
+	INSTRUCTIUNI.pop(SERVICIU_LOCAL)
+
+
 def instructiuni(serviciu):
 	"""{titlu, avertisment, eticheta, pasi: [text], cota, depasire, verificat, sursa, pagina_cheie, legaturi} cu textele
 	traduse (avertisment: gol sau un text de aratat inaintea pasilor, la serviciile la care se poate plati automat;
@@ -4814,7 +4986,8 @@ def instructiuni(serviciu):
 		"serviciu": serviciu,
 		"titlu": {"libre": _t("Cum folosești LibreTranslate"),
 			"openai": _t("Cum pornești un server compatibil OpenAI"),
-			"propriu": _t("Cum folosești o adresă proprie")}.get(serviciu) or
+			"propriu": _t("Cum folosești o adresă proprie"),
+			"receptor": _t("Cum folosești traducerea pe receptor")}.get(serviciu) or
 			_t("Cum îți faci cheia pentru %s") % numeServiciu(serviciu),
 		"avertisment": _t(d["avertisment"]) if d.get("avertisment") else u"",
 		"eticheta": etichetaServiciu(serviciu),
@@ -4954,6 +5127,103 @@ _URMARIT = [False]
 _PISTA_TRADUCERE = [None]
 
 
+# Observatii despre continut, fara text pastrat si fara a interpreta limba etichetei.
+# Opt secunde cu pagini goale repetate, la cel mult patru secunde, descriu numai
+# intervalul observat. Dupa opt secunde fara semnale verdictul redevine necunoscut.
+class _ContinutPista(object):
+	FEREASTRA_S = 8.0
+	PAS_MAXIM_S = 4.0
+
+	def __init__(self, acum=None):
+		self.acum = acum or time.monotonic
+		self.generatie = 0
+		self.reset()
+
+	def reset(self):
+		self.generatie += 1
+		self.ultima = None
+		self.gol_de_la = None
+		self.pag_ini = 0
+		self.continut = "necunoscut"
+		return self.generatie
+
+	def observa(self, generatie, fel, regiuni=None, text=False):
+		if generatie != self.generatie or fel not in (0, 1, 2):
+			return False
+		if regiuni is not None and (type(regiuni) is not int or regiuni < 0):
+			return False
+		if regiuni is None and not text:
+			return False
+		acum = self.acum()
+		if self.ultima is None or acum - self.ultima > self.PAS_MAXIM_S:
+			self.gol_de_la, self.pag_ini = None, 0
+		self.ultima = acum
+		if text:
+			self.continut = "text"
+			self.gol_de_la, self.pag_ini = None, 0
+		elif regiuni is not None and regiuni > 0:
+			self.continut = "regiuni"
+			self.gol_de_la, self.pag_ini = None, 0
+		elif regiuni == 0:
+			if self.gol_de_la is None:
+				self.gol_de_la = acum
+			self.pag_ini += 1
+			self.continut = "fara_regiuni" if self.pag_ini >= 2 and acum - self.gol_de_la >= self.FEREASTRA_S else "necunoscut"
+		else:
+			return False
+		return True
+
+	def stare(self):
+		acum = self.acum()
+		viu = self.ultima is not None and 0 <= acum - self.ultima <= self.FEREASTRA_S
+		return {"generatie": self.generatie, "continut": self.continut if viu else "necunoscut",
+			"interval_s": round(self.ultima - self.gol_de_la, 1) if viu and self.gol_de_la is not None else 0}
+
+
+_CONTINUT_PISTA = _ContinutPista()
+
+
+def _leagaObservatiaContinutului():
+	# Contract optional. Nu importa OCR, modele, vorbire sau servicii la pornire.
+	# Nucleul actual nu emite paginile goale: fara integrarea nativa ramane necunoscut.
+	nucleu = sys.modules.get("enigma")
+	leaga = getattr(getattr(nucleu, "eSubtitleWidget", None), "setSubtitleContentHandler", None)
+	if callable(leaga):
+		P = sys.modules.get("Components.HdsPisteLimbi")
+		owner = P.infobarActiv() if P is not None else None
+		fereastra = getattr(getattr(owner, "subtitle_window", None), "instance", None)
+		generatie = _CONTINUT_PISTA.generatie
+		def observa(fel, regiuni, text):
+			if generatie != _CONTINUT_PISTA.generatie:
+				return False
+			if fel == -1:
+				_CONTINUT_PISTA.reset()
+				_leagaObservatiaContinutului()
+				return True
+			return _CONTINUT_PISTA.observa(generatie, fel, regiuni, text)
+		try:
+			leaga(fereastra, observa if fereastra is not None and _PISTA_TRADUCERE[0] is not None else None)
+		except Exception as e:
+			_jurnal("observatia continutului: %s" % e.__class__.__name__)
+
+
+def diagnosticServiciuHds(lant=None):
+	from Components import HdsTraducereFaraCheie as H
+	st = H.stare()
+	lant = lant if lant is not None else lantul()
+	if st["stare"] != "indisponibil" or not any(c["serviciu"] == "hds" for c in lant):
+		return {"stare": st["stare"], "mesaj": "", "alternative": []}
+	alternative = list(dict.fromkeys(c["serviciu"] for c in lant if c["serviciu"] != "hds" and not ceLipseste(c)))
+	mesaj = _t("Serviciul HD Satelit este indisponibil acum.")
+	if st.get("cod"):
+		mesaj += " HTTP %d." % st["cod"]
+	if alternative:
+		mesaj += " " + _t("Servicii configurate ca alternativă: %s.") % ", ".join(numeServiciu(c) for c in alternative)
+	else:
+		mesaj += " " + _t("Configurează un alt serviciu cu cheia sau adresa ta pentru a putea traduce.")
+	return dict(st, mesaj=mesaj, alternative=alternative)
+
+
 def diagnosticPornire(s=None, pista=None, ocr=None):
 	"""Explica starea pistei alese pentru televizor si web, fara cereri la serviciul de traducere."""
 	s = s or initConfig()
@@ -4973,14 +5243,16 @@ def diagnosticPornire(s=None, pista=None, ocr=None):
 			pass
 	else:
 		limba = pista or u""
-	try:
-		from Components import HdsOcrSubtitrari as O
+	O = sys.modules.get("Components.HdsOcrSubtitrari")
+	if O is not None:
 		poza = O.estePozaFilm(pista)
-	except Exception:
-		O = None
 	necesita = fel == 0 or poza
+	observatie = _CONTINUT_PISTA.stare() if deAcum else {"continut": "necunoscut", "generatie": None, "interval_s": 0}
 	def rezultat(cod, mesaj, poate=False):
-		return {"cod": cod, "mesaj": mesaj, "poate_traduce": poate, "fel": fel, "necesita_ocr": necesita}
+		if poate and observatie["continut"] == "necunoscut":
+			mesaj += " " + _t("Textul efectiv nu a fost încă observat.")
+		return dict(observatie, cod=cod, mesaj=mesaj, poate_traduce=poate, fel=fel,
+			necesita_ocr=necesita, limba_eticheta=cod2(limba), alternativa_pista=pista is not None)
 	if not s.pornit.value:
 		return rezultat("oprita", _t("Traducerea subtitrărilor este oprită."))
 	if _tvStins():
@@ -4997,8 +5269,12 @@ def diagnosticPornire(s=None, pista=None, ocr=None):
 	tinta = limbaTinta(s)
 	t = _INSTANTA[0]
 	ghicita = t.sursa_ghicita if deAcum and t is not None and not t.sursa else u""
+	if observatie["continut"] == "fara_regiuni":
+		return rezultat("pista_fara_regiuni", _t("În intervalul observat, pista a trimis pagini fără regiuni de subtitrare. Nu există text de citit din aceste pagini. Poți alege explicit altă pistă pentru OCR și traducere."))
 	if (cod2(limba) and cod2(limba) == tinta) or (ghicita and ghicita == tinta):
-		return rezultat("deja_tinta", _t("Subtitrarea este deja în limba aleasă pentru traducere."))
+		if observatie["continut"] == "text":
+			return rezultat("deja_tinta", _t("A sosit text pe pista etichetată în limba aleasă. Limba etichetei nu este o verificare a limbii textului."))
+		return rezultat("eticheta_tinta", _t("Eticheta pistei indică limba aleasă, dar nu confirmă textul primit. Conținutul este încă necunoscut; poți alege explicit altă pistă pentru OCR."))
 	if not necesita:
 		if fel == 1:
 			return rezultat("teletext", _t("Pista aleasă este subtitrare teletext: textul se traduce direct, fără OCR."), True)
@@ -5008,7 +5284,7 @@ def diagnosticPornire(s=None, pista=None, ocr=None):
 	if ocr is None:
 		try:
 			if O is None:
-				raise ImportError()
+				from Components import HdsOcrSubtitrari as O
 			o = O.instanta()
 			modele = o.modele()
 			model = o.model if (o.fel == fel and o.limba == limba) else O.modelPentruLimba(limba, modele)
@@ -5090,7 +5366,7 @@ def inainte(texte):
 		HdsVorbireTV = sys.modules.get("Components.HdsVorbireTV")
 		v = HdsVorbireTV.nativa() if HdsVorbireTV is not None else None
 		if v:
-			lant = [dict(c, tinta=v.cfg_nativa["tinta"]) for c in v.cfg_nativa["traducere"]]
+			lant = [dict(c, tinta=v.cfg_nativa["tinta"], integral=True) for c in v.cfg_nativa["traducere"]]
 			if lant:
 				_INSTANTA[0].laPagina(0, texte, cfg=lant[0], rezerve=lant[1:],
 					mesaj_lipsa=v.cfg_nativa.get("mesaj_traducere", ""),
@@ -5108,6 +5384,8 @@ def pistaAleasa(pista):
 	pista de canal fara limba stiuta primeste limba ghicita dupa canal (numai pentru deja in limba tinta); canalul
 	oprit de om se citeste acum."""
 	_PISTA_TRADUCERE[0] = pista
+	_CONTINUT_PISTA.reset()
+	_leagaObservatiaContinutului()
 	limba, eticheta, fel, stiuta = u"", u"", None, True
 	try:
 		if isinstance(pista, (list, tuple)):
@@ -5156,6 +5434,8 @@ def pistaAleasa(pista):
 
 def pistaOprita():
 	_PISTA_TRADUCERE[0] = None
+	_CONTINUT_PISTA.reset()
+	_leagaObservatiaContinutului()
 	if _INSTANTA[0] is not None:
 		_INSTANTA[0].uitaPista()
 
@@ -5374,25 +5654,37 @@ def pentruNucleu(widget, t=None):
 	t = t or instanta()
 
 	def laPagina(generatie, texte, fel=0, intarziere_ms=-1):
+		v = None
+		if generatie and t is _INSTANTA[0] and _PISTA_TRADUCERE[0] is not None and any(liniiElement(t) for t in texte):
+			_CONTINUT_PISTA.observa(_CONTINUT_PISTA.generatie, fel, text=True)
 		try:
 			HdsVorbireTV = sys.modules.get("Components.HdsVorbireTV")
 			v = HdsVorbireTV.pagina(texte) if HdsVorbireTV is not None else None
 			if v:
-				HdsVorbireTV.leagaPagina(generatie, v)
-				lant = [dict(c, tinta=v.cfg_nativa["tinta"]) for c in v.cfg_nativa["traducere"]]
+				if generatie and hasattr(widget, "requireTranslation"):
+					widget.requireTranslation(generatie)
+				HdsVorbireTV.leagaPagina(generatie, v, len(texte), texte)
+				lant = [dict(c, tinta=v.cfg_nativa["tinta"], integral=True) for c in v.cfg_nativa["traducere"]]
 				if not lant:
-					return False
+					HdsVorbireTV.rezultatNativ(generatie, [])
+					return [HdsVorbireTV.mesaj("traducere")] + [""] * (len(texte) - 1)
 				rez = t.laPagina(generatie, texte, fel, intarziere_ms, cfg=lant[0], rezerve=lant[1:],
 					mesaj_lipsa=v.cfg_nativa.get("mesaj_traducere", ""),
 					servicii_pregatite=v.cfg_nativa.get("servicii_pregatite"))
 				if isinstance(rez, list) or rez is False or rez is None:
-					HdsVorbireTV.rezultatNativ(generatie, rez if isinstance(rez, list) else texte)
+					v.traducere_detaliu = dict(getattr(t, "eroare_integrala", {}) or {})
+					acceptat = HdsVorbireTV.rezultatNativ(generatie, rez if isinstance(rez, list) else [])
+					if not isinstance(rez, list) or acceptat is False:
+						return [HdsVorbireTV.mesaj("traducere", v.traducere_detaliu)] + [""] * (len(texte) - 1)
 				return rez
 			if HdsVorbireTV is not None and not initConfig().pornit.value:
 				return False
 			return t.laPagina(generatie, texte, fel, intarziere_ms)
 		except Exception as e:
 			_jurnal("pagina: %s" % e)
+			if v is not None:
+				HdsVorbireTV.rezultatNativ(generatie, [])
+				return [HdsVorbireTV.mesaj("traducere")] + [""] * (len(texte) - 1)
 			return None			# nu se traduce: nucleul arata originalul cu semn
 	return laPagina
 

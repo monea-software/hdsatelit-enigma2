@@ -5,7 +5,7 @@
 # cu linux-spark-bin; de vazut in lsmod-ul testerului) si da tastele prin uinput catre enigma2.
 # Schimbari fata de 5.1: fara module-base si --with-kerneldir (nucleul e binar, nu se compileaza nimic in nucleu); pentru
 # musl + GCC 16, aceleasi -Wno-error si <sys/sysmacros.h> ca la duckbox-apps.inc: proba cu sh4-musl in afara OE a dat numai
-# „major” nedeclarat (hw_default.c, sysmacros pe musl), un tip de pointer la pthread_create (hw_atwf83.c) si usb.h lipsa la
+# "major" nedeclarat (hw_default.c, sysmacros pe musl), un tip de pointer la pthread_create (hw_atwf83.c) si usb.h lipsa la
 # driverele libusb (aici din libusb-compat). NEPROBAT in OE.
 SUMMARY = "lircd pentru telecomanda placilor ST (spark)"
 SECTION = "base"
@@ -17,7 +17,7 @@ PACKAGE_ARCH = "${MACHINE_ARCH}"
 DEPENDS = "libusb-compat"
 RCONFLICTS:${PN} = "lirc"
 RREPLACES:${PN} = "lirc"
-PR = "r0"
+PR = "r1.lrm1012a"
 SRC_URI = "https://downloads.sourceforge.net/project/lirc/LIRC/0.9.0/lirc-${PV}.tar.bz2 \
     file://lirc-0.9.0-neutrino-uinput-hack.diff \
     file://lirc-0.9.0-try_first_last_remote.diff \
@@ -28,21 +28,42 @@ SRC_URI = "https://downloads.sourceforge.net/project/lirc/LIRC/0.9.0/lirc-${PV}.
     file://lirc-0.9.0-rename_input_device.patch \
     file://lircd.init \
     file://lircd_spark.conf \
+    file://lircd.conf.09_00_0B \
 "
 SRC_URI[sha256sum] = "6323afae6ad498d4369675f77ec3dbb680fe661bea586aa296e67f2e2daba4ff"
 S = "${UNPACKDIR}/lirc-${PV}"
 PARALLEL_MAKE = ""
 CFLAGS:append = " -DUINPUT_NEUTRINO_HACK -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration \
-    -Wno-error=int-conversion -include sys/sysmacros.h"
+    -Wno-error=int-conversion -include sys/sysmacros.h -fcommon -fgnu89-inline"
 EXTRA_OECONF += "--without-x --with-driver=userspace"
 inherit autotools update-rc.d
 INITSCRIPT_NAME = "lircd"
 INITSCRIPT_PARAMS = "defaults 20"
 EXTRA_OEMAKE = 'SUBDIRS="daemons tools"'
+
+# Programele C nu cer X. Clientii primesc liblirc_client prin shlibdeps;
+# irpty foloseste forkpty din libc musl (sau libutil pe alte libc).
+PACKAGES =+ "${PN}-tools ${PN}-mouse ${PN}-client"
+FILES:${PN}-tools = "${bindir}/irw ${bindir}/irpty ${bindir}/irexec ${bindir}/ircat \
+    ${bindir}/mode2 ${bindir}/irsend ${bindir}/lircrcd ${bindir}/irrecord"
+FILES:${PN}-mouse = "${sbindir}/lircmd"
+FILES:${PN}-client = "${libdir}/liblirc_client.so.*"
+RDEPENDS:${PN}-tools = "${PN} (= ${EXTENDPKGV})"
+RDEPENDS:${PN}-mouse = "${PN} (= ${EXTENDPKGV})"
+RRECOMMENDS:${PN} += "${PN}-tools ${PN}-mouse"
+# Furnizorii generici nu pot detine simultan aceleasi executabile/biblioteci.
+RCONFLICTS:${PN}-tools = "lirc"
+RCONFLICTS:${PN}-mouse = "lirc"
+RCONFLICTS:${PN}-client = "lirc"
+
 do_install:append() {
 	install -d ${D}${sysconfdir}/init.d
 	install -m 0755 ${UNPACKDIR}/lircd.init ${D}${sysconfdir}/init.d/lircd
 	install -m 0644 ${UNPACKDIR}/lircd_spark.conf ${D}${sysconfdir}/lircd.conf
-	rm -rf ${D}/var ${D}${bindir}
-	rm -f ${D}${sbindir}/lircmd
+	install -m 0644 ${UNPACKDIR}/lircd.conf.09_00_0B ${D}${sysconfdir}/lircd.conf.09_00_0B
+	# Runtime volatil: init-ul lircd existent creeaza /var/run/lirc inaintea
+	# socketului; lircmd este doar client (-n -u CONFIG), fara init suplimentar.
+	rm -rf ${D}/var
+	# Convertorul upstream este Python 2, incompatibil cu profilul Python 3.
+	rm -f ${D}${bindir}/pronto2lirc
 }

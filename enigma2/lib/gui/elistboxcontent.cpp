@@ -4,6 +4,8 @@
 #include <lib/gdi/font.h>
 #include <lib/python/python.h>
 #include <algorithm>
+#include <cmath>
+#include <lib/gdi/desennetezit.h>
 
 /*
  * A number from Python, also when a plugin passes a float (a division in Python 3 gives one). PyLong_AsLong on a float
@@ -1064,6 +1066,166 @@ static ePyObject lookupColor(ePyObject color, ePyObject data)
 	return color;
 }
 
+/* HDS: bounded tuple decoding; no unchecked tuple access or Python exception escapes. */
+static bool hdsGradientNumber(PyObject *object, int &value)
+{
+	if (!object || (!PyLong_Check(object) && !PyFloat_Check(object)))
+		return false;
+	double number = PyFloat_Check(object) ? PyFloat_AsDouble(object) : PyLong_AsDouble(object);
+	if (PyErr_Occurred())
+	{
+		PyErr_Clear();
+		return false;
+	}
+	if (!std::isfinite(number) || number < -1000000 || number > 1000000)
+		return false;
+	value = (int)number;
+	return true;
+}
+
+static bool hdsGradientColor(PyObject *object, PyObject *data, gRGB &color, bool &present)
+{
+	present = object && object != Py_None;
+	if (!present)
+		return true;
+	if (!PyLong_Check(object))
+		return false;
+	long long number = PyLong_AsLongLong(object);
+	if (PyErr_Occurred())
+	{
+		PyErr_Clear();
+		return false;
+	}
+	if (number < -2147483648LL || number > 4294967295LL)
+		return false;
+	unsigned int argb = (unsigned int)number;
+	if (data && (argb & 0xff000000u) == 0xff000000u)
+	{
+		unsigned int index = argb & 0xffffffu;
+		if (!PyTuple_Check(data) || index >= (unsigned int)PyTuple_GET_SIZE(data))
+			return false;
+		return hdsGradientColor(PyTuple_GET_ITEM(data, index), 0, color, present);
+	}
+	color = gRGB(argb);
+	return true;
+}
+
+/* The overwrite form uses native fill: source transparency replaces the destination.
+ * AlphaBlend uses the queued antialiased HDS primitive, with straight-alpha over.
+ * Both keep the interval anchored to the entry, independently of selection and clipping.
+ * Overwrite corners use pixel centres; AlphaBlend also antialiases their edge. */
+static void hdsDrawGradient(gPainter &painter, const gDesenNetezit &shape, const gRegion &clip, bool blend)
+{
+	if (clip.empty())
+		return;
+	painter.clip(clip);
+	if (blend)
+		painter.desenNetezit(shape);
+	else
+	{
+		const int left = (int)shape.x0, top = (int)shape.y0;
+		const int width = (int)(shape.x1 - shape.x0), height = (int)(shape.y1 - shape.y0);
+		const int radius = std::min((int)shape.raza, std::min(width, height) / 2);
+		const int length = shape.gradient_lungime > 0 ? (int)shape.gradient_lungime : (shape.gradient_vertical ? height : width);
+		const int count = shape.gradient.size();
+		gRegion rounded;
+		eRect bounds = clip.extends & eRect(left, top, width, height);
+		if (!radius)
+			rounded = bounds;
+		else for (int y = bounds.top(); y < bounds.bottom(); ++y)
+		{
+			int inset = 0;
+			if (radius && (y < top + radius || y >= top + height - radius))
+			{
+				double dy = y + 0.5 - (y < top + radius ? top + radius : top + height - radius);
+				inset = std::max(0, (int)std::ceil(radius - std::sqrt(radius * (double)radius - dy * dy) - 0.5));
+			}
+			int l = left + ((shape.colturi & (y < top + height / 2 ? 1 : 4)) ? inset : 0);
+			int r = left + width - ((shape.colturi & (y < top + height / 2 ? 2 : 8)) ? inset : 0);
+			if (l < r)
+				rounded |= gRegion(eRect(l, y, r - l, 1));
+		}
+		painter.clip(rounded);
+		int begin = shape.gradient_vertical ? bounds.top() : bounds.left();
+		int end = shape.gradient_vertical ? bounds.bottom() : bounds.right();
+		for (int position = begin; position < end; ++position)
+		{
+			double t = length > 1 ? (position - (shape.gradient_vertical ? top : left)) / (double)(length - 1) : 0;
+			t = std::max(0.0, std::min(1.0, t)) * (count - 1);
+			int index = std::min((int)t, count - 2);
+			t -= index;
+			const gRGB &a = shape.gradient[index], &b = shape.gradient[index + 1];
+			gRGB color((int)(a.r + (b.r - a.r) * t + 0.5), (int)(a.g + (b.g - a.g) * t + 0.5),
+				(int)(a.b + (b.b - a.b) * t + 0.5), (int)(a.a + (b.a - a.a) * t + 0.5));
+			painter.setForegroundColor(color);
+			painter.fill(shape.gradient_vertical ? eRect(bounds.left(), position, bounds.width(), 1)
+				: eRect(position, bounds.top(), 1, bounds.height()));
+		}
+		painter.clippop();
+	}
+	painter.clippop();
+}
+
+static void hdsPaintGradientEntry(gPainter &painter, PyObject *item, PyObject *data, const ePoint &offset,
+	const gRegion &itemregion, const eRect &selection, bool selected, bool blend)
+{
+	if (!PyTuple_Check(item) || PyTuple_GET_SIZE(item) != 15)
+		return;
+	int v[8];
+	const int fields[] = {1, 2, 3, 4, 5, 12, 13, 14};
+	for (int i = 0; i < 8; ++i)
+		if (!hdsGradientNumber(PyTuple_GET_ITEM(item, fields[i]), v[i]))
+			return;
+	int x = v[0], y = v[1], width = v[2], height = v[3], direction = v[4];
+	if (width <= 0 || height <= 0 || direction <= eWidget::GRADIENT_OFF || direction > eWidget::GRADIENT_HORIZONTAL
+		|| v[5] < 0 || v[6] < 0 || v[7] < 0 || v[7] > eWidget::RADIUS_ALL)
+		return;
+	// Validate sums in double before any integer addition or float conversion.
+	double left = (double)x + offset.x(), top = (double)y + offset.y();
+	if (std::fabs(left) > 1000000 || std::fabs(top) > 1000000
+		|| std::fabs(left + width) > 1000000 || std::fabs(top + height) > 1000000)
+		return;
+	gRGB colors[6];
+	bool present[6];
+	for (int i = 0; i < 6; ++i)
+		if (!hdsGradientColor(PyTuple_GET_ITEM(item, 6 + i), data, colors[i], present[i]))
+			return;
+	for (int i = 0; i < 3; ++i)
+		if (!present[i + 3])
+		{
+			colors[i + 3] = colors[i];
+			present[i + 3] = present[i];
+		}
+	gRegion visible = itemregion & eRect((int)left, (int)top, width, height);
+	for (int pass = 0; pass < 2; ++pass)
+	{
+		if ((!selected && pass) || (selected && !selection.valid() && !pass))
+			continue;
+		gRegion clip = visible;
+		if (selected && selection.valid())
+			clip = pass ? visible & selection : visible - selection;
+		int stop = pass * 3;
+		if (!present[stop])
+			continue;
+		// With no end stop, middle is the second stop. Otherwise None/equal middle is the two-color form.
+		int last = present[stop + 2] ? stop + 2 : stop + 1;
+		if (!present[last])
+			continue;
+		gDesenNetezit shape;
+		shape.forma = gDesenNetezit::dreptunghi;
+		shape.x0 = left; shape.y0 = top; shape.x1 = left + width; shape.y1 = top + height;
+		shape.raza = std::min(v[6], std::min(width, height) / 2);
+		shape.colturi = v[7];
+		shape.gradient_vertical = direction == eWidget::GRADIENT_VERTICAL;
+		shape.gradient_lungime = v[5];
+		shape.gradient.push_back(colors[stop]);
+		if (last == stop + 2 && present[stop + 1] && !(colors[stop + 1] == colors[last]))
+			shape.gradient.push_back(colors[stop + 1]);
+		shape.gradient.push_back(colors[last]);
+		hdsDrawGradient(painter, shape, clip, blend);
+	}
+}
+
 void eListboxPythonMultiContent::paint(gPainter &painter, eWindowStyle &style, const ePoint &offset, int selected)
 {
 	gRegion itemregion(eRect(offset, m_itemsize));
@@ -1179,6 +1341,12 @@ void eListboxPythonMultiContent::paint(gPainter &painter, eWindowStyle &style, c
 
 			switch (type)
 			{
+			case TYPE_LINEAR_GRADIENT:
+			case TYPE_LINEAR_GRADIENT_ALPHABLEND:
+				hdsPaintGradientEntry(painter, item, data, offset, itemregion, sel_clip, selected,
+					type == TYPE_LINEAR_GRADIENT_ALPHABLEND);
+				restoreListboxTextStyle(painter, style, local_style, selected);
+				break;
 			case TYPE_TEXT: // text
 			{
 			/*

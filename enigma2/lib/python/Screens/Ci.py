@@ -139,8 +139,119 @@ def ciplusCauta(tipare=None, dosar=None):
 	return gasite
 
 
+# CIP0812A (Zgemma H7, forumul 850 #7161, 08.12.2026): pe placile cu pornire multipla din memorie (Zgemma H7, AX HD51:
+# fiecare loc pe partitia lui, mmcblk0p3/5/7/9; Vu+ 4K, HiSilicon: linuxrootfsN pe o partitie) celelalte imagini nu sunt
+# montate, deci tiparele de mai sus nu le vad: omul avea certificatele in Egami, din alt loc, si i s-a cerut FTP. Aici
+# partitia fiecarui loc se monteaza NUMAI pentru citit cat tine cautarea (Components.HdsImportSurse, aceeasi montare ca la
+# importul setarilor din alta imagine), iar cele patru fisiere gasite se copiaza in RAM (/tmp), ca intrebarea Da/Nu sa le
+# poata pune si dupa demontare. Nimic scris pe partitii.
+CIPLUS_GASITE_RAM = "/tmp/hds-ciplus-gasite"
+CIPLUS_MEMORIE_SECUNDE = 600
+_ciplusEtichete = {}
+_ciplusMemorie = {"la": None}
+
+
+def ciplusMemoriePoate(acum=None):
+	"""True (si tine minte ora) cand cautarea in locurile din memorie n-a mai rulat de CIPLUS_MEMORIE_SECUNDE: montarile
+	numai pentru citit nu se repeta la fiecare citire a paginii web."""
+	acum = time.time() if acum is None else acum
+	la = _ciplusMemorie["la"]
+	if la is not None and 0 <= acum - la < CIPLUS_MEMORIE_SECUNDE:
+		return False
+	_ciplusMemorie["la"] = acum
+	return True
+
+
+def _ciplusCitesteToate(sursa):
+	"""{nume: continut} pentru cele patru fisiere din `sursa`, sau None (lipsa, gol sau prea mare)."""
+	date = {}
+	for nume in CIPLUS_FISIERE:
+		try:
+			with open(os.path.join(sursa, nume), "rb") as f:
+				continut = f.read(CIPLUS_MAX_FISIER + 1)
+		except (IOError, OSError):
+			return None
+		if not continut or len(continut) > CIPLUS_MAX_FISIER:
+			return None
+		date[nume] = continut
+	return date
+
+
+def ciplusCautaInMemorie(tinta=None, locuri=None, monteaza=None, nume_imagine=None):
+	"""Certificatele CI+ din imaginile celorlalte locuri din memoria receptorului -> dosarele din RAM in care au fost puse
+	(pe firul apelantului). locuri / monteaza / nume_imagine: pentru probe (implicit HdsImportSurse.locuri_memorie,
+	HdsImportSurse._LocMontat si HdsPornireMultipla.numeImagine)."""
+	import re
+	tinta = tinta or CIPLUS_GASITE_RAM
+	try:
+		from Components import HdsImportSurse
+		if locuri is None:
+			locuri = HdsImportSurse.locuri_memorie()
+		monteaza = monteaza or HdsImportSurse._LocMontat
+	except Exception as e:
+		print("[Ci] cautarea certificatelor CI+ in memorie: %r" % (e,))
+		return []
+	if nume_imagine is None:
+		try:
+			from Components.HdsPornireMultipla import numeImagine as nume_imagine
+		except Exception:
+			nume_imagine = lambda dosar: ""
+	tipar_loc = re.compile(r"^linuxrootfs[1-9][0-9]*$")
+	proprii = os.path.realpath(CIPLUS_DOSAR)
+	gasite = []
+	for loc in locuri:
+		mem = {"dispozitiv": loc["dispozitiv"], "fs": loc["fs"], "dosar": loc["baza"]} if loc.get("monteaza") else None
+		with monteaza(mem) as montat:
+			if not montat:
+				print("[Ci] certificatele CI+: %s nu s-a putut monta numai pentru citit" % loc["dispozitiv"])
+				continue
+			baza = loc["baza"]
+			if loc.get("intreg"):
+				subdosare = [""]
+			else:
+				try:
+					in_baza = [n for n in os.listdir(baza) if tipar_loc.match(n)]
+				except OSError:
+					in_baza = []
+				subdosare = sorted(set(loc.get("subdosare") or []) | set(in_baza))
+			for sub in subdosare:
+				if loc.get("acum") and sub == loc["acum"]:
+					continue  # imaginea pornita acum
+				sistem = os.path.join(baza, sub) if sub else baza
+				sursa = os.path.join(sistem, "etc", "ciplus")
+				if os.path.realpath(sursa) == proprii or not os.path.isdir(sursa):
+					continue
+				date = _ciplusCitesteToate(sursa)
+				if not date:
+					continue
+				d = os.path.join(tinta, "%s-%s" % (os.path.basename(loc["dispozitiv"]), sub or "intreg"))
+				try:
+					os.makedirs(d, 0o700, exist_ok=True)
+					os.chmod(d, 0o700)
+					for nume, continut in date.items():
+						fd = os.open(os.path.join(d, nume), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
+						try:
+							os.write(fd, continut)
+						finally:
+							os.close(fd)
+				except OSError as e:
+					print("[Ci] certificatele CI+ din %s: %r" % (sursa, e))
+					continue
+				try:
+					imagine = nume_imagine(sistem) or ""
+				except Exception:
+					imagine = ""
+				loc_nr = sub[len("linuxrootfs"):] if sub else os.path.basename(loc["dispozitiv"])
+				_ciplusEtichete[d] = (_("imaginea %s (locul %s din memoria receptorului)") % (imagine, loc_nr) if imagine
+					else _("alta imagine din memoria receptorului (locul %s)") % loc_nr)
+				gasite.append(d)
+	return gasite
+
+
 def ciplusLoc(dosar):
 	"""Locul aratat omului: imaginea sau stickul, fara /etc/ciplus de la coada."""
+	if dosar in _ciplusEtichete:
+		return _ciplusEtichete[dosar]
 	coada = "/etc/ciplus"
 	return dosar[:-len(coada)] if dosar.endswith(coada) and len(dosar) > len(coada) else dosar
 
@@ -199,7 +310,9 @@ def ciplusPornesteCautarea(la_sfarsit=None):
 	def lucru():
 		if not ciplusFisiereLipsa():
 			return None
-		return ciplusCauta()
+		# CIP0812A: stick, disc, card montate intai; altfel imaginile din celelalte locuri ale memoriei (montate numai
+		# pentru citit cat tine cautarea), cel mult o data in CIPLUS_MEMORIE_SECUNDE (pagina web intreaba la 5 s)
+		return ciplusCauta() or (ciplusCautaInMemorie() if ciplusMemoriePoate() else [])
 
 	def gata(rez, eroare):
 		_ciplusGasit["lucru"] = None

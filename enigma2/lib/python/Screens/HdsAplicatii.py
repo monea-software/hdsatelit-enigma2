@@ -31,6 +31,7 @@ from Components.Label import Label
 from Components.Pixmap import Pixmap
 from Components.Sources.StaticText import StaticText
 from Components import HdsAplicatii as A
+from Components import HdsGrilaDerulare as GD
 
 
 def N_(text):
@@ -128,6 +129,7 @@ class HdsAplicatii(Screen):
 		self["descriere"] = StaticText("")
 		self["taste"] = StaticText(_("OK: deschide    MENU: mai multe    EXIT: înapoi"))
 		self["gol"] = Label("")
+		self["derulare"] = GD.componenta()
 		self.locuri = A.COLOANE * A.RANDURI_VIZIBILE
 		for k in range(self.locuri):
 			self["rama%d" % k] = Label("")
@@ -256,6 +258,22 @@ class HdsAplicatii(Screen):
 	def deseneaza(self):
 		n = len(self.aplicatii)
 		self.inceput = A.primulRandVazut(self.ales, self.inceput)
+		total = (n + A.COLOANE - 1) // A.COLOANE
+		self.inceput = min(self.inceput, max(0, total - A.RANDURI_VIZIBILE))
+		s = GD.stare(total, A.RANDURI_VIZIBILE, self.inceput)
+		self.inceput = s["inceput"]
+		locuri, x, y = geometrie(getDesktop(0).size().width(), getDesktop(0).size().height())
+		# Masuram cardurile temei, daca sunt deja asezate.
+		instante = [getattr(self["card%d" % k], "instance", None) for k in range(self.locuri)]
+		if all(instante):
+			dreapta = max(w.position().x() + w.size().width() for w in instante)
+			sus = min(w.position().y() for w in instante)
+			jos = max(w.position().y() + w.size().height() for w in instante)
+		else:
+			dreapta = max(cx + cl for cx, cy, cl, ch in locuri)
+			sus, jos = locuri[0][1], locuri[-1][1] + locuri[-1][3]
+		self["derulare"].actualizeaza(total, A.RANDURI_VIZIBILE, self.inceput,
+			(dreapta + x(8), sus, x(30), jos - sus))
 		primul = self.inceput * A.COLOANE
 		for k in range(self.locuri):
 			i = primul + k

@@ -95,17 +95,8 @@ def adreseIpv4(fisier_rute="/proc/net/route", fisier_fib="/proc/net/fib_trie"):
 	except (IOError, OSError):
 		pass
 	if not gasite:
-		try:
-			s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-			try:
-				s.connect(("192.0.2.1", 9))
-				adresa = s.getsockname()[0]
-			finally:
-				s.close()
-			if adresa and not adresa.startswith("127."):
-				gasite.append(adresa)
-		except OSError:
-			pass
+		from Components.HdsStareRetea import _local_ipv4
+		gasite = _local_ipv4(fisier_fib=fisier_fib)
 	return sorted(gasite)
 
 

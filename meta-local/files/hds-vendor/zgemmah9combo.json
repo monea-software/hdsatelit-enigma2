@@ -168,7 +168,7 @@
     },
     {
      "path": "recipes-local/airdigital-libs/airdigital-libs-3798mv200.bbappend",
-     "sha256": "522ded5cead9d45c9114978557ae2e624046b54c5fff334ee666d80edd88c3e5"
+     "sha256": "ce2986abe30da527136babbef64bccddb2950ccf3a53146de8983f7276d8639d"
     }
    ],
    "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"

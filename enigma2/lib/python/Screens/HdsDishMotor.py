@@ -1035,10 +1035,9 @@ class HdsMotorNumar(InputBox):
 
 
 class HdsMotorIntrebare(MessageBox):
-	"""Intrebarea dinaintea comenzilor care suprascriu ceva in motor (memorare, limite). „Nu" e ales dinainte, iar
-	tasta verde nu mai raspunde „Da": in orice MessageBox verde e alwaysOK (keymap.xml:579, MessageBox.py:120-121), iar
-	in acest ecran verde e si „Mergi la satelit", deci din obisnuinta s-ar putea confirma oprirea limitelor dintr-o
-	apasare (revizia m1). „Da" se alege cu Jos sau Dreapta, apoi OK."""
+	"""Pana la ANT0712A, intrebarea dinaintea comenzilor care suprascriu ceva in motor (memorare, limite). Cererea:
+	"Pe receptor nu mișcă nicio antenă fără un «Da». Mișcă ce vrei": comenzile pleaca direct, iar
+	ecranul nu o mai deschide. Clasa ramane pentru extensiile sau skinurile care o cer dupa nume."""
 
 	def __init__(self, session, text):
 		MessageBox.__init__(self, session, text, type=MessageBox.TYPE_YESNO, default=False)
@@ -1062,8 +1061,8 @@ class HdsDishMotorEcran(HdsDishMotor):
 	ALLOW_SUSPEND = Screen.SUSPEND_STOPS
 
 	SKIN = """
-	<screen name="HdsDishMotorEcran" flags="wfNoBorder" position="center,center" size="900,662" zPosition="100" backgroundColor="#101820" title="Rotirea antenei">
-		<eLabel position="0,0" size="900,662" backgroundColor="#0b1219" zPosition="-2" />
+	<screen name="HdsDishMotorEcran" flags="wfNoBorder" position="center,center" size="900,694" zPosition="100" backgroundColor="#101820" title="Rotirea antenei">
+		<eLabel position="0,0" size="900,694" backgroundColor="#0b1219" zPosition="-2" />
 		<eLabel position="0,0" size="900,3" backgroundColor="#38b6ff" zPosition="-1" />
 		<widget source="titlu" render="Label" position="20,14" size="860,40" font="Regular;30" foregroundColor="#ffffff" backgroundColor="#0b1219" transparent="1" halign="center" valign="center" noWrap="1" />
 		<widget source="canvas" render="Canvas" position="20,60" size="860,250" />
@@ -1079,15 +1078,15 @@ class HdsDishMotorEcran(HdsDishMotor):
 		<widget source="limite_oprite" render="Label" position="20,486" size="860,28" font="Regular;21" foregroundColor="#ff6b6b" backgroundColor="#0b1219" transparent="1" halign="right" valign="center" noWrap="1" />
 		<widget source="mesaj" render="Label" position="20,516" size="860,52" font="Regular;21" foregroundColor="#ffc250" backgroundColor="#0b1219" transparent="1" halign="left" valign="top" />
 		<widget source="semnal" render="Label" position="20,570" size="860,28" font="Regular;21" foregroundColor="#4ad991" backgroundColor="#0b1219" transparent="1" halign="left" valign="center" noWrap="1" />
-		<widget source="ajutor" render="Label" position="20,600" size="860,24" font="Regular;17" foregroundColor="#6f8ba3" backgroundColor="#0b1219" transparent="1" halign="left" valign="center" noWrap="1" />
-		<widget name="bara_rosu" position="20,632" size="6,22" backgroundColor="#e53935" />
-		<widget source="key_red" render="Label" position="32,629" size="200,28" font="Regular;19" foregroundColor="#d7e3ec" backgroundColor="#0b1219" transparent="1" halign="left" valign="center" noWrap="1" />
-		<widget name="bara_verde" position="240,632" size="6,22" backgroundColor="#43a047" />
-		<widget source="key_green" render="Label" position="252,629" size="200,28" font="Regular;19" foregroundColor="#d7e3ec" backgroundColor="#0b1219" transparent="1" halign="left" valign="center" noWrap="1" />
-		<widget source="key_yellow" render="Label" position="472,629" size="200,28" font="Regular;19" foregroundColor="#d7e3ec" backgroundColor="#0b1219" transparent="1" halign="left" valign="center" noWrap="1" />
-		<widget name="bara_galben" position="460,632" size="6,22" backgroundColor="#fdd835" />
-		<widget name="bara_albastru" position="680,632" size="6,22" backgroundColor="#1e88e5" />
-		<widget source="key_blue" render="Label" position="692,629" size="188,28" font="Regular;19" foregroundColor="#d7e3ec" backgroundColor="#0b1219" transparent="1" halign="left" valign="center" noWrap="1" />
+		<widget source="ajutor" render="Label" position="20,600" size="860,56" font="Regular;17" foregroundColor="#6f8ba3" backgroundColor="#0b1219" transparent="1" halign="left" valign="top" noWrap="1" />
+		<widget name="bara_rosu" position="20,664" size="6,22" backgroundColor="#e53935" />
+		<widget source="key_red" render="Label" position="32,661" size="200,28" font="Regular;19" foregroundColor="#d7e3ec" backgroundColor="#0b1219" transparent="1" halign="left" valign="center" noWrap="1" />
+		<widget name="bara_verde" position="240,664" size="6,22" backgroundColor="#43a047" />
+		<widget source="key_green" render="Label" position="252,661" size="200,28" font="Regular;19" foregroundColor="#d7e3ec" backgroundColor="#0b1219" transparent="1" halign="left" valign="center" noWrap="1" />
+		<widget source="key_yellow" render="Label" position="472,661" size="200,28" font="Regular;19" foregroundColor="#d7e3ec" backgroundColor="#0b1219" transparent="1" halign="left" valign="center" noWrap="1" />
+		<widget name="bara_galben" position="460,664" size="6,22" backgroundColor="#fdd835" />
+		<widget name="bara_albastru" position="680,664" size="6,22" backgroundColor="#1e88e5" />
+		<widget source="key_blue" render="Label" position="692,661" size="188,28" font="Regular;19" foregroundColor="#d7e3ec" backgroundColor="#0b1219" transparent="1" halign="left" valign="center" noWrap="1" />
 	</screen>
 	"""
 
@@ -1101,12 +1100,16 @@ class HdsDishMotorEcran(HdsDishMotor):
 		if k <= 100:
 			return skin
 		e = 52 * k * k // 10000 - 52 + 8
+		# ecranul (694 la latimea de asezare 1280) nu iese din cele 720 de randuri ale ecranului: cu ajutorul pe doua randuri
+		# (MOT0612A) la 130 % ar fi ajuns la 737 si tastele colorate cadeau sub marginea televizorului (captura din emulator);
+		# 16 ajung pentru doua randuri intregi ale mesajului la 130 %, iar 10 raman pentru literele mai inalte ale tastelor
+		e = min(e, 720 - 694 - 10)
 
 		def muta(m):
 			x, y = int(m.group(1)), int(m.group(2))
 			return 'position="%d,%d"' % (x, y + e if y >= 570 else y)
 		skin = re.sub(r'position="(\d+),(\d+)"', muta, skin)
-		skin = skin.replace('size="900,662"', 'size="900,%d"' % (662 + e))
+		skin = skin.replace('size="900,694"', 'size="900,%d"' % (694 + e))
 		return skin.replace('position="20,516" size="860,52"', 'position="20,516" size="860,%d"' % (52 + e))
 
 	def __init__(self, session):
@@ -1140,9 +1143,15 @@ class HdsDishMotorEcran(HdsDishMotor):
 			# ar scrie „unknown action" la fiecare apasare. Tinerea nu repeta pasul: fiecare pas e o apasare.
 			"leftUp": self._nimic, "rightUp": self._nimic, "upUp": self._nimic, "downUp": self._nimic,
 			"leftRepeated": self._nimic, "rightRepeated": self._nimic, "upRepeated": self._nimic, "downRepeated": self._nimic,
-			# NumberActions trimite toate cifrele (keymap.xml:307-318); numai 4 si 6 au comanda, celelalte nu fac nimic, ca
-			# jurnalul sa nu scrie „unknown action NumberActions/N" la fiecare apasare
-			"0": self._nimic, "1": self._nimic, "2": self._nimic, "3": self._nimic, "5": self._nimic,
+			# NumberActions trimite toate cifrele (keymap.xml:307-318); 0 = pozitia 0 a motorului, 2 = satelitul pe care se
+			# masoara semnalul (antena nu se misca), 4/6 = miscarea fara oprire (cererea AS535, 06.12.2026: omul care si-a
+			# pierdut satelitul il cauta de aici), 5 = reglajul fin automat (cererea de pe forum 829: receptorul cauta
+			# singur, cu pasi mici, varful semnalului; a doua apasare il opreste). Celelalte nu fac nimic, ca jurnalul sa
+			# nu scrie „unknown action NumberActions/N" la fiecare apasare
+			"0": self.laZero,
+			"2": self.masoaraPe,
+			"5": self.reglajFin,
+			"1": self._nimic, "3": self._nimic,
 			"7": self._nimic, "8": self._nimic, "9": self._nimic,
 		}, -1)
 		panou_automat_oprit("ecran", True)
@@ -1183,7 +1192,7 @@ class HdsDishMotorEcran(HdsDishMotor):
 		"""cat e deschis un dialog motorul sta: deschiderea lui trimite intai oprirea (proiectul B 2.2). Intoarce True
 		daca a oprit ceva (atunci dialogul nu se mai deschide: tasta a fost oprirea)."""
 		c = self._comenzi()
-		if c.seMisca() or c.stare in ("trimite", "oprire", "eliberare"):
+		if c.seMisca() or c.stare in ("trimite", "oprire", "eliberare") or c.reglajInCurs():
 			self._arata(c.opreste("ecran"))
 			return True
 		return False
@@ -1250,7 +1259,7 @@ class HdsDishMotorEcran(HdsDishMotor):
 		if not sateliti:
 			self._arata((False, HdsMotorTuner.refuzFaraLoc(slot, toti[0][0]) or
 				_("Pentru satelitul ales nu există niciun transponder în lista de sateliți, deci receptorul nu are ce acorda.")))
-		curent = c.referinta["orbital_position"] if c.referinta else c.pozitie_stiuta
+		curent = c.orbitalCurent()
 		lista, ales = [], 0
 		for i, (orbital, nume) in enumerate(sateliti):
 			lista.append(("%s   (%s)" % (nume, gradeText(_gradeDin(orbital))), orbital))
@@ -1283,11 +1292,56 @@ class HdsDishMotorEcran(HdsDishMotor):
 		if text is not None:
 			self._arata(self._comenzi().laUnghi(text, "ecran"))
 
+	def laZero(self):
+		"""tasta 0: motorul la pozitia 0 (referinta lui), ca randul din Pozitii memorate"""
+		if not self._poateComanda():
+			return
+		self._comanda(lambda c: c.laReferinta("ecran"))
+
+	def reglajFin(self):
+		"""tasta 5: reglajul fin automat pe satelitul pe care se masoara semnalul (Components/HdsMotorReglajFin.py); cat
+		merge, 5, OK, Rosu sau orice tasta de comanda il opresc"""
+		c = self._comenzi()
+		if not c.reglajInCurs() and not self._poateComanda():
+			return
+		self._comanda(lambda c: c.reglajFin("ecran"))
+
+	def masoaraPe(self):
+		"""tasta 2: satelitul pe care se masoara semnalul, fara sa se miste antena (dupa pozitia 0 sau dupa pasi omul vede
+		daca a ajuns pe satelitul cautat)"""
+		if self._opresteInainteDeDialog() or not self._poateComanda():
+			return
+		self._cuSlot(self._alegeAscultat)
+
+	def _alegeAscultat(self):
+		c = self._comenzi()
+		sateliti = c.satelitiAscultare()
+		if not sateliti:
+			self._arata((False, _("Pentru satelitul ales nu există niciun transponder în lista de sateliți, deci receptorul nu are ce acorda.")))
+			return
+		curent = c.orbitalCurent()
+		lista, ales = [], 0
+		for i, (orbital, nume) in enumerate(sateliti):
+			lista.append(("%s   (%s)" % (nume, gradeText(_gradeDin(orbital))), orbital))
+			if orbital == curent:
+				ales = i
+		self.session.openWithCallback(self._ascultatAles, HdsMotorAlegere, title=_("Măsoară semnalul pe (antena nu se mișcă)"),
+			list=lista, keys=[], selection=ales)
+
+	def _ascultatAles(self, rezultat):
+		if rezultat:
+			self._arata(self._comenzi().asculta(rezultat[1], "ecran"))
+
 	def pozitii(self):
 		if self._opresteInainteDeDialog() or not self._poateComanda():
 			return
 		lista = [(_("Mergi la poziția memorată..."), "la"), (_("Memorează aici poziția..."), "memoreaza"),
 			(_("Mergi la poziția 0 (referința motorului)"), "zero")]
+		c = self._comenzi()
+		if c.referinta is not None:
+			# primul rand: pozitia gasita de om, memorata si legata de satelitul ascultat in Setari tuner (cererea AS535)
+			from Components.HdsMotorComenzi import satelitText
+			lista.insert(0, (_("Păstrează aici poziția pentru %s...") % satelitText(c.referinta["orbital_position"]), "pastreaza"))
 		self._cuSlot(lambda: self.session.openWithCallback(self._pozitieAleasa, HdsMotorAlegere, title=_("Poziții memorate"),
 			list=lista, keys=[]))
 
@@ -1296,6 +1350,14 @@ class HdsDishMotorEcran(HdsDishMotor):
 			return
 		if rezultat[1] == "zero":
 			self._arata(self._comenzi().laReferinta("ecran"))
+			return
+		if rezultat[1] == "pastreaza":
+			_orbital, propusa, motiv = self._comenzi().pastrarePropusa()
+			if motiv:
+				self._arata((False, motiv))
+				return
+			self.session.openWithCallback(self._numarPastrare, HdsMotorNumar,
+				title=_("Numărul poziției (1-255)"), windowTitle=_("Poziții memorate"), text=str(propusa), type=Input.NUMBER)
 			return
 		self.session.openWithCallback(lambda text: self._numarPozitie(rezultat[1], text), HdsMotorNumar,
 			title=_("Numărul poziției (1-255)"), windowTitle=_("Poziții memorate"), text="1", type=Input.NUMBER)
@@ -1314,7 +1376,21 @@ class HdsDishMotorEcran(HdsDishMotor):
 		if actiune == "la":
 			self._arata(c.laPozitie(pozitie, "ecran"))
 			return
-		self._intreaba(c.confirmare("memoreaza", pozitie), lambda: c.memoreaza(pozitie, True, "ecran"))
+		# ANT0712A (cererea): fara intrebare; numarul folosit de alt satelit se spune in mesajul de la sfarsit
+		self._arata(c.memoreaza(pozitie, True, "ecran"))
+
+	def _numarPastrare(self, text):
+		if text is None:
+			return
+		try:
+			pozitie = int(text)
+		except ValueError:
+			pozitie = 0
+		if not 1 <= pozitie <= 255:
+			self._arata((False, _("Poziția trebuie să fie un număr între 1 și 255.")))
+			return
+		c = self._comenzi()
+		self._arata(c.pastreaza(pozitie, True, "ecran"))
 
 	def limite(self):
 		if self._opresteInainteDeDialog() or not self._poateComanda():
@@ -1338,17 +1414,12 @@ class HdsDishMotorEcran(HdsDishMotor):
 		if actiune == "pornite":
 			self._arata(c.limitePornite("ecran"))
 		elif actiune == "est":
-			self._intreaba(c.confirmare("limita_est"), lambda: c.limitaEst(True, "ecran"))
+			self._arata(c.limitaEst(True, "ecran"))
 		elif actiune == "vest":
-			self._intreaba(c.confirmare("limita_vest"), lambda: c.limitaVest(True, "ecran"))
+			self._arata(c.limitaVest(True, "ecran"))
 		elif actiune == "oprite":
-			self._intreaba(c.confirmare("limite_oprite"), lambda: c.limiteOprite(True, "ecran"))
-
-	def _intreaba(self, text, daca_da):
-		def raspuns(da):
-			if da:
-				self._arata(daca_da())
-		self.session.openWithCallback(raspuns, HdsMotorIntrebare, text)
+			# avertismentul (opritorul, cablul) vine in mesajul de la sfarsit, iar banda ramane rosie cat sunt oprite
+			self._arata(c.limiteOprite(True, "ecran"))
 
 	# ------------------------------------------------------------------ banda de jos
 
@@ -1400,13 +1471,22 @@ class HdsDishMotorEcran(HdsDishMotor):
 		vechime = d.get("motiv_de_acum_s")
 		if mesaj and not d.get("eroare") and vechime is not None and vechime > MESAJ_S and d["stare"] != "misca_nucleu":
 			mesaj = ""
+		if d.get("reglaj_text") and not (d.get("eroare") and mesaj):
+			# reglajul fin automat: progresul sau rezultatul, pana la comanda urmatoare (o eroare a motorului are intaietate)
+			mesaj = d["reglaj_text"]
 		if d.get("lacat_proba"):
 			mesaj = _("Mod de probă: se pot trimite numai oprirea și pornirea limitelor.")
 		self._pune("mesaj", mesaj)
 		self._pune("semnal", self._textSemnal(d))
 		if (d.get("semnal") or {}).get("istoric_text"):
 			self._pune("viteza", d["semnal"]["istoric_text"])
-		self._pune("ajutor", _("Stânga/Dreapta: un pas   Sus/Jos: mărimea pasului   4/6: mișcare fără oprire   OK: oprire   EXIT: ieșire"))
+		# doua randuri: al doilea are tastele adaugate pentru cautarea satelitului de mana (cererea AS535, 06.12.2026) si
+		# tasta 5, reglajul fin automat (forum 829). Randul 2 cu 5 e mai scurt decat cel de dinainte (fara „antena nu se
+		# mișcă”, scris in titlul listei de la 2), ca sa incapa in caseta cu noWrap a temelor in toate limbile; textul
+		# vechi, fara 5: „0: poziția 0 a motorului   2: măsoară semnalul pe alt satelit (antena nu se mișcă)”
+		self._pune("ajutor", "%s\n%s" % (
+			_("Stânga/Dreapta: un pas   Sus/Jos: mărimea pasului   4/6: mișcare fără oprire   OK: oprire   EXIT: ieșire"),
+			_("0: poziția 0 a motorului   2: semnalul pe alt satelit   5: reglaj fin automat")))
 
 	def _arataBarele(self, da):
 		if self._bare_vazute is not da:
@@ -1424,16 +1504,25 @@ class HdsDishMotorEcran(HdsDishMotor):
 		if not d.get("tuner_luat"):
 			return _("La prima comandă programul se oprește; revine când ieși.")
 		semnal = d.get("semnal")
-		loc = ("%s  %s" % (d.get("referinta_satelit", ""), d.get("referinta", ""))).strip()
+		# pe scurt („7,0°V 11680 H"), ca pe acelasi rand sa incapa si SNR-ul si puterea (cererea AS535, 06.12.2026)
+		loc = d.get("referinta_scurt") or ("%s  %s" % (d.get("referinta_satelit", ""), d.get("referinta", ""))).strip()
 		if semnal is None:
 			return ""
 		if not semnal.get("citit"):
 			return _("Semnalul nu se poate citi pe acest tuner.")
 		if semnal.get("prins"):
 			if semnal.get("calitate") is not None:
-				return _("Semnal pe %s: recepționat, calitate %d %%") % (loc, semnal["calitate"])
-			return _("Semnal pe %s: recepționat") % loc
-		return _("Semnal pe %s: fără semnal") % loc
+				text = _("Semnal pe %s: recepționat, calitate %d %%") % (loc, semnal["calitate"])
+			else:
+				text = _("Semnal pe %s: recepționat") % loc
+		else:
+			text = _("Semnal pe %s: fără semnal") % loc
+		try:
+			from Components.HdsMotorComenzi import semnalDetalii
+			text += semnalDetalii(semnal)
+		except ImportError:
+			pass
+		return text
 
 	# ------------------------------------------------------------------ ceasul si inchiderea
 

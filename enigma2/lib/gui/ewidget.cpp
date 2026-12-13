@@ -5,6 +5,96 @@
 
 #include <algorithm>
 #include <vector>
+#include <cstdlib>
+#include <ctime>
+#include <atomic>
+
+namespace
+{
+/* Diagnostic only: a positive sample budget, at most 2048 records. These scopes measure GUI preparation and
+   submission, never the asynchronous rasterizer, framebuffer flush or ioctl. No clocks are read when disabled. */
+class HdsWidgetPaintProfile
+{
+	const char *m_phase;
+	const char *m_detail;
+	bool m_enabled;
+	struct timespec m_wall, m_cpu;
+	static int budget()
+	{
+		const char *value = std::getenv("HDS_WIDGET_PROFILE");
+		if (!value || !*value)
+			return 0;
+		char *end = 0;
+		long count = std::strtol(value, &end, 10);
+		return end && !*end && count > 0 ? (int)std::min(count, 2048L) : 0;
+	}
+	static long long us(const struct timespec &t)
+	{
+		return (long long)t.tv_sec * 1000000LL + t.tv_nsec / 1000;
+	}
+public:
+	explicit HdsWidgetPaintProfile(const char *phase): m_phase(phase), m_detail("submit"), m_enabled(false)
+	{
+		static std::atomic<int> remaining(budget());
+		int count = remaining.load();
+		while (count > 0 && !remaining.compare_exchange_weak(count, count - 1)) {}
+		if (count > 0)
+		{
+			m_enabled = true;
+			clock_gettime(CLOCK_MONOTONIC, &m_wall);
+			clock_gettime(CLOCK_THREAD_CPUTIME_ID, &m_cpu);
+		}
+	}
+	void detail(const char *value) { m_detail = value; }
+	~HdsWidgetPaintProfile()
+	{
+		if (!m_enabled)
+			return;
+		struct timespec wall, cpu;
+		clock_gettime(CLOCK_THREAD_CPUTIME_ID, &cpu);
+		clock_gettime(CLOCK_MONOTONIC, &wall);
+		eDebug("[HdsWidgetPaint] phase=%s detail=%s begin_us=%lld wall_us=%lld cpu_us=%lld",
+			m_phase, m_detail, us(m_wall), us(wall) - us(m_wall), us(cpu) - us(m_cpu));
+	}
+};
+
+/* Only geometry is retained, never colours, parent/window pointers, contents or pixels from the video plane.
+   Four entries per painting thread, radius <=128: at most 4*4*128 rectangles (32 KiB of rectangle payload).
+   Large shapes use a temporary entry. The class layout and the native widget ABI stay unchanged. */
+struct HdsWidgetCornerGeometry
+{
+	int width, height, radius, edges;
+	bool valid;
+	gRegion rings[4];
+	HdsWidgetCornerGeometry(): width(0), height(0), radius(0), edges(0), valid(false) {}
+};
+
+template <typename Build>
+const HdsWidgetCornerGeometry &hdsCornerGeometry(int w, int h, int r, int edges,
+	HdsWidgetCornerGeometry &temporary, const Build &build)
+{
+	HdsWidgetPaintProfile profile("corner_geometry");
+	if (r > 128)
+	{
+		profile.detail("temporary");
+		build(temporary, w, h, r, edges);
+		return temporary;
+	}
+	static thread_local HdsWidgetCornerGeometry entries[4];
+	static thread_local unsigned int next = 0;
+	for (int i = 0; i < 4; ++i)
+		if (entries[i].valid && entries[i].width == w && entries[i].height == h &&
+			entries[i].radius == r && entries[i].edges == edges)
+		{
+			profile.detail("hit");
+			return entries[i];
+		}
+	profile.detail("build");
+	HdsWidgetCornerGeometry &entry = entries[next++ % 4];
+	build(entry, w, h, r, edges);
+	return entry;
+}
+}
 
 extern void dumpRegion(const gRegion &region);
 
@@ -238,6 +328,7 @@ void eWidget::setCornerEdges(int edges)
    rounded card inside a window without a colour) are left as before. */
 void eWidget::hdsSubColturi(gPainter &painter)
 {
+	HdsWidgetPaintProfile profile("corner_submit");
 	eWidget *root = this;
 	ePoint abs = position();
 	while (root->m_parent)
@@ -255,18 +346,41 @@ void eWidget::hdsSubColturi(gPainter &painter)
 	   corner circle (the first one the window owns) to the first one covered fully (centre at least half a pixel
 	   inside, lib/gdi/desennetezit.cpp). Only these pixels are blended with the colour under the window; the inside
 	   keeps the colour of a semi-transparent window over the picture, as everywhere else in the window. */
-	std::vector<int> inceput(r), plin(r);
-	for (int y = 0; y < r; ++y)
+	const auto build = [](HdsWidgetCornerGeometry &entry, int w, int h, int r, int edges)
 	{
-		float dy = (float)r - ((float)y + 0.5f), r2 = (float)r * (float)r, ri = (float)r - 0.5f;
-		int x = 0;
-		while (x < r && ((float)r - ((float)x + 0.5f)) * ((float)r - ((float)x + 0.5f)) + dy * dy > r2)
-			++x;
-		inceput[y] = x;
-		while (x < r && ((float)r - ((float)x + 0.5f)) * ((float)r - ((float)x + 0.5f)) + dy * dy > ri * ri)
-			++x;
-		plin[y] = x;
-	}
+		entry.width = w; entry.height = h; entry.radius = r; entry.edges = edges;
+		std::vector<int> inceput(r), plin(r);
+		for (int y = 0; y < r; ++y)
+		{
+			float dy = (float)r - ((float)y + 0.5f), r2 = (float)r * (float)r, ri = (float)r - 0.5f;
+			int x = 0;
+			while (x < r && ((float)r - ((float)x + 0.5f)) * ((float)r - ((float)x + 0.5f)) + dy * dy > r2)
+				++x;
+			inceput[y] = x;
+			while (x < r && ((float)r - ((float)x + 0.5f)) * ((float)r - ((float)x + 0.5f)) + dy * dy > ri * ri)
+				++x;
+			plin[y] = x;
+		}
+		static const int bit[4] = { RADIUS_TOP_LEFT, RADIUS_TOP_RIGHT, RADIUS_BOTTOM_LEFT, RADIUS_BOTTOM_RIGHT };
+		for (int i = 0; i < 4; ++i)
+		{
+			gRegion inel;
+			if (edges & bit[i])
+				for (int k = 0; k < r; ++k)
+				{
+					int lat = plin[k] - inceput[k];
+					if (lat <= 0)
+						continue;
+					int rx = (i & 1) ? w - plin[k] : inceput[k];
+					int ry = (i & 2) ? h - 1 - k : k;
+					inel |= gRegion(eRect(rx, ry, lat, 1));
+				}
+			entry.rings[i] = inel;
+		}
+		entry.valid = true;
+	};
+	HdsWidgetCornerGeometry temporary;
+	const HdsWidgetCornerGeometry *geometry = 0;
 	static const int bit[4] = { RADIUS_TOP_LEFT, RADIUS_TOP_RIGHT, RADIUS_BOTTOM_LEFT, RADIUS_BOTTOM_RIGHT };
 	for (int i = 0; i < 4; ++i)
 	{
@@ -276,17 +390,10 @@ void eWidget::hdsSubColturi(gPainter &painter)
 		gRGB sub;
 		if (!root->m_desktop->hdsCuloareSub(root, ePoint(abs.x() + x, abs.y() + y), sub))
 			continue;
-		gRegion inel;
-		for (int k = 0; k < r; ++k)
-		{
-			int lat = plin[k] - inceput[k];
-			if (lat <= 0)
-				continue;
-			int rx = (i & 1) ? w - plin[k] : inceput[k];
-			int ry = (i & 2) ? h - 1 - k : k;
-			inel |= gRegion(eRect(rx, ry, lat, 1));
-		}
+		if (!geometry)
+			geometry = &hdsCornerGeometry(w, h, r, m_corner_edges, temporary, build);
 		painter.setBackgroundColor(sub);
+		const gRegion &inel = geometry->rings[i];
 		painter.clip(inel);
 		painter.clear();
 		painter.clippop();
@@ -323,6 +430,7 @@ void eWidget::clearBackgroundGradient()
    backgroundColor does. Text drawn afterwards blends its edges with the middle colour. */
 void eWidget::paintBackgroundGradient(gPainter &painter)
 {
+	HdsWidgetPaintProfile profile("gradient_submit");
 	const std::vector<gRGB> &g = m_background_gradient;
 	bool opaque = true;
 	for (std::vector<gRGB>::const_iterator i = g.begin(); i != g.end(); ++i)
@@ -574,6 +682,7 @@ int eWidget::event(int event, void *data, void *data2)
 	{
 	case evtPaint:
 	{
+		HdsWidgetPaintProfile profile("background_submit");
 		gPainter &painter = *(gPainter*)data2;
 	//		eDebug("eWidget::evtPaint");
 //		dumpRegion(*(gRegion*)data);

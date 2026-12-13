@@ -149,6 +149,19 @@ def vede(cmd):
 		pass
 
 
+def auditSemnal(eveniment, argumente):
+	"""Apelurile directe ale pluginurilor nu trec prin lansatorul de comenzi."""
+	if eveniment != "os.kill":
+		return
+	try:
+		pid, semnal = argumente
+		# Semnalul zero este o verificare; celelalte semnale pot fi diagnostic sau o cadere reala.
+		if pid == os.getpid() and semnal in (1, 9, 15):
+			scrieSemn("os.kill enigma2 semnal %d" % semnal, cine())
+	except Exception:
+		pass
+
+
 def _infasoara(functie, alege):
 	def comanda(*a, **k):
 		vede(alege(a, k))
@@ -165,6 +178,9 @@ def instaleaza(enigma=None):
 	if _instalat:
 		return
 	_instalat = True
+	# Auditul se executa inainte de syscall, inclusiv pentru referinte os.kill pastrate de plugin inaintea noastra.
+	# Nu schimba semnalul si nu pretinde sa vada un SIGKILL trimis de alt proces.
+	sys.addaudithook(auditSemnal)
 	primul = lambda a, k: a[0] if a else k.get("cmd", k.get("command", k.get("args")))
 	os.system = _infasoara(os.system, primul)
 	os.popen = _infasoara(os.popen, primul)

@@ -17,8 +17,11 @@ PR = "r2.hds1"
 
 # Importurile obligatorii, inclusiv cele pentru ramele USB. Integrarile cu alte
 # pluginuri sunt optionale in sursa si nu instaleaza acele pluginuri.
+# libusb1 = numele pachetului la rezolvare; in IPK devine singur libusb-1.0-0 (redenumirea debian vine la impachetare).
+# Numele debian scris aici nu il furnizeaza nimic (VDU0612A, 06.12.2026: Vu+ Duo2 cadea la hdsatelit-base cu
+# "Nothing RPROVIDES 'libusb-1.0-0'"). libusb-0.1-4 merge, fiindca OE-A il pune in RPROVIDES la libusb-compat.
 RDEPENDS:${PN} = " \
-    enigma2-hdsatelit dpflib libusb-0.1-4 libusb-1.0-0 \
+    enigma2-hdsatelit dpflib libusb-0.1-4 libusb1 \
     python3-core python3-codecs python3-ctypes python3-datetime python3-email \
     python3-fcntl python3-html python3-image python3-io python3-json \
     python3-misc python3-netclient python3-netserver python3-shell \

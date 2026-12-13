@@ -40,6 +40,18 @@ PyObject *eListboxServiceContent::getList()
 
 void eListboxServiceContent::addService(const eServiceReference &service, bool beforeCurrent)
 {
+	if (m_filling)
+	{
+		if (beforeCurrent && !m_fill_list.empty())
+			m_fill_list.insert(m_fill_cursor, service);
+		else
+		{
+			m_fill_list.push_back(service);
+			if (m_fill_list.size() == 1)
+				m_fill_cursor = m_fill_list.begin();
+		}
+		return;
+	}
 	if (beforeCurrent && m_size)
 		m_list.insert(m_cursor, service);
 	else
@@ -54,7 +66,8 @@ void eListboxServiceContent::addService(const eServiceReference &service, bool b
 	{
 		m_cursor = m_list.begin();
 		m_cursor_number=0;
-		m_listbox->entryAdded(0);
+		if (m_listbox)
+			m_listbox->entryAdded(0);
 	}
 }
 
@@ -134,6 +147,18 @@ int eListboxServiceContent::hdsRemoveServices(const std::string &refs)
 
 void eListboxServiceContent::FillFinished()
 {
+	if (m_filling)
+	{
+		m_list.swap(m_fill_list);
+		m_hidden_numbered.swap(m_fill_hidden);
+		m_root = m_fill_root;
+		m_fill_list.clear();
+		m_fill_hidden.clear();
+		m_picon_requests.clear();
+		m_saved_cursor = m_list.end();
+		m_saved_cursor_number = 0;
+		m_filling = false;
+	}
 	m_size = m_list.size();
 	cursorHome();
 
@@ -143,10 +168,12 @@ void eListboxServiceContent::FillFinished()
 
 void eListboxServiceContent::setRoot(const eServiceReference &root, bool justSet)
 {
-	m_list.clear();
-	m_hidden_numbered.clear();
-	m_picon_requests.clear();
-	m_root = root;
+	m_fill_list.clear();
+	m_fill_hidden.clear();
+	m_fill_root = root;
+	m_fill_cursor = m_fill_list.end();
+	m_filling = true;
+	m_lst = 0;
 
 	if (justSet)
 	{
@@ -155,9 +182,9 @@ void eListboxServiceContent::setRoot(const eServiceReference &root, bool justSet
 	}
 	ASSERT(m_service_center);
 	
-	if (m_service_center->list(m_root, m_lst))
+	if (m_service_center->list(root, m_lst))
 		eDebug("no list available!");
-	else if (m_lst->getContent(m_list))
+	else if (m_lst->getContent(m_fill_list))
 		eDebug("getContent failed");
 
 	/* OE-Alliance: the numbered markers are not shown while the list is not edited (setHideNumberMarker); they count in
@@ -165,16 +192,16 @@ void eListboxServiceContent::setRoot(const eServiceReference &root, bool justSet
 	if (m_hide_number_marker && m_marked.empty())
 	{
 		int hidden = 0;
-		for (list::iterator i(m_list.begin()); i != m_list.end(); )
+		for (list::iterator i(m_fill_list.begin()); i != m_fill_list.end(); )
 		{
 			if ((i->flags & eServiceReference::isMarker) && (i->flags & eServiceReference::isNumberedMarker))
 			{
 				++hidden;
-				i = m_list.erase(i);
+				i = m_fill_list.erase(i);
 				continue;
 			}
 			if (hidden)
-				m_hidden_numbered[&*i] = hidden;
+				m_fill_hidden[&*i] = hidden;
 			++i;
 		}
 	}
@@ -376,6 +403,18 @@ int eListboxServiceContent::markedQueryNext(eServiceReference &ref)
 	return 0;
 }
 
+void eListboxServiceContent::invalidateService(const eServiceReference &ref)
+{
+	if (!m_listbox)
+		return;
+	int index = 0;
+	for (list::const_iterator row = m_list.begin(); row != m_list.end(); ++row, ++index)
+		if (*row == ref)
+		{
+			m_listbox->entryChanged(index);
+		}
+}
+
 int eListboxServiceContent::lookupService(const eServiceReference &ref)
 {
 		/* shortcut for cursor */
@@ -426,6 +465,15 @@ void eListboxServiceContent::setPixmap(int type, ePtr<gPixmap> &pic)
 
 void eListboxServiceContent::sort()
 {
+	if (m_filling)
+	{
+		if (!m_lst)
+			m_service_center->list(m_fill_root, m_lst);
+		if (m_lst)
+			m_fill_list.sort(iListableServiceCompare(m_lst));
+		m_fill_cursor = m_fill_list.begin();
+		return;
+	}
 	if (!m_lst)
 		m_service_center->list(m_root, m_lst);
 	if (m_lst)
@@ -433,20 +481,23 @@ void eListboxServiceContent::sort()
 		/* ServiceList sorts after every fill; a bouquet ("ORDER BY bouquet") keeps its order, and with it the counts of the
 		   left out numbered markers (the rows keep their addresses in a std::list). Only an order that changes drops them. */
 		std::vector<const eServiceReference*> before;
-		if (!m_hidden_numbered.empty())
-			for (list::const_iterator i(m_list.begin()); i != m_list.end(); ++i)
-				before.push_back(&*i);
+		for (list::const_iterator i(m_list.begin()); i != m_list.end(); ++i)
+			before.push_back(&*i);
 		m_list.sort(iListableServiceCompare(m_lst));
+		bool changed = false;
 		if (!before.empty())
 		{
 			size_t k = 0;
 			for (list::const_iterator i(m_list.begin()); i != m_list.end(); ++i, ++k)
 				if (before[k] != &*i)
 				{
+					changed = true;
 					m_hidden_numbered.clear();
 					break;
 				}
 		}
+		if (!changed && m_cursor_number == 0)
+			return;
 			/* FIXME: is this really required or can we somehow keep the current entry? */
 		cursorHome();
 		if (m_listbox)
@@ -457,7 +508,7 @@ void eListboxServiceContent::sort()
 DEFINE_REF(eListboxServiceContent);
 
 eListboxServiceContent::eListboxServiceContent()
-	:m_visual_mode(visModeSimple), m_progressbar_height(6), m_progressbar_border_width(1), m_size(0), m_current_marked(false), m_numberoffset(0), m_hide_number_marker(false), m_itemheight(25), m_service_marks(0), m_progress_percent(false), m_name_centered(false), m_picon_scale(100), m_info_column(0), m_column_width(0), m_picons_enabled(false), m_picon_clock(0)
+	:m_visual_mode(visModeSimple), m_progressbar_height(6), m_progressbar_border_width(1), m_filling(false), m_size(0), m_current_marked(false), m_numberoffset(0), m_hide_number_marker(false), m_itemheight(25), m_service_marks(0), m_progress_percent(false), m_name_centered(false), m_picon_scale(100), m_info_column(0), m_column_width(0), m_picons_enabled(false), m_picon_clock(0)
 {
 	memset(m_color_set, 0, sizeof(m_color_set));
 	cursorHome();
@@ -618,8 +669,14 @@ void eListboxServiceContent::setPiconsEnabled(bool enabled)
 
 void eListboxServiceContent::invalidatePicons()
 {
+	invalidatePicons(true);
+}
+
+void eListboxServiceContent::invalidatePicons(bool repaint)
+{
 	m_picon_cache.clear();
-	if (m_listbox && m_listbox->isVisible())
+	/* HDS can refresh template rows locally; other callers keep the full notification. */
+	if (repaint && m_listbox && m_listbox->isVisible())
 		m_listbox->invalidate();
 }
 
@@ -1868,6 +1925,8 @@ void eListboxServiceContent::setIgnoreService( const eServiceReference &service 
 
 void eListboxServiceContent::setItemHeight(int height)
 {
+	if (m_itemheight == height)
+		return;
 	m_itemheight = height;
 	if (m_listbox)
 		m_listbox->setItemHeight(height);

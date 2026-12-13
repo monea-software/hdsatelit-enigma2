@@ -157,6 +157,117 @@ def fara_mod(nume):
 
 # ---------------------------------------------------------------- nucleul (numai pe receptor)
 
+class _SchimbariBuchete(object):
+	"""Un singur director local, fara fir, temporizator sau stat la fiecare consultare.
+	La pierderea evenimentelor se revine definitiv la semnatura de fisier.
+	"""
+
+	def __init__(self, director):
+		self.fd = None
+		self.revizii = {}
+		self.epoca = 0
+		self.serial = 0
+		self.fisiere = {}
+		self.armate = set()
+		self.director = director
+		if os.name != "posix":
+			return
+		try:
+			import ctypes
+			api = ctypes.CDLL(None, use_errno=True)
+			api.inotify_init1.argtypes = [ctypes.c_int]
+			api.inotify_init1.restype = ctypes.c_int
+			api.inotify_add_watch.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32]
+			api.inotify_add_watch.restype = ctypes.c_int
+			self.api = api
+			fd = api.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+			if fd < 0:
+				return
+			self.fd = fd
+			# MODIFY, ATTRIB, CLOSE_WRITE, MOVE, CREATE, DELETE, DELETE_SELF, MOVE_SELF.
+			self.wd = api.inotify_add_watch(fd, os.fsencode(director), 0xFCE)
+			if self.wd < 0:
+				self.inchide()
+		except (AttributeError, OSError, ImportError):
+			self.inchide()
+
+	def inchide(self):
+		fd, self.fd = self.fd, None
+		if fd is not None:
+			try:
+				os.close(fd)
+			except OSError:
+				pass
+		self.revizii.clear()
+		self.fisiere.clear()
+		self.armate.clear()
+
+	def _urmareste(self, fisier):
+		# Urmarim si inode-ul: scrierile printr-un symlink/hardlink din alt director
+		# nu sunt garantate de observarea numai a directorului buchetelor.
+		if fisier not in self.armate:
+			if len(self.fisiere) >= 512:
+				self.inchide()
+				return False
+			wd = self.api.inotify_add_watch(self.fd, os.fsencode(os.path.join(self.director, fisier)), 0xC0E)
+			if wd < 0 or wd == self.wd:
+				self.inchide()
+				return False
+			self.fisiere.setdefault(wd, set()).add(fisier)
+			self.armate.add(fisier)
+		return True
+
+	def __del__(self):
+		self.inchide()
+
+	def semnatura(self, fisier):
+		if self.fd is None:
+			return None
+		import struct
+		try:
+			# Cel mult 256 KiB / consultare. O avalansa nu tine GUI ocupat fara limita.
+			for _ in range(4):
+				try:
+					date = os.read(self.fd, 65536)
+				except BlockingIOError:
+					if fisier not in self.revizii:
+						if len(self.revizii) >= 512:
+							self.inchide()
+							return None
+						self.revizii[fisier] = 0
+					if not self._urmareste(fisier):
+						return None
+					return (self, self.epoca, self.revizii[fisier])
+				if not date:
+					break
+				poz = 0
+				while poz + 16 <= len(date):
+					self.serial += 1
+					_wd, masca, _cookie, lung = struct.unpack_from("iIII", date, poz)
+					if poz + 16 + lung > len(date) or masca & 0x6000 or (_wd == self.wd and masca & 0x8C00):
+						# Overflow, unmount sau director mutat/sters/ignorat.
+						self.inchide()
+						return None
+					nume = os.fsdecode(date[poz + 16:poz + 16 + lung].split(b"\0", 1)[0])
+					if nume in self.revizii:
+						self.revizii[nume] += 1
+						self.armate.discard(nume)
+					for nume_f in self.fisiere.get(_wd, ()):
+						if nume_f in self.revizii:
+							self.revizii[nume_f] += 1
+						if masca & 0x8C00:
+							self.armate.discard(nume_f)
+					if masca & 0x8000:
+						self.fisiere.pop(_wd, None)
+					poz += 16 + lung
+				if poz != len(date):
+					break
+		except OSError:
+			pass
+		self.inchide()
+		return None
+
+
 class Nucleu(object):
 	"""Buchetele prin eServiceCenter / eDVBDB."""
 
@@ -167,6 +278,20 @@ class Nucleu(object):
 		if lista is None:
 			return []
 		return lista.getContent("SN", False) or []
+
+	def referinte(self, ref_b):
+		"""Iterator pe firul apelantului; nu cere toate numele intr-un getContent."""
+		from enigma import eServiceCenter, eServiceReference
+		lista = eServiceCenter.getInstance().list(eServiceReference(ref_b))
+		if lista is None:
+			raise LookupError(ref_b)
+		while True:
+			r = lista.getNext()
+			if not r.valid():
+				break
+			if r.flags & DOSAR and eServiceCenter.getInstance().info(r) is None:
+				continue
+			yield r.toString()
 
 	def _editare(self, ref_b):
 		from enigma import eServiceCenter, eServiceReference
@@ -196,6 +321,7 @@ class Nucleu(object):
 	def reincarca(self):
 		from enigma import eDVBDB
 		eDVBDB.getInstance().reloadBouquets()
+		uita()
 
 	def multibuchet(self):
 		from Components.config import config
@@ -208,11 +334,27 @@ class Nucleu(object):
 		return (info.getName(r) if info else "") or ""
 
 	def semnatura(self, fisier):
+		if not hasattr(self, "_schimbari") or self._director != DIRECTOR:
+			if hasattr(self, "_schimbari"):
+				self._schimbari.inchide()
+			self._director = DIRECTOR
+			self._schimbari = _SchimbariBuchete(DIRECTOR)
+		sem = self._schimbari.semnatura(fisier)
+		if sem is not None:
+			return sem
 		try:
 			st = os.stat(os.path.join(DIRECTOR, fisier))
-			return (st.st_mtime_ns, st.st_size)
+			return (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_size)
 		except OSError:
 			return None
+
+	def revizie_nume(self):
+		"""Dovada comuna pentru validarea in felii; None impune fallback complet."""
+		monitor = getattr(self, "_schimbari", None)
+		if monitor is None or monitor.fd is None or not monitor.revizii:
+			return None
+		self.semnatura(next(iter(monitor.revizii)))  # Goleste evenimentele fara continut.
+		return (monitor, monitor.serial) if monitor is not None and monitor.fd is not None else None
 
 
 _NUCLEU = []
@@ -228,30 +370,76 @@ def _f(F=None):
 
 # ---------------------------------------------------------------- ce e in buchet
 
-_MEMORIE = {}     # fisier -> (semnatura, versiune, {cheie: referinta din buchet})
+_MEMORIE = {}  # dict in ordinea folosirii: (furnizor, referinta, fel) -> fotografie completa
+def _creeaza_zavor_memorie():
+	from threading import RLock
+	return RLock()
+
+
+_ZAVOR_MEMORIE = _creeaza_zavor_memorie()  # Niciun apel nativ sub zavor.
+MAX_BUCHETE_MEMORIE = 192
+MAX_INTRARI_MEMORIE = 65536
 _VERSIUNE = [0]   # creste la fiecare schimbare facuta aici (o semnatura de fisier poate ramane aceeasi)
 
 
-def _harta(ref_b, F):
-	"""{cheie: referinta asa cum e scrisa in buchet} (numai canale), din memorie cat timp fisierul si versiunea raman."""
+def _memoreaza(k, F, sem, versiune, rez):
+	with _ZAVOR_MEMORIE:
+		def greutate(cheie, date):
+			return len(date[0]) + 1 if cheie[2] == "nume" and isinstance(date, tuple) else len(date)
+		cost = greutate(k, rez)
+		if sem is not None and versiune == _VERSIUNE[0] and cost <= MAX_INTRARI_MEMORIE:
+			_MEMORIE.pop(k, None)
+			while _MEMORIE and (len(_MEMORIE) >= MAX_BUCHETE_MEMORIE or
+					sum(greutate(c, v[3]) for c, v in _MEMORIE.items()) + cost > MAX_INTRARI_MEMORIE):
+				del _MEMORIE[next(iter(_MEMORIE))]
+			_MEMORIE[k] = (F, sem, versiune, rez)
+
+
+def _fotografie(ref_b, F, fel, construieste, citeste=None, context=None):
+	"""Furnizorul ramane viu cat fotografia: nici id reciclat, nici amestec intre furnizori.
+	O editare in timpul construirii cere reluare; nu publicam o fotografie partiala.
+	"""
 	fisier = fisier_din_ref(ref_b)
-	sem = F.semnatura(fisier) if fisier else None
-	vechi = _MEMORIE.get(fisier)
-	if fisier and vechi is not None and sem is not None and vechi[0] == sem and vechi[1] == _VERSIUNE[0]:
-		return vechi[2]
+	k = (id(F), ref_b, fel)
+	if context is not None:
+		k += (context,)
+	masoara = getattr(F, "semnatura", None)
+	for _ in range(2):
+		versiune = _VERSIUNE[0]
+		sem = masoara(fisier) if fisier and masoara is not None else None
+		with _ZAVOR_MEMORIE:
+			vechi = _MEMORIE.get(k)
+			if sem is not None and vechi is not None and vechi[0] is F and vechi[1:3] == (sem, versiune):
+				_MEMORIE[k] = _MEMORIE.pop(k)
+				return vechi[3]
+			_MEMORIE.pop(k, None)
+		rez = construieste((citeste() if citeste is not None else F.continut(ref_b)) or [])
+		dupa = masoara(fisier) if fisier and masoara is not None else None
+		if versiune != _VERSIUNE[0] or sem != dupa:
+			continue
+		_memoreaza(k, F, sem, versiune, rez)
+		return rez
+	raise RuntimeError(_t("Buchetul nu mai există. Deschide din nou lista."))
+
+
+def _construieste_harta(randuri):
 	harta = {}
-	for r, _n in F.continut(ref_b) or []:
+	for r, _n in randuri:
 		if steaguri(r) & (MARCAJ | DOSAR):
 			continue
 		harta.setdefault(cheie(r), r)
-	if fisier:
-		_MEMORIE[fisier] = (sem, _VERSIUNE[0], harta)
 	return harta
 
 
+def _harta(ref_b, F):
+	"""Prima referinta originala pentru fiecare cheie, numai din fotografia validata."""
+	return _fotografie(ref_b, F, "canale", _construieste_harta)
+
+
 def uita():
-	_MEMORIE.clear()
-	_VERSIUNE[0] += 1
+	with _ZAVOR_MEMORIE:
+		_MEMORIE.clear()
+		_VERSIUNE[0] += 1
 
 
 def gaseste(ref, ref_b, F=None):
@@ -270,6 +458,100 @@ def chei(ref_b, F=None):
 	return set(_harta(ref_b, _f(F)))
 
 
+def _context_nume():
+	# Modulul limbii este deja incarcat de GUI. Nu il importam aici: o consultare
+	# calda nu trebuie sa porneasca alte importuri sau I/O.
+	import sys
+	limba = getattr(sys.modules.get("Components.Language"), "language", None)
+	return (limba.getLanguage() if limba is not None else None, _t("Favourites"))
+
+
+def _nume_brut(ref_b, F):
+	# Pastram numai sursa, niciodata traducerea sau numele explicit dat de apelant.
+	# Numele neobisnuit de mare ramane corect, dar nu ocupa memoria comuna.
+	def citeste():
+		nume = F.nume(ref_b) or ""
+		return (nume,) if len(nume) <= MAX_INTRARI_MEMORIE else nume
+
+	rez = _fotografie(ref_b, F, "nume", lambda r: r, citeste, _context_nume())
+	return rez[0] if isinstance(rez, tuple) else rez
+
+
+def buchete_numite(radacina, F=None):
+	"""Lista completa sincrona (sau None daca radacina nativa lipseste).
+	Referintele au fotografia radacinii, fiecare nume are propria semnatura.
+	Consumatorii care au nevoie de nume explicite le dau in continuare nume_buchet.
+	"""
+	F = _f(F)
+	masoara = getattr(F, "semnatura", lambda f: None)
+	fisier = fisier_din_ref(radacina)
+	for _incercare in range(2):
+		versiune, sem = _VERSIUNE[0], masoara(fisier)
+		context = _context_nume()
+		try:
+			refs = _fotografie(radacina, F, "referinte", tuple, lambda: tuple(F.referinte(radacina)))
+		except LookupError:
+			return None
+		rez = [(r, nume_buchet(r, _nume_brut(r, F))) for r in refs if steaguri(r) & DOSAR]
+		if sem == masoara(fisier) and versiune == _VERSIUNE[0] and context == _context_nume():
+			return rez
+	raise RuntimeError(_t("Buchetul nu mai există. Deschide din nou lista."))
+
+
+def pregateste_nume(referinte, F=None, radacina=None):
+	"""Pasi anulabili pe firul GUI, cate un nume nativ pe pas, fara fire noi.
+	`referinte` este o functie care intoarce un iterator nou la reluare sau o secventa.
+	Apelantul programeaza next() cu eTimer si foloseste numai StopIteration.value:
+	[(referinta, nume afisat)]. close() anuleaza. API-urile sincrone raman neschimbate.
+	Cu radacina se verifica si apartenenta listei, fara publicarea ei partiala.
+	Un apel nativ individual si fallbackul semnaturii raman indivizibile.
+	"""
+	F = _f(F)
+	masoara = getattr(F, "semnatura", None)
+	def semn(ref):
+		fisier = fisier_din_ref(ref) if ref else None
+		return masoara(fisier) if fisier and masoara is not None else None
+
+	yield None  # Niciun apel nativ in prima felie: GUI poate desena/anula.
+	for _incercare in range(2):
+		versiune = _VERSIUNE[0]
+		context = _context_nume()
+		sem_rad = semn(radacina)
+		randuri, semne = [], []
+		caractere = 0
+		for ref in (referinte() if callable(referinte) else referinte):
+			if len(randuri) >= MAX_INTRARI_MEMORIE:
+				raise RuntimeError(_t("Lista de buchete depășește limita de memorie pentru pregătire."))
+			inainte = semn(ref)
+			nume = _nume_brut(ref, F)
+			caractere += len(ref) + len(nume)
+			if caractere > MAX_INTRARI_MEMORIE:
+				raise RuntimeError(_t("Lista de buchete depășește limita de memorie pentru pregătire."))
+			randuri.append((ref, nume))
+			semne.append((ref, inainte))
+			yield None
+		# Monitorul poate dovedi ca nici numele deja verificate nu s-au schimbat
+		# intre felii. Fara aceasta dovada pastram fallbackul complet, fara TTL.
+		revizie = getattr(F, "revizie_nume", lambda: None)
+		inainte = revizie()
+		if inainte is None:
+			valid = all(semn(ref) == sem for ref, sem in semne)
+		else:
+			valid = True
+			for ref, sem in semne:
+				valid = (semn(ref) == sem) and valid
+				yield None
+			valid = (revizie() == inainte) and valid
+		if (valid and semn(radacina) == sem_rad and (inainte is None or revizie() == inainte)
+				and versiune == _VERSIUNE[0] and context == _context_nume()):
+			if radacina:
+				_memoreaza((id(F), radacina, "referinte"), F, sem_rad, versiune,
+					tuple(ref for ref, nume in randuri))
+			return [(ref, nume_buchet(ref, nume)) for ref, nume in randuri]
+		yield None
+	raise RuntimeError(_t("Buchetul nu mai există. Deschide din nou lista."))
+
+
 def nume_buchet(ref_b, nume=None, F=None):
 	"""Numele implicit al unui buchet al imaginii, tradus la afisare. Numele omului ramane intact.
 	Al doilea argument poate fi si furnizorul vechi, pentru apelurile existente."""
@@ -278,7 +560,7 @@ def nume_buchet(ref_b, nume=None, F=None):
 	fisier = fisier_din_ref(ref_b) or (ref_b if ref_b.startswith("userbouquet.") else "")
 	if nume is None:
 		try:
-			nume = fara_mod(_f(F).nume(ref_b) or "")
+			nume = fara_mod(_nume_brut(ref_b, _f(F)))
 		except Exception as e:
 			_jurnal("numele buchetului %s: %s" % (fisier, e))
 			nume = ""
@@ -310,7 +592,10 @@ def buchete_proprii(tip, F=None):
 	if not F.multibuchet():
 		return rez
 	radacina = ref_buchet("bouquets.%s" % (RADIO if tip == RADIO else TV))
-	for r, n in F.continut(radacina) or []:
+	with _ZAVOR_MEMORIE:
+		pregatit = (id(F), radacina, "referinte") in _MEMORIE
+	randuri = (buchete_numite(radacina, F) or []) if pregatit else _fotografie(radacina, F, "buchete", tuple)
+	for r, n in randuri:
 		fisier = fisier_din_ref(r)
 		if not (steaguri(r) & DOSAR) or not fisier or e_favorite(fisier) or fisier in BUCHETE_STRAINE:
 			continue

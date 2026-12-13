@@ -242,7 +242,7 @@ class HdsLocuriRetea(_Lista):
 		self["titlu"].setText(_("Locuri din rețea"))
 		self["cum_titlu"].setText(_("Cum merge"))
 		self["cum"].setText(_("Locurile SMB și NFS se montează: apar și în Player media, ca un disc, și pot ține "
-			"înregistrări. FTP, WebDAV și DLNA se răsfoiesc de aici.\nNimic nu se montează singur. Parolele stau "
+			"înregistrări. FTP, WebDAV și DLNA se răsfoiesc de aici.\nLa pornire se montează numai locurile salvate cu această alegere. Parolele stau "
 			"criptate pe receptor."))
 		self["key_red"].setText(_("Închide"))
 		self["key_green"].setText(_("Adaugă"))
@@ -251,7 +251,7 @@ class HdsLocuriRetea(_Lista):
 		self.gasite = []
 		self.mesaj = u""
 		self.cautare_initiala = False
-		self["actions"] = ActionMap(["OkCancelActions", "ColorActions", "MenuActions"], {
+		self["actions"] = ActionMap(["OkCancelActions", "ColorActions", "MenuActions", "InfoActions"], {
 			"ok": self.deschide,
 			"cancel": self.close,
 			"red": self.close,
@@ -259,6 +259,7 @@ class HdsLocuriRetea(_Lista):
 			"yellow": self.monteazaSauDemonteaza,
 			"blue": self.cauta,
 			"menu": self.meniu,
+			"info": self.editeazaPornirea,
 		}, -1)
 
 	def pornit(self):
@@ -348,7 +349,11 @@ class HdsLocuriRetea(_Lista):
 				self["detalii"].setText(u"")
 			self["key_yellow"].setText(u"")
 			return
-		linii = [l["fel_text"], l["adresa"]]
+		linii = []
+		if l["montabil"]:
+			linii += [_("Montat și după repornire: %s") % (_("Da") if l["pornire"] else _("Nu")),
+				_("INFO: schimbă montarea după repornire")]
+		linii += [l["fel_text"], l["adresa"]]
 		if l["utilizator"]:
 			linii.append(_("Utilizator: %s") % l["utilizator"] + u" · " + (l.get("parola", "") if l["are_parola"]
 				else _("fără parolă salvată")))
@@ -356,8 +361,6 @@ class HdsLocuriRetea(_Lista):
 			linii.append(_("Montat în %s") % l["punct"])
 		if l["inregistrari"]:
 			linii.append(_("Bun pentru înregistrări (%s MB/s la scriere)") % S.numar(l["viteza"]))
-		if l["pornire"]:
-			linii.append(_("Se montează și după repornire"))
 		if l["stare"] == "eroare" and l["mesaj"]:
 			linii.append(l["mesaj"])
 		self["detalii"].setText(u"\n".join(linii))
@@ -369,6 +372,11 @@ class HdsLocuriRetea(_Lista):
 	def _arata(self, text):
 		self.mesaj = text or u""
 		self.citeste()
+
+	def editeazaPornirea(self):
+		l = self.loc()
+		if l is not None and l["montabil"]:
+			self.session.openWithCallback(self._dupaEditare, HdsLocReteaEditare, l["id"], None, True)
 
 	def deschide(self):
 		l = self.loc()
@@ -701,13 +709,14 @@ class HdsLocReteaEditare(ConfigListScreen, Screen):
 	"""ident None: loc nou (date: din cautarea in casa). Inchis cu textul de aratat in lista, sau None."""
 	skin = _FORMULAR
 
-	def __init__(self, session, ident=None, date=None):
+	def __init__(self, session, ident=None, date=None, alege_pornire=False):
 		Screen.__init__(self, session)
 		self.skinName = ["HdsLocReteaEditare"]
 		self.ident = ident
 		vechi = S.locuri().dupaId(ident) if ident else None
 		d = dict(vechi or {})
 		d.update(date or {})
+		d.setdefault("pornire", False)
 		self.control = d.get("control") or u""
 		self.setTitle(_("Editează locul") if vechi else _("Adaugă un loc din rețea"))
 		self.fel = ConfigSelection(choices=[(f, S.textFel(f)) for f in S.FELURI], default=d.get("fel") or "smb")
@@ -717,9 +726,8 @@ class HdsLocReteaEditare(ConfigListScreen, Screen):
 		self.dosar = ConfigText(default=d.get("dosar") or u"", fixed_size=False)
 		self.utilizator = ConfigText(default=d.get("utilizator") or u"", fixed_size=False)
 		self.parola = _ParolaLoc()
-		# un loc nou: Montat si dupa repornire ramane din fabrica Nu, ca pana in 0.7.6 (regula 17.11 16:08: ce era ramane,
-		# omul il bifeaza daca vrea); cel salvat ramane cum l-a lasat omul
-		self.pornire = ConfigYesNo(default=bool(d.get("pornire")) if (vechi or "pornire" in d) else False)
+		# Date explicite pentru locul nou; salvarea cere alegerea, fara migrarea locurilor existente.
+		self.pornire = ConfigYesNo(default=bool(d["pornire"]))
 		self.citire = ConfigYesNo(default=bool(d.get("citire")))
 		self.tls = ConfigYesNo(default=bool(d.get("tls_oricare")))
 		self.are_parola = bool(vechi and vechi.get("utilizator") and S.parole().are(ident))
@@ -743,12 +751,15 @@ class HdsLocReteaEditare(ConfigListScreen, Screen):
 		}, -2)
 		self.inchis = False
 		self.salvare = False
+		self.intrebare_pornire = False
 		self.onClose.append(self._inchis)
 		self.fel.addNotifier(self._felSchimbat, initial_call=False)
 		self._randuri()
 		self["config"].onSelectionChanged.append(self._descriere)
 		self.onLayoutFinish.append(self._descriere)
 		self.onLayoutFinish.append(self._noteDinSkin)
+		if alege_pornire:
+			self.onLayoutFinish.append(lambda: self._mergiLa("pornire"))
 		self["description"].aseaza = self._aseazaNote
 		self["footnote"].aseaza = self._aseazaNote
 		# serverul ales din cautarea in casa (SMB, NFS): lista dosarelor se cere singura, ca omul sa aleaga dosarul din ea;
@@ -799,6 +810,8 @@ class HdsLocReteaEditare(ConfigListScreen, Screen):
 		fel = self.fel.value
 		r = [getConfigListEntry(_("Felul locului"), self.fel, "fel"),
 			getConfigListEntry(_("Numele (cum apare în listă)"), self.nume, "nume")]
+		if fel in S.FELURI_MONTATE:
+			r.append(getConfigListEntry(_("Montat și după repornire"), self.pornire, "pornire"))
 		if fel == "dlna":
 			r.append(getConfigListEntry(_("Adresa serverului media"), self.gazda, "gazda"))
 		else:
@@ -811,7 +824,6 @@ class HdsLocReteaEditare(ConfigListScreen, Screen):
 		if fel != "dlna":
 			r.append(getConfigListEntry(_("Portul (0: cel obișnuit)"), self.port, "port"))
 		if fel in S.FELURI_MONTATE:
-			r.append(getConfigListEntry(_("Montat și după repornire"), self.pornire, "pornire"))
 			r.append(getConfigListEntry(_("Numai citire"), self.citire, "citire"))
 		if fel in ("ftps", "webdavs"):
 			r.append(getConfigListEntry(_("Primește un certificat făcut acasă"), self.tls, "tls"))
@@ -892,8 +904,26 @@ class HdsLocReteaEditare(ConfigListScreen, Screen):
 			"citire": self.citire.value, "tls_oricare": self.tls.value, "control": self.control}
 
 	def salveaza(self):
-		if self.salvare:
+		if self.inchis or self.salvare or self.intrebare_pornire:
 			return
+		if not self.ident and self.fel.value in S.FELURI_MONTATE:
+			self.intrebare_pornire = True
+			self.session.openWithCallback(self._pornireAleasa, ChoiceBox,
+				title=_("Montezi acest loc și după repornire?"),
+				list=[(_("Da"), True), (_("Nu"), False), (_("Renunță"), None)],
+				selection=0 if self.pornire.value else 1)
+			return
+		self._salveaza()
+
+	def _pornireAleasa(self, ales):
+		self.intrebare_pornire = False
+		if self.inchis or not ales or ales[1] is None:
+			return
+		self.pornire.value = bool(ales[1])
+		self["config"].l.setList(self["config"].list)
+		self._salveaza()
+
+	def _salveaza(self):
 		parola = self.parola.value
 		if not parola:
 			parola = None if self.are_parola else (u"" if self.utilizator.value else None)

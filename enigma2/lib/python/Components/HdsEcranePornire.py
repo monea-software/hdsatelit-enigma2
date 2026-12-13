@@ -561,12 +561,25 @@ def contextPrivat():
 		return None
 
 
+def _autorEcran(e):
+	"""Autorul ecranului din fabrica: echipa, sau omul care ni l-a dat (campurile autor / autor_id din ecrane.json, cu
+	numele lui pe ecran, ca la ecranele din comunitate; 11.12.2026, oktus)."""
+	nume = e.get("autor")
+	ident = e.get("autor_id")
+	if isinstance(nume, str) and nume.strip() and isinstance(ident, str) and _idBun(ident.lower()):
+		return {"id": ident, "nume": nume.strip()[:80]}
+	return {"id": CONTRIBUTOR_ECHIPA, "nume": "HD Satelit"}
+
+
 def lista(limba=None, comunitate=False, rezolutie="1920x1080", contributor=None, privat=None):
 	"""Tot ce trebuie ca sa se deseneze ecranul si pagina: grupele care au macar un ecran (o grupa ramasa goala nu
 	se arata), ecranele din galerie (fara cele sterse de om), ecranele proprii, ecranul implicit si care e pus acum.
 	limba=None: numele in limba interfetei (ecranul de pe televizor); „ro”: numele romanesti (pagina web, care e in
 	romana); alt cod: numele din ecrane.json in acea limba, daca il are."""
 	sigle, nota = _listaComunitate(comunitate, rezolutie, contributor, privat)
+	# un ecran din fabrica luat din galerie (galerie_id) nu apare a doua oara la comunitate
+	din_fabrica = set(e.get("galerie_id") for e in _citesteDate()["ecrane"] if e.get("galerie_id"))
+	sigle = [s for s in sigle if s["id"] not in din_fabrica]
 	numere = _galerieSigle.stats(online=comunitate) if _galerieSigle is not None else None
 	contributori = _galerieSigle.contributors(online=comunitate) if _galerieSigle is not None else None
 	date = _citesteDate()
@@ -586,7 +599,7 @@ def lista(limba=None, comunitate=False, rezolutie="1920x1080", contributor=None,
 		iesire.append({
 			"id": e["id"],
 			"sursa": "galerie",
-			"contributor": {"id": CONTRIBUTOR_ECHIPA, "nume": "HD Satelit"},
+			"contributor": _autorEcran(e),
 			"nume": _t(_ro(e)) if limba is None else _inLimba(e, limba),
 			"grup": e.get("grup", ""),
 			"are_poza": caleMic("galerie", e["id"]) is not None,

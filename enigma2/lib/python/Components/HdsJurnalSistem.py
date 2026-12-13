@@ -260,24 +260,28 @@ def _mb(octeti):
 	return ("%.0f MB" % (octeti / 1e6)) if octeti < 1e9 else ("%.1f GB" % (octeti / 1e9))
 
 
+# Numai procesul cu prioritate mica parcurge discul; rezultatele traiesc cel mult o zi.
+_marimi_dosare = {}
+MARIMI_VALABILE_S = 24 * 3600
+
+
 def _marimeDosar(cale, maxim=200000):
-	"""Octetii fisierelor de sub cale, fara legaturi si fara alte montari (un stick legat in /picon nu se numara)."""
+	"""Marimea ocupata pe acelasi sistem de fisiere, fara traversare Python."""
+	acum = time.monotonic()
+	vechi = _marimi_dosare.get(cale)
+	if vechi is not None and 0 <= acum - vechi[0] < MARIMI_VALABILE_S:
+		return vechi[1]
 	total = 0
-	vazute = 0
-	if os.path.islink(cale) or not os.path.isdir(cale) or os.path.ismount(cale):
-		return 0
-	for rad, dosare, fisiere in os.walk(cale):
-		dosare[:] = [d for d in dosare if not os.path.islink(os.path.join(rad, d)) and
-			not os.path.ismount(os.path.join(rad, d))]
-		for f in fisiere:
-			vazute += 1
-			if vazute > maxim:
-				return total
-			try:
-				st = os.lstat(os.path.join(rad, f))
-				total += st.st_size
-			except OSError:
-				pass
+	if not os.path.islink(cale) and os.path.isdir(cale) and not os.path.ismount(cale):
+		import subprocess
+		try:
+			rez = subprocess.run(['nice', '-n', '19', 'ionice', '-c3', 'du', '-sxk', '--', cale],
+				stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120, check=False)
+			if rez.returncode == 0:
+				total = max(0, int(rez.stdout.split(None, 1)[0])) * 1024
+		except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+			pass
+	_marimi_dosare[cale] = (time.monotonic(), total)
 	return total
 
 
@@ -315,7 +319,7 @@ def spatiuPartajat(mountinfo, marime=None):
 			path = os.path.join(base, name)
 			if os.path.islink(path) or os.path.ismount(path) or not os.path.isdir(path):
 				continue
-			rez['locuri'].append((name, (marime or _marimeDosar)(path)))
+			rez['locuri'].append((name, marime(path) if marime is not None else 0))
 	except OSError:
 		pass
 	rez['locuri'].sort(key=lambda x: (-x[1], x[0]))
@@ -332,17 +336,17 @@ def textSpatiuPartajat(date):
 	return text
 
 
-def verificaSpatiuPartajat(acum=None):
-	"""Worker-only directory inspection, cached for the receiver and web screens."""
+def verificaSpatiuPartajat(acum=None, cu_marimi=False):
+	"""Pe lucrator: identificare usoara, marimi numai sub prag, tinute cel mult 24 h."""
 	acum = time.time() if acum is None else acum
-	if _spatiu_partajat['cand'] is not None and 0 <= acum - _spatiu_partajat['cand'] < 3600:
+	if _spatiu_partajat['cand'] is not None and 0 <= acum - _spatiu_partajat['cand'] < MARIMI_VALABILE_S and _spatiu_partajat.get('cu_marimi') == cu_marimi:
 		return _spatiu_partajat['text']
 	try:
 		with open('/proc/self/mountinfo', encoding='utf-8') as f:
-			text = textSpatiuPartajat(spatiuPartajat(f.read()))
+			text = textSpatiuPartajat(spatiuPartajat(f.read(), marime=_marimeDosar if cu_marimi else None))
 	except OSError:
 		text = ''
-	_spatiu_partajat.update(cand=acum, text=text)
+	_spatiu_partajat.update(cand=acum, text=text, cu_marimi=cu_marimi)
 	return text
 
 
@@ -372,8 +376,9 @@ def verificaMemoriaInterna(acum=None, statvfs=None, marime=None, punct="/"):
 		liber = st.f_bavail * st.f_frsize
 	except (OSError, AttributeError):
 		return None
-	partajat = verificaSpatiuPartajat(acum)
-	if not total or (liber * 100 >= total * PRAG_LIBER_PROCENTE and liber >= LIBER_MINIM_MB * 1000000):
+	putin = bool(total and (liber * 100 < total * PRAG_LIBER_PROCENTE or liber < LIBER_MINIM_MB * 1000000))
+	partajat = verificaSpatiuPartajat(acum, cu_marimi=putin)
+	if not putin:
 		_spatiu_intern["text"] = None
 		_spatiu_intern["de_aratat"] = None
 		return None
@@ -477,6 +482,10 @@ def _tic_in_fundal():
 	"""Din ceasul firului principal: verificarea pe un fir; nimic, daca cea de dinainte inca lucreaza. Anuntul
 	memoriei interne pus deoparte de verificarea de dinainte se arata aici, pe firul interfetei."""
 	_arataAnuntSpatiu()
+	import sys
+	activitate = sys.modules.get('Components.HdsActualizari')
+	if activitate is not None and activitate.fara_taste_de() < 3:
+		return
 	if _lucreaza[0]:
 		return
 	_lucreaza[0] = True

@@ -54,7 +54,8 @@ def stare(M=None):
 	M = _m(M)
 	ok, motiv = M.suport()
 	st = M.stare()
-	medii = M.medii() if ok and not st["lucreaza"] else []
+	d = getattr(M, "stareMedii", lambda: {"medii": M.medii(), "text": ""})() if not st["lucreaza"] else {"medii": [], "text": ""}
+	medii = d["medii"]
 	implicit = M.mediuImplicit(medii)
 	r = st["rezultat"]
 	return {
@@ -64,6 +65,7 @@ def stare(M=None):
 		"loc": st.get("loc", ""),
 		"suport": bool(ok),
 		"text_suport": "" if ok else M.textSuport(motiv),
+		"text_medii": d["text"],
 		"despre": M.textDespre(),
 		"parole": M.textParole(),
 		"partitii": getattr(M, "textPartitii", lambda: "")(),
@@ -223,6 +225,7 @@ PAGINA = """<!DOCTYPE html>
   <p class="nota" id="despre"></p>
   <p class="nota" id="parole"></p>
   <div id="sourceBox" class="ascuns"><label for="sourceSlot">Source image</label><select id="sourceSlot"></select></div>
+  <p class="nota ascuns" id="sourcePreview"></p>
   <p class="nota" id="partitii"></p>
 <div id="medii"><p class="mesaj">Se caută stickurile și discurile...</p></div>
   <label><input type="checkbox" id="backup">Use backup prefix in image copy names</label>
@@ -256,11 +259,11 @@ function mesaj(text, eroare){ var m = $("mesaj"); m.textContent = text || ""; m.
 function el(tip, clasa, text){ var e = document.createElement(tip); if(clasa){ e.className = clasa; } if(text !== undefined){ e.textContent = text; } return e; }
 function desenMedii(d){
   var c = $("medii"); c.textContent = "";
-  if(!d.suport){ c.appendChild(el("p", "mesaj eroare", d.text_suport)); ales = null; return; }
+  if(!d.suport){ c.appendChild(el("p", "mesaj eroare", d.text_suport)); }
   if(d.lucreaza){ return; }
   var lista = d.medii || [];
   if(!lista.length){
-    c.appendChild(el("p", "mesaj", "Bagă un stick sau un disc USB în receptor. Lista se reface singură."));
+    c.appendChild(el("p", "mesaj", d.text_medii || ""));
     ales = null; return;
   }
   if(!lista.some(function(m){ return m.id === ales; })){ ales = d.implicit || lista[0].id; }
@@ -277,6 +280,11 @@ function arataSterge(d){
   $("sterge").classList.toggle("ascuns", d.lucreaza || !m || !m.copii);
 }
 function procent(text){ var m = /(\\d+) %/.exec(text || ""); return m ? parseInt(m[1], 10) : 0; }
+function arataSursa(){
+  var picker = $("sourceSlot"), option = picker.options[picker.selectedIndex];
+  $("sourcePreview").textContent = option ? "Imaginea sursă: %s".replace("%s", function(){ return option.textContent; }) : "";
+  $("sourcePreview").classList.toggle("ascuns", $("sourceBox").classList.contains("ascuns"));
+}
 function citeste(){
   if(ceas){ clearTimeout(ceas); ceas = null; }
   if(document.hidden){ ceas = setTimeout(citeste, 3000); return; }
@@ -291,14 +299,16 @@ function citeste(){
     picker.disabled = d.lucreaza;
     if(!sources.enabled){ picker.value = ""; }
     var wanted = sources.enabled ? (d.lucreaza ? d.loc : picker.value) : "", signature = JSON.stringify([sources.current, rows]);
-    if(picker.dataset.signature !== signature){
+    if(picker.dataset.signature !== signature || picker.dataset.busy !== String(!!d.lucreaza)){
       picker.textContent = "";
       var current = document.createElement("option"); current.value = ""; current.textContent = sources.current || ""; picker.appendChild(current);
       rows.forEach(function(r){ var option = document.createElement("option"); option.value = r.id; option.textContent = r.label; picker.appendChild(option); });
       if(wanted && !rows.some(function(r){ return r.id === wanted; })){ var lost = document.createElement("option"); lost.value = wanted; lost.textContent = "Slot " + wanted; picker.appendChild(lost); }
-      picker.value = wanted; picker.dataset.signature = signature;
+      picker.value = wanted; picker.dataset.signature = signature; picker.dataset.busy = String(!!d.lucreaza);
     }
-    var nou = JSON.stringify([d.suport, d.lucreaza, d.medii]);
+    if(d.lucreaza){ picker.value = wanted; }
+    arataSursa();
+    var nou = JSON.stringify([d.suport, d.lucreaza, d.medii, d.text_medii, d.text_suport]);
     if(semn !== nou){ desenMedii(d); semn = nou; }
     $("fa").disabled = !d.suport || d.lucreaza || !ales;
     arataSterge(d);
@@ -339,6 +349,7 @@ $("sterge").addEventListener("click", function(){
 });
 $("cauta").addEventListener("click", function(){ semn = null; mesaj(""); citeste(); });
 $("backup").addEventListener("change", function(){ $("backup").dataset.edited = "1"; });
+$("sourceSlot").addEventListener("change", arataSursa);
 citeste();
 </script>
 </body>
@@ -368,6 +379,7 @@ TEXTE_PAGINA = {
 		N_("Pe receptor: Meniu, Setări, Software &amp; Firmware, Copia completă a imaginii."),
 	),
 	"js": (
+		N_("Imaginea sursă: %s"),
 		N_("Slot "),
 		N_("A copy is already running."),
 		N_("browser deconectat"),

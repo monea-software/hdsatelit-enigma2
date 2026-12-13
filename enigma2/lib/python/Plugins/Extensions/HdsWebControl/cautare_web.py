@@ -25,7 +25,8 @@
 #   POST /api/search-update?fel=gasite|fara|toate&<aceleasi filtre>[&confirmat=1][&de_la_capat=1]
 #        fara confirmat: intrebarea (durata, motorul; „Continui de unde a rămas?” cand ultima trecere s-a oprit in
 #        ultimele 24 de ore, ca pe televizor); cu confirmat=1: porneste trecerea pe televizor (continuata, afara de
-#        de_la_capat=1)
+#        de_la_capat=1). ANT0712A: pe antena cu motor, fara reluare si fara pozitii neprinse, porneste direct (planul
+#        intra in mesaj), ca pe televizor
 #   GET  /api/search-update-state                  starea trecerii (transponderul, canalele citite) sau ultima
 #   POST /api/search-update-stop                opreste trecerea si revine la canalul de dinainte
 #   GET  /api/history-signal, POST /api/history-signal-delete  istoricul semnalului pe pozitii (Components/
@@ -441,11 +442,16 @@ def actualizeaza(argumente_, M=None):
 	fara = P.fara_pozitii(grupuri, neprinse) if neprinse else grupuri
 	if not fara:
 		neprinse = []
-	if argumente_.get("confirmat") != "1":
+	# ANT0712A (ca pe televizor): pe antena cu motor fara intrebare, cand nu e nimic de ales (reluarea, pozitiile
+	# neprinse); planul intra in mesajul de pornire
+	direct = motor and not neprinse and rel is None and argumente_.get("confirmat") != "1"
+	if argumente_.get("confirmat") != "1" and not direct:
 		rez = {"result": False, "confirmare": P.text_confirmare(grupuri, motor), "motor": motor,
 			"transpondere": len(grupuri), "canale": len(canale)}
 		if neprinse:
-			rez["neprinse"] = P.text_neprinse(neprinse, fara, motor)
+			# pe motor ramane numai alegerea pozitiilor neprinse, fara „Continui?” (ca pe televizor, ANT0712A)
+			rez["neprinse"] = (P.text_neprinse(neprinse, fara, motor, intrebare=False) if motor
+				else P.text_neprinse(neprinse, fara, motor))
 			rez["neprinse_n"] = len(neprinse)
 		if rel is not None:
 			rez["reluare"] = P.text_reluare(inainte, toate)
@@ -466,8 +472,11 @@ def actualizeaza(argumente_, M=None):
 	if eroare:
 		return {"result": False, "message": eroare}
 	n = len(grupuri)
-	return {"result": True, "message": _t("Pornit pe televizor: %s, %s.") % (P.ngettext("%d transponder", "%d transpondere", n) % n,
-		M.X.text_numar(len(canale))), "actualizare": M.S.stare_actualizare()}
+	text = _t("Pornit pe televizor: %s, %s.") % (P.ngettext("%d transponder", "%d transpondere", n) % n,
+		M.X.text_numar(len(canale)))
+	if direct:
+		text = P.text_confirmare(grupuri, motor, intrebare=False) + u" " + text
+	return {"result": True, "message": text, "actualizare": M.S.stare_actualizare()}
 
 
 def stare_actualizare(M=None):

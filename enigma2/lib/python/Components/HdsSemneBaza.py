@@ -15,7 +15,9 @@
 from __future__ import absolute_import
 
 import json
+import os
 import re
+import time
 
 try:
 	from Components.HdsListeText import text_lista
@@ -124,7 +126,11 @@ _timer = []
 
 def _citeste():
 	try:
-		_stare["refs"] = de_marcat()
+		if os.name == 'posix':
+			from Tools.HdsProcesLent import ruleaza
+			_stare["refs"] = ruleaza('Components.HdsSemneBaza', {}, timeout=180)
+		else:
+			_stare["refs"] = de_marcat()
 	except Exception as e:
 		_stare["eroare"] = e
 		_stare["refs"] = []
@@ -133,14 +139,36 @@ def _citeste():
 def _verifica():
 	if _stare["refs"] is None:
 		return
-	_timer[-1].stop()
+	if _stare.get('gata'):
+		_timer[-1].stop()
+		return
 	if _stare["eroare"] is not None:
+		_timer[-1].stop()
 		_jurnal("citirea bazei canalelor: %s" % _stare["eroare"], eroare=True)
 		return
+	from Tools.HdsRaspunsTaste import cedeaza_interfata
+	if cedeaza_interfata(_timer[-1], fundal=True):
+		return
 	try:
-		n = marcheaza(refs=_stare["refs"])
-		_jurnal("canale codate marcate din baza canalelor: %d" % n)
+		from enigma import eDVBDB, eServiceReference
+		if 'iterator' not in _stare:
+			_stare['iterator'] = iter(_stare['refs'])
+			_stare['n'] = 0
+		inceput = time.monotonic()
+		db = eDVBDB.getInstance()
+		for _ in range(8):
+			ref = next(_stare['iterator'])
+			if db.addFlag(eServiceReference(ref), STEAG_CODAT) == 0:
+				_stare['n'] += 1
+			if time.monotonic() - inceput >= .002:
+				break
+		_timer[-1].start(4, True)
+	except StopIteration:
+		_timer[-1].stop()
+		_stare['gata'] = True
+		_jurnal("canale codate marcate din baza canalelor: %d" % _stare['n'])
 	except Exception as e:
+		_timer[-1].stop()
 		_jurnal("marcarea din baza canalelor: %s" % e, eroare=True)
 
 
@@ -158,8 +186,14 @@ def _jurnal(mesaj, eroare=False):
 def _incepe():
 	import threading
 	from enigma import eTimer
-	t = threading.Thread(target=_citeste, name="HdsSemneBaza")
-	t.daemon = True
+	from Tools.HdsFirFundal import FirFundal
+	def lucreaza():
+		try:
+			os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+		except (AttributeError, OSError):
+			pass
+		_citeste()
+	t = FirFundal(target=lucreaza, name="HdsSemneBaza")
 	t.start()
 	v = eTimer()
 	v.callback.append(_verifica)
@@ -175,3 +209,15 @@ def porneste():
 	t.callback.append(_incepe)
 	t.start(PORNIRE_S * 1000, True)
 	_timer[:] = [t]
+
+
+if __name__ == '__main__':
+	import sys
+	if sys.argv[1:] != ['--hds-proces']:
+		raise SystemExit(2)
+	json.loads(sys.stdin.buffer.read(32769))
+	refs = de_marcat()
+	for i in range(0, len(refs), 128):
+		sys.stdout.write(json.dumps(refs[i:i+128], ensure_ascii=True)+'\n')
+	if not refs:
+		sys.stdout.write('[]\n')

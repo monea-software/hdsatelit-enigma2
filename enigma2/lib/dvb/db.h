@@ -5,6 +5,7 @@
 #include <lib/dvb/idvb.h>
 #include <lib/base/eptrlist.h>
 #include <set>
+#include <stdio.h>
 class ServiceDescriptionSection;
 #endif
 
@@ -27,6 +28,9 @@ class eDVBDB: public iDVBChannelList
 	std::map<eServiceReferenceDVB, ePtr<eDVBService> > m_services;
 	
 	std::map<std::string, eBouquet> m_bouquets;
+#ifndef SWIG
+	void hdsScrieServicelist(FILE *f, bool versiune5);
+#endif
 #ifdef SWIG
 	eDVBDB();
 	~eDVBDB();

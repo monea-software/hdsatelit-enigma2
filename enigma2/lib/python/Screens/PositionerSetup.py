@@ -240,10 +240,12 @@ class HdsPositionerSetup(Screen, ConfigListScreen):
 		# busola desenata (deseneazaBusola): panza eCanvas, redesenata la fiecare calcul
 		from Components.Sources.CanvasSource import CanvasSource
 		self["busola"] = CanvasSource()
+		# al doilea rand deschide Rotirea antenei (cererea AS535, 06.12.2026: omul cu motor a ajuns aici, nu acolo, iar in
+		# araba ghidul numea ecranul altfel decat meniul)
 		self["ghid"] = StaticText(_(
 			"Locul tău e locul antenei, același pentru motorul USALS: OK pe primul rând îl schimbă (țara și orașul "
 			"sau coordonatele). Satelitul se alege cu Galben/Albastru, iar azimutul, elevația și skew-ul se calculează "
-			"pe loc. Ecranul e doar calculator: antena se rotește din Rotirea antenei."))
+			"pe loc. Ecranul e doar calculator: antena se mișcă din Rotirea antenei, cu OK pe al doilea rând."))
 		self["key_red"] = StaticText(_("Înapoi"))
 		self["key_green"] = StaticText(_("Recalculează"))
 
@@ -262,7 +264,8 @@ class HdsPositionerSetup(Screen, ConfigListScreen):
 		# Importul aici: pagina web /antenna (scanare_web) incarca modulul numai pentru calculeazaUnghiuri.
 		from Components.config import ConfigSelection, NoSave
 		self._loc = NoSave(ConfigSelection([("loc", "")], "loc"))
-		self.list = [getConfigListEntry(_("Locul tău"), self._loc)]
+		self._motor = NoSave(ConfigSelection([("motor", _("Deschide"))], "motor"))
+		self.list = [getConfigListEntry(_("Locul tău"), self._loc), getConfigListEntry(_("Rotirea antenei"), self._motor)]
 		self._scrieLoc()
 		self["config"].list = self.list
 		self["config"].onSelectionChanged.append(self._recalculeaza)
@@ -277,6 +280,12 @@ class HdsPositionerSetup(Screen, ConfigListScreen):
 			pass
 
 	def _alegeLocul(self):
+		curent = self["config"].getCurrent()
+		if curent is not None and curent[1] is getattr(self, "_motor", None):
+			# randul „Rotirea antenei": ecranul care misca motorul (pas, pozitia 0, pozitii memorate, limite, semnalul)
+			from Screens.HdsDishMotor import HdsDishMotorEcran
+			self.session.open(HdsDishMotorEcran)
+			return
 		from Screens.HdsLocul import deschide
 
 		def gata(schimbat):

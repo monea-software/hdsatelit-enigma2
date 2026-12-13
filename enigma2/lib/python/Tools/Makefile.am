@@ -20,11 +20,12 @@ hds_lib_python_Tools_install_PYTHON = \
 	lib/python/Tools/Trashcan.py lib/python/Tools/FallbackTimer.py lib/python/Tools/TextBoundary.py \
 	lib/python/Tools/Weatherinfo.py lib/python/Tools/Unicable.py lib/python/Tools/Log.py \
 	lib/python/Tools/LogConfig.py lib/python/Tools/PiconResolver.py lib/python/Tools/HdsPornirePython.py \
-	lib/python/Tools/HdsCautareTema.py lib/python/Tools/CopyFiles.py lib/python/Tools/IO.py \
+	lib/python/Tools/HdsCautareTema.py lib/python/Tools/HdsResurseTema.py lib/python/Tools/CopyFiles.py lib/python/Tools/IO.py \
 	lib/python/Tools/OEMInfo.py lib/python/Tools/MultiBoot.py lib/python/Tools/GetEcmInfo.py \
 	lib/python/Tools/WeatherID.py
 
 hds_lib_python_Tools_install_PYTHON += \
+	lib/python/Tools/HdsProcesLent.py \
 	lib/python/Tools/HdsFluxProxy.py \
 	lib/python/Tools/HdsLocaleCompat.py \
 	lib/python/Tools/HdsRezultatDialog.py \
@@ -32,7 +33,8 @@ hds_lib_python_Tools_install_PYTHON += \
 	lib/python/Tools/HdsSvg.py \
 	lib/python/Tools/HdsUrlOpener.py \
 	lib/python/Tools/HdsImportPregatit.py \
-	lib/python/Tools/HdsFereastraZap.py \
-	lib/python/Tools/HdsFirFundal.py
+	lib/python/Tools/HdsFereastraZap.py lib/python/Tools/HdsRaspunsTaste.py \
+	lib/python/Tools/HdsFirFundal.py \
+	lib/python/Tools/HdsConfigProces.py lib/python/Tools/HdsVarianteProces.py
 
 hds_lib_python_Tools_install_PYTHON += lib/python/Tools/HdsImportDate.py

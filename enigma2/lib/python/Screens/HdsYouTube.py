@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Native YouTube screen (0.8.0, YTN1): Home (recommended for the receiver's country), Search (on-screen keyboard and
 history), Live, History (watched films); channels and playlists open in the same list. OK plays the film in the image's
-player (MPD for films, HLS for live). No browser, no account: data from Components/HdsYouTube.py.
+player (MPD for films, HLS for live). Contul cu cod foloseste Components/HdsYouTubeCont.py.
 
 YTN2 (0.8.0): a row of rubrics like YouTube's own (Home, Music with the charts of a chosen country, Gaming, News,
 Sports, Podcasts, Live, Search, History), LEFT/RIGHT along it; the channel stops while the screen is open and a
@@ -39,35 +39,63 @@ from Components import HdsYouTubeDale as D
 from Components.ServiceEventTracker import InfoBarBase
 from Screens.MessageBox import MessageBox
 from Screens.Screen import Screen
+from Components import HdsGrilaDerulare as GD
 from Screens.InfoBarGenerics import InfoBarAudioSelection, InfoBarSubtitleSelection, InfoBarSubtitleSupport
 from Tools.ScaledSkin import scaledSkin
 
 
 class HdsYouTubeGoogle(Screen):
-	skin = """<screen name="HdsYouTubeGoogle" resolution="1920,1080" position="center,center" size="1000,560" title="Google account">
-		<widget name="text" position="35,30" size="930,395" font="Regular;27" />
-		<widget name="key_green" position="35,490" size="430,40" font="Regular;25" />
-		<widget name="key_yellow" position="500,490" size="430,40" font="Regular;25" />
-		<widget name="key_blue" position="35,445" size="900,36" font="Regular;25" />
+	skin = """<screen name="HdsYouTubeGoogle" resolution="1920,1080" position="center,center" size="1400,850" title="Google account">
+		<widget name="text" position="35,25" size="940,600" font="Regular;27" />
+		<widget name="code" position="35,650" size="940,65" font="Bold;48" />
+		<widget source="qr" render="Canvas" position="1020,220" size="330,330" />
+		<widget name="key_green" position="35,790" size="630,40" font="Regular;25" foregroundColor="#00dd66" />
+		<widget name="key_yellow" position="710,790" size="630,40" font="Regular;25" foregroundColor="#ffdd44" />
+		<widget name="key_blue" position="35,735" size="1300,40" font="Regular;25" foregroundColor="#66bbff" />
 	</screen>"""
+	skin = skin.replace('</screen>', ''.join('<widget name="paragraph_%d" position="35,25" size="940,600" font="Regular;27" />' % i for i in range(12)) + '</screen>')
 
-	def __init__(self, session):
+	def __init__(self, session, deconecteaza=False, automat=False):
 		Screen.__init__(self, session)
 		from Components.HdsYouTubeCont import account
 		self.google = account()
-		self.contPagina = config.plugins.hdsyoutube.cont_pagina.value == "da"
+		self.contPagina = config.plugins.hdsyoutube.cont_pagina.value == "da" and not deconecteaza and not automat
+		self.automat, self.aPornitCodul = automat, False
+		self.deconecteaza = deconecteaza
 		self.busy, self.closed, self.error = False, False, ""
 		self.results = []
 		self["text"] = Label("")
-		self["key_green"] = Label(_('Link account'))
-		self["key_yellow"] = Label(_('Disconnect'))
+		from Components.Sources.CanvasSource import CanvasSource
+		self["qr"] = CanvasSource()
+		self["code"] = Label("")
+		self.qrKey = None
+		for i in range(12):
+			self["paragraph_%d" % i] = Label("")
+		self["key_green"] = Label("")
+		self["key_yellow"] = Label("")
 		self["key_blue"] = Label(_('Deschide contul în pagina YouTube'))
 		self["actions"] = ActionMap(["OkCancelActions", "ColorActions"],
 		 {"ok":self.connect, "green":self.connect, "yellow":self.disconnect, "blue":self.pagina, "cancel":self.close}, -2)
 		self.timer = eTimer()
-		self.timer.callback.append(self.tick)
-		self.onLayoutFinish.append(self.tick)
+		self.timer.callback.append(self.first)
+		self.onLayoutFinish.append(self.first)
 		self.onClose.append(self.stop)
+
+	def first(self):
+		self.tick()
+		if self.closed:
+			return
+		if self.deconecteaza:
+			self.deconecteaza = False
+			self.work("disconnect")
+			return
+		# Open after layout, when this screen has become the active modal dialog.
+		if self.contPagina and not getattr(self, "pageOpened", False) and not self.closed:
+			self.pageOpened = True
+			self.pagina()
+		elif self.automat and not self.aPornitCodul and not self.closed:
+			self.aPornitCodul = True
+			self.connect()
 
 	def stop(self):
 		self.closed = True
@@ -77,17 +105,22 @@ class HdsYouTubeGoogle(Screen):
 		if getattr(self, "contPagina", False):
 			self.pagina()
 			return
-		if not self.google.status()["linked"]:
+		state = self.google.status()
+		if state.get("client_available") and not state["linked"] and not state["pending"]:
 			self.work("start")
 
 	def pagina(self):
-		deschidePaginaCont(self.session)
+		if not self.closed:
+			self.pageOpened = True
+			deschidePaginaCont(self.session)
 
 	def disconnect(self):
 		if getattr(self, "contPagina", False):
 			deschidePaginaCont(self.session, "disconnect")
 		else:
-			self.work("disconnect")
+			state = self.google.status()
+			if state["linked"] or state["pending"]:
+				self.work("disconnect")
 
 	def work(self, action):
 		if self.busy or self.closed:
@@ -99,7 +132,7 @@ class HdsYouTubeGoogle(Screen):
 				getattr(self.google, action)()
 				result = ""
 			except Error as error:
-				result = _(str(error))
+				result = _(str(error)) if str(error) else ""
 			except Exception:
 				result = _("Google account linking is unavailable.")
 			if not self.closed:
@@ -117,19 +150,90 @@ class HdsYouTubeGoogle(Screen):
 			self.error = self.results.pop(0)
 			self.busy = False
 		state = self.google.status()
-		if getattr(self, "contPagina", False):
-			self["text"].setText(_('Contul se deschide în pagina oficială YouTube. Conectarea, istoricul și lista Vizionează mai târziu rămân în navigatorul receptorului.'))
-			self.timer.start(1000, True)
+		page = getattr(self, "contPagina", False)
+		if self.automat and state["linked"]:
+			self.close(True)
 			return
-		parts = [_('Google account linked.') if state["linked"] else _('No Google account is linked.')]
-		if state["pending"]:
-			parts += [_("Open this address on your phone or computer:"), state["url"], state["code"],
+		self["key_green"].setText(_('Deschide contul în pagina YouTube') if page else
+			_('Link account') if state.get("client_available") and not state["linked"] and not state["pending"] and not self.busy else "")
+		self["key_yellow"].setText(_('Disconnect') if page or state["linked"] or state["pending"] else "")
+		parts = [] if page else [_('Google account linked.') if state["linked"] else _('No Google account is linked.')]
+		if self.automat and not state["linked"]:
+			parts += [_('Pe telefon deschide google.com/device și scrie codul afișat.'),
+				_('Alege contul Google și confirmă. Abonamentele apar automat pe receptor.')]
+		else:
+			parts += [_(s) for s in state.get("page_steps" if page else "steps", []) if s]
+		if state["pending"] and not page:
+			parts += [_("Open this address on your phone or computer:"), state["url"],
 				_("Code expires in %d seconds.") % state["seconds"]]
-		parts += [_(self.error or state["message"]), _(state["limitations"])]
-		self["text"].setText("\n\n".join(p for p in parts if p))
+		self["code"].setText(state["code"] if state["pending"] and not page else "")
+		self.drawQr(state if not page else {})
+		if not page:
+			message = self.error or state["message"]
+			if message:
+				parts.append(_(message))
+			if state.get("limitations"):
+				parts.append(_(state["limitations"]))
+		parts = [p for p in parts if p]
+		self["text"].setText("\n".join(parts))
+		self.paragraphs(parts)
 		if state["pending"] and not self.busy and state.get("poll_after", 0) <= 0:
 			self.work("poll")
 		self.timer.start(1000, True)
+
+	def drawQr(self, state):
+		key = (state.get("url"), state.get("code")) if state.get("pending") else None
+		if key == self.qrKey:
+			return
+		self.qrKey = key
+		canvas = self["qr"]
+		canvas.clear()
+		matrix = state.get("qr") or []
+		if matrix:
+			# Matricea a fost calculata pe lucrator. Aici se deseneaza doar patratele.
+			width = 330
+			for renderer in getattr(self, "renderer", []):
+				if getattr(renderer, "source", None) is canvas and renderer.instance is not None:
+					width = min(renderer.instance.size().width(), renderer.instance.size().height())
+			step = width // (len(matrix) + 8)
+			canvas.fill(0, 0, width, width, 0xffffff)
+			for y, row in enumerate(matrix):
+				for x, black in enumerate(row):
+					if black:
+						canvas.fill((x+4)*step, (y+4)*step, step, step, 0)
+		canvas.flush()
+
+	def paragraphs(self, parts):
+		# Each paragraph has its own bidi direction; codes and URLs stay left to right.
+		anchor = getattr(self["text"], "instance", None)
+		if anchor is None:
+			return
+		from enigma import ePoint, eSize
+		origin, area = anchor.position(), anchor.size()
+		if any(getattr(self["paragraph_%d" % i], "instance", None) is None for i in range(12)):
+			return
+		signature = (tuple(parts), origin.x(), origin.y(), area.width(), area.height())
+		if signature == getattr(self, "paragraphSignature", None):
+			return
+		self.paragraphSignature = signature
+		anchor.hide()
+		y = origin.y()
+		for i in range(12):
+			label = self["paragraph_%d" % i]
+			instance = label.instance
+			if i >= len(parts):
+				label.setText("")
+				instance.hide()
+				continue
+			label.setText(parts[i])
+			instance.resize(eSize(area.width(), area.height()))
+			# Leave ascent/descent room and avoid the native single-line scrolling threshold.
+			height = max(area.width() * 48 // 940, instance.calculateSize().height() + area.width() * 20 // 940)
+			instance.move(ePoint(origin.x(), y))
+			instance.resize(eSize(area.width(), height))
+			instance.show()
+			y += height
+		self.textHeight = y - origin.y()
 
 
 def N_(t):
@@ -175,10 +279,12 @@ def optiuniRedare():
 		"hdr": config.plugins.hdsyoutube.hdr.value == "da"}
 
 # the row of rubrics, left to right (LEFT/RIGHT move along it; the colour keys keep their four)
-FILE = ("acasa", "muzica", "jocuri", "stiri", "sport", "podcast", "live", "cauta", "istoric")
+FILE = ("acasa", "cont", "muzica", "jocuri", "stiri", "sport", "podcast", "live", "cauta", "istoric")
 TITLURI = {"acasa": N_("Acasă"), "muzica": N_("Muzică"), "jocuri": N_("Jocuri"), "stiri": N_("Știri"),
  "sport": N_("Sport"), "podcast": N_("Podcasturi"), "live": N_("În direct"), "cauta": N_("Caută"),
- "istoric": N_("Văzute")}
+ "istoric": N_("Văzute"), "cont": N_("Contul meu")}
+FILE_CONT = (("subscriptions", N_("Abonamente")), ("history", N_("Istoricul contului")),
+ ("watch-later", N_("Vizionez mai târziu")), ("playlists", N_("Playlisturile mele")))
 CULORI_FILE = {"acasa": "#009F1313", "live": "#00A08500", "cauta": "#001F8B24", "istoric": "#00184C9E"}
 RUBRICI = dict(Y.RUBRICI)
 FILA_PAUZA_MS = 300            # LEFT/RIGHT: the list of a rubric loads after the key rests this long
@@ -190,7 +296,7 @@ T_NU_PORNESTE = N_("Filmul nu poate porni: %s")
 T_CAUTA_NOU = N_("Caută ceva nou...")
 T_MAI_MULTE = N_("Mai multe...")
 T_NU_SE_REDA = N_("Filmul nu a putut fi redat acum. Încearcă din nou sau alege alt film.")
-T_DESCRIERE = N_("YouTube pe ecranul HD Satelit, fără cont: recomandate, căutare, în direct. Pagina youtube.com/tv e în MENU.")
+T_DESCRIERE = N_("YouTube pe ecranul HD Satelit: recomandate, căutare, în direct și cont Google cu un cod.")
 T_TASTE_LISTA = N_(u"OK: Pornește   ◄ ►: Rubrici   MENU: Opțiuni   EXIT: Înapoi")
 T_TASTE_DALE = N_(u"OK: Pornește   ▲▼◄►: Alege   CH+/CH-: Rubrici   MENU: Opțiuni   EXIT: Înapoi")
 T_ASPECT = N_("Aspect: %s")
@@ -318,7 +424,12 @@ def _skinFile():
 			r.append('<widget name="b%d" position="%d,%d" size="6,%d" backgroundColor="%s" zPosition="2" />' % (i, x,
 			 FILE_Y, FILE_H, CULORI_FILE[f]))
 		r.append('<widget name="f%d" position="%d,%d" size="%d,%d" font="{fRegular};26" foregroundColor="#00C9D2E3" '
-		 'backgroundColor="#000A0F1A" valign="center" noWrap="1" zPosition="2" />' % (i, x + 12, FILE_Y, latime - 16, FILE_H))
+		 'backgroundColor="#000A0F1A" cornerRadius="8" valign="center" noWrap="1" zPosition="2" />' % (i, x + 12, FILE_Y, latime - 16, FILE_H))
+		if f == "cont":
+			r.append('<widget source="cont_icon" render="Canvas" position="%d,%d" size="28,28" zPosition="3" />' % (x+12, FILE_Y+8))
+	for i, (kind, title) in enumerate(FILE_CONT):
+		r.append('<widget name="cont_f%d" position="%d,110" size="420,44" font="{fRegular};24" '
+		 'foregroundColor="#00C9D2E3" backgroundColor="#000A0F1A" cornerRadius="8" valign="center" noWrap="1" zPosition="3" />' % (i, 96+i*432))
 	return "\n\t".join(r)
 
 
@@ -408,8 +519,17 @@ class HdsYouTube(Screen):
 			self["f%d" % i] = Label(_(TITLURI[f]))
 			if f in CULORI_FILE:
 				self["b%d" % i] = Label("")
+		from Components.Sources.CanvasSource import CanvasSource
+		self["cont_icon"] = CanvasSource()
+		for i, (kind, title) in enumerate(FILE_CONT):
+			self["cont_f%d" % i] = Label(u"\u00a0 " + _(title))
+		self.filaCont, self.contDialog = "subscriptions", False
+		self.stiluriFile = {}
+		self.contVizibil = None
+		self.ceasCont = self._ceas(self._deschideCont)
 		self["lista"] = MenuList([])
 		self["grila"] = MenuList([], content=eListboxPythonMultiContent)
+		self["derulare"] = GD.componenta()
 		self["poza"] = Pixmap()
 		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "MenuActions", "DirectionActions"], {
 		 "ok": self.ok, "cancel": self.inapoi, "menu": self.meniu,
@@ -500,11 +620,86 @@ class HdsYouTube(Screen):
 			print("[HdsYouTube] channel: %s" % e)
 		arataFond(self.session)
 		self._aseazaFile()
+		self._contIcon()
+		self._aseazaCont(False)
 		self.fila(self.filaCurenta, forteaza=True)
 
+	def _contIcon(self):
+		# Silueta proprie, desenata local: cap si umeri, fara font de pictograme.
+		canvas = self["cont_icon"]
+		canvas.clear()
+		fg, bg = getattr(self, "contIconCulori", (0xc9d2e3, C_FOND))
+		w = self._s(28)
+		canvas.fill(0, 0, w, w, bg)
+		canvas.fill(self._s(9), self._s(3), self._s(10), self._s(10), fg)
+		canvas.fill(self._s(5), self._s(16), self._s(18), self._s(9), fg)
+		canvas.flush()
+
+	def _numeFila(self, f):
+		return ("        " if f == "cont" else "") + _(TITLURI[f])
+
+	def _aseazaCont(self, activ):
+		if self.contVizibil == activ:
+			self._culoareFile()
+			return
+		self.contVizibil = activ
+		for i, (kind, title) in enumerate(FILE_CONT):
+			widget = self["cont_f%d" % i]
+			widget.show() if activ else widget.hide()
+		self._culoareFile()
+		try:
+			from enigma import ePoint, eSize
+			s = self._s
+			for key, x, y, w, h in (("grila", D.GRILA_X, 166 if activ else D.GRILA_Y, D.LATIME_GRILA,
+				D.RAND_H * (2 if activ else D.RANDURI_VIZIBILE)), ("lista", 96, 166 if activ else 110, 1080, 756 if activ else 812),
+				("panou", 1200, 166 if activ else 110, 624, 756 if activ else 812),
+				("poza", 1212, 178 if activ else 122, 600, 338), ("nume", 1212, 532 if activ else 476, 600, 128),
+				("autor", 1212, 666 if activ else 610, 600, 40), ("info", 1212, 710 if activ else 654, 600, 140)):
+				inst = self[key].instance
+				if inst is not None:
+					inst.move(ePoint(s(x), s(y)))
+					inst.resize(eSize(s(w), s(h)))
+		except (ImportError, AttributeError):
+			pass
+
+	def _deschideCont(self):
+		from Components.HdsYouTubeCont import account
+		google = account()
+		if google.status()["linked"]:
+			self._aseazaCont(True)
+			self._cere(_(dict(FILE_CONT)[self.filaCont]), "browse", google.lista, self.filaCont)
+		elif not self.contDialog:
+			self._aseazaCont(False)
+			self.genLista = -1
+			self.incarca = False
+			self._arata(_(TITLURI["cont"]), [], None, "browse")
+			self.contDialog = True
+			self.session.openWithCallback(self._dupaCont, HdsYouTubeGoogle, automat=True)
+
+	def _dupaCont(self, legat=False):
+		self.contDialog = False
+		if legat:
+			self.filaCont = "subscriptions"
+			self.focus = "cont"
+			self.fila("cont", forteaza=True)
+		else:
+			self.fila("acasa", forteaza=True)
+
+	def _contAlaturi(self, pas):
+		kinds = [kind for kind, title in FILE_CONT]
+		self.filaCont = kinds[(kinds.index(self.filaCont) + pas) % len(kinds)]
+		self.stiva = []
+		self.genLista = -1
+		self._culoareFile()
+		self.ceasCont.start(FILA_PAUZA_MS, True)
+
+	def _dupaDeconectare(self, *args):
+		from Components.HdsYouTubeCont import account
+		if self.filaCurenta == "cont" and not account().status()["linked"]:
+			self.fila("acasa", forteaza=True)
+
 	def _aseazaFile(self):
-		"""the tab row fitted to the language: each tab as wide as its name (with the marker), one after the other;
-		when they do not fit in the row, a smaller letter (26, 23, 20 px). Equal widths cut long names (ru, fr, pl)"""
+		"""Masurare o singura data; marcarea nu schimba textul, pozitia sau latimea rubricii."""
 		try:
 			from enigma import ePoint, eSize, gFont
 			e0 = self["f0"].instance
@@ -513,14 +708,14 @@ class HdsYouTube(Screen):
 			capat = ultim.position().x() + ultim.size().width()
 			spatiu = max(8, (capat - x0) // 60)
 			bara = max(3, h // 7)
-			for marime in (26, 23, 20):
+			for marime in (26, 23, 20, 18, 16):
 				m = marime * h // FILE_H       # the skin's 26 px on its row, scaled like the skin
 				latimi = []
 				for i, f in enumerate(FILE):
 					inst = self["f%d" % i].instance
 					inst.setFont(gFont(_font("Regular"), m))
-					inst.setText(u"\u00a0▶ " + _(TITLURI[f]))
-					latimi.append(inst.calculateSize().width() + 4)
+					inst.setText(u"\u00a0 " + self._numeFila(f))
+					latimi.append(inst.calculateSize().width() + h // 4)
 				if sum(latimi) + (bara + 4 + spatiu) * len(FILE) <= capat - x0 + spatiu:
 					break
 			rest = max(0, (capat - x0) - sum(latimi) - (bara + 4 + spatiu) * len(FILE))
@@ -531,6 +726,11 @@ class HdsYouTube(Screen):
 					self["b%d" % i].instance.move(ePoint(x, y))
 				self["f%d" % i].instance.move(ePoint(x + bara + 4, y))
 				self["f%d" % i].instance.resize(eSize(latimi[i] + adaos, h))
+				if f == "cont":
+					for renderer in getattr(self, "renderer", []):
+						if getattr(renderer, "source", None) is self["cont_icon"] and renderer.instance is not None:
+							self._contIconRenderer = renderer
+							renderer.instance.move(ePoint(x+bara+4+h//5, y+8*h//FILE_H))
 				x += bara + 4 + latimi[i] + adaos + spatiu
 		except Exception as e:
 			print("[HdsYouTube] tabs: %s" % e)
@@ -539,6 +739,9 @@ class HdsYouTube(Screen):
 		"""LEFT/RIGHT: the marker moves at once; the list loads when the key rests (FILA_PAUZA_MS), so holding the key
 		over several rubrics does not start a request (and a JSON parse) for each one"""
 		f0 = self.filaAsteptata or self.filaCurenta
+		self.ceasCont.stop()
+		if self.focus == "cont":
+			self.focus = "file"
 		i = FILE.index(f0) if f0 in FILE else 0
 		f = FILE[(i + pas) % len(FILE)]
 		self.filaAsteptata = f
@@ -553,20 +756,36 @@ class HdsYouTube(Screen):
 			self.fila(f, forteaza=True, faraTastatura=True)
 
 	def _marcheaza(self, f):
-		for i, x in enumerate(FILE):
-			self["f%d" % i].setText(u"\u00a0" + (u"▶ " if x == f else "") + _(TITLURI[x]))   # no-break space: the J hook is not cut (the thin space is dropped)
 		self._culoareFile(f)
 
 	def _culoareFile(self, f=None):
-		"""the chosen rubric in amber while the row of rubrics has the arrows (UP from the first row of tiles)"""
+		"""Numai rubricile cu stare schimbata sunt invalidate; fara masurare sau mutare la apasare."""
 		f = f or self.filaAsteptata or self.filaCurenta
 		try:
 			from skin import parseColor
-			for i, x in enumerate(FILE):
-				inst = self["f%d" % i].instance
-				if inst is not None:
-					inst.setForegroundColor(parseColor(C_FILA_ALEASA if (x == f and self.focus == "file") else C_FILA))
-					inst.invalidate()
+			if not hasattr(self, "culoriFile"):
+				from skin import culoriHds
+				accent = int(culoriHds.get("hdsBrandLight", "#009FB4FF").lstrip("#"), 16) & 0xffffff
+				contrast = C_FOND if sum(((accent >> shift) & 255) * weight for shift, weight in ((16,299),(8,587),(0,114))) > 145000 else 0xffffff
+				slab = sum((((accent >> shift) & 255) // 4 + ((C_FOND >> shift) & 255) * 3 // 4) << shift for shift in (16,8,0))
+				self.culoriFile = [(parseColor(C_FILA), parseColor("#%08x" % C_FOND)),
+					(parseColor(C_FILA), parseColor("#%08x" % slab)),
+					(parseColor("#%08x" % contrast), parseColor("#%08x" % accent))]
+				self.rgbFile = [(int(C_FILA.lstrip("#"),16), C_FOND), (int(C_FILA.lstrip("#"),16), slab), (contrast, accent)]
+			for prefix, names, ales, focus in (("f", FILE, f, "file"),
+				("cont_f", tuple(kind for kind, title in FILE_CONT), self.filaCont if f == "cont" else None, "cont")):
+				for i, x in enumerate(names):
+					key = "%s%d" % (prefix, i)
+					state = (2 if self.focus == focus else 1) if x == ales else 0
+					inst = self[key].instance
+					if inst is not None and self.stiluriFile.get(key) != state:
+						fg, bg = self.culoriFile[state]
+						inst.setForegroundColor(fg)
+						inst.setBackgroundColor(bg)
+						self.stiluriFile[key] = state
+						if prefix == "f" and x == "cont":
+							self.contIconCulori = self.rgbFile[state]
+							self._contIcon()
 		except Exception as e:
 			print("[HdsYouTube] tab colour: %s" % e)
 
@@ -611,6 +830,7 @@ class HdsYouTube(Screen):
 		for k in ("lista", "panou", "poza", "nume", "autor", "info"):
 			(self[k].hide if self.dale else self[k].show)()
 		(self["grila"].show if self.dale else self["grila"].hide)()
+		self._derulareGrila()
 		if not self.dale:
 			self["poza"].hide()
 			self.focus = "grila"
@@ -630,24 +850,41 @@ class HdsYouTube(Screen):
 				self["detalii"].text = D.detalii(e) if e else ""
 
 	def sageata(self, directie):
-		if not self.dale:
-		 # the list (YTN2): UP/DOWN in the list, LEFT/RIGHT the rubrics
-			if directie == "sus":
-				self["lista"].up()
+		if self.focus == "cont":
+			if directie in ("stanga", "dreapta"):
+				self._contAlaturi(-1 if directie == "stanga" else 1)
+			elif directie == "sus":
+				self.focus = "file"
+				self._culoareFile()
 			elif directie == "jos":
-				self["lista"].down()
-			else:
-				self.filaAlaturi(-1 if directie == "stanga" else 1)
+				self._focusGrila()
 			return
 		if self.focus == "file":
 			if directie in ("stanga", "dreapta"):
 				self.filaAlaturi(-1 if directie == "stanga" else 1)
 			elif directie == "jos":
-				self._focusGrila()
+				if self.filaCurenta == "cont":
+					self.focus = "cont"
+					self._culoareFile()
+				else:
+					self._focusGrila()
+			return
+		if not self.dale:
+		 # the list (YTN2): UP/DOWN in the list, LEFT/RIGHT the rubrics
+			if directie == "sus":
+				if self.filaCurenta == "cont" and self["lista"].getSelectionIndex() == 0:
+					self.focus = "cont"
+					self._culoareFile()
+				else:
+					self["lista"].up()
+			elif directie == "jos":
+				self["lista"].down()
+			else:
+				self.filaAlaturi(-1 if directie == "stanga" else 1)
 			return
 		rez = self.grila.muta(directie)
 		if rez["iesire"] == "sus":
-			self.focus = "file"
+			self.focus = "cont" if self.filaCurenta == "cont" else "file"
 			self._culoareFile()
 			if self.grila.randuri:
 				self._refaDala(self.grila.r, self.grila.coloana())
@@ -703,6 +940,7 @@ class HdsYouTube(Screen):
 	def _refaGrila(self):
 		"""all the visible rows built again (a new list, the window moved)"""
 		self["grila"].setList([self._randGrila(r) for r in self.grila.vizibile_randuri()])
+		self._derulareGrila()
 
 	def _titlu(self, e):
 		"""the tile's title broken on two lines (measured once per item)"""
@@ -781,8 +1019,15 @@ class HdsYouTube(Screen):
 				 D.fara_taiere(D.taie_rand(autor, self.latimi[1], pl - D.REZERVA)), ca, ca, None, None))
 		return intrari
 
+	def _derulareGrila(self):
+		inst = self["grila"].instance
+		if inst is not None:
+			self["derulare"].actualizeaza(len(self.grila), self.grila.vizibile, self.grila.sus,
+				GD.zonaLanga(inst, self._s(30)), activ=self.dale)
+
 	def _selectieGrila(self):
 		"""the chosen tile's details under the grid; the next page when the end comes near; the pictures"""
+		self._derulareGrila()
 		e = self.grila.ales()
 		if not self["stare"].getText():
 			self["detalii"].text = D.detalii(e) if e else ""
@@ -893,11 +1138,17 @@ class HdsYouTube(Screen):
 				self.tastatura()
 			return
 		self.filaCurenta, self.stiva = f, []
+		self.ceasCont.stop()
+		if f != "cont" and self.focus == "cont":
+			self.focus = "file"
 		self.filaAsteptata = None
 		self.ceasFila.stop()
 		self._marcheaza(f)
+		self._aseazaCont(f == "cont")
 		if f == "acasa":
 			self._cere(_(TITLURI[f]), "browse", self.yt.acasa)
+		elif f == "cont":
+			self._deschideCont()
 		elif f == "muzica":
 			self._cere(u"%s: %s" % (_(TITLURI[f]), numeTara(self.tara)), "tv:" + self.tara, self.yt.muzica, self.tara)
 		elif f in RUBRICI:
@@ -963,7 +1214,7 @@ class HdsYouTube(Screen):
 		self._stare("" if self.elemente else _(T_GOL))
 		if self.dale:
 			self._uitaPoze()
-			self.grila = D.Grila(self.elemente)
+			self.grila = D.Grila(self.elemente, vizibile=2 if self.filaCurenta == "cont" else D.RANDURI_VIZIBILE)
 			self.grila.puneIndex(index)
 			self._refaGrila()
 			self._selectieGrila()
@@ -1057,7 +1308,12 @@ class HdsYouTube(Screen):
 
  # ------------------------------------------------------------------ keys
 	def ok(self):
-		if self.dale and self.focus == "file":
+		if self.focus == "cont":
+			self.ceasCont.stop()
+			self._deschideCont()
+			self._focusGrila()
+			return
+		if self.focus == "file":
 			self.ceasFila.stop()
 			if self.filaAsteptata:
 				self._filaAsteptata()
@@ -1105,11 +1361,13 @@ class HdsYouTube(Screen):
 			self._cauta(text.strip())
 
 	def _cauta(self, text):
-		self.yt.stare.adauga_cautare(text)
 		self.stiva.append((self.titluLista, [x for x in self.elemente if x["fel"] != "mai"], self.cont, self.capat,
 		 self._index()))
 		fel = "live" if self.filaCurenta == "live" else "film"
-		self._cere(u"%s: %s" % (_("Caută"), text), "search", self.yt.cauta, text, fel)
+		def lucru():
+			self.yt.stare.adauga_cautare(text)
+			return self.yt.cauta(text, fel)
+		self._cere(u"%s: %s" % (_("Caută"), text), "search", lucru)
 
 	def porneste(self, e):
 		if self.pornesc:
@@ -1119,12 +1377,13 @@ class HdsYouTube(Screen):
 		inaltime = int(config.plugins.hdsyoutube.calitate.value)
 
 		def lucru():
-			return e, self.yt.redare(e["id"], inaltime, **optiuniRedare())
+			r = self.yt.redare(e["id"], inaltime, **optiuniRedare())
+			self.yt.stare.adauga_vazut(e)
+			return e, r
 
 		self.lucrator.porneste("redare", lucru)
 
 	def _reda(self, e, r, coada=None):
-		self.yt.stare.adauga_vazut(e)
 		# the films of the list it was started from: CH+/CH- and the row of clips in the player go along it, then
 		# YouTube's related films (YTN8)
 		filme = coada if coada is not None else [x for x in self.elemente if x.get("fel") == "film"]
@@ -1141,7 +1400,9 @@ class HdsYouTube(Screen):
 			if not filme:
 				raise Y.EroareYouTube(_("No playable videos in this list."))
 			e = filme[0]
-			return e, self.yt.redare(e["id"], int(config.plugins.hdsyoutube.calitate.value), **optiuniRedare()), filme
+			r = self.yt.redare(e["id"], int(config.plugins.hdsyoutube.calitate.value), **optiuniRedare())
+			self.yt.stare.adauga_vazut(e)
+			return e, r, filme
 		self.lucrator.porneste("redare", lucru)
 
 	def meniu(self):
@@ -1157,7 +1418,7 @@ class HdsYouTube(Screen):
 			if self.capat == "coada":
 				alegeri.append((_("Remove from queue"), "sterge-coada"))
 		alegeri.append((_("Queue"), "coada"))
-		if self.yt.stare.coada():
+		if self.yt.stare.coada(actualizeaza=False):
 			alegeri.extend([(_("Play queue"), "reda-coada"), (_("Clear queue"), "goleste-coada")])
 		if self.yt.stare.vazute():
 			alegeri.append((_('Clear watched videos'), "sterge-vazute"))
@@ -1169,7 +1430,8 @@ class HdsYouTube(Screen):
 		alegeri.append((_('Hardware VP9/AV1 (next video): %s') % _(config.plugins.hdsyoutube.formate_avansate.getText()), "formate_avansate"))
 		alegeri.append((_('HDR on supported hardware (next video): %s') % _(config.plugins.hdsyoutube.hdr.getText()), "hdr"))
 		alegeri.extend([(_('Google account'), "google-account"), (_('Subscriptions'), "google-subscriptions"),
-		 (_('My playlists'), "google-playlists")])
+		 (_('My playlists'), "google-playlists"), (_('Istoricul contului'), "google-history"),
+		 (_('Vizionez mai târziu'), "google-watch-later"), (_('Deconectează contul nativ'), "google-disconnect")])
 		alegeri.append((_('Pentru cont folosește pagina YouTube: %s') % _(config.plugins.hdsyoutube.cont_pagina.getText()), "cont_pagina"))
 		alegeri.extend([(_('Istoricul contului în pagina YouTube'), "pagina-history"),
 		 (_('Vizionează mai târziu în pagina YouTube'), "pagina-watch-later"),
@@ -1205,14 +1467,16 @@ class HdsYouTube(Screen):
 			return
 		a, e = ales[1], self._curent()
 		if a == "google-account":
-			self.session.openWithCallback(lambda *args:self.fila(self.filaCurenta, forteaza=True), HdsYouTubeGoogle)
-		elif a in ("google-subscriptions", "google-playlists"):
+			self.fila("cont", forteaza=True)
+		elif a in ("google-subscriptions", "google-playlists", "google-history", "google-watch-later"):
 			if config.plugins.hdsyoutube.cont_pagina.value == "da":
 				deschidePaginaCont(self.session, a[7:])
 				return
 			from Components.HdsYouTubeCont import account
-			self._deschide(_("Subscriptions") if a.endswith("subscriptions") else _("My playlists"),
+			self._deschide(ales[0],
 				"browse", account().lista, a[7:])
+		elif a == "google-disconnect":
+			self.session.openWithCallback(self._dupaDeconectare, HdsYouTubeGoogle, deconecteaza=True)
 		elif a in ("canal-videos", "canal-playlists", "canal-streams") and e:
 			cid = e["id"] if e["fel"] == "canal" else e["autor_id"]
 			self._deschide(e.get("autor") or e.get("titlu") or _("Channel"), "browse", self.yt.canal, cid, True, a[6:])
@@ -1313,6 +1577,7 @@ class HdsYouTube(Screen):
 		self._arata(self.titluLista, elemente, self.cont, self.capat, i)
 
 	def _inchide(self):
+		self.ceasCont.stop()
 		self.lucrator.opreste()
 		self.descarcator.opreste()
 		self.ceasPoza.stop()

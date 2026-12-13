@@ -26,7 +26,9 @@ import re
 import shutil
 import ssl
 import sys
+import time
 import urllib.request
+import urllib.error
 
 RECOVERY_JSON = "https://dl.google.com/dl/edgedl/chromeos/recovery/recovery.json"
 # Chromebook-urile ARM cu sistem pe 32 de biti (inputstreamhelper config.py, 24.08.2026): scoase din actualizari, ultima
@@ -106,27 +108,99 @@ def pe_flash(dosar, radacina="/"):
 
 
 def descarca(url, tinta, marime, sha1, pas=4 * 1024 * 1024):
+	"""Pastreaza progresul numai pentru acelasi obiect; verifica intregul fisier la sfarsit."""
+	partial = tinta + ".partial"
+	identitate = {"url": url, "marime": marime, "sha1": sha1}
+	meta = partial + ".json"
+	try:
+		with open(meta, encoding="utf-8") as f:
+			aceeasi = json.load(f) == identitate
+	except (OSError, ValueError):
+		aceeasi = False
+	n = os.path.getsize(partial) if aceeasi and os.path.isfile(partial) else 0
+	if marime and n > marime:
+		n = 0
+	if not n:
+		with open(partial, "wb"):
+			pass
+	with open(meta + ".nou", "w", encoding="utf-8") as f:
+		json.dump(identitate, f)
+	os.replace(meta + ".nou", meta)
 	h = hashlib.sha1()
-	n = 0
+	if n:
+		with open(partial, "rb") as f:
+			while True:
+				b = f.read(pas)
+				if not b:
+					break
+				h.update(b)
+	if marime and n == marime:
+		if not sha1 or h.hexdigest() == sha1.lower():
+			os.replace(partial, tinta)
+			os.unlink(meta)
+			return
+		n, h = 0, hashlib.sha1()
 	ultim = -1
-	with _deschide(url, timp=120) as r, open(tinta + ".partial", "wb") as f:
-		while True:
-			bucata = r.read(pas)
-			if not bucata:
-				break
-			f.write(bucata)
-			h.update(bucata)
-			n += len(bucata)
-			if marime:
-				p = min(90, n * 90 // marime)
-				if p != ultim:
-					rand("PROCENT %d" % p)
-					ultim = p
+	cerere = urllib.request.Request(url, headers={"Range": "bytes=%d-" % n, "Accept-Encoding": "identity"}) if n else url
+	inceput = time.monotonic()
+	luat = 0
+	try:
+		raspuns = _deschide(cerere, timp=120)
+	except urllib.error.HTTPError as e:
+		# Lista Google poate lipsi, deci marimea e necunoscuta pana la primul raspuns HTTP.
+		# Dupa o oprire chiar la ultimul octet, Range confirma ca obiectul e deja complet.
+		complet = e.code == 416 and n and (not marime or n == marime) and (e.headers or {}).get("Content-Range") == "bytes */%d" % n and (not sha1 or h.hexdigest() == sha1.lower())
+		e.close()
+		if complet:
+			os.replace(partial, tinta)
+			os.unlink(meta)
+			return
+		raise
+	with raspuns as r:
+		cod = getattr(r, "status", 200)
+		if n and cod == 200:
+			n, h = 0, hashlib.sha1()  # serverul nu accepta Range: reia intregul obiect
+		elif cod == 206:
+			interval = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", r.headers.get("Content-Range", ""))
+			if not interval or int(interval[1]) != n or (marime and int(interval[3]) != marime):
+				raise IOError("interval HTTP nepotrivit")
+			marime = marime or int(interval[3])
+		elif cod != 200:
+			raise IOError("raspuns HTTP nepotrivit: %s" % cod)
+		if not marime:
+			lungime = r.headers.get("Content-Length", "")
+			if lungime.isdigit():
+				marime = int(lungime)
+		with open(partial, "ab" if n else "wb") as f:
+			_descarca_bucati(r, f, h, n, marime, pas, inceput, luat, ultim)
+	n = os.path.getsize(partial)
 	if marime and n != marime:
 		raise IOError("marimea nu se potriveste: %d in loc de %d" % (n, marime))
 	if sha1 and h.hexdigest() != sha1.lower():
+		os.unlink(partial)
 		raise IOError("suma SHA-1 nu se potriveste")
-	os.replace(tinta + ".partial", tinta)
+	os.replace(partial, tinta)
+	os.unlink(meta)
+
+
+def _descarca_bucati(r, f, h, n, marime, pas, inceput, luat, ultim):
+	while True:
+		bucata = r.read(pas)
+		if not bucata:
+			break
+		f.write(bucata)
+		h.update(bucata)
+		n += len(bucata)
+		luat += len(bucata)
+		if marime:
+			if n > marime:
+				raise IOError("raspunsul depaseste marimea asteptata")
+			p = min(90, n * 90 // marime)
+			if p != ultim:
+				rand("PROCENT %d" % p)
+				secunde = max(0, int((marime - n) * (time.monotonic() - inceput) / luat))
+				rand("RAMAS %d" % secunde)
+				ultim = p
 
 
 def instaleaza(dosar, tinta, accept):
@@ -142,18 +216,27 @@ def instaleaza(dosar, tinta, accept):
 		ales = {"boardname": "bob", "url": ADRESE_DIRECTE["bob"], "zipfilesize": "0", "sha1": "", "version": "15509.81.0"}
 	marime = int(ales.get("zipfilesize") or 0)
 	lucru = os.path.join(dosar, "hds-widevine")
-	shutil.rmtree(lucru, ignore_errors=True)   # o arhiva ramasa de la o rulare oprita (curent, repornire)
 	peste = LOC_PESTE_FLASH if pe_flash(dosar) else LOC_PESTE
-	if shutil.disk_usage(dosar).free < (marime or 1300 * 1024 * 1024) + peste:
+	partial = os.path.join(lucru, os.path.basename(ales["url"])) + ".partial"
+	deja = 0
+	try:
+		with open(partial + ".json", encoding="utf-8") as f:
+			if json.load(f) == {"url": ales["url"], "marime": marime, "sha1": ales.get("sha1", "")}:
+				deja = os.path.getsize(partial)
+	except (OSError, ValueError):
+		pass
+	if shutil.disk_usage(dosar).free < max(0, (marime or 1300 * 1024 * 1024) - deja) + peste:
 		rand("EROARE 6 loc prea putin")
 		return 6
 	os.makedirs(lucru, exist_ok=True)
 	arhiva = os.path.join(lucru, os.path.basename(ales["url"]))
+	pastrat = False
 	try:
 		rand("STARE descarc imaginea %s de la Google" % ales["boardname"])
 		try:
 			descarca(ales["url"], arhiva, marime, ales.get("sha1", ""))
 		except Exception as e:
+			pastrat = True
 			rand("EROARE 9 descarcarea: %s" % (e,))
 			return 9
 		rand("STARE scot modulul din imagine")
@@ -181,7 +264,8 @@ def instaleaza(dosar, tinta, accept):
 		rand("GATA %s" % (v or "?"))
 		return 0
 	finally:
-		shutil.rmtree(lucru, ignore_errors=True)
+		if not pastrat:
+			shutil.rmtree(lucru, ignore_errors=True)
 
 
 def main(argv=None):

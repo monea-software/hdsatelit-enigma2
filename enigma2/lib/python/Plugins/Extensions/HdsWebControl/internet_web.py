@@ -701,6 +701,13 @@ def stareIptv(I=None):
 	rez = {"result": True, "surse": surse, "lucreaza": L.inLucru() or any(p.get("epg_stare") == "lucreaza" for p in surse),
 		"plafon": S.MAX_CANALE, "pot_adauga": len(surse) < S.MAX_SURSE, "mac_receptor": S.macReceptor(),
 		"maxim_surse": S.MAX_SURSE, "numar_surse": len(surse)}
+	from Components import HdsIptvBucheteExistente as B
+	rez['buchete_existente'] = B.stare()
+	rez['nota_fara_surse'] = _t(B.T_ZERO) if not surse else ''
+	rez['nota_buchete'] = _t(B.T_CITESTE if not rez['buchete_existente']['gata'] else
+		(B.T_DESCHIDE if rez['buchete_existente']['buchete'] else B.T_GOL))
+	if rez['buchete_existente'].get('incomplet'):
+		rez['nota_buchete'] += ' ' + _t(B.T_LIMITA)
 	if any(p["fel"] == "demo" for p in surse):
 		rez["demo"] = C.citesteDemo() or {}
 	return rez
@@ -2168,6 +2175,19 @@ PAGINA_IPTV = "<!DOCTYPE html>" + _CAP + "IPTV" + _STIL + """<h1>IPTV</h1>
 <p class="mesaj" id="incarcare">Se citesc setările...</p>
 <div id="continut" class="ascuns">
   <section class="card">
+    <h2>Buchete IPTV existente</h2>
+    <p id="notaFaraSurse" class="nota"></p>
+    <p id="notaBuchete" class="nota"></p>
+    <div id="bucheteExistente"></div>
+    <p><a href="/channels">Favorite și lista de canale</a></p>
+    <section id="buchetExistent" class="ascuns">
+      <h3 id="buchetExistentTitlu"></h3>
+      <button type="button" id="inchideBuchetExistent">Înapoi</button>
+      <div id="canaleBuchetExistent"></div>
+      <button type="button" id="maiMulteBuchetExistent" class="ascuns">Mai multe</button>
+    </section>
+  </section>
+  <section class="card">
     <h2>Listele și conturile tale</h2>
     <p><a href="/tv-apps">Legal Online TV Channels</a>: <span>Canale gratuite din Aplicații, verificate la două zile.</span></p>
     <div id="surse"></div>
@@ -2394,9 +2414,79 @@ function arataDemo(demo){
   pune("demo", t);
 }
 var MAC_IMPLICIT_PUS = false;
+var BUC_EXISTENT = null, BUC_GEN = 0, BUC_URM = 0;
+function canaleBuchetExistent(mai){
+  var b = BUC_EXISTENT, gen = ++BUC_GEN;
+  if(!b){ return; }
+  if(!mai){ BUC_URM = 0; }
+  var q = new URLSearchParams({fila:b.tip, buchet:b.fisier, de_la:mai ? BUC_URM : 0, cate:100, progres:1});
+  $("maiMulteBuchetExistent").disabled = true;
+  function citestePagina(){
+    if(gen !== BUC_GEN){ return Promise.resolve(); }
+    return cerere("/api/channels-list?" + q).then(function(d){
+      if(gen !== BUC_GEN){ return; }
+      if(d.asteapta || d.fel === "lucreaza"){ setTimeout(citestePagina, d.dupa_ms || 250); return; }
+      if(!d.result){ mesaj(d.message || "Lista nu s-a putut citi.", true); $("maiMulteBuchetExistent").disabled = false; return; }
+      var loc = $("canaleBuchetExistent");
+      if(!mai){ loc.textContent = ""; }
+      (d.randuri || []).forEach(function(r){
+        var nume = (r.nume || "").replace(/\\b(?:https?|rtsp|rtmp|rtmps|udp|rtp|mms)(?::|%3a)\\S+/gi, "[...]");
+        nume = nume.replace(/\\S+@\\S+[/]\\S+/g, "[...]");
+        var linie = el("p", "", nume);
+        if(r.ref && !r.m){
+          var buton = el("button", "", "Pornește"); buton.type = "button";
+          buton.addEventListener("click", function(){
+            var p = new URLSearchParams({fila:b.tip, buchet:b.fisier, ref:r.ref});
+            cerere("/api/channels-start", "POST", p).then(function(x){ mesaj(x.message, !x.result); }).catch(nimicNuRaspunde);
+          });
+          linie.appendChild(buton);
+        }
+        loc.appendChild(linie);
+      });
+      BUC_URM = (mai ? BUC_URM : 0) + (d.randuri || []).length;
+      $("maiMulteBuchetExistent").classList.toggle("ascuns", !!d.gata);
+      $("maiMulteBuchetExistent").disabled = false;
+    }).catch(function(){ if(gen === BUC_GEN){ nimicNuRaspunde(); $("maiMulteBuchetExistent").disabled = false; } });
+  }
+  citestePagina();
+}
+function arataBucheteExistente(d){
+  $("notaFaraSurse").textContent = d.nota_fara_surse || "";
+  $("notaBuchete").textContent = d.nota_buchete || "";
+  var st = d.buchete_existente || {}, loc = $("bucheteExistente");
+  var semn = JSON.stringify([st.versiune, st.buchete || []]);
+  if(loc.dataset.semn === semn){ return; }
+  loc.dataset.semn = semn; loc.textContent = "";
+  (st.buchete || []).forEach(function(b){
+    var buton = el("button", "", b.nume + " · " + (b.tip === "radio" ? "Radio" : "TV") + " · " + b.ip + " IPTV");
+    buton.type = "button";
+    buton.addEventListener("click", function(){
+      BUC_EXISTENT = b; BUC_URM = 0;
+      $("buchetExistentTitlu").textContent = b.nume;
+      $("buchetExistent").classList.remove("ascuns");
+      $("canaleBuchetExistent").textContent = "";
+      canaleBuchetExistent(false);
+    });
+    loc.appendChild(buton);
+  });
+  if(BUC_EXISTENT && !(st.buchete || []).some(function(b){ return b.fisier === BUC_EXISTENT.fisier && b.tip === BUC_EXISTENT.tip; })){
+    inchideBuchetExistent();
+  } else if(BUC_EXISTENT){
+    canaleBuchetExistent(false);
+  }
+}
+function inchideBuchetExistent(){
+  BUC_EXISTENT = null; BUC_GEN++;
+  $("canaleBuchetExistent").textContent = "";
+  $("buchetExistent").classList.add("ascuns");
+}
+$("inchideBuchetExistent").onclick = inchideBuchetExistent;
+$("maiMulteBuchetExistent").onclick = function(){ canaleBuchetExistent(true); };
+document.addEventListener("keydown", function(e){ if(e.key === "Escape" && BUC_EXISTENT){ inchideBuchetExistent(); } });
 $("mac").addEventListener("input", function(){ MAC_IMPLICIT_PUS = true; });
 function arata(d){
   DATE = d;
+  arataBucheteExistente(d);
   if(!MAC_IMPLICIT_PUS && d.mac_receptor !== undefined){
     if(!$("mac").value){ $("mac").value = d.mac_receptor; }
     MAC_IMPLICIT_PUS = true;
@@ -2406,7 +2496,7 @@ function arata(d){
   pune("surse", s.length ? s : [gol("Încă nu ai adăugat nimic.")]);
   $("actualizeaza").classList.toggle("ascuns", !s.length);
   arataDemo(d.demo);
-  if(d.lucreaza || ASTEPT){ urmareste(); }
+  urmareste();
 }
 function dupa(d){ if(d && d.surse){ arata(d); } }
 function trimite(cale, q){
@@ -3232,6 +3322,8 @@ TEXTE_PAGINA = {
 			"receptorului nu le folosește încă. Aceleași setări sunt pe televizor, în __DRUM_MENIU__."),
 		N_("http://"),
 		N_("Listele și conturile tale"),
+		N_("Buchete IPTV existente"),
+		N_("Favorite și lista de canale"),
 		N_("Canale gratuite din Aplicații, verificate la două zile."),
 		N_("OK: canalele, filmele și serialele. MENU: date de acces și grupele."),   # 0.7.7 (FLM2)
 		N_("Emisiunile trecute"),

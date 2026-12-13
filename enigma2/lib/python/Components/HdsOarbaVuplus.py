@@ -188,13 +188,24 @@ def real_din_if(if_khz, lo_khz):
     return lo_khz - if_khz if lo_khz < 7500000 else lo_khz + if_khz
 
 
-def tp_din_ok(ok, ton, lo_khz, if_start, if_stop):
+def tp_din_ok(ok, ton, lo_khz, if_start, if_stop, pol_ceruta=None):
     """Randul nostru „TP <frecventa reala kHz> <rata kSym/s> <sistem> <pol> <IF kHz> <calitate>” sau None in afara trecerii."""
     pol, frecventa, rata, sistem = ok
+    if pol_ceruta is not None and pol != pol_ceruta:
+        return None
     if_khz = abs(frecventa - LO_UNIVERSAL_KHZ[1 if ton else 0])
     if not (if_start - 5000 <= if_khz <= if_stop + 5000):
         return None
     return 'TP %d %d %d %s %d 0' % (real_din_if(if_khz, lo_khz), rata // 1000, sistem, pol, if_khz)
+
+
+def lo_trecere_khz(a, pol, ton):
+    """LOF dupa H/V numai la marcajul explicit; tonul pastreaza contractul programului vendor."""
+    if a.get('lo_polarizare'):
+        if pol not in ('H', 'V'):
+            raise ValueError('polarizare')
+        return a['lo_jos' if pol == 'V' else 'lo_sus'] * 1000
+    return (a['lo_sus'] if ton else a['lo_jos']) * 1000
 
 
 def argumente(argv):
@@ -207,7 +218,7 @@ def argumente(argv):
         if k == '--trecere':
             pol, ton, start, stop = v.split(',')
             a['treceri'].append((pol, int(ton), int(start), int(stop)))
-        elif k in ('--tuner', '--lo-jos', '--lo-sus', '--timp-max', '--i2c', '--rata-min', '--standard'):
+        elif k in ('--tuner', '--lo-jos', '--lo-sus', '--lo-polarizare', '--timp-max', '--i2c', '--rata-min', '--standard'):
             a[k[2:].replace('-', '_')] = int(v)
         elif k == '--rate':
             a['rate'] = [int(x) for x in v.split(',')]
@@ -221,6 +232,16 @@ def argumente(argv):
         else:
             raise ValueError(k)
         i += 2
+    if a.get('lo_polarizare', 0) not in (0, 1):
+        raise ValueError('lo-polarizare')
+    if a.get('lo_polarizare'):
+        if not (0 < a['lo_jos'] < 30000 and 0 < a['lo_sus'] < 30000):
+            raise ValueError('lo-polarizare')
+        if (a['lo_jos'] < 7500) != (a['lo_sus'] < 7500):
+            raise ValueError('lo-amestecat')
+        for pol, ton, start, stop in a['treceri']:
+            if pol not in ('H', 'V') or ton not in (0, 1) or not 950000 <= start < stop <= 2150000:
+                raise ValueError('trecere')
     return a
 
 
@@ -477,7 +498,7 @@ def plan_standard(a, rate):
     treceri = a['treceri']
     for nr, t in enumerate(treceri, 1):
         pol, ton, start, stop = t
-        lo = (a['lo_sus'] if ton else a['lo_jos']) * 1000
+        lo = lo_trecere_khz(a, pol, ton)
         cun = [(abs(f - lo), r) for f, r, p in a.get('cunoscute', [])[:4096]
                if p == pol and start <= abs(f - lo) <= stop and 1000 <= r <= 45000]
         if cun:
@@ -552,7 +573,7 @@ def ruleaza_standard(a, frontend=FrontendStandard, ceas=time.monotonic, dormi=ti
                 fe.comuta(a['comutare'], pol, ton, job == 1, dormi)
             dormi(PAUZA_LNB_S)
             _iesire('TRECERE %d %s %d %d %d' % (nr, pol, ton, start, stop))
-            lo = (a['lo_sus'] if ton else a['lo_jos']) * 1000
+            lo = lo_trecere_khz(a, pol, ton)
 
             for f, r in puncte:
                 if r < max(1000, a['rata_min']) or not caps['rata_min'] <= r * 1000 <= caps['rata_max']:
@@ -656,7 +677,7 @@ def ruleaza(a, porneste=subprocess.Popen, ceas=time.time):
             _iesire('TRECERE %d %s %d %d %d' % (nr, pol, ton, start, stop))
             lnb(fd, pol, ton)
             time.sleep(PAUZA_LNB_S)
-            lo = (a['lo_sus'] if ton else a['lo_jos']) * 1000
+            lo = lo_trecere_khz(a, pol, ton)
             cmd = [a['program'], str(start // 1000), str((stop + 999) // 1000), str(rata_min), str(RATA_MAX_MSYM),
                    '1' if pol in ('V', 'R') else '0', '1' if ton else '0', str(a['tuner']), str(a['i2c'])]
             _iesire('JURNAL program %s' % ' '.join(cmd[1:]))
@@ -691,7 +712,10 @@ def ruleaza(a, porneste=subprocess.Popen, ceas=time.time):
                     ok = citeste_ok(brut.decode('utf-8', 'replace'))
                     if ok is None:
                         continue
-                    rand = tp_din_ok(ok, ton, lo, start, stop)
+                    # BSC0512A: pe o trecere L/R programul Vu+ (care stie numai 0=H, 1=V) spune H/V: eticheta trecerii
+                    if pol in ('L', 'R') and ok[0] in ('H', 'V'):
+                        ok = (pol,) + tuple(ok[1:])
+                    rand = tp_din_ok(ok, ton, lo, start, stop, pol if a.get('lo_polarizare') else None)
                     if rand and rand not in gasite:
                         gasite.add(rand)
                         _iesire(rand)

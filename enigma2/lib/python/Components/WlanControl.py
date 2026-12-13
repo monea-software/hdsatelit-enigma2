@@ -55,6 +55,8 @@ class WlanControl:
 
 	def execute(self, args, callback):
 		"""args[0] is the program (searched in PATH); callback(retval, output)"""
+		if self.stopped:
+			return
 		cmd = (args[0],) + tuple(args)
 		self.console.ePopen(cmd, self.finished, self.guarded(callback), log=False)
 
@@ -117,7 +119,7 @@ class WlanControl:
 		started for searching would join any open network in range; such blocks go before it starts. Returns how many
 		blocks were dropped."""
 		try:
-			with open(self.conf, "r", encoding="utf-8", errors="replace") as f:
+			with open(self.conf, "r", encoding="utf-8", errors="surrogateescape") as f:
 				text = f.read()
 		except (IOError, OSError):
 			return 0
@@ -174,6 +176,33 @@ class WlanControl:
 	def reconfigure(self, callback):
 		"""the supplicant reads the config file again; callback(ok)"""
 		self.cli(("reconfigure",), lambda retval, output: callback(retval == 0 and output.strip() == "OK"))
+
+	def addressCleared(self, callback):
+		"""Read-only proof that ifdown flushed IPv4 before a new association/DHCP cycle.
+		A failed read is not proof; the caller must then wait for a fresh address observation."""
+		self.execute(("ip", "-4", "addr", "show", "dev", self.iface), lambda code, output:
+			callback(code == 0 and not any(line.lstrip().startswith("inet ") for line in output.splitlines())))
+
+	def selectNetwork(self, ssid, callback):
+		"""Reload profiles, resolve exact SSID bytes and select its id; callback(id or None).
+		Selection only changes the running supplicant. Never save its temporary disabled states."""
+		def configured(ok):
+			if not ok:
+				callback(None)
+				return
+			self.cli(("list_networks",), listed)
+
+		def listed(retval, output):
+			ids = WlanTools.networkIds(output, ssid) if retval == 0 else []
+			if len(ids) != 1:
+				callback(None)
+				return
+			identity = ids[0]
+			self.cli(("select_network", identity), lambda code, answer:
+				callback(identity if code == 0 and answer.strip() == "OK" else None))
+
+		amanaPazaWifi()
+		self.reconfigure(configured)
 
 	def terminate(self, callback):
 		self.cli(("terminate",), lambda retval, output: callback(retval == 0))

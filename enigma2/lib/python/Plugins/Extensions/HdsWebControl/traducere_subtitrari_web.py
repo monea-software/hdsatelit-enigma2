@@ -558,10 +558,25 @@ def _principal(argumente, T, s, configfile=None):
 	if (s.serviciu.value, s.rezerve.value) != inainte:
 		s.serviciu.save()
 		s.rezerve.save()
-		if configfile is None:
-			from Components.config import configfile
-		configfile.save()
+	if configfile is None:
+		from Components.config import configfile
+	if not _salveazaSetariConfirmat(configfile, ("serviciu", "rezerve")):
+		return _cuMesaj(T, False, _t("Setările nu s-au putut salva. Încearcă din nou."))
 	return _cuMesaj(T, True, mesaj)
+
+
+def _salveazaSetariConfirmat(configfile, campuri):
+	"""save() nu intoarce un rezultat. Recitirea verifica numai campurile cererii, inclusiv revenirea la implicit."""
+	from Components.config import config
+	text = dict(rand.split("=", 1) for rand in config.pickle().splitlines() if "=" in rand)
+	chei = ["config.hds_traducere." + n for n in campuri]
+	try:
+		configfile.save()
+		with open(configfile.CONFIG_FILE, encoding="utf-8", errors="surrogateescape") as f:
+			citite = dict(rand.rstrip("\n").split("=", 1) for rand in f if "=" in rand)
+		return all(citite.get(n) == text.get(n) for n in chei)
+	except Exception:
+		return False
 
 
 def seteaza(argumente, T=None, configfile=None, din_adresa=(), doar_proba=False, laGata=None, verificata=None):
@@ -701,9 +716,19 @@ def seteaza(argumente, T=None, configfile=None, din_adresa=(), doar_proba=False,
 					T.instanta().proba(gata, cfg)
 					return None
 		if modificari:
+			reusit, mesaj, asteptate_chei, legaturi = T.chei().pregatesteMaiMulte(modificari, s=local)
+			if not reusit:
+				return _cuMesaj(T, False, mesaj)
 			reusit, mesaj = T.chei().schimbaMaiMulte(modificari, s=local)
 			if not reusit:
 				return _cuMesaj(T, False, mesaj)
+			try:
+				magazin = T.chei()
+				citite = T.Chei(magazin.cale, identitate=magazin.identitate()).citeste_toate()
+				if any(citite.get(m["serviciu"], []) != asteptate_chei.get(m["serviciu"], []) for m in modificari):
+					raise OSError("Cheile nu se confirma")
+			except Exception:
+				return _cuMesaj(T, False, _t("Cheia nu s-a putut salva pe receptor."))
 	for camp in CHEI_VALORI + ("rezerve",):
 		if camp in noi:
 			element = s.rezerve if camp == "rezerve" else getattr(s, camp)
@@ -713,10 +738,12 @@ def seteaza(argumente, T=None, configfile=None, din_adresa=(), doar_proba=False,
 		(s.rezerve if camp == "rezerve" else getattr(s, camp)).save()
 	if configfile is None:
 		from Components.config import configfile
-	configfile.save()
-	if not _puneCanalele(T, canal, scoase):
-		return _cuMesaj(T, False, _t("Setările nu s-au putut salva. Încearcă din nou."))
-	rez = _cuMesaj(T, True, _t("Salvat."))
+	if not _salveazaSetariConfirmat(configfile, noi) or not _puneCanalele(T, canal, scoase):
+		rez = _cuMesaj(T, False, _t("Setările nu s-au putut salva. Încearcă din nou."))
+		# Cheile au propria scriere. Reincercarea formularului nu repeta stergerile deja facute.
+		rez["chei_salvate"] = bool(modificari)
+		return rez
+	rez = _cuMesaj(T, True, _t("Cheia și setările sunt salvate pe receptor.") if modificari else _t("Salvat."))
 	if s.pornit.value and hasattr(T, "diagnosticPornire"):
 		diagnostic = T.diagnosticPornire(s=s)
 		if not diagnostic.get("poate_traduce"):
@@ -1038,6 +1065,9 @@ PAGINA = """<!DOCTYPE html>
     <p class="nota" id="reglaje-ascunse"></p>
     <p class="nota">Setările și cheile se păstrează numai când apeși Salvează. Renunță anulează toate schimbările tale.</p>
     <p class="mesaj" id="mesaj-salvare"></p>
+    <p class="nota" id="diagnostic-pista"></p>
+    <p class="nota" id="diagnostic-serviciu"></p>
+    <a class="ascuns" id="alege-pista-ocr" href="/tracks">Alege explicit altă pistă pentru OCR și traducere</a>
   </section>
   <section class="card" id="card-traducere">
     <h2>Traducerea</h2>
@@ -1071,7 +1101,8 @@ PAGINA = """<!DOCTYPE html>
     </div>
     <div class="rand" id="rand-cheie">
       <label for="cheie" id="eticheta-cheie">Cheia API</label>
-      <input type="text" id="cheie" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="lipește cheia aici">
+      <input type="text" id="cheie" lang="en" dir="ltr" autocomplete="off" autocapitalize="off"
+        spellcheck="false" placeholder="lipește cheia aici">
       <p class="nota tot"><span id="cheie-stare"></span> <span id="cheie-optionala" class="ascuns">Cheia e opțională: numai dacă serverul cere cheie.</span><span id="cheie-antet" class="ascuns">Valoarea antetului, de exemplu Bearer, un spațiu și cheia ta; pleacă numai dacă ai scris numele antetului.</span></p>
       <p class="lipsa tot ascuns" id="chei-din-nou"></p>
       <div class="butoane tot"><button type="button" id="cheie-sterge">Șterge cheia</button></div>
@@ -1353,7 +1384,9 @@ function puneTot(d, fortat){
   var oprita = pusa && ultim.cheie_fel === "oprita";
   var st = $("cheie-stare");
   st.textContent = (serv === initiale.serviciu ? ultim.cheie_text : "") || (pusa ? "Cheie pusă" : "Fără cheie");
-  if(cheiNoi[serv]){ st.textContent = "Cheie schimbată, încă nesalvată"; }
+  if(cheiNoi[serv] || $("cheie").value.trim()){
+    st.textContent = "Cheie introdusă local, nesalvată (Salvează)";
+  }
   st.textContent += ((ultim.chei_valori || {})[serv] || []).length ? ": " + ((ultim.chei_valori || {})[serv] || []).join(" / ") : "";
   st.classList.toggle("cheie-pusa", pusa && !oprita); st.classList.toggle("cheie-lipsa", !pusa || oprita);
   arata($("cheie-optionala"), !propriu && cere.indexOf("cheie") === -1);
@@ -1368,7 +1401,7 @@ function puneTot(d, fortat){
     var e = $("eticheta-" + k); e.textContent = tx(k, e.textContent);
     var n = $("nota-" + k); n.textContent = tx(k + "_nota", n.textContent);
   });
-  var l = $("lipsa"), editat = Object.keys(schimbari).length || Object.keys(cheiNoi).length;
+  var l = $("lipsa"), editat = Object.keys(schimbari).length || Object.keys(cheiNoi).length || $("cheie").value.trim();
   l.textContent = editat ? "Schimbări nesalvate." : (ultim.lipsa_text || ""); arata(l, !!l.textContent);
   $("confidentialitate").textContent = (editat ? "Setările salvate: " : "") + (ultim.confidentialitate || "");
   puneInstructiuni(fortat);
@@ -1554,7 +1587,9 @@ function puneCheiExtra(serv){
     var et = document.createElement("span");
     et.className = "stare-cheie stare-" + (s.stare || "nefolosita");
     et.textContent = (idx + 1) + ". " + (s.stare_text || "");
-    if(cheiNoi[serv] && cheiNoi[serv][idx] !== undefined){ et.textContent = (idx + 1) + ". Cheie schimbată, încă nesalvată"; }
+    if(cheiNoi[serv] && cheiNoi[serv][idx] !== undefined){
+      et.textContent = (idx + 1) + ". Cheie introdusă local, nesalvată (Salvează)";
+    }
     et.textContent += (((ultim.chei_valori || {})[serv] || [])[idx] || "") ? ": " + ((ultim.chei_valori || {})[serv] || [])[idx] : "";
     div.appendChild(et);
     var b = document.createElement("div"); b.className = "butoane";
@@ -1573,9 +1608,10 @@ function puneCheiExtra(serv){
     (function(i){
       var div = document.createElement("div"); div.className = "cheie-extra-rand tot";
       var et = document.createElement("span"); et.className = "stare-cheie";
-      et.textContent = (i + 1) + ". " + ((cheiNoi[serv] || {})[i] ? "Cheie schimbată, încă nesalvată" : "Cheie nouă");
+      var stareLocala = (cheiNoi[serv] || {})[i] ? "Cheie introdusă local, nesalvată (Salvează)" : "Cheie nouă";
+      et.textContent = (i + 1) + ". " + stareLocala;
       div.appendChild(et);
-      var inp = document.createElement("input"); inp.type = "text";
+      var inp = document.createElement("input"); inp.type = "text"; inp.lang = "en"; inp.dir = "ltr";
       inp.placeholder = "lipește cheia aici"; inp.autocomplete = "off"; inp.autocapitalize = "off"; inp.spellcheck = false;
       inp.addEventListener("input", function(){
         if(!cheiNoi[serv]){ cheiNoi[serv] = {}; }
@@ -1649,7 +1685,16 @@ function valoare(dl, eticheta, text){
   var dd = document.createElement("dd"); dd.textContent = text; dl.appendChild(dd);
 }
 function celula(r, text, clasa){ var td = document.createElement("td"); td.textContent = text; td.className = clasa; r.appendChild(td); }
+function puneDiagnostic(){
+  var s = ultim.stare || {}, d = s.diagnostic || {}, h = s.diagnostic_serviciu || {};
+  $("diagnostic-pista").textContent = d.mesaj || "";
+  $("diagnostic-serviciu").textContent = h.mesaj || "";
+  var a = $("alege-pista-ocr");
+  a.href = adresa("/tracks");
+  arata(a, !!d.alternativa_pista);
+}
 function puneContor(){
+  puneDiagnostic();
   var s = ultim.stare || {}, c = s.contor || {};
   // televizorul stins: nimic nu se traduce, de aceea contorul sta (fraza tradusa vine de la receptor)
   paragraf("contor-tv", s.tv_stins_text || "");
@@ -1700,7 +1745,7 @@ function trimiteCheie(q){
   if(idx === null && !q.get("cheie")){ cheiNoi[serv] = {}; cheiAdaugate[serv] = 0; cheiSterse[serv] = true; }
   cheiNoi[serv][idx === null ? "toate" : idx] = q.get("cheie") || "";
   puneTot({}, false);
-  mesaj("mesaj-traducere", "Cheie schimbată, încă nesalvată");
+  mesaj("mesaj-traducere", "Cheie introdusă local, nesalvată (Salvează)");
 }
 function retineCheia(){
   var i = $("cheie"), v = i.value.trim();
@@ -1750,7 +1795,10 @@ $("salveaza").addEventListener("click", function(){
   mesaj("mesaj-salvare", "Se salvează...");
   cerere("/api/translation-subtitles-set", "POST", q).then(function(d){
     $("salveaza").disabled = false;
-    if(d.result){ schimbari = {}; cheiNoi = {}; cheiAdaugate = {}; cheiSterse = {}; extraActiv = null; probaLocala = null; $("cheie").value = ""; }
+    if(d.result || d.chei_salvate){
+      cheiNoi = {}; cheiAdaugate = {}; cheiSterse = {}; extraActiv = null; $("cheie").value = "";
+    }
+    if(d.result){ schimbari = {}; probaLocala = null; }
     if(d.valori){ puneTot(d, true); }
     var diagnostic = d.diagnostic_pornire || {};
     mesaj("mesaj-salvare", [d.message || "", diagnostic.mesaj || ""].join(" ").trim(), !d.result);
@@ -1794,6 +1842,7 @@ $("alege-canal_acum").addEventListener("change", function(){
   mesaj("mesaj-traducere", "Schimbări nesalvate.");
 });
 if(CFG.jeton){ $("legatura-configurare").href = adresa("/translation-configuration"); }
+$("cheie").addEventListener("input", function(){ puneTot({}, false); });
 $("cheie").addEventListener("keydown", function(e){ if(e && e.key === "Enter"){ $("salveaza").click(); } });
 $("cheie-sterge").addEventListener("click", function(){
   if(!confirm("Ștergi cheia acestui serviciu de pe receptor?")){ return; }
@@ -1952,6 +2001,7 @@ TEXTE_PAGINA = {
 			"Subtitrarea tradusă stă oricum cel puțin cât ar fi stat originalul, iar următoarea apare după "
 			"ea."),
 		N_("Și subtitrările DVB (imagini)"),
+		N_("Alege explicit altă pistă pentru OCR și traducere"),
 		N_("Subtitrările DVB sunt imagini: textul lor se citește întâi cu recunoașterea textului (OCR), "
 			"apoi se traduce."),
 		N_("Tradu bara de jos"),
@@ -2011,7 +2061,7 @@ TEXTE_PAGINA = {
 		N_("Reglajele uzuale"),
 		N_("Reglaje ascunse diferite de fabrică:"),
 		N_("Schimbări nesalvate."),
-		N_("Cheie schimbată, încă nesalvată"),
+		N_("Cheie introdusă local, nesalvată (Salvează)"),
 		N_("Cheie nouă"),
 		N_("Setările salvate:"),
 		N_("Schimbările au fost anulate."),
@@ -2078,6 +2128,8 @@ TEXTE_PAGINA = {
 		N_("Cel mai lung"),
 		N_("Traducerea stă în pauză după erori încă"),
 		N_("Se salvează..."),
+		N_("Cheia și setările sunt salvate pe receptor."),
+		N_("Setările sunt salvate pe receptor."),
 		N_("Receptorul nu răspunde."),
 		N_("Serviciul nu a răspuns în"),
 		N_("secunde."),
@@ -2088,7 +2140,7 @@ TEXTE_PAGINA = {
 		N_("Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."),
 		# 0.7.4 (lotul h2 al traducerilor): textele sablonului care lipseau din lista
 		N_("Toate reglajele"),
-		N_(". Cheie schimbată, încă nesalvată"),
+		N_(". Cheie introdusă local, nesalvată (Salvează)"),
 		N_("Nu s-a schimbat nimic."),
 	),
 }

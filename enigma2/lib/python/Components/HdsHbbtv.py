@@ -43,7 +43,9 @@ care e singurul ascultator pe nav.event; sau direct din nav.event, cu pe_nav=Tru
 
 from __future__ import absolute_import
 
+import io
 import json
+import os
 import re
 
 COD_AUTOSTART, COD_PRESENT, COD_DESTROY, COD_KILL, COD_DISABLED = 0x01, 0x02, 0x03, 0x04, 0x07
@@ -77,13 +79,42 @@ def hbbtv_pornit(config=None):
 	"""Setarea principala „HbbTV” (config.plugins.hdsnavigator.hbbtv, 0.2.8: omul poate opri HbbTV de tot, daca
 	i se pare ca ingreuneaza receptorul), PORNITA din fabrica. Oprita: fara semnul rosu, ROSU
 	si Portal nu pornesc nimic, pornirea automata nu se face, iar nucleul nu mai citeste AIT-ul (lib/service/servicedvb.cpp
-	nu mai cere filtrul). Cat setarea nu exista sau nu se poate citi: pornit, ca din fabrica."""
+	nu mai cere filtrul). Cat setarea nu exista sau nu se poate citi: pornit, ca din fabrica.
+	HBC1112A: in modul sigur al interfetei (HDS_MOD_SIGUR=1, dupa 5 opriri in 10 minute) HbbTV e mereu oprit, iar cand
+	cheia lipseste din interfata (pluginul HdsNavigator nu s-a incarcat) se citeste alegerea omului din fisierul
+	settings, ca si nucleul (lib/dvb/hdshbbtvpermis.h); inainte cheia lipsa insemna pornit, chiar daca omul o oprise."""
+	if _mod_sigur():
+		return False
 	try:
 		if config is None:
 			from Components.config import config
 		return bool(config.plugins.hdsnavigator.hbbtv.value)
 	except Exception:
-		return True
+		return _din_settings() is not False
+
+
+def _mod_sigur():
+	return os.environ.get("HDS_MOD_SIGUR") == "1"
+
+
+CALE_SETARI = "/etc/enigma2/settings"
+CHEIE_SETARE = "config.plugins.hdsnavigator.hbbtv"
+
+
+def _din_settings(cale=None):
+	"""Alegerea din fisierul settings: False (oprit), True (pornit) sau None (cheia nu e scrisa sau fisierul nu se citeste);
+	ultima aparitie a cheii conteaza (aceeasi regula ca hdshbbtvpermis::dinSettings)."""
+	rez = None
+	try:
+		with io.open(cale or CALE_SETARI, "r", encoding="utf-8", errors="replace") as f:
+			text = f.read(2 * 1024 * 1024)
+	except (IOError, OSError):
+		return None
+	prefix = CHEIE_SETARE + "="
+	for rand in text.split("\n"):
+		if rand.startswith(prefix):
+			rez = rand[len(prefix):].strip().lower() not in ("false", "no", "0", "off")
+	return rez
 
 
 def semn_rosu_pornit(config=None):
@@ -464,6 +495,10 @@ class Urmaritor(object):
 	def _citeste(self):
 		try:
 			self.citiri += 1
+			if not hbbtv_pornit():
+				# HbbTV oprit din setari (sau modul sigur): nicio citire, nicio aplicatie, nimic in jurnal
+				self._pune(self._gol())
+				return
 			ref = self.nav.getCurrentlyPlayingServiceReference()
 			service = self.nav.getCurrentService()
 			text = ref.toString() if ref is not None else ""

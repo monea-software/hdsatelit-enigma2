@@ -78,7 +78,7 @@ def N_(text):
 	return text
 
 
-TEXT_FARA = N_("Pro, cum e acum, fără fundal")
+TEXT_FARA = N_("De fabrică")  # Eduard 11.12 17:23: „cum e acum” deruta; numai „de fabrica”
 TEXT_DESCRIERE = N_("Poze peste tema Pro: capul și legenda ferestrelor, meniul, setările, bara de informații, selecția și tastele colorate. Culorile alese în Setări skin rămân.")
 TEXT_NU_PRO = N_("Fundalurile se pun peste tema Pro: alegerea unui fundal pune și tema Pro.")
 TEXT_ALT_SKIN = N_("Fundalurile sunt ale temei Pro din skinul HDSatelit; skinul ales acum este altul.")

@@ -48,7 +48,7 @@ ETICHETE = {
 	"sub2": N_("Subtitrare, a doua alegere"),
 	"sub3": N_("Subtitrare, a treia alegere"),
 	"tradu_orice": N_("Tradu automat din orice subtitrare disponibilă"),
-	"mesaj_lipsa": N_("Mesaj când canalul nu trimite subtitrarea"),
+	"mesaj_lipsa": N_("Anunță când canalul nu trimite subtitrări"),
 }
 
 # tipurile de serviciu incercate pentru numele unui canal din cheie (cheia nu tine tipul): TV HD, TV SD, alte HD, radio

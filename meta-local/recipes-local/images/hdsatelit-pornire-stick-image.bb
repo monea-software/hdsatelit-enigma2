@@ -18,6 +18,11 @@ inherit image image_types_nfi
 # iar in acelasi dosar de livrare manifestul pornirii mici l-ar inlocui pe cel al sistemului de pe stick
 IMAGE_NAME = "${DISTRO_NAME}-pornire-${IMAGE_VERSION}-${MACHINEBUILD}-${DATE}"
 IMAGE_NAME[vardepsexclude] += "DATE"
+# CNF0712A (07.12.2026): radacina proprie, ca in OpenEmbedded (${WORKDIR}/rootfs, aflata si in PSEUDO_INCLUDE_PATHS-ul implicit).
+# conf/distro/hdsatelit.conf pune IMAGE_ROOTFS = ${TMPDIR}/rootfs/${MACHINE}, comuna cu hdsatelit-image din acelasi dosar, iar
+# do_rootfs[cleandirs] o golea: dupa pornirea mica (vusolo-stick 07.12 08:39) radacina sistemului de pe stick era stearsa, deci
+# o reluare cu do_rootfs-ul lui hdsatelit-image din stampila cadea la poarta smoke din do_image_complete (nostamp).
+IMAGE_ROOTFS = "${WORKDIR}/rootfs"
 
 IMAGE_FSTYPES = "jffs2nfi"
 IMAGE_INSTALL = "hdsatelit-pornire-stick kernel-image"
@@ -39,7 +44,19 @@ hds_pornire_stick_verifica() {
 	for f in bin/busybox usr/sbin/hds-pagina-stare etc/hds-pornire-masina; do
 		[ -e $r/$f ] || bbfatal "pornirea mica: lipseste /$f"
 	done
-	[ -e $r/sbin/mke2fs ] || [ -e $r/usr/sbin/mke2fs ] || bbfatal "pornirea mica: lipseste mke2fs"
+	# MOD0512A (06.12.2026): update-alternatives face /sbin/mke2fs -> /sbin/mke2fs.e2fsprogs, legatura ABSOLUTA; testul -e
+	# o urma pe sistemul de constructie, nu in radacina imaginii (dm800se-disc, 06.12 04:00). Legaturile se rezolva in $r.
+	mk=
+	for c in /sbin/mke2fs /usr/sbin/mke2fs; do
+		t=$c
+		for i in 1 2 3 4 5 6 7 8; do
+			[ -L "$r$t" ] || break
+			l=$(readlink "$r$t")
+			case "$l" in /*) t=$l ;; *) t=$(dirname "$t")/$l ;; esac
+		done
+		[ -f "$r$t" ] && [ -x "$r$t" ] && mk=$c && break
+	done
+	[ -n "$mk" ] || bbfatal "pornirea mica: lipseste mke2fs"
 	[ "$(cat $r/etc/hds-pornire-masina)" = "${MACHINE}" ] || bbfatal "pornirea mica: hds-pornire-masina gresit"
 	ls $r/boot/vmlinux-*.gz > /dev/null 2>&1 || bbfatal "pornirea mica: lipseste nucleul din /boot"
 	grep -q 'root=/dev/mtdblock3 rootfstype=jffs2 ro' $r/boot/autoexec.bat || bbfatal "pornirea mica: linia nucleului nu e jffs2 ro"

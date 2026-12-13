@@ -25,12 +25,14 @@ import re
 import threading
 import time
 
+from Components.HdsRadioAnaliza import _IOC, _IOC_NONE
+
 PRIMA_CITIRE_MS = 3000       # dupa pornirea serviciului; pre-sincronizarea normala: cel mult 1000 ms (PreSyncTimeoutMs)
 INTRE_CITIRI_S = 0.75        # trei citiri, deci starea blocata se vede pe 1,5 s, nu numai la o clipa
-AUDIO_SET_AV_SYNC = 0x6F07   # _IO('o', 7), linux/dvb/audio.h
-AUDIO_STOP = 0x6F01          # _IO('o', 1)
-AUDIO_PLAY = 0x6F02          # _IO('o', 2)
-AUDIO_SET_BYPASS_MODE = 0x6F08   # _IO('o', 8); 1 = MPEG, 8 = AAC (ADTS), ca in eDVBAudio
+AUDIO_SET_AV_SYNC = _IOC(_IOC_NONE, "o", 7, 0)   # linux/dvb/audio.h
+AUDIO_STOP = _IOC(_IOC_NONE, "o", 1, 0)
+AUDIO_PLAY = _IOC(_IOC_NONE, "o", 2, 0)
+AUDIO_SET_BYPASS_MODE = _IOC(_IOC_NONE, "o", 8, 0)   # 1 = MPEG, 8 = AAC (ADTS), ca in eDVBAudio
 BYPASS_MPEG = 1
 BYPASS_AAC = 8
 DUPA_AAC_S = 2.0             # cat asteapta cadrele AAC dupa schimbarea decodorului

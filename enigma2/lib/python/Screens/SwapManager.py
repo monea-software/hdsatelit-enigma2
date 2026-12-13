@@ -12,6 +12,9 @@
 # 0.7.4 (Ozgur, chkroot pe Solo SE): lista are si discul USB de pe care merge imaginea si partitiile de swap pornite (cu
 # oprirea lor); swap-ul gasit porneste singur la fiecare pornire (Components/HdsSwap.porneste, din mytest.py).
 #
+# SPK0912S (09.12.2026): randul zram (swap-ul comprimat din memorie, pus singur la pornire pe receptoarele cu memorie putina)
+# si setarea „Swap automat pe stick” (Da/Nu, tasta albastra; aceeasi in pagina /swap); vezi Components/HdsSwap.py.
+#
 # Nota: NU s-a scris un DeviceManager.py separat: initializarea si verificarea discurilor exista deja in
 # Screens/HarddiskSetup.py ("Format Hard Drive" / "Check Disk Health").
 
@@ -38,12 +41,13 @@ class SwapManager(Screen):
 	hdsEcranPropriu = True
 
 	skin = """
-	<screen name="SwapManager" resolution="1920,1080" position="center,center" size="1000,520" title="Fișier de swap (memorie virtuală)">
-		<widget name="lista" position="30,30" size="940,280" font="Regular;22" itemHeight="40" scrollbarMode="showOnDemand" />
-		<widget name="stare" position="30,320" size="940,130" font="Regular;20" />
-		<widget name="key_red" position="30,460" size="230,40" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#9f1313" transparent="0" />
-		<widget name="key_green" position="270,460" size="230,40" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#1f771f" transparent="0" />
-		<widget name="key_yellow" position="510,460" size="230,40" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#a08000" transparent="0" />
+	<screen name="SwapManager" resolution="1920,1080" position="center,center" size="1000,600" title="Fișier de swap (memorie virtuală)">
+		<widget name="lista" position="30,30" size="940,240" font="Regular;22" itemHeight="40" scrollbarMode="showOnDemand" />
+		<widget name="stare" position="30,280" size="940,250" font="Regular;20" />
+		<widget name="key_red" position="30,540" size="225,40" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#9f1313" transparent="0" />
+		<widget name="key_green" position="265,540" size="225,40" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#1f771f" transparent="0" />
+		<widget name="key_yellow" position="500,540" size="225,40" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#a08000" transparent="0" />
+		<widget name="key_blue" position="735,540" size="235,40" zPosition="1" font="Regular;18" halign="center" valign="center" backgroundColor="#18188b" transparent="0" />
 	</screen>
 	"""
 
@@ -67,6 +71,8 @@ class SwapManager(Screen):
 		self["key_red"] = Button(_("Înapoi"))
 		self["key_green"] = Button(_("Activează swap (512 MB)"))
 		self["key_yellow"] = Button(_("Oprește swap pe disc"))
+		# SPK0912S: setarea „Swap automat pe stick”, schimbata pe loc (Da/Nu)
+		self["key_blue"] = Button(HdsSwap.textUsb())
 		self["key_green"].hide()
 		self["key_yellow"].hide()
 
@@ -77,6 +83,7 @@ class SwapManager(Screen):
 				"red": self.close,
 				"green": self._activeaza,
 				"yellow": self._opreste,
+				"blue": self._schimbaUsb,
 			}, -2)
 
 		self.onLayoutFinish.append(self._reincarcaLista)
@@ -128,7 +135,25 @@ class SwapManager(Screen):
 			else:
 				self[tasta].hide()
 		# 0.7.4: swap-ul gasit porneste singur la pornire (HdsSwap.porneste); aceeasi fraza ca in pagina /swap
-		self["stare"].setText(HdsSwap.textActive(active) + "\n" + HdsSwap.textPornire())
+		# SPK0912S: si zram-ul si setarea „Swap automat pe stick”
+		self["key_blue"].setText(HdsSwap.textUsb())
+		self["stare"].setText("\n".join((HdsSwap.textActive(active), HdsSwap.textZram(active), HdsSwap.textPornire(),
+			HdsSwap.textUsbExplicatie())))
+
+	def _schimbaUsb(self):
+		"""Albastru: „Swap automat pe stick” Da/Nu, salvata pe loc (aceeasi setare ca in pagina /swap)."""
+		el = HdsSwap.setareUsb()
+		if el is None:
+			return
+		el.value = not el.value
+		el.save()
+		try:
+			from Components.config import configfile
+			configfile.save()
+		except Exception as e:
+			print("[SwapManager] salvarea setarii: %r" % (e,))
+		self["key_blue"].setText(HdsSwap.textUsb())
+		self._reincarcaLista()
 
 	def _discSelectat(self):
 		index = self["lista"].getSelectionIndex()

@@ -42,7 +42,7 @@ class HdsMontareDiscuri(Screen):
 		self["nota"] = Label(self.notaImplicita)
 		self["actions"] = ActionMap(["OkCancelActions", "DirectionActions"], {
 			"ok": self.ok,
-			"cancel": self.close,
+			"cancel": self.inchideSauOpreste,
 			"up": self.sus,
 			"down": self.jos,
 		}, -1)
@@ -127,14 +127,26 @@ class HdsMontareDiscuri(Screen):
 			text = ". ".join(parti)
 		l = M.stareLucru()
 		if l is not None:
-			text = (text + "\n" if text else "") + l["mesaj"]
+			if l["fel"] == M.RECUPERARE:
+				# Diagnosticul este deja in nota; rezultatul si calea trebuie sa incapa.
+				nota = M.notaRand(r) if r is not None else ""
+				text = l["mesaj"][len(nota):].strip() if nota and l["mesaj"].startswith(nota) else l["mesaj"]
+				if l["stare"] == M.IN_LUCRU:
+					text += "\n" + _("OK sau EXIT: oprește recuperarea și păstrează starea.")
+			else:
+				text = (text + "\n" if text else "") + l["mesaj"]
 		self["detalii"].setText(text)
 		# discul de pornire: nota de jos spune de ce nu are alegeri (si unde merg inregistrarile)
 		self["nota"].setText((M.notaRand(r) if r is not None else "") or self.notaImplicita)
 
 	def ok(self):
 		r = self.randAles()
-		if r is None or M.inLucru():
+		if M.inLucru():
+			l = M.stareLucru()
+			if l and l["fel"] == M.RECUPERARE:
+				M.porneste(M.OPRESTE_RECUPERARE, l["dispozitiv"])
+			return
+		if r is None:
 			return
 		if r.get("pornire"):
 			self.session.open(MessageBox, M.notaRand(r) or M.textStareAfisat(r), MessageBox.TYPE_INFO, timeout=10)
@@ -151,6 +163,9 @@ class HdsMontareDiscuri(Screen):
 			alegeri.append((_("Demontează (poți scoate discul în siguranță)"), (M.DEMONTARE, None)))
 		if r["poate_monta"]:
 			alegeri.append((_("Montează la loc"), (M.MONTARE, None)))
+		if r.get("poate_recupera"):
+			for dest, nume in r.get("destinatii_recuperare", []):
+				alegeri.append((_("Recuperează numai prin citire în %s") % nume, (M.RECUPERARE, dest)))
 		if not alegeri:
 			self.session.open(MessageBox, M.textStareAfisat(r), MessageBox.TYPE_INFO, timeout=8)
 			return
@@ -176,3 +191,9 @@ class HdsMontareDiscuri(Screen):
 		# intai lista noua, apoi mesajul rezultatului peste ea
 		self.deAratat = l
 		self.citeste()
+
+	def inchideSauOpreste(self):
+		l = M.stareLucru()
+		if l and l["stare"] == M.IN_LUCRU and l["fel"] == M.RECUPERARE:
+			M.porneste(M.OPRESTE_RECUPERARE, l["dispozitiv"])
+		self.close()

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 #
 # hds-musl-sh4.bbclass: numele incarcatorului musl pentru SuperH (sh4, sh4eb, sh3), pe care linuxloader.bbclass
-# din openembedded-core (ae5cafacec) nu il stie: get_musl_loader_arch() intoarce „NotSupported” pentru TARGET_ARCH sh*,
+# din openembedded-core (ae5cafacec) nu il stie: get_musl_loader_arch() intoarce "NotSupported" pentru TARGET_ARCH sh*,
 # deci musl_git.bb ar instala /lib/ld-musl-NotSupported.so.1, iar gcc (gcc/config/sh/linux.h) cere /lib/ld-musl-sh.so.1.
 #
 # SPK0512A (05.12.2026), pasul C.1 al caii C pentru Galaxy Innovations S 8120 (masina spark, STx7111, SH4, nucleu 2.6.32):
@@ -18,10 +18,19 @@
 # deci o schimbare globala ar reface glibc si tot ce depinde de el la toate modelele. Pe masinile ne-sh functia de mai
 # jos intoarce exact ce intoarce cea din openembedded-core (aceleasi ramuri, copiate de la ae5cafacec).
 #
-# Clasa mosteneste intai linuxloader, apoi redefineste functia; retetele care fac mai tarziu „inherit linuxloader” nu
+# Clasa mosteneste intai linuxloader, apoi redefineste functia; retetele care fac mai tarziu "inherit linuxloader" nu
 # mai reincarca clasa (__inherit_cache), deci ramane definitia de aici.
+#
+# SPF0712A (07.12.2026): calea intreaga classes-recipe/linuxloader.bbclass, nu "inherit linuxloader". INHERIT din
+# spark.conf mosteneste clasa asta GLOBAL (cookerdata.py: __bbclasstype = "global"), iar BBHandler.inherit din
+# bitbake-ul 6.0 cauta un nume scurt numai in classes-global/ si classes/; linuxloader.bbclass sta in classes-recipe/,
+# deci citirea configuratiei gis8120 cadea ("Could not inherit file classes/linuxloader.bbclass", coada CNS0412A,
+# 06.12 20:19 si 07.12 04:37/04:43). Un nume terminat in .bbclass e cautat direct in BBPATH, in orice context, si da
+# aceeasi cale absoluta pe care o gaseste "inherit linuxloader" dintr-o reteta (classes-recipe/ intai), deci aceeasi
+# intrare in __inherit_cache: musl_git.bb, gcompat_git.bb si go.bbclass nu mai reincarca linuxloader peste definitia
+# de mai jos (proba teste/test_spf0712a_musl_sh4_global.py).
 
-inherit linuxloader
+inherit classes-recipe/linuxloader.bbclass
 
 def get_musl_loader_arch(d):
     import re

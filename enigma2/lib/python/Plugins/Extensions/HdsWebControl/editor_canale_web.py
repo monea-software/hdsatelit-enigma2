@@ -926,6 +926,13 @@ def rute(baza, resource, NOT_DONE_YET=None):
 		def render_POST(self, request):
 			a = self._a(request)
 			s = _sesiunea(a.get("eu", ""))
+			if a.get("satbase") == "1":
+				# Tranzitia SatBase nu are voie sa arunce nici ciorna canalelor, nici satellites.xml.
+				s, err = self._sesiune(request, a, scrie=True)
+				if s is None:
+					return err
+				if s.nesalvate() or _SATELITI.get("schimbat"):
+					return self._eroare(request, _t("Salvează schimbările editorului înainte de actualizarea listei SatBase."), 409)
 
 			def f():
 				E = _E()
@@ -2039,6 +2046,8 @@ PAGINA = r"""<!DOCTYPE html>
   <span data-k="avansat_oprit">Mod avansat: oprit</span>
   <span data-k="avansat_nota">Modul avansat arată și editarea transponderelor, a fișierului satellites.xml și a detaliilor canalelor. Greșelile de acolo pot opri canalele.</span>
   <span data-k="sateliti_xml">Sateliți și transpondere (satellites.xml)</span>
+  <span data-k="satbase_actualizeaza">Actualizează lista sateliților de pe SatBase</span>
+  <span data-k="satbase_salveaza">Salvează schimbările editorului înainte de actualizarea listei SatBase.</span>
   <span data-k="satelit_nou">Satelit nou</span>
   <span data-k="salveaza_sateliti">Salvează satellites.xml</span>
   <span data-k="renunta_sateliti">Renunță la schimbări</span>
@@ -3047,6 +3056,44 @@ function comutaAvansat(){
   filtreaza(true);
 }
 // ---------------------------------------------------------------- satellites.xml (Mod avansat)
+function actualizeazaListaSatbase(){
+  if(!S.gata || S.lucru || S.satbaseCerere){ return; }
+  if(S.nesalvate || S.clip){ mesaj(L("satbase_salveaza"), true); return; }
+  var cererea = {};
+  S.satbaseCerere = cererea;
+  S.lucru = true; puneStarea({});
+  function activa(){ return S.satbaseCerere === cererea && !S.plecat; }
+  function esec(r){
+    if(!activa()){ return; }
+    S.satbaseCerere = null; S.lucru = false; puneStarea({});
+    mesaj((r && r.message) || L("eroare_retea"), true);
+    bataie();
+  }
+  // Recitim ciornele din sesiunea reala; lista afisata poate avea un raspuns vechi.
+  return cerere("/api/channel-editor-state").then(function(r){
+    if(!activa()){ return; }
+    if(!r.result || !r.a_mea || r.lucreaza){ esec(r); return; }
+    puneStarea(r);
+    if(r.nesalvate){ esec({message:L("satbase_salveaza")}); return; }
+    return cerere("/api/channel-editor-satellites").then(function(sat){
+      if(!activa()){ return; }
+      if(!sat.result){ esec(sat); return; }
+      if(sat.nesalvat){ esec({message:L("satbase_salveaza")}); return; }
+      return cerere("/api/blind-satbase-apply", "POST", "lista_acum=1", "application/x-www-form-urlencoded").then(function(d){
+        if(!activa()){ return; }
+        if(!d.result){ esec(d); return; }
+        // Eliberam numai dupa acceptare; close reverifica ciornele pe server.
+        return cerere("/api/channel-editor-close?satbase=1", "POST").then(function(c){
+          if(!activa()){ return; }
+          if(!c.result){ esec(c); return; }
+          clearTimeout(S.ceas);
+          S.gata = false; S.plecat = true;
+          location.href = "/blind#satbase";
+        });
+      });
+    });
+  }).catch(function(){ esec(); });
+}
 function satelitiXml(){
   arataVederea();
   capVedere(L("sateliti_xml"));
@@ -3056,6 +3103,7 @@ function satelitiXml(){
     st.textContent = S.avansat ? L("sateliti_nota") : "";
     if(!r.result){ st.textContent = r.message || L("eroare_retea"); return; }
     var bara = el("div", "bara-vedere");
+    bara.appendChild(buton(L("satbase_actualizeaza"), actualizeazaListaSatbase));
     if(S.avansat){ bara.appendChild(buton(L("satelit_nou"), function(){ editeazaSatelit(null); }, "principal")); }
     if(r.nesalvat){
       bara.appendChild(buton(L("salveaza_sateliti"), salveazaSateliti, "principal"));
@@ -4082,6 +4130,7 @@ $("maiMultSus").onclick = function(){
   listaActiuni(L("mai_mult"), [
     S.deRefacut ? {text: L("reface") + ": " + S.deRefacut, fa: function(){ $("reface").click(); }} : null,
     S.nesalvate ? {text: L("schimbari"), fa: arataSchimbari} : null,
+    {text: L("satbase_actualizeaza"), fa: actualizeazaListaSatbase},
     {text: L("avansat"), fa: meniuAvansat},
     {text: L("marime_litere"), fa: marimeLitere},
     {text: L("ajutor"), fa: function(){ foaie(L("ajutor"), [L("ajutor_text"), L("ajutor_taste")], [{text: L("ok"), clasa: "principal"}]); }},
@@ -4117,6 +4166,15 @@ $("preia").onclick = function(){ intreaba(L("q_preia"), L("deschide_iar"), funct
 $("incearca").onclick = function(){ deschide(false); };
 window.addEventListener("beforeunload", function(ev){
   if(S.nesalvate && !S.plecat){ ev.preventDefault(); ev.returnValue = ""; return ""; }
+});
+window.addEventListener("pagehide", function(){ S.satbaseCerere = null; clearTimeout(S.ceas); });
+window.addEventListener("pageshow", function(ev){
+  if(ev.persisted){
+    var inchis = S.plecat || !S.gata;
+    S.satbaseCerere = null; S.plecat = false; S.lucru = false;
+    if(inchis){ deschide(false); }
+    else { puneStarea({}); bataie(); }
+  }
 });
 function potrivesteInaltimea(){
   // calculator: panourile umplu ecranul de sub antetul cadrului, fara sa coboare pagina. Telefon: bara editorului
@@ -4156,6 +4214,8 @@ deschide(false);
 # ---------------------------------------------------------------- traducerea paginilor
 TEXTE_PAGINA = {
 	"html": (
+		N_("Actualizează lista sateliților de pe SatBase"),
+		N_("Salvează schimbările editorului înainte de actualizarea listei SatBase."),
 		N_("Avansat"),
 		N_("Editorul de canale"),
 		N_("Radio"),

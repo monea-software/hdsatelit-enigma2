@@ -3,6 +3,8 @@
 #include <dirent.h>
 #include <regex.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <set>
 #include <lib/dvb/db.h>
 #include <lib/dvb/dvb.h>
@@ -624,22 +626,135 @@ void eDVBDB::loadServicelist(const char *file)
 	fclose(f);
 }
 
+/* LSV1012A: doua nume nu pot fi schimbate atomic impreuna. Copia v5 veche este
+   retrasa si sincronizata inainte de schimbarea bazei v4. La intrerupere ramane
+   o rezerva buna, niciodata un v5 vechi sub numele folosit de consumatori.
+   Rezerva semnaleaza si urmatoarei salvari ca v5 trebuie refacut. */
+namespace
+{
+	class HdsListaPregatita
+	{
+		std::string temporar;
+		FILE *fisier;
+	public:
+		HdsListaPregatita(): fisier(0) {}
+		~HdsListaPregatita()
+		{
+			if (fisier) fclose(fisier);
+			if (!temporar.empty()) unlink(temporar.c_str());
+		}
+		FILE *deschide(const std::string &cale)
+		{
+			temporar = cale + ".hds-nou-XXXXXX";
+			int fd = mkstemp(&temporar[0]);
+			if (fd < 0) { temporar.clear(); return 0; }
+			struct stat st;
+			mode_t mod = stat(cale.c_str(), &st) == 0 ? st.st_mode & 0777 : 0644;
+			if (fchmod(fd, mod)) { close(fd); return 0; }
+			fisier = fdopen(fd, "w");
+			if (!fisier) close(fd);
+			return fisier;
+		}
+		bool termina()
+		{
+			bool bun = !ferror(fisier);
+			if (fflush(fisier)) bun = false;
+			if (bun && fsync(fileno(fisier))) bun = false;
+			if (fclose(fisier)) bun = false;
+			fisier = 0;
+			return bun;
+		}
+		bool pune(const std::string &cale)
+		{
+			if (rename(temporar.c_str(), cale.c_str())) return false;
+			temporar.clear();
+			return true;
+		}
+	private:
+		HdsListaPregatita(const HdsListaPregatita &);
+		HdsListaPregatita &operator=(const HdsListaPregatita &);
+	};
+
+	/* Parametrii sunt produsi o singura data de serializatoarele HDS existente.
+	   In v5 numai separatorii campurilor optionale de satelit sunt diferiti. */
+	std::string hdsParametriLista5(const char *rand)
+	{
+		std::string text(rand);
+		size_t poz = 0;
+		for (int camp = 1; camp <= 14; ++camp)
+		{
+			poz = text.find(':', poz);
+			if (poz == std::string::npos) break;
+			if (camp == 11) { text.replace(poz, 1, ",MIS/PLS:"); poz += 9; }
+			else if (camp == 14) { text.replace(poz, 1, ",T2MI:"); poz += 6; }
+			else ++poz;
+		}
+		return text;
+	}
+}
+
 void eDVBDB::saveServicelist(const char *file)
 {
+	const std::string cale(file);
+	const size_t slash = cale.rfind('/');
+	const std::string nume = cale.substr(slash == std::string::npos ? 0 : slash + 1);
+	const std::string cale5 = cale + "5", rezerva5 = cale5 + ".hds-precedent";
+	struct stat st;
+	bool exista5 = false, sincronizeaza5 = false;
+	if (nume == "lamedb")
+	{
+		if (lstat(cale5.c_str(), &st) == 0)
+		{
+			if (!S_ISREG(st.st_mode)) { eWarning("[eDVBDB] lamedb5 nu este fisier obisnuit"); return; }
+			exista5 = true;
+		}
+		else if (errno != ENOENT) { eWarning("[eDVBDB] nu pot verifica lamedb5: %m"); return; }
+		sincronizeaza5 = exista5;
+		if (lstat(rezerva5.c_str(), &st) == 0)
+		{
+			if (!S_ISREG(st.st_mode)) { eWarning("[eDVBDB] rezerva lamedb5 nu este fisier obisnuit"); return; }
+			sincronizeaza5 = true;
+		}
+		else if (errno != ENOENT) { eWarning("[eDVBDB] nu pot verifica rezerva lamedb5: %m"); return; }
+	}
+	HdsListaPregatita lista4, lista5;
+	FILE *f = lista4.deschide(cale);
+	if (!f) { eWarning("[eDVBDB] nu pot pregati lamedb: %m"); return; }
+	hdsScrieServicelist(f, false);
+	if (!lista4.termina()) { eWarning("[eDVBDB] scriere lamedb nereusita: %m"); return; }
+	if (sincronizeaza5)
+	{
+		f = lista5.deschide(cale5);
+		if (!f) { eWarning("[eDVBDB] nu pot pregati lamedb5: %m"); return; }
+		hdsScrieServicelist(f, true);
+		if (!lista5.termina()) { eWarning("[eDVBDB] scriere lamedb5 nereusita: %m"); return; }
+	}
+	const std::string dosar = slash == std::string::npos ? "." : cale.substr(0, slash + 1);
+	int director = open(dosar.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (director < 0) { eWarning("[eDVBDB] nu pot deschide dosarul listei: %m"); return; }
+	bool bun = true;
+	if (exista5)
+		bun = rename(cale5.c_str(), rezerva5.c_str()) == 0 && fsync(director) == 0;
+	if (bun) bun = lista4.pune(cale) && fsync(director) == 0;
+	if (bun && sincronizeaza5) bun = lista5.pune(cale5) && fsync(director) == 0;
+	if (!bun)
+		eWarning("[eDVBDB] salvare incompleta: %m; rezerva lamedb5 ramane separata");
+	close(director);
+}
+
+void eDVBDB::hdsScrieServicelist(FILE *f, bool versiune5)
+{
 	eDebug("---- saving lame channel db");
-	FILE *f=fopen(file, "w");
 	int channels=0, services=0;
-	if (!f)
-		eFatal("couldn't save lame channel db!");
-	fprintf(f, "eDVB services /4/\n");
-	fprintf(f, "transponders\n");
+	fprintf(f, "eDVB services /%d/\n", versiune5 ? 5 : 4);
+	if (!versiune5) fprintf(f, "transponders\n");
 	for (std::map<eDVBChannelID, channel>::const_iterator i(m_channels.begin());
 			i != m_channels.end(); ++i)
 	{
 		const eDVBChannelID &chid = i->first;
 		const channel &ch = i->second;
 
-		fprintf(f, "%08x:%04x:%04x\n", chid.dvbnamespace.get(),
+		fprintf(f, versiune5 ? "t:%08x:%04x:%04x," : "%08x:%04x:%04x\n", chid.dvbnamespace.get(),
 				chid.transport_stream_id.get(), chid.original_network_id.get());
 		eDVBFrontendParametersSatellite sat;
 		eDVBFrontendParametersTerrestrial ter;
@@ -669,7 +784,8 @@ void eDVBDB::saveServicelist(const char *file)
 			l.t2mi_pid = sat.t2mi_pid;
 			char rand[160];
 			hdsms::scrieLinieSatelit(rand, sizeof(rand), l);
-			fprintf(f, "\ts %s\n", rand);
+			if (versiune5) fprintf(f, "s:%s\n", hdsParametriLista5(rand).c_str());
+			else fprintf(f, "\ts %s\n", rand);
 		}
 		else if (!ch.m_frontendParameters->getDVBT(ter))
 		{
@@ -689,11 +805,11 @@ void eDVBDB::saveServicelist(const char *file)
 			l.plp_id = ter.plp_id;
 			char rand[160];
 			hdster::scrieLinieTerestru(rand, sizeof(rand), l);
-			fprintf(f, "\tt %s\n", rand);
+			fprintf(f, versiune5 ? "t:%s\n" : "\tt %s\n", rand);
 		}
 		else if (!ch.m_frontendParameters->getDVBC(cab))
 		{
-			fprintf(f, "\tc %d:%d:%d:%d:%d:%d\n",
+			fprintf(f, versiune5 ? "c:%d:%d:%d:%d:%d:%d:0\n" : "\tc %d:%d:%d:%d:%d:%d\n",
 				cab.frequency, cab.symbol_rate, cab.inversion, cab.modulation, cab.fec_inner, flags);
 		}
 		else if (!ch.m_frontendParameters->getATSC(atsc))
@@ -706,24 +822,24 @@ void eDVBDB::saveServicelist(const char *file)
 			l.system = atsc.system;
 			char rand[96];
 			hdsatsc::scrieLinieAtsc(rand, sizeof(rand), l);
-			fprintf(f, "\ta %s\n", rand);
+			fprintf(f, versiune5 ? "a:%s\n" : "\ta %s\n", rand);
 		}
-		fprintf(f, "/\n");
+		if (!versiune5) fprintf(f, "/\n");
 		channels++;
 	}
-	fprintf(f, "end\nservices\n");
+	if (!versiune5) fprintf(f, "end\nservices\n");
 
 	for (std::map<eServiceReferenceDVB, ePtr<eDVBService> >::iterator i(m_services.begin());
 		i != m_services.end(); ++i)
 	{
 		const eServiceReferenceDVB &s = i->first;
-		fprintf(f, "%04x:%08x:%04x:%04x:%d:%d\n",
+		fprintf(f, versiune5 ? "s:%04x:%08x:%04x:%04x:%d:%d:0," : "%04x:%08x:%04x:%04x:%d:%d\n",
 				s.getServiceID().get(), s.getDVBNamespace().get(),
 				s.getTransportStreamID().get(),s.getOriginalNetworkID().get(),
 				s.getServiceType(),
 				0);
 
-		fprintf(f, "%s\n", i->second->m_service_name.c_str());
+		fprintf(f, versiune5 ? "\"%s\"," : "%s\n", i->second->m_service_name.c_str());
 
 		fprintf(f, "p:%s", i->second->m_provider_name.c_str());
 
@@ -746,9 +862,8 @@ void eDVBDB::saveServicelist(const char *file)
 		fprintf(f, "\n");
 		services++;
 	}
-	fprintf(f, "end\nHave a lot of bugs!\n");
+	if (!versiune5) fprintf(f, "end\nHave a lot of bugs!\n");
 	eDebug("saved %d channels and %d services!", channels, services);
-	fclose(f);
 }
 
 void eDVBDB::saveServicelist()

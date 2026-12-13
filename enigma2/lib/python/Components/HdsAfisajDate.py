@@ -902,17 +902,38 @@ def _pornitDe(ctx):
 
 
 _VERSIUNE = [None]
+_VERSIUNE_CITIRE = None
+_VERSIUNE_LA = 0.0
+_VERSIUNE_INTERVAL = 5
+
+
+def _citesteVersiune():
+	"""Numai pe lucrator: identitatea mica a buildului, fara catalogul jurnalului."""
+	from Components import HdsJurnalVersiuni as J
+	v = J.versiune_din_build(J.build_curent())
+	return tuple(v.split(".")) if v else None
+
+
+def _preiaVersiune(valoare, eroare):
+	"""Citire preda pe timerul interfetei, inclusiv necunoscut dupa stergere/eroare."""
+	global _VERSIUNE_LA
+	_VERSIUNE[0] = valoare if eroare is None else None
+	_VERSIUNE_LA = time.monotonic() + _VERSIUNE_INTERVAL
 
 
 def _versiune(ctx):
-	"""Cifrele versiunii care ruleaza (din jurnalul versiunilor, dupa build), citite o singura data."""
-	if _VERSIUNE[0] is None:
+	"""Tuple de cifre sau None pana la predare; metadatele se reverifica pe lucrator."""
+	global _VERSIUNE_CITIRE, _VERSIUNE_LA
+	acum = time.monotonic()
+	if acum >= _VERSIUNE_LA:
 		try:
-			from Components import HdsJurnalVersiuni as J
-			v = (J.versiunea_care_ruleaza() or {}).get("versiune") or ""
+			if _VERSIUNE_CITIRE is None:
+				from Components.HdsDateFundal import Citire
+				_VERSIUNE_CITIRE = Citire(_citesteVersiune, _preiaVersiune)
+			if _VERSIUNE_CITIRE.cerere is None:
+				_VERSIUNE_CITIRE.cere()
 		except Exception:
-			v = ""
-		_VERSIUNE[0] = tuple(p for p in v.split(".") if p.isdigit())
+			_VERSIUNE_LA = acum + _VERSIUNE_INTERVAL
 	return _VERSIUNE[0] or None
 
 
@@ -2218,7 +2239,7 @@ CATALOG = [
 		("zile", N_("zile"), _pornitZile),
 		("derulat", N_("întreg, derulat"), _pornitDerulat),
 	]),
-	D("receptor.versiune", N_("Versiunea imaginii"), GRATIS, 0, _versiune, ("0", "1", "6"), [
+	D("receptor.versiune", N_("Versiunea imaginii"), GRATIS, _VERSIUNE_INTERVAL, _versiune, ("0", "1", "6"), [
 		("scurt", N_("scurt"), lambda v: ("dreapta", "".join(v)[:4])),
 		("derulat", N_("cu numele, derulat"), lambda v: ("derulat", "HDSATELIT " + " ".join(v))),
 	]),

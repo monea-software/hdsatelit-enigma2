@@ -64,8 +64,12 @@ def rute(baza, resource):
 				from Screens.InfoBar import InfoBar
 				sesiune = InfoBar.instance.session if InfoBar.instance else None
 				if b"multiple" in request.args:
-					G.seteazaTari(_arg(request, b"countries").split(',') if _arg(request, b"countries") else [],
-						_arg(request, b"multiple") == "1")
+					# AS833: o tara fara sursa de ghid = raspuns 400 cu motivul, nu "Eroare pe receptor" (500)
+					try:
+						G.seteazaTari(_arg(request, b"countries").split(',') if _arg(request, b"countries") else [],
+							_arg(request, b"multiple") == "1")
+					except ValueError as e:
+						return self._eroare(request, str(e), 400)
 				text = G.descarcaAcum(sesiune) if _arg(request, b"download") == "1" else G.porneste(tara, sesiune)
 				if text:
 					return self._eroare(request, text, 409)

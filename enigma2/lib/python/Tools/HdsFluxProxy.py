@@ -5,6 +5,10 @@ from collections import OrderedDict, deque
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import math
+import http.client
+import json
+import socket
+from socketserver import TCPServer
 import os
 from pathlib import Path
 import re
@@ -13,7 +17,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit, urljoin
 import uuid
 
 HOST = '127.0.0.1'
@@ -23,6 +27,193 @@ _RESERVE = 64 * 1024 * 1024
 _ID = re.compile(r'[^\x00-\x20\x7f]{1,256}\Z')
 _SCHEME = re.compile(r'[a-z][a-z0-9+.-]{0,31}\Z')
 _SEGMENT = re.compile(r'seg[0-9]{9}\.ts\Z')
+STARTUP_SECONDS = 20.0
+
+
+class StartupRequest:
+    """O singura cerere a playerului, niciodata canalul comun al proxy-ului."""
+
+    def __init__(self, source):
+        self.source = source
+        self.token = uuid.uuid4().hex
+        self.started = time.monotonic()
+        self.lock = threading.RLock()
+        self.connection = None
+        self.socket = None
+        self.state = 'waiting'
+        self.http = None
+        self.reason = None
+        self.claimed = False
+
+    def snapshot(self):
+        with self.lock:
+            return dict(state=self.state, http=self.http, reason=self.reason)
+
+    def finish(self, state, code=None, reason=None):
+        with self.lock:
+            if self.state in ('cancelled', 'failed', 'playing'):
+                return
+            self.state, self.http, self.reason = state, code, reason
+
+    def cancel(self):
+        with self.lock:
+            if self.state != 'failed':
+                self.state = 'cancelled'
+            upstream = self.socket
+        # shutdown trezeste getresponse/read; close singur nu intrerupe recv.
+        if upstream is not None:
+            try:
+                upstream.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+
+class StartupRelay:
+    """Observa numai manifestul initial; segmentele raman la proxy-ul original."""
+
+    def __init__(self):
+        self.requests = OrderedDict()
+        self.lock = threading.RLock()
+        self.describe = lambda request: request.snapshot()
+        self.server = None
+        self.thread = None
+
+    def wrap(self, source):
+        source = remote_url(source)
+        with self.lock:
+            if self.server is None:
+                relay = self
+                class Handler(BaseHTTPRequestHandler):
+                    def setup(self):
+                        super().setup()
+                        self.connection.settimeout(STARTUP_SECONDS)
+                    def send_response(self, *args, **kwargs):
+                        self._hds_started = True
+                        super().send_response(*args, **kwargs)
+                    def do_GET(self):
+                        relay.get(self)
+                    def log_message(self, *args):
+                        pass
+                class StartupServer(_Server):
+                    def server_bind(self):
+                        # HTTPServer ar cauta inutil numele invers pe firul UI.
+                        TCPServer.server_bind(self)
+                        self.server_name, self.server_port = self.server_address
+                self.server = StartupServer((HOST, 0), Handler)
+                self.thread = threading.Thread(target=self.server.serve_forever, name='hds-flux-start', daemon=True)
+                self.thread.start()
+            while len(self.requests) >= 64:
+                _, old = self.requests.popitem(last=False)
+                old.cancel()
+            request = StartupRequest(source)
+            self.requests[request.token] = request
+            return 'http://%s:%d/startup/%s.m3u8' % (HOST, self.server.server_port, request.token)
+
+    def find(self, url):
+        try:
+            parsed = urlsplit(url.split('|', 1)[0])
+            if self.server is None or parsed.hostname != HOST or parsed.port != self.server.server_port:
+                return None
+            if not parsed.path.startswith('/startup/') or not parsed.path.endswith('.m3u8'):
+                return None
+            with self.lock:
+                return self.requests.get(parsed.path[9:-5])
+        except ValueError:
+            return None
+
+    def get(self, handler):
+        path = urlsplit(handler.path).path
+        if path.startswith('/startup-state/') and path.endswith('.json'):
+            with self.lock:
+                request = self.requests.get(path[15:-5])
+            data = self.describe(request) if request else dict(state='unknown', http=None)
+            return ProxyRegistry._reply(handler, 200, json.dumps(data, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
+        request = self.find('http://%s:%d%s' % (HOST, self.server.server_port, handler.path))
+        if request is None:
+            return ProxyRegistry._reply(handler, 404, b'HTTP 404')
+        with request.lock:
+            if request.claimed and request.state in ('ready', 'playing'):
+                handler.send_response(302)
+                handler.send_header('Location', request.source)
+                handler.send_header('Content-Length', '0')
+                handler.send_header('Cache-Control', 'no-store')
+                handler.end_headers()
+                return
+            if request.claimed or request.state == 'cancelled':
+                return ProxyRegistry._reply(handler, 410, b'HTTP 410')
+            request.claimed = True
+        connection = None
+        deadline = threading.Timer(max(0, STARTUP_SECONDS - (time.monotonic() - request.started)), lambda: (request.finish('failed'), request.cancel()))
+        deadline.daemon = True
+        deadline.start()
+        try:
+            parsed = urlsplit(request.source)
+            remaining = STARTUP_SECONDS - (time.monotonic() - request.started)
+            if remaining <= 0:
+                raise TimeoutError()
+            connection = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=remaining)
+            with request.lock:
+                request.connection = connection
+                if request.state == 'cancelled':
+                    return
+            connection.connect()
+            with request.lock:
+                request.socket = connection.sock
+                if request.state in ('cancelled', 'failed'):
+                    return
+            # Doar proxy HTTP local; nu urmarim redirecturi catre furnizor.
+            headers = {k: v for k, v in handler.headers.items() if k.lower() not in ('host', 'connection', 'accept-encoding')}
+            headers['Accept-Encoding'] = 'identity'
+            connection.request('GET', parsed.path + ('?' + parsed.query if parsed.query else ''), headers=headers)
+            response = connection.getresponse()
+            if response.status >= 400:
+                request.finish('failed', response.status)
+                return ProxyRegistry._reply(handler, response.status, ('HTTP %d' % response.status).encode('ascii'))
+            if response.status != 200:
+                request.finish('failed')
+                return ProxyRegistry._reply(handler, 502, b'HTTP 502')
+            body = response.read(1024 * 1024 + 1)
+            text = body.decode('utf-8-sig')
+            if len(body) > 1024 * 1024 or not text.startswith('#EXTM3U'):
+                request.finish('failed', 200)
+                return ProxyRegistry._reply(handler, 502, b'HTTP 502')
+            with request.lock:
+                if request.state == 'cancelled':
+                    return
+            lines = []
+            for line in text.splitlines():
+                if line and not line.startswith('#'):
+                    line = urljoin(request.source, line)
+                elif line.startswith('#'):
+                    line = re.sub(r'URI="([^"]+)"', lambda m: 'URI="%s"' % urljoin(request.source, m[1]), line)
+                lines.append(line)
+            request.finish('ready', 200)
+            ProxyRegistry._reply(handler, 200, ('\n'.join(lines) + '\n').encode('utf-8'), 'application/vnd.apple.mpegurl')
+        except (OSError, ValueError, UnicodeError, http.client.HTTPException):
+            request.finish('failed')
+            try:
+                if not getattr(handler, '_hds_started', False):
+                    ProxyRegistry._reply(handler, 504, b'HTTP 504')
+            except OSError:
+                pass
+        finally:
+            deadline.cancel()
+            if connection is not None:
+                connection.close()
+            with request.lock:
+                request.connection = None
+                request.socket = None
+
+    def shutdown(self):
+        with self.lock:
+            for request in self.requests.values():
+                request.cancel()
+            self.requests.clear()
+        if self.server is not None:
+            self.server.shutdown()
+            self.server.server_close()
+            self.thread.join(2)
+            self.server = None
 
 
 class FluxError(RuntimeError):
@@ -81,6 +272,7 @@ class Channel:
         self.closing = False
         self.lock = threading.RLock()
         self.error = None
+        self.http_status = None
         self.complete = False
         self.produced_seconds = 0.0
         self.progress_at = time.monotonic()
@@ -338,6 +530,7 @@ class ProxyRegistry:
                 channel.stop.clear()
                 channel.ready.clear()
                 channel.error = None
+                channel.http_status = None
                 channel.complete = False
                 channel.durations.clear()
                 channel.recorded.clear()
@@ -385,6 +578,15 @@ class ProxyRegistry:
                     status = re.search(r'(?:HTTP error|Server returned)\s+([45][0-9]{2})', line, re.I)
                     if status:
                         channel.failures.append('HTTP ' + status[1])
+                        starting = not channel.ready.is_set() and not channel.playlist()
+                        if starting and (attempt or not channel.refresh_on_failure or not callable(channel.refresher)):
+                            with channel.lock:
+                                channel.http_status = int(status[1])
+                                channel.error = 'HTTP ' + status[1]
+                                channel.ready.set()
+                        # Eroarea cunoscuta nu asteapta iesirea procesului.
+                        if starting:
+                            process.terminate()
                     elif 'No space left on device' in line:
                         channel.failures.append('spatiu insuficient')
                     elif 'Unknown decoder' in line or 'Unknown encoder' in line:
@@ -457,7 +659,7 @@ class ProxyRegistry:
                 self._begin(channel)
                 if not channel.ready.wait(18) or channel.error:
                     message = 'Flux indisponibil: ' + (channel.error or 'asteptarea sursei a expirat')
-                    return self._reply(request, 503, message.encode('utf-8'), head=head)
+                    return self._reply(request, channel.http_status or 503, message.encode('utf-8'), head=head)
                 with channel.lock:
                     text = channel.playlist()
                     if not text:

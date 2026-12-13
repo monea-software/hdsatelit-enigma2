@@ -226,6 +226,7 @@ CUVINTE = {
 _EXTRA = {}                # inregistreaza(): randurile extensiilor, ca REGISTRU
 _VERSIUNE = [0]            # creste la fiecare inregistreaza(), ca indexul sa se refaca
 _TR_RO = []
+_TR_EN = []
 _RO_LECTURA = None
 _RO_CEAS = None
 _RO_ASCULTATORI = []
@@ -622,9 +623,39 @@ def pregatesteTraducereRo(la_gata):
 	return anuleaza
 
 
+def _citesteTraducereEn():
+	"""LRS0912A: traducerea englezeasca (catalogul enigma2 „en”), citita o data, ca meniurile noastre (msgid romanesc)
+	sa se gaseasca si dupa cuvinte englezesti, in orice limba ar fi meniul. Fara catalog (sters), ramane textul din cod."""
+	f = None
+	try:
+		import gettext
+		from Tools.Directories import resolveFilename, SCOPE_LANGUAGE
+		f = gettext.translation("enigma2", resolveFilename(SCOPE_LANGUAGE, ""), languages=["en"], fallback=True).gettext
+	except Exception as eroare:
+		_jurnal("catalogul englezesc: %s" % eroare)
+
+	def en(text):
+		if not text or f is None:
+			return text or ""
+		try:
+			return f(text)
+		except Exception:
+			return text
+	return en
+
+
+def traducereEn():
+	"""API sincron; catalogul en se citeste o data (de obicei odata cu cel romanesc, pe lucrator)."""
+	if not _TR_EN:
+		_TR_EN.append(_citesteTraducereEn())
+	return _TR_EN[0]
+
+
 def _citesteTraducereRo():
 	"""Traducerea romaneasca a imaginii (catalogul enigma2 „ro”), citita o data: textul romanesc se cauta si cand meniul
-	e in alta limba (titlurile scrise in engleza in menu.xml au traducerea lor romaneasca)."""
+	e in alta limba (titlurile scrise in engleza in menu.xml au traducerea lor romaneasca). Pe acelasi lucrator se
+	citeste si catalogul „en” (LRS0912A), ca indexul sa nu astepte alta citire."""
+	traducereEn()
 	f = None
 	try:
 		import gettext
@@ -1281,12 +1312,13 @@ def _extensiiMeniu(nod):
 
 
 def construieste(radMeniu, radSetup, nivel, SystemInfo, config, tr=None, trRo=None, reg=None, extensii=None,
-		dictionar=None):
+		dictionar=None, trEn=None):
 	"""Indexul pentru meniul vazut acum. `extensii(nod)` -> [(nume, id, weight)] (implicit: PluginComponent);
 	`dictionar` = citesteDictionar() (sinonimele, vezi DOSAR_DICTIONAR), {} sau None = fara sinonime."""
 	dictionar = dictionar or {}
 	tr = tr or _tr
 	trRo = trRo or (lambda t: t)
+	trEn = trEn or (lambda t: t)
 	reg = registru() if reg is None else reg
 	extensii = _extensiiMeniu if extensii is None else extensii
 	principal = radMeniu.find("menu") if radMeniu is not None else None
@@ -1301,7 +1333,7 @@ def construieste(radMeniu, radSetup, nivel, SystemInfo, config, tr=None, trRo=No
 		return nr[0]
 
 	def variante(msgid):
-		return (tr(msgid), msgid, trRo(msgid))
+		return (tr(msgid), msgid, trRo(msgid), trEn(msgid))
 
 	def umbla(nod, parinti, drum, drumAlte, adancime):
 		# drum: numele traduse (se arata); drumAlte: textele din fisier si traducerile romanesti (se cauta si ele)
@@ -1346,7 +1378,7 @@ def construieste(radMeniu, radSetup, nivel, SystemInfo, config, tr=None, trRo=No
 					cd = "s:%s:%s" % (setup, cale)
 					intrari.append(Intrare("s:%s:%s" % (ident, cale), "rand", _textNod(r, tr, n), n, drumRand, ident, x,
 						parinti, ordine(), setup=setup, setare=cale, web=x.get("web") or "", ajutor=ajutor,
-						variante=variante(m), drumuri=drumuriRand, alte=(ajutor, trRo(descriere) if descriere else ""),
+						variante=variante(m), drumuri=drumuriRand, alte=(ajutor, trRo(descriere) if descriere else "", trEn(descriere) if descriere else ""),
 						sinonime=dictionar.get(cd, ""), cheieDictionar=cd))
 			for k, (m, cale, cuv) in enumerate(reg.get(ident, ())):
 				n = tr(m)
@@ -1359,17 +1391,18 @@ def construieste(radMeniu, radSetup, nivel, SystemInfo, config, tr=None, trRo=No
 				parinti, ordine(), variante=(nume,), drumuri=drumuri))
 
 	umbla(principal, [principal], [], [], 0)
-	intrari.extend(_raspunsuri(intrari, tr, trRo, dictionar, ordine))
+	intrari.extend(_raspunsuri(intrari, tr, trRo, dictionar, ordine, trEn))
 	return Index(intrari)
 
 
-def _raspunsuri(intrari, tr, trRo, dictionar, ordine):
+def _raspunsuri(intrari, tr, trRo, dictionar, ordine, trEn=None):
 	"""CAU0512A: raspunsurile la problemele dese (Components/HdsCautaRaspunsuri.py) ca intrari de felul „raspuns”;
 	unul apare numai cand macar o tinta a lui e in meniul de acum sau are o reparatie. date = {"raspuns", "tinta"}."""
 	try:
 		from Components import HdsCautaRaspunsuri as R
 	except ImportError:
 		return []
+	trEn = trEn or (lambda t: t)
 	dupaCheie = dict((i.cheie, i) for i in intrari)
 	rez = []
 	drum = [tr(R.TITLU_DRUM)]
@@ -1383,7 +1416,7 @@ def _raspunsuri(intrari, tr, trRo, dictionar, ordine):
 			continue
 		cd = "a:" + r["id"]
 		rez.append(Intrare(cd, "raspuns", tr(r["titlu"]), tr(r["titlu"]), drum, "", None, [], ordine(),
-			ajutor=tr(r["text"]), variante=(tr(r["titlu"]), r["titlu"], trRo(r["titlu"])), drumuri=(),
+			ajutor=tr(r["text"]), variante=(tr(r["titlu"]), r["titlu"], trRo(r["titlu"]), trEn(r["titlu"])), drumuri=(),
 			alte=(tr(r["cuvinte"]), r["cuvinte"]), sinonime=dictionar.get(cd, ""), cheieDictionar=cd,
 			date={"raspuns": r, "tinta": tinta}))
 	return rez
@@ -1676,7 +1709,8 @@ def _randuriPlugin(nod, config, SystemInfo, adancime=0):
 				yield x, cale
 
 
-def _cuPluginuri(baza, config, SystemInfo, tr, trRo, ecranePregatite=None):
+def _cuPluginuri(baza, config, SystemInfo, tr, trRo, trEn=None, ecranePregatite=None):
+	trEn = trEn or (lambda t: t)
 	from hashlib import sha256
 	ecrane = []
 	for ident, plugin, nod in (_REZULTAT_PLUGIN if ecranePregatite is None else ecranePregatite):
@@ -1736,7 +1770,7 @@ def _cuPluginuri(baza, config, SystemInfo, tr, trRo, ecranePregatite=None):
 			cheie = "p:%s:%s" % (ident, sha256(cale.encode("utf-8")).hexdigest()[:24])
 			intrari.append(Intrare(cheie, "rand", _textNod(x, tradu, nume), nume,
 				drum, ident, tintaPlugin, [], len(intrari) + 1, setup=ident, setare=cale, ajutor=ajutor,
-				variante=(nume, m, trRo(m)), drumuri=drum, alte=(ajutor,)))
+				variante=(nume, m, trRo(m), trEn(m)), drumuri=drum, alte=(ajutor,)))
 			intrari[-1]._textSecret = m
 			intrari[-1]._configPlugin = config
 			intrari[-1]._siPlugin = SystemInfo
@@ -1747,7 +1781,7 @@ def _cuPluginuri(baza, config, SystemInfo, tr, trRo, ecranePregatite=None):
 	return baza
 
 
-def index(config=None, SystemInfo=None, limba=None, tr=None, trRo=None, fortat=False):
+def index(config=None, SystemInfo=None, limba=None, tr=None, trRo=None, fortat=False, trEn=None):
 	"""Indexul de acum, refacut numai cand s-a schimbat ceva din ce il face (vezi capul fisierului)."""
 	if config is None:
 		from Components.config import config
@@ -1763,16 +1797,16 @@ def index(config=None, SystemInfo=None, limba=None, tr=None, trRo=None, fortat=F
 		limba = limbaMeniului()
 	dictionar = citesteDictionar(limba=limba)
 	semn = (caleMeniu(), caleSetup(), limba, nivel, semnM, semnS, _instantaneu(radM, radS, SystemInfo, config),
-		_VERSIUNE[0], generatieDictionar(dictionar))
+		_VERSIUNE[0], generatieDictionar(dictionar), trEn or traducereEn())
 	if not fortat and _INDEX["index"] is not None and _INDEX["semn"] == semn:
 		idx = _INDEX["index"]
 	else:
 		idx = construieste(radM, radS, nivel, SystemInfo, config, tr=tr, trRo=trRo or traducereRo(),
-			dictionar=dictionar)
+			dictionar=dictionar, trEn=trEn or traducereEn())
 		_INDEX.update(semn=semn, index=idx)
 	global _CONTEXT_PLUGIN
 	_actualizeazaPluginuri(fortat=fortat)
-	_CONTEXT_PLUGIN = (idx, config, SystemInfo, tr or _tr, trRo or traducereRo())
+	_CONTEXT_PLUGIN = (idx, config, SystemInfo, tr or _tr, trRo or traducereRo(), trEn or traducereEn())
 	return _cuPluginuri(*_CONTEXT_PLUGIN)
 
 
@@ -1830,6 +1864,7 @@ def _citesteIndexXml(cai, limba):
 
 def _contextIndex(cerere):
 	config, si, limba, tr, trRo = cerere[1:6]
+	trEn = cerere[7] if len(cerere) > 7 else None
 	if config is None:
 		from Components.config import config
 	if si is None:
@@ -1838,7 +1873,7 @@ def _contextIndex(cerere):
 		except ImportError:
 			si = {}
 	return (config, dict(si), limbaMeniului() if limba is None else limba,
-		tr or _tr, trRo or traducereRo())
+		tr or _tr, trRo or traducereRo(), trEn or traducereEn())
 
 
 def _caiIndex():
@@ -1868,7 +1903,7 @@ def _pornesteIndex():
 def _indexDinXml(date, cerere):
 	radacini, semne, pluginuri = date[:3]
 	dictionar = date[3] if len(date) > 3 else {}
-	config, si, limba, tr, trRo = _contextIndex(cerere)
+	config, si, limba, tr, trRo, trEn = _contextIndex(cerere)
 	radM, radS = radacini
 	if radM.find("menu") is None:
 		raise ValueError("menu.xml fara meniu principal")
@@ -1882,12 +1917,12 @@ def _indexDinXml(date, cerere):
 		_instantaneu(None, n.nod, si, config), eligibile(n.nod)) for ident, plugin, n in pluginuri)
 	semn = (_EPOCA_INDEX, _caiIndex(), semne, id(config), limba, nivelUtilizator(config),
 		_instantaneu(radM, radS, si, config), eligibile(radS), _VERSIUNE[0], semnPlugin,
-		tuple(extensii.items()), tr, trRo, generatieDictionar(dictionar))
+		tuple(extensii.items()), tr, trRo, trEn, generatieDictionar(dictionar))
 	if _INDEX_PREGATIT["semn"] == semn:
 		return _INDEX_PREGATIT["index"]
 	idx = construieste(radM, radS, nivelUtilizator(config), si, config, tr=tr, trRo=trRo,
-		extensii=lambda nod: extensii.get(id(nod), ()), dictionar=dictionar)
-	_cuPluginuri(idx, config, si, tr, trRo, ecranePregatite=pluginuri)
+		extensii=lambda nod: extensii.get(id(nod), ()), dictionar=dictionar, trEn=trEn)
+	_cuPluginuri(idx, config, si, tr, trRo, trEn, ecranePregatite=pluginuri)
 	# Un index predat este complet si nu se mai modifica din cauta/dupaCheie.
 	idx._pluginuri = False
 	_INDEX_PREGATIT.update(semn=semn, index=idx)
@@ -1948,11 +1983,11 @@ def _publicaIndex():
 	_pornesteIndex()
 
 
-def pregatesteIndex(la_gata, config=None, SystemInfo=None, limba=None, tr=None, trRo=None):
+def pregatesteIndex(la_gata, config=None, SystemInfo=None, limba=None, tr=None, trRo=None, trEn=None):
 	"""Traseul interactiv TV/web. Callback (index complet, eroare), numai pe UI.
 	Intoarce anularea abonamentului; nu opreste workerul comun al altor cereri.
 	Fiecare lot verifica fisierele pe worker, inclusiv cand indexul este cald."""
-	cerere = [la_gata, config, SystemInfo, limba, tr, trRo, object()]
+	cerere = [la_gata, config, SystemInfo, limba, tr, trRo, object(), trEn]
 	anulat = [False]
 	def dupaRo():
 		if not anulat[0]:

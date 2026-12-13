@@ -10,6 +10,7 @@ Incarcatorul de pluginuri si raportul erorilor isi pastreaza inventarul intreg.
 """
 import os
 import posixpath
+import time
 
 try:
 	from Components.HdsPluginExtern import PLUGINURI_IMAGINE
@@ -29,7 +30,44 @@ def _cale(radacina, cale):
 	return os.path.join(radacina, cale.lstrip('/')) if radacina and radacina != '/' else cale
 
 
-def verificaFisiereImagine(radacina='/'):
+class VerificareDepasita(Exception):
+	"""Citirea noua a pluginurilor a inlocuit inventarul in lucru."""
+
+
+class CooperareInventar:
+	"""Context exclusiv al lucratorului; fara widgeturi sau servicii native.
+
+	Un pas verifica fereastra de zap/taste. Dupa cel mult 32 de pasi sau 2 ms
+	cedeaza si procesorul. Un apel nativ deja inceput nu poate fi intrerupt.
+	"""
+	def __init__(self, actuala):
+		self.actuala = actuala
+		self.inceput = time.monotonic()
+		self.pasi = 0
+
+	def __call__(self):
+		if not self.actuala():
+			raise VerificareDepasita()
+		from Tools.HdsFereastraZap import cedeaza
+		cedeaza(cu_pauze=self.actuala)
+		# Si pe runtime-ul anterior, care pazea numai zap, respectam tastele.
+		import sys
+		taste = sys.modules.get('Tools.HdsRaspunsTaste')
+		while self.actuala() and taste is not None:
+			ramas = taste.ramas_s()
+			if not ramas:
+				break
+			time.sleep(min(.05, ramas))
+		if not self.actuala():
+			raise VerificareDepasita()
+		self.pasi += 1
+		if self.pasi >= 32 or time.monotonic() - self.inceput >= .002:
+			time.sleep(.001)
+			self.pasi = 0
+			self.inceput = time.monotonic()
+
+
+def verificaFisiereImagine(radacina='/', cooperare=None):
 	"""Doar inventarul pachetului nostru; pe lucrator, fara a deschide codul altor extensii.
 
 	Prinde si inlocuirea unui dosar propriu cu bytecode strain, cand sursele
@@ -40,10 +78,17 @@ def verificaFisiereImagine(radacina='/'):
 		from Components import HdsActualizari as A
 	except ImportError:
 		import HdsActualizari as A
+	if cooperare is not None:
+		cooperare()
 	conf = A.P.citeste_configurarea(radacina)
-	lipsa = A.fisiere_lipsa(radacina, conf, 'enigma2-hdsatelit')
+	if cooperare is None:
+		lipsa = A.fisiere_lipsa(radacina, conf, 'enigma2-hdsatelit')
+	else:
+		lipsa = A.fisiere_lipsa(radacina, conf, 'enigma2-hdsatelit', cooperare=cooperare)
 	rez = set()
 	for cale in lipsa:
+		if cooperare is not None:
+			cooperare()
 		if '/Plugins/' in cale and cale.endswith(('.py', '.pyc', '.pyo')):
 			cheie = _cheie(cale)
 			if cheie:

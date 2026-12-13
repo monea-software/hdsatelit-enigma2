@@ -125,7 +125,7 @@ class HdsPisteLimbi(Screen, ConfigListScreen):
 				getConfigListEntry(_("Tradu automat din orice subtitrare disponibilă"), self.setari.tradu_orice),
 			]
 		# a subtitle chosen by hand can raise the message also with "Fără subtitrări niciodată", so the row stays visible
-		lista.append(getConfigListEntry(_("Mesaj când canalul nu trimite subtitrarea"), self.setari.mesaj_lipsa))
+		lista.append(getConfigListEntry(_("Anunță când canalul nu trimite subtitrări"), self.setari.mesaj_lipsa))
 		self["config"].list = lista
 		self["config"].l.setList(lista)
 

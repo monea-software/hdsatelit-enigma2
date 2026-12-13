@@ -50,7 +50,7 @@ import time
 
 # ce se poate trimite si cat de lung
 ARGUMENTE = ("rezolutie", "frecventa", "colorspace", "colordepth", "hdrtype", "zapmode", "imagine43", "imagine169",
-	"culori_hdmi", "poza_canal", "prima_imagine", "auto_resolution", "deinterlace", "hdmi_bandwidth", "hdmi_4k_stabil")
+	"culori_hdmi", "poza_canal", "prima_imagine", "auto_resolution", "deinterlace", "hdmi_bandwidth", "hdmi_4k_stabil", "game_mode")
 CULORI = (("colorspace", "HDMI color space"), ("colordepth", "Color depth"), ("hdrtype", "HDR type"))
 MAX_VALOARE = 40
 # ceasul de rezerva: atatea secunde dupa termenul intrebarii, modul revine si daca intrebarea nu s-a inchis singura
@@ -97,8 +97,9 @@ def _hdmiStare():
 
 def _continutStare():
 	from Components import HdsHdmi4kStabil
+	from Components import HdsModJoc
 	return [{"cheie":key, "eticheta":_t(label), "valoare":"1" if el.value else "0",
-		"descriere": _t(HdsHdmi4kStabil.DESCRIPTION) if key == HdsHdmi4kStabil.KEY else "",
+		"descriere": _t(HdsHdmi4kStabil.DESCRIPTION) if key == HdsHdmi4kStabil.KEY else _t(HdsModJoc.DESCRIPTION) if key == HdsModJoc.KEY else "",
 		"alegeri":[["0",_t("No")],["1",_t("Yes")]]} for key,label,el in _continutElements()]
 
 
@@ -405,7 +406,7 @@ def seteaza(argumente, V=None, S=None, sesiune=None, configfile=None, acum=None,
 			return _cuMesaj(baza, False, _t("Alegerea „%s” nu există pentru „%s”.") % (argumente["culori_hdmi"][:MAX_VALOARE], _t("Culorile pe HDMI")))
 	content = {key:el for key,label,el in _continutElements()}
 	content_changes = []
-	for key in ("auto_resolution", "deinterlace", "hdmi_bandwidth", "hdmi_4k_stabil"):
+	for key in ("auto_resolution", "deinterlace", "hdmi_bandwidth", "hdmi_4k_stabil", "game_mode"):
 		if key in argumente:
 			if key not in content or argumente[key] not in ("0", "1"):
 				return _cuMesaj(baza, False, _t("This video setting is unavailable."))

@@ -261,6 +261,17 @@ public:
 				m_lof_threshold;	// for 2 band universal lnb 11750 Mhz (band switch frequency)
 
 	bool m_increased_voltage; // use increased voltage ( 14/18V )
+	bool m_lof_by_polarisation;
+	int hdsLof(unsigned int frequency, int polarisation) const
+	{
+		if (m_lof_by_polarisation)
+		{
+			if (polarisation != 0 && polarisation != 1)
+				return -1;
+			return polarisation == 1 ? m_lof_lo : m_lof_hi;
+		}
+		return frequency > m_lof_threshold ? m_lof_hi : m_lof_lo;
+	}
 
 	std::map<int, eDVBSatelliteSwitchParameters> m_satellites;
 	eDVBSatelliteDiseqcParameters m_diseqc_parameters;
@@ -382,6 +393,7 @@ public:
 	RESULT setLNBLOFL(int lofl);
 	RESULT setLNBLOFH(int lofh);
 	RESULT setLNBThreshold(int threshold);
+	RESULT setLNBLofByPolarisation(bool enabled);
 	RESULT setLNBIncreasedVoltage(bool onoff);
 	RESULT setLNBPrio(int prio);
 	RESULT setLNBNum(int LNBNum);

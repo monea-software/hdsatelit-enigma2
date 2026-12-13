@@ -27,7 +27,7 @@ PAS_COADA_MS = 1500
 
 _poarta = threading.Event()
 _coada = []
-_stare = {"paza": None, "coada": None, "deschisa_la": None, "motiv": None, "pornita": False}
+_stare = {"paza": None, "coada": None, "deschisa_la": None, "motiv": None, "pornita": False, "oprita": False, "oprire": None}
 
 
 def pornireGata():
@@ -42,49 +42,111 @@ def asteaptaPornirea(secunde=PORNIRE_MAX_S):
 	return _poarta.wait(secunde)
 
 
+class PornirePregatita:
+	"""Pregatire explicita fara obiecte GUI; aplicarea ramane pe firul interfetei."""
+	def __init__(self, pregateste, aplica):
+		self.pregateste, self.aplica = pregateste, aplica
+		self.pornita = self.gata = False
+		self.rezultat = self.eroare = None
+
+	def _lucru(self):
+		try:
+			# Numai firul acesta, niciodata prioritatea procesului/interfetei.
+			import os
+			if hasattr(os, "setpriority"):
+				try:
+					os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+				except OSError:
+					pass
+			self.rezultat = self.pregateste()
+		except Exception as eroare:
+			self.eroare = type(eroare).__name__
+		finally:
+			self.gata = True
+
+	def incepe(self):
+		self.pornita = True
+		try:
+			_thread.start_new_thread(self._lucru, ())
+		except Exception as eroare:
+			self.eroare = type(eroare).__name__
+			self.gata = True
+
+	def __call__(self):
+		if not self.pornita:
+			# Unelte fara bucla/paza: pastram executia directa, fara asteptare pe fir.
+			return self.aplica(self.pregateste())
+		if not self.gata:
+			raise RuntimeError("Pregatirea nu s-a terminat")
+		if self.eroare is not None:
+			raise RuntimeError(self.eroare)
+		rezultat, self.rezultat = self.rezultat, None
+		return self.aplica(rezultat)
+
+
+def _armeazaCoada(ms=PAS_COADA_MS, timer=None):
+	if _stare["coada"] is None:
+		if timer is None:
+			from enigma import eTimer
+			timer = eTimer()
+		timer.callback.append(_pasCoada)
+		_stare["coada"] = timer
+	_stare["coada"].start(ms, False)
+
+
 def dupaPornire(functie, nume=None):
 	"""Pe firul interfetei. Fara paza pornita sau cu poarta deschisa si coada goala: functie() acum, ca inainte. Altfel la
 	rand dupa poarta, cate una la PAS_COADA_MS; o eroare ramane in jurnal si nu opreste coada."""
-	if pornireGata() and not _coada:
+	if _stare["oprita"]:
+		return False
+	if pornireGata() and not _coada and (not _stare["pornita"] or not isinstance(functie, PornirePregatita)):
 		functie()
 		return False
 	_coada.append((nume or getattr(functie, "__name__", "?"), functie))
+	if _poarta.is_set() and len(_coada) == 1:
+		_armeazaCoada()
 	return True
 
 
 def _pasCoada():
+	if _stare["oprita"]:
+		return
 	if not _coada:
 		if _stare["coada"] is not None:
 			_stare["coada"].stop()
 		return
-	nume, functie = _coada.pop(0)
+	nume, functie = _coada[0]
+	if isinstance(functie, PornirePregatita):
+		if not functie.pornita:
+			functie.incepe()
+		if not functie.gata:
+			_armeazaCoada(20)
+			return
+	_coada.pop(0)
 	t0 = time.monotonic()
 	try:
 		functie()
 	except Exception as eroare:
 		print("[HdsDateFundal] pornirea amanata %s: %s" % (nume, type(eroare).__name__))
 	durata = time.monotonic() - t0
-	if durata >= 0.2:
+	if durata >= 0.1:
 		print("[HdsDateFundal] pornirea amanata %s: %.0f ms" % (nume, durata * 1000))
 	if not _coada and _stare["coada"] is not None:
 		_stare["coada"].stop()
+	elif _coada:
+		_armeazaCoada()
 
 
 def deschidePoarta(motiv="", timer=None):
 	"""O singura data: deschide poarta (firele care asteapta pornesc) si porneste coada, cate una la PAS_COADA_MS."""
-	if _poarta.is_set():
+	if _stare["oprita"] or _poarta.is_set():
 		return False
 	_stare["deschisa_la"] = time.monotonic()
 	_stare["motiv"] = motiv
 	_poarta.set()
 	print("[HdsDateFundal] pornirea s-a terminat (%s); porniri amanate: %d" % (motiv, len(_coada)))
 	if _coada:
-		if timer is None:
-			from enigma import eTimer
-			timer = eTimer()
-		timer.callback.append(_pasCoada)
-		_stare["coada"] = timer
-		timer.start(PAS_COADA_MS, False)
+		_armeazaCoada(timer=timer)
 	return True
 
 
@@ -156,6 +218,9 @@ class PazaPornirii(object):
 			return False
 
 	def tic(self):
+		if _stare["oprita"]:
+			self.opreste()
+			return
 		acum = self.ceas()
 		pas = acum - self.ultima if self.ultima is not None else None
 		la_timp = pas is not None and (PAS_S - INTARZIERE_MAX_S <= pas <= PAS_S + INTARZIERE_MAX_S)
@@ -175,9 +240,22 @@ class PazaPornirii(object):
 			deschidePoarta("termenul de %d s" % PORNIRE_MAX_S, self.timerCoada)
 
 
+def oprestePorniri():
+	"""Shutdown GUI: niciun rezultat intarziat nu mai porneste servicii sau timere."""
+	_stare["oprita"] = True
+	if _stare["paza"] is not None:
+		_stare["paza"].opreste()
+	_coada[:] = []
+	if _stare["coada"] is not None:
+		_stare["coada"].stop()
+
+
 def pornestePaza(session):
 	"""Din mytest.py, dupa Session si inaintea pornirilor amanate. Orice eroare deschide poarta (nimic nu ramane oprit)."""
 	try:
+		if _stare["oprire"] is None:
+			from twisted.internet import reactor
+			_stare["oprire"] = reactor.addSystemEventTrigger("before", "shutdown", oprestePorniri)
 		if _stare["paza"] is None and not _poarta.is_set():
 			PazaPornirii(session).porneste()
 	except Exception as eroare:

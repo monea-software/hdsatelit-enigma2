@@ -286,6 +286,9 @@ class Navigation:
 		return True
 
 	def playService(self, ref, checkParentalControl = True, forceRestart = False, adjust = True):
+		# Centrul media are temporar decodorul; inclusiv comenzile web asteapta revenirea.
+		if getattr(self, "hdsKodiCedeaza", False) is True:
+			return 1
 		# O repetare cat resolverul lucreaza nu porneste aceeasi cerere de doua ori.
 		cerere = getattr(self, "_hdsChannelZapCerere", None)
 		if ref and not forceRestart and cerere is not None and ref == cerere:

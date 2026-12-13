@@ -363,6 +363,11 @@ void gPainter::renderText(const eRect &pos, const std::string &string, int flags
 
 void gPainter::renderPara(eTextPara *para, ePoint offset)
 {
+	renderPara(para, offset, 0);
+}
+
+void gPainter::renderPara(eTextPara *para, ePoint offset, int flags)
+{
 	if ( m_dc->islocked() )
 		return;
 	ASSERT(para);
@@ -371,6 +376,7 @@ void gPainter::renderPara(eTextPara *para, ePoint offset)
 	o.dc = m_dc.grabRef();
 	o.parm.renderPara = new gOpcode::para::prenderPara;
 	o.parm.renderPara->offset = offset;
+	o.parm.renderPara->flags = flags;
 
  	para->AddRef();
 	o.parm.renderPara->textpara = para;
@@ -731,13 +737,15 @@ void gDC::exec(const gOpcode *o)
 			offset += ePoint(0, correction);
 		}
 		
-		para->blit(*this, offset, m_background_color_rgb, m_foreground_color_rgb);
+		/* HDSatelit: the final text pass draws the emoji in colour where the surface allows it */
+		para->blit(*this, offset, m_background_color_rgb, m_foreground_color_rgb, !(flags & gPainter::RT_EMOJI_MONO));
 		delete o->parm.renderText;
 		break;
 	}
 	case gOpcode::renderPara:
 	{
-		o->parm.renderPara->textpara->blit(*this, o->parm.renderPara->offset + m_current_offset, m_background_color_rgb, m_foreground_color_rgb);
+		o->parm.renderPara->textpara->blit(*this, o->parm.renderPara->offset + m_current_offset, m_background_color_rgb, m_foreground_color_rgb,
+			!(o->parm.renderPara->flags & gPainter::RT_EMOJI_MONO));
 		o->parm.renderPara->textpara->Release();
 		delete o->parm.renderPara;
 		break;

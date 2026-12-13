@@ -79,6 +79,10 @@ MESAJ_ORAS = N_("Orașul ales nu e în tabel.")
 # satelitul sub orizont din locul antenei (acelasi calcul ca nucleul, Components/DishMath.py): fara comanda USALS spre el
 MESAJ_SUB_ORIZONT = N_("Din locul antenei (%(loc)s), satelitul %(sat)s e sub orizont, deci motorul nu rotește antena spre el. Verifică Locul antenei: emisfera (Nord sau Sud) și partea față de Greenwich (Est sau Vest).")
 MESAJ_DEPARTE = N_("Locul scris (%(scris)s) e departe de %(tara)s. Verifică emisferele, ordinea coordonatelor și cifrele gradelor. Salvez varianta %(propus)s?")
+# ANT0712A (cererea: "Mișcă ce vrei", fara intrebari): in locul intrebarii de mai sus, un rand de informatie;
+# varianta se salveaza singura numai cand e dovedita (locScris), altfel se salveaza ce s-a scris
+MESAJ_DEPARTE_ALES = N_("Am salvat %(propus)s în loc de %(scris)s: locul scris e departe de %(tara)s, iar varianta cu emisferele sau coordonatele schimbate e lângă locul de până acum.")
+MESAJ_DEPARTE_INFO = N_("Locul scris (%(scris)s) e departe de %(tara)s. Dacă antena nu nimerește sateliții, verifică emisferele, ordinea coordonatelor și cifrele gradelor (poate %(propus)s).")
 TEXT_NESTABILIT = N_("nestabilit")
 TEXT_MANA = N_("scris de mână")
 TEXT_MIGRARE = N_("from previous settings")
@@ -1001,6 +1005,40 @@ def intrebareDeparte(lat_mii, lon_mii, tara=None):
 		return None, None
 	return _t(MESAJ_DEPARTE) % {"scris": textCoordonate(lat_mii, lon_mii, 3), "tara": _t(numeTara(tara)),
 		"propus": textCoordonate(v[0], v[1], 3)}, v
+
+
+def locScris(lat_mii, lon_mii, tara=None, acum=None):
+	"""Un loc scris de mana, fara intrebare (ANT0712A): (lat_mii, lon_mii de salvat, randul de informatie sau "").
+	Acelasi pe televizor (Locul antenei, Setari tuner) si in pagina web.
+	- locul scris e bun (aproape de tara, ori tara nu se stie, ori nicio varianta nu se potriveste): el, fara rand;
+	- DOVEDIT (varianta se salveaza singura): exista varianta apropiata de tara (variantaPotrivita: locul scris e la
+	  peste PRAG_DEPARTE_KM de orice oras al tarii, varianta la cel mult atat) SI varianta e la cel mult PRAG_DEPARTE_KM
+	  de locul salvat acum, cand acela e stabilit si vine din tabel, de pe internet sau scris de mana (nu migrat). Asa
+	  omul care isi scrie din nou mai exact acelasi loc, cu emisferele schimbate sau cu latitudinea si longitudinea
+	  inversate (ROT, 14.11.2026: Sultanbeyli ales din tabel, apoi "41,000 S, 29,000 V"), primeste varianta buna;
+	- altfel ce s-a scris, cu randul care spune varianta (omul poate fi chiar in alta tara); la fel cand locul de acum e
+	  chiar varianta salvata data trecuta si omul scrie din nou acelasi lucru (si-a vazut randul si stie ce scrie).
+	`acum`: (lat_mii, lon_mii, sursa) ale locului salvat acum (probele); implicit cele din setari."""
+	lat_mii, lon_mii = int(lat_mii), int(lon_mii)
+	tara = taraVerificare() if tara is None else tara
+	v = variantaPotrivita(lat_mii, lon_mii, tara)
+	if v is None:
+		return lat_mii, lon_mii, ""
+	date = {"scris": textCoordonate(lat_mii, lon_mii, 3), "tara": _t(numeTara(tara)),
+		"propus": textCoordonate(v[0], v[1], 3)}
+	if acum is None:
+		try:
+			l = locul()
+			acum = (l[0], l[1], initConfig().sursa.value) if l is not None else None
+		except Exception:
+			acum = None
+	# locul de acum chiar varianta, scrisa de mana: omul a vazut randul "Am salvat..." si scrie iar ce scrisese, deci
+	# locul lui e chiar acela (s-a mutat in alta tara); se salveaza ce a scris, altfel nu si-l mai putea pune niciodata
+	reluat = acum is not None and acum[2] == SURSA_MANA and (int(acum[0]), int(acum[1])) == (int(v[0]), int(v[1]))
+	if (acum is not None and not reluat and acum[2] in (SURSA_TABEL, SURSA_INTERNET, SURSA_MANA)
+			and _distantaKm(v[0] / 1000.0, v[1] / 1000.0, acum[0] / 1000.0, acum[1] / 1000.0) <= PRAG_DEPARTE_KM):
+		return v[0], v[1], _t(MESAJ_DEPARTE_ALES) % date
+	return lat_mii, lon_mii, _t(MESAJ_DEPARTE_INFO) % date
 
 
 def seteazaOras(tara, oras):

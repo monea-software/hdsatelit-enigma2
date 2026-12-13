@@ -1082,6 +1082,9 @@ class HdsEcranPornire(Screen):
 		alegeri = self._alegeriPentru(e) if e is not None else []
 		if alegeri and alegeri[-1][1] == "inapoi":
 			alegeri.pop()
+		from Components import HdsSiglaAnimata
+		animata = HdsSiglaAnimata.stare()
+		alegeri.append((_("Sigla animată la pornire") + ": " + (_("Da") if animata["activa"] else _("Nu")), "animata"))
 		alegeri += [(_("Ecranul din fabrică"), "fabrica"), (_("Înapoi"), "inapoi")]
 		if e is None:
 			titlu = _("Ecran de pornire")
@@ -1094,7 +1097,13 @@ class HdsEcranPornire(Screen):
 	def _alegereFacuta(self, e, rezultat):
 		if self._inchis or not rezultat:
 			return
-		if rezultat[1] == "fabrica":
+		if rezultat[1] == "animata":
+			from Components import HdsSiglaAnimata
+			stare = HdsSiglaAnimata.stare()
+			self.session.openWithCallback(self._animataAleasa, ChoiceBox,
+				title=_("Sigla animată la pornire"),
+				list=[(_("Da"), True), (_("Nu"), False)], selection=0 if stare["activa"] else 1)
+		elif rezultat[1] == "fabrica":
 			self.dinFabrica()
 		elif rezultat[1] == "pune":
 			self._puneInFir(e["sursa"], e["id"])
@@ -1102,6 +1111,16 @@ class HdsEcranPornire(Screen):
 			self._intreabaStergere(e)
 		elif rezultat[1] == "laloc":
 			self._spune(ecrane.laLoc())
+
+	def _animataAleasa(self, rezultat):
+		if self._inchis or not rezultat:
+			return
+		from Components import HdsSiglaAnimata
+		try:
+			stare = HdsSiglaAnimata.seteaza(rezultat[1])
+			self._spune((True, stare["message"]))
+		except OSError:
+			self._spune((False, _("Nu s-a putut salva alegerea.")))
 
 	def _intreabaStergere(self, e):
 		if e.get("sursa") == "propriu":

@@ -27,7 +27,8 @@
 # oprește (modul A, în modul); primul rând, „Transponderul canalului de acum”, alege cu OK satelitul și transponderul
 # programului și pornește măsurarea; fără program de satelit (IPTV) ecranul pornește pe satelitul pe care stă antena
 # (HdsGasireSemnal.pozitie_implicita), nu pe primul din listă; un satelit în afara cursei motorului, prea jos sau sub
-# orizont se acordează numai după „Da” (HdsGasireSemnal.text_departe).
+# orizont se acordează direct, iar motivul stă într-un rând sub listă (HdsGasireSemnal.text_departe; ANT0712A, cererea:
+# "Pe receptor nu mișcă nicio antenă fără un «Da». Mișcă ce vrei").
 
 from Screens.Screen import Screen
 from Components.ConfigList import ConfigListScreen
@@ -109,7 +110,6 @@ class Satfinder(ConfigListScreen, Screen):
 		self._textCanale = None
 		self._program = None          # GSW2: programul de acum (citit la deschidere, înainte de orice oprire)
 		self.cProgram = None
-		self._confirmatPoz = None     # satelitul departat pentru care s-a spus deja „Da”
 
 		if self.tunere:
 			self._creeazaCampurile()
@@ -177,9 +177,6 @@ class Satfinder(ConfigListScreen, Screen):
 				break
 		pozInitiala = None
 		if tpInitial is not None:
-			if HdsGasireSemnal.fel_tp(tpInitial) == HdsGasireSemnal.FEL_SATELIT:
-				# antena e deja acolo (programul merge pe el): fără întrebare chiar dacă e departe
-				self._confirmatPoz = tpInitial["orbital_position"]
 			self.cProgram = ConfigSelection(choices=[("program", HdsGasireSemnal.text_transponder(tpInitial))], default="program")
 		else:
 			for t in self.tunere:
@@ -426,33 +423,9 @@ class Satfinder(ConfigListScreen, Screen):
 			self.masurare.arata_refuz(eroare, t["slot"], cine="ecran")
 			return
 		self._tpAles = tp
-		self._cuVoie(tp, lambda: self.masurare.porneste(t["slot"], tp, "ecran", self.session, extra, t["s2"]))
-
-	def _cuVoie(self, tp, actiune):
-		"""GSW2 D: spre un satelit în afara cursei motorului, prea jos sau sub orizont comanda pleacă numai după „Da”;
-		altfel actiune() acum. Satelitul pe care e deja măsurarea (antena e acolo) nu mai întreabă."""
-		if tp is None or HdsGasireSemnal.fel_tp(tp) != HdsGasireSemnal.FEL_SATELIT:
-			return actiune()
-		poz = tp["orbital_position"]
-		m = self.masurare
-		if poz == self._confirmatPoz or (m.tp is not None and HdsGasireSemnal.fel_tp(m.tp) == HdsGasireSemnal.FEL_SATELIT
-				and m.tp.get("orbital_position") == poz and m.faza not in ("oprita", "refuzat")):
-			return actiune()
-		t = self._tunerCurent()
-		sat = HdsGasireSemnal.satelit_din(t, poz) if t.get("motor") else None
-		text = HdsGasireSemnal.text_departe(sat) if sat else ""
-		if not text:
-			return actiune()
-		self._actiuneDupaVoie = (poz, actiune)
-		from Screens.MessageBox import MessageBox
-		self.session.openWithCallback(self._dupaVoie, MessageBox, text, MessageBox.TYPE_YESNO, default=False)
-
-	def _dupaVoie(self, da):
-		poz, actiune = getattr(self, "_actiuneDupaVoie", (None, None))
-		self._actiuneDupaVoie = None
-		if da and actiune is not None:
-			self._confirmatPoz = poz
-			actiune()
+		# GSW2 D fara intrebare (ANT0712A): spre un satelit departat comanda pleaca direct; modulul tine motivul si il
+		# arata sub lista (Masurare.detalii)
+		self.masurare.porneste(t["slot"], tp, "ecran", self.session, extra, t["s2"])
 
 	def _laProgram(self):
 		"""GSW2 B: OK pe „Transponderul canalului de acum”: tunerul, satelitul și transponderul programului, apoi
@@ -483,7 +456,7 @@ class Satfinder(ConfigListScreen, Screen):
 		self._tpAles = tp
 		if self.masurare.tp == tp and self.masurare.faza not in ("oprita", "refuzat"):
 			return
-		self._cuVoie(tp, lambda: self.masurare.schimba(tp, extra, cine="ecran"))
+		self.masurare.schimba(tp, extra, cine="ecran")
 
 	def _laStare(self, stare):
 		"""Ascultătorul măsurării: se schimbă pe ecran numai ce s-a schimbat."""
@@ -640,7 +613,7 @@ class Satfinder(ConfigListScreen, Screen):
 			return
 		self._tpAles = tp
 		if self.masurare.tp != tp:
-			self._cuVoie(tp, lambda: self.masurare.schimba(tp, extra, cine="ecran"))
+			self.masurare.schimba(tp, extra, cine="ecran")
 		else:
 			self.masurare.reacordeaza(cine="ecran")
 
@@ -741,17 +714,16 @@ class Satfinder(ConfigListScreen, Screen):
 		self._pornesteMasurarea()
 
 	def keyCancel(self):
+		# ANT0712A (cererea): EXIT iese direct; cand antena era in drum, un rand scurt spune ce se intampla cu ea
 		if self.masurare.iesirea_opreste_antena():
-			from Screens.MessageBox import MessageBox
-			self.session.openWithCallback(self._dupaIntrebareIesire, MessageBox,
-				_("Antena se rotește încă. Dacă ieși acum, motorul se oprește din drum, iar antena merge unde trebuie la următorul canal de satelit. Ieși?"),
-				MessageBox.TYPE_YESNO)
-			return
+			try:
+				from Tools import Notifications
+				from Screens.MessageBox import MessageBox
+				# peste ecranul de dupa iesire (meniul), nu abia la intoarcerea la program
+				Notifications.AddPopupAcum(self.session, _(HdsGasireSemnal.TEXT_OPRITA_DIN_DRUM), MessageBox.TYPE_INFO, 6)
+			except Exception as e:
+				print("[Satfinder] randul de la iesire: %r" % (e,))
 		self.close()
-
-	def _dupaIntrebareIesire(self, da):
-		if da:
-			self.close()
 
 	# ---------------------------------------------------------------- deschidere, închidere
 	def _laAsezare(self):

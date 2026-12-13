@@ -164,6 +164,7 @@ private:
 	/* XBS8: de unde a venit calitatea si contoarele erorilor cand driverul da numai statistici DVBv5
 	   (lib/dvb/hdsstatdvb5.h) */
 	hdsstat::Stare m_hds_stat;
+	hdscitiri::Asincron<hdsstat::Stare> m_hds_citiri_fundal;
 	bool m_hds_mn88472;
 	unsigned int hdsCitesteBrut(int fel, bool direct, int &err);
 	int hdsCiteste(int type, bool direct);

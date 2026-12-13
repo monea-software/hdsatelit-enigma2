@@ -52,6 +52,9 @@ def _pregatesteIPaudio(path):
 
 def importaCompatibil(categorie, nume, importa, path=None):
 	"""Importul unui instalator vechi primeste numai local o creare idempotenta a legaturilor."""
+	if (categorie, nume) == ("Extensions", "JediEPGXtream"):
+		_pregatesteCitireaListelor()
+		return importa()
 	if (categorie, nume) == ("Extensions", "IPAudio"):
 		from sys import modules
 		web = modules.get("Plugins.Extensions.HdsWebControl.plugin")
@@ -215,6 +218,90 @@ def _importaStructura(nume, importa):
 
 def _jurnal(*text):
 	print(ETICHETA, *text)
+
+
+def _codecsListe(original, dosar="/etc/enigma2"):
+	"""Cititorul imaginii pentru liste vechi: UTF-8 valid ramane identic, octetii vechi sunt Latin-1.
+
+		Doar citirea listelor de canale. Fisierele, scrierea si codecs global raman identice.
+	"""
+	import codecs
+	import os
+	import types
+
+	def octetiVechi(eroare):
+		if not isinstance(eroare, UnicodeDecodeError):
+			raise eroare
+		return eroare.object[eroare.start:eroare.end].decode("latin-1"), eroare.end
+	codecs.register_error("hds_liste_mostenite", octetiVechi)
+
+	class CodecsListe(types.ModuleType):
+		def __getattr__(self, nume):
+			return getattr(original, nume)
+
+		def open(self, filename, mode="r", encoding=None, errors="strict", buffering=-1):
+			try:
+				cale = os.path.abspath(os.fsdecode(filename))
+				nume = os.path.basename(cale)
+				lista = os.path.dirname(cale) == os.path.abspath(dosar) and (
+					nume in ("bouquets.tv", "bouquets.radio") or
+					nume.startswith("userbouquet.") and nume.endswith((".tv", ".radio")))
+			except (TypeError, ValueError):
+				lista = False
+			if lista and mode in ("r", "rt", "rb") and errors == "strict" and encoding is not None \
+					and codecs.lookup(encoding).name == "utf-8":
+				errors = "hds_liste_mostenite"
+			return original.open(filename, mode, encoding, errors, buffering)
+	return CodecsListe("codecs")
+
+
+def _pregatesteCitireaListelor():
+	"""Cititor local numai la importul paginii extensiei, inclusiv daca pagina se importa lenes."""
+	import builtins
+	import codecs
+	import sys
+	if any(getattr(c, "hdsCititorListe", False) for c in sys.meta_path):
+		return
+	local = _codecsListe(codecs)
+	def importLocal(nume, globals=None, locals=None, fromlist=(), level=0):
+		rezultat = builtins.__import__(nume, globals, locals, fromlist, level)
+		return local if level == 0 and nume == "codecs" and rezultat is codecs else rezultat
+
+	class Incarcator:
+		def __init__(self, original):
+			self.original = original
+		def create_module(self, spec):
+			creeaza = getattr(self.original, "create_module", None)
+			return creeaza(spec) if creeaza is not None else None
+		def exec_module(self, modul):
+			modul.__builtins__ = dict(vars(builtins), __import__=importLocal)
+			self.original.exec_module(modul)
+		def __getattr__(self, nume):
+			return getattr(self.original, nume)
+	class CititorListe:
+		hdsCititorListe = True
+		_caut = False
+		def find_spec(self, fullname, path=None, target=None):
+			if fullname != "Plugins.Extensions.JediEPGXtream.main" or self._caut:
+				return None
+			self._caut = True
+			try:
+				spec = None
+				for cautator in tuple(sys.meta_path):
+					if cautator is self:
+						continue
+					cauta = getattr(cautator, "find_spec", None)
+					if cauta is not None:
+						spec = cauta(fullname, path, target)
+						if spec is not None:
+							break
+			finally:
+				self._caut = False
+			if spec is not None and (spec.origin or "").endswith((".py", ".pyc", ".pyo")) \
+					and callable(getattr(spec.loader, "exec_module", None)):
+				spec.loader = Incarcator(spec.loader)
+			return spec
+	sys.meta_path.insert(0, CititorListe())
 
 
 def _stinge(modul, numar):
@@ -673,7 +760,7 @@ def freearhey(modul):
 	for clasa in vars(modul).values():
 		if not isinstance(clasa, type) or clasa.__module__ != modul.__name__:
 			continue
-		for nume in ("down", "left", "right"):
+		for nume in ("down", "left", "right", "ok"):
 			original = getattr(clasa, nume, None)
 			if not callable(original) or getattr(original, "hdsSelectiePrezenta", False):
 				continue

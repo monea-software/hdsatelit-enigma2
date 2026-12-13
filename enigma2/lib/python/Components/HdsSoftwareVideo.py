@@ -13,6 +13,10 @@ MARKER_LOW = 0x48445357
 MARKER_EXTERNAL = 0x48445358
 MARKER_EXTERNAL_LOW = 0x48445359
 MARKERS = (MARKER, MARKER_LOW, MARKER_EXTERNAL, MARKER_EXTERNAL_LOW)
+# The receiver's own player on the board decoder (lib/service/hdssoftwarevideomode.h HDS_NATIVE_PLAYER), asked by the
+# films of HbbTV applications even when ServiceApp replaces servicemp3. Not a software mode: outside MARKERS.
+MARKER_NATIVE = 0x48445355
+_PLAIN = (0, MARKER_NATIVE)
 PATH = os.environ.get('HDS_SOFTWARE_VIDEO_STATE', '/etc/enigma2/hds-video-software.json')
 _choices = None
 _pending = None
@@ -23,6 +27,7 @@ _dirty = False
 _relay = None
 _external_refs = {}
 _relay_nav = None
+_native_keys = {}
 
 
 def N_(text):
@@ -38,7 +43,7 @@ def _t(text):
 
 def _key(ref):
     copy = _source_copy(ref)
-    if copy.getData(7) in MARKERS:
+    if copy.getData(7) in MARKERS or copy.getData(7) == MARKER_NATIVE:
         copy.setData(7, 0)
     return hashlib.sha256(copy.toString().encode('utf-8')).hexdigest()
 
@@ -289,7 +294,8 @@ def choose(session, action, remember=False, choice_id=None):
         _remember(key, None)
         if ref.getData(7) in MARKERS:
             copy = _source_copy(ref)
-            copy.setData(7, 0)
+            # an HbbTV film goes back to the receiver's player, not to the one that replaces it
+            copy.setData(7, MARKER_NATIVE if key in _native_keys else 0)
             session.nav.stopService()
             session.nav.playService(copy)
         return True
@@ -304,6 +310,10 @@ def choose(session, action, remember=False, choice_id=None):
     if current is None or _key(current) != pending['key']:
         return False
     copy = None
+    if action in ('play', 'lower') and ref.getData(7) == MARKER_NATIVE:
+        _native_keys[key] = True
+        while len(_native_keys) > 16:
+            _native_keys.pop(next(iter(_native_keys)))
     if action in ('play', 'lower'):
         if pending['data'].get('external'):
             try:
@@ -340,7 +350,7 @@ def ask_enabled():
 
 def propose(session, ref, info, verdict, on_choice=None):
     global _pending, _window
-    if ref.type not in (4097, 5001, 5002) or ref.getData(7) != 0:
+    if ref.type not in (4097, 5001, 5002) or ref.getData(7) not in _PLAIN:
         return False
     data = candidate(info, verdict)
     if data is None:

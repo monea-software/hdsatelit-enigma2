@@ -311,10 +311,20 @@ AV_E_FORMAT, AV_E_LEGATURA, AV_E_NESTIUTA, AV_E_RESURSE = 0, 1, 2, 3
 AV_TIPURI = frozenset(["video/mp4", "audio/mp4", "video/mpeg", "audio/mpeg", "audio/mp3", "application/dash+xml",
 	"application/vnd.apple.mpegurl", "application/x-mpegurl"])
 AV_TIP_SERVICIU = 4097
+# HBB0612A (AS555, missile, SF8008): marcajul din data[7] al referintei care cere playerul receptorului (servicemp3, cu
+# decodorul placii; lib/service/hdssoftwarevideomode.h HDS_NATIVE_PLAYER). Cu ServiceApp pus sa "inlocuiasca servicemp3",
+# serviciul 4097 e al lui ServiceApp, care nu cauta intr-un DASH viu (Restart din RaiPlay pornea de la marginea live);
+# alegerea omului ramane pentru canalele IPTV, filmele aplicatiilor merg mereu pe playerul receptorului.
+AV_PLAYER_NATIV = 0x48445355
 AV_ADRESA_MAXIM = 2048
 AV_PAS_MS = 500              # cat de des se citesc pozitia si starea playerului cat merge filmul
 AV_POZITIE_PAS_MS = 1000     # pozitia trimisa paginii cel mult o data pe atat (o stare noua pleaca pe loc)
 AV_TERMEN_CONECTARE_S = 30   # filmul care nu a inceput in atat: eroarea "nu se poate lega"
+# Cautarea refuzata temporar ramane pana o primeste playerul, cel mult AV_TERMEN_CONECTARE_S.
+# Dupa acceptare nu se repeta: playerul nativ pastreaza deja saltul pana la preroll.
+# cea mai mare pozitie ceruta de pagina: DASH viu numara de la availabilityStartTime (Rai: ~2,8 miliarde de ms, peste
+# 2^31); GStreamer primeste ns semnate pe 64 de biti (AS404). Indicii pistelor raman sub 2^31.
+AV_CAUTA_MAXIM_MS = 9223372036854
 AV_BLOCAT_S = 2              # AS191: filmul pornit trece in asteptare (4) abia cand pozitia sta pe loc atat
 AV_BUFER_GATA = 100          # procentul tamponului de la care filmul merge din nou (evBuffering)
 AV_PISTE_MAXIM = 16
@@ -888,7 +898,8 @@ def av_comanda(a):
 		return (sub, [ident, index]) if ident is not None and ident >= 0 and index is not None and -1 <= index < 256 else None
 	if sub in ("cauta", "pista") and len(a) == 2:
 		v = _intreg(a[1])
-		return (sub, [v]) if v is not None and 0 <= v <= 0x7FFFFFFF else None
+		maxim = AV_CAUTA_MAXIM_MS if sub == "cauta" else 0x7FFFFFFF
+		return (sub, [v]) if v is not None and 0 <= v <= maxim else None
 	if sub == "opreste" and len(a) == 1:
 		return sub, []
 	if sub == "fereastra" and len(a) == 5:
@@ -1534,6 +1545,7 @@ class Mediu(object):
 					self._hbb_hls_public = None
 				_jurnal("public HLS unavailable: %s" % type(error).__name__)
 		r = eServiceReference(AV_TIP_SERVICIU, 0, url)
+		r.setData(7, AV_PLAYER_NATIV)          # HBB0612A: playerul receptorului si cand ServiceApp il inlocuieste
 		r.setName("HbbTV")
 		self.session.nav.playService(r, checkParentalControl=False)
 		cur = self.session.nav.getCurrentlyPlayingServiceReference()
@@ -3234,15 +3246,27 @@ class Controlor(object):
 
 	def _avCauta(self, ms):
 		a = self._av
-		if not self._avActiv():
+		if self._inchidere or not self._avActiv():
 			return
+		a.pop("cauta_amanat", None)          # ultima cerere o inlocuieste pe cea veche, inclusiv currentTime = 0
 		ok = bool(self._din_mediu("av_cauta", False, ms))
+		if self._av is not a:
+			return
+		if not ok and ms > 0:
+			# AS555: nici prima pozitie citita nu garanteaza ca serviciul primeste deja salturi.
+			# Acelasi mecanism acopera obiectul A/V si <video>, fara un al doilea salt dupa succes.
+			a["cauta_amanat"] = {"ms": ms, "pana": self._timp() + AV_TERMEN_CONECTARE_S}
+			_jurnal("cautare amanata pana cand playerul e gata")
+			return
 		if ok:
-			a["poz"] = min(ms, a["lung"]) if a["lung"] else ms
-			if a.get("quality_restore"):
-				a["quality_restore"]["position"] = 0
-				a["quality_restore"].get("checkpoint", {})["position"] = a["poz"]
+			self._avCautat(a, ms)
 		self._avStare(cautat=ok)
+
+	def _avCautat(self, a, ms):
+		a["poz"] = min(ms, a["lung"]) if a["lung"] else ms
+		if a.get("quality_restore"):
+			a["quality_restore"]["position"] = 0
+			a["quality_restore"].get("checkpoint", {})["position"] = a["poz"]
 
 	def _avText(self, ident, index):
 		a = self._av
@@ -3300,6 +3324,7 @@ class Controlor(object):
 		if not ref:
 			self._avGata(AV_EROARE, AV_E_RESURSE)
 			return
+		a.pop("cauta_amanat", None)            # HBB0612A: tinta veche nu mai cere salturi dupa schimbarea calitatii
 		a.update(ref=ref, quality=index, quality_restore=restore, pornit=False,
 			joc=AV_CONECTARE, inceput=self._timp(), poz=0, trimis_poz=0, viteza=1)
 		self._av_piste = None
@@ -3403,6 +3428,8 @@ class Controlor(object):
 			self._avDashPoll()
 			self._avTextSent()
 			p = self._din_mediu("av_pozitie", None)
+			if self._avCautaAmanata(a, acum, p):
+				return
 			if p is not None:
 				self._avQualityRestore(a, p[0])
 				if a["pornit"] and a["joc"] in (AV_REDA, AV_ASTEAPTA):
@@ -3434,6 +3461,28 @@ class Controlor(object):
 				self._avStare()
 		except Exception as e:
 			_jurnal("film: %s" % e.__class__.__name__)
+
+	def _avCautaAmanata(self, a, acum, p):
+		"""Ultima tinta refuzata temporar; dupa primul succes se uita, chiar daca pozitia citita e inca veche."""
+		c = a.get("cauta_amanat")
+		if c is None:
+			return False
+		if acum >= c["pana"]:
+			a.pop("cauta_amanat", None)
+			_jurnal("termenul cautarii amanate a expirat")
+			self._avStare(cautat=False)
+			return True
+		ok = bool(self._din_mediu("av_cauta", False, c["ms"]))
+		if self._av is not a or a.get("cauta_amanat") is not c:
+			return True
+		if not ok:
+			return False
+		a.pop("cauta_amanat", None)
+		self._avCautat(a, c["ms"])
+		a["poz_miscat"] = acum
+		_jurnal("cautarea amanata a fost primita de player")
+		self._avStare(cautat=True)
+		return True
 
 	def _avSoftware(self):
 		a = self._av
@@ -4463,6 +4512,8 @@ class Controlor(object):
 		# receptor: 200 ms)
 		mica = self._video_pus is not None
 		self._inchidere = True
+		if self._av is not None:
+			self._av.pop("cauta_amanat", None)
 		self._aplicaFereastra()
 		if mica and self._video_pus is None:
 			self._din_mediu("asteapta_ms", None, INCHIDERE_ASTEAPTA_MS)

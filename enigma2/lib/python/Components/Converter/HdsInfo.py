@@ -1081,6 +1081,15 @@ class HdsInfo(Converter):
 		self._amana = not self._filters and (self._fn == "_channel_number" or (self._fn == "_name" and
 			("IfNumber" in self._opts or "IfNoNumber" in self._opts)))
 		self._setare_numar = None
+		self._setare_bitrate = None
+		self._bitrate_visible = False
+		if self._fn == "_bitrate" and "FirstBar" in self._opts:
+			try:
+				from Components.config import config
+				self._setare_bitrate = config.usage.hds_bara_bitrate
+				self._setare_bitrate.addNotifier(self._bitrateSchimbat, initial_call=False)
+			except (ImportError, AttributeError):
+				pass
 		if "Infobar" in self._opts:
 			try:
 				from Components.config import config
@@ -1090,6 +1099,9 @@ class HdsInfo(Converter):
 				pass
 
 	def _numarSchimbat(self, cfg):
+		self.changed((self.CHANGED_ALL,))
+
+	def _bitrateSchimbat(self, cfg):
 		self.changed((self.CHANGED_ALL,))
 
 	def _setup(self, arg):
@@ -1290,7 +1302,8 @@ class HdsInfo(Converter):
 	def checkSuspend(self):
 		Converter.checkSuspend(self)
 		try:
-			self._prime()
+			if not self.suspended:
+				self._prime()
 		except Exception as e:
 			if C is not None:
 				C.log_once("prime", e)
@@ -1306,10 +1319,10 @@ class HdsInfo(Converter):
 		down = self.downstream_elements
 		primed = self._primed
 		for d in list(down):
-			if not getattr(d, "instance", None) or getattr(d, "suspended", True):
-				continue
 			k = id(d)
 			if k in primed:
+				continue
+			if not getattr(d, "instance", None) or getattr(d, "suspended", True):
 				continue
 			primed.add(k)
 			d.changed((self.CHANGED_ALL,))
@@ -1319,6 +1332,12 @@ class HdsInfo(Converter):
 	# ------------------------------------------------------------ cronometrul tipurilor de timp
 
 	def doSuspend(self, suspended):
+		if self._fn == "_bitrate" and "FirstBar" in self._opts:
+			# Element cheama doSuspend inainte sa schimbe self.suspended.
+			self._bitrate_visible = not suspended
+			self._val = None
+			self._what = None
+			self._due = None
 		if self._fn not in TIMED:
 			return
 		try:
@@ -1431,6 +1450,10 @@ class HdsInfo(Converter):
 	range = 100
 
 	def destroy(self):
+		if getattr(self, "_setare_bitrate", None) is not None:
+			self._setare_bitrate.removeNotifier(self._bitrateSchimbat)
+			self._setare_bitrate = None
+		self._bitrate_visible = False
 		if getattr(self, "_setare_numar", None) is not None:
 			self._setare_numar.removeNotifier(self._numarSchimbat)
 			self._setare_numar = None
@@ -1854,6 +1877,8 @@ class HdsInfo(Converter):
 
 	def _bitrate(self, r):
 		self._due = None
+		if "Mbps" in self._opts:
+			return self._bitrate_mbps(r)
 		dab = C.rj_dict(r.rj() or {}, "dab")
 		kb = C.ival(dab, "kbit")
 		if kb > 0:
@@ -1871,6 +1896,44 @@ class HdsInfo(Converter):
 			s = r.gets("sTagBitrate")
 			return s[:16]
 		return u""
+
+	def _bitrate_mbps(self, r):
+		"""Mbps explicit: DVB video+sunet, tagul BITRATE al playerului in biti/s.
+
+		Nu schimba euristica istorica a variantei kbit/s si nu creeaza alt monitor.
+		FirstBar citeste numai la vedere si cu alegerea pornita, inclusiv inainte
+		de prima aratare; fundalul si valoarea folosesc acelasi convertor.
+		"""
+		if "FirstBar" in self._opts and (not self._bitrate_visible or
+			self._setare_bitrate is None or not self._setare_bitrate.value):
+			return u""
+		if self._what and self._what[0] == self.CHANGED_SPECIFIC and self._what[1] == _EV_END:
+			return u""
+		if r.info() is None:
+			return u""
+		kind = r.kind()
+		if C.isi("sVideoBitrate") is not None and kind in DVB_KINDS:
+			self._due = C._now() + BITRATE_PAS_S
+			v, a = r.geti("sVideoBitrate"), r.geti("sAudioBitrate")
+			if v > 0 or a > 0:
+				return self._mbps((max(v, 0) + max(a, 0)) * 1000)
+			# Pana la prima masura DVB nu afisam un tag vechi sau nominal.
+			return u""
+		if kind == "ip":
+			# Modificarile exclusiv ale tagului BITRATE nu emit evUpdatedInfo.
+			self._due = C._now() + BITRATE_PAS_S
+		bps = r.geti("sTagBitrate")
+		return self._mbps(bps) if bps > 0 else u""
+
+	@staticmethod
+	def _mbps(bps):
+		# O zecimala, rotunjire la jumatate in sus; sub 0,05 pastram trei
+		# zecimale, ca o masura pozitiva sa nu devina un zero fictiv.
+		if bps >= 50000:
+			n = (bps + 50000) // 100000
+			return u"%d.%d Mbps" % (n // 10, n % 10)
+		n = (bps + 500) // 1000
+		return (u"0.%03d Mbps" % n) if n else u"<0.001 Mbps"
 
 	def _ids(self, r):
 		if r.info() is None:

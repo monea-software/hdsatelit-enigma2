@@ -7,8 +7,13 @@ HDS_PORTI_INTERNE ?= "0"
 HDS_PC_SMOKE_ENIGMA ?= ""
 HDS_SMOKE_SOURCE_REPO ?= "/hds/hdsatelit-image"
 HDS_SMOKE_PYC_PYTHON ?= "${STAGING_BINDIR_NATIVE}/python3-native/python3"
-HDS_SMOKE_UBI_READER ?= "ubireader_extract_files"
-HDS_SMOKE_JFFS2_READER ?= "jefferson"
+# ubi_reader 0.8.16 instalat permanent in ~/oe/hds-tools (montat ca /oe/hds-tools in containerul oe-build)
+HDS_SMOKE_UBI_READER ?= "/oe/hds-tools/bin/ubireader_extract_files"
+# jefferson 0.4.8 (+lzallright, dissect.cstruct, click) e instalat permanent in ~/oe/hds-tools (montat ca /oe/hds-tools in containerul oe-build)
+HDS_SMOKE_JFFS2_READER ?= "/oe/hds-tools/bin/jefferson"
+# SMK1212B (12.12.2026): imaginile hdsnfi (DM800SE/DM500HD nand-mica) au radacina intr-un hds/sistem.sqsh in JFFS2-ul din .nfi;
+# poarta il deschide cu unsquashfs (squashfs-tools-native, deja dependenta lui do_image_hdsnfi).
+HDS_SMOKE_UNSQUASHFS ?= "${STAGING_BINDIR_NATIVE}/unsquashfs"
 do_image_complete[depends] += "${@'qemu-native:do_populate_sysroot python3-native:do_populate_sysroot' if d.getVar('HDS_PORTI_INTERNE') == '1' else ''}"
 do_image_complete[file-checksums] += "${@(d.getVar('HDS_SMOKE_TOOL') + ':True') if d.getVar('HDS_PORTI_INTERNE') == '1' else ''}"
 do_image_complete[postfuncs] += "hds_smoke_final"
@@ -64,7 +69,8 @@ python hds_smoke_final() {
         module.run(root, archive, pc, qemu, source.read_text().strip(), d.getVar('MACHINEBUILD'), report,
                    source_repo=d.getVar('HDS_SMOKE_SOURCE_REPO'), pyc_python=d.getVar('HDS_SMOKE_PYC_PYTHON'),
                    ubi_reader=d.getVar('HDS_SMOKE_UBI_READER') or 'ubireader_extract_files',
-                   jffs2_reader=d.getVar('HDS_SMOKE_JFFS2_READER') or 'jefferson')
+                   jffs2_reader=d.getVar('HDS_SMOKE_JFFS2_READER') or 'jefferson',
+                   unsquashfs=d.getVar('HDS_SMOKE_UNSQUASHFS') or 'unsquashfs')
     except Exception as error:
         bb.fatal('smoke PC/QEMU: %s' % error)
 }

@@ -686,6 +686,9 @@ def _metadateZip(cale):
 		# O arhiva in curs de copiere nu lasa o intrare veche in cache.
 		if _semnZip(cale) != semn:
 			return None
+		if rezultat is not None:
+			# Octetii arhivei comprimate, din aceeasi amprenta verificata de cache.
+			rezultat["marime_arhiva"] = semn[1]
 		for vechi in list(_cacheZipuri):
 			if vechi[0] == semn[0]:
 				del _cacheZipuri[vechi]
@@ -1246,18 +1249,45 @@ def discUsbTinta(cmdline=None):
 	return t["radacina"] if t["fel"] in ("usb", "kexec_usb") else ""
 
 
-def textUltimaConfirmare(c, inregistrare=False, recuperare="", subdosar="", usb=""):
+def _textLocConfirmare(loc):
+	"""Frazele despre loc din ultima confirmare (MBW0912A, LOCUL FARA rootsubdir): locul chkroot, nucleul comun si locul
+	ales pentru pornirea urmatoare, sau toata partitia aleasa expres; "" altfel."""
+	if not loc:
+		return ""
+	if loc.get("fel") == "intreg":
+		return _("Ai ales instalarea pe toată partiția sistemelor: imaginile din celelalte locuri se șterg definitiv.")
+	if loc.get("fel") != "chkroot":
+		return ""
+	text = _("Noul software se instalează numai în locul %s, cel pornit acum; imaginile din celelalte locuri nu se "
+		"schimbă.") % loc["loc"]
+	if loc.get("nucleu"):
+		text += " " + _("Nucleul e comun tuturor imaginilor, iar al noului software e altul, deci se scrie și el: toate "
+			"imaginile pornesc de acum cu el.")
+	elif loc.get("nucleu") is False:
+		text += " " + _("Nucleul, comun tuturor imaginilor, e deja același, deci nu se scrie.")
+	if loc.get("urmator"):
+		text += " " + _("La pornirea următoare receptorul pornește locul %s, ales înainte.") % loc["urmator"]
+	return text
+
+
+def textUltimaConfirmare(c, inregistrare=False, recuperare="", subdosar="", usb="", loc=None):
 	"""Ultima confirmare: textul simplu (se termina cu intrebarea), apoi, dupa un rand gol, randurile mai mici: fraza
 	cu dosarul pentru Maintenance Mode (`recuperare`, poate lipsi) si pachetul. `subdosar`: rootsubdir= din
 	/proc/cmdline (primul Viper 4K, V10: sistemul intr-un subdosar, repararea cu arhiva producatorului); "" = o
 	singura pereche de partitii (V20, V30, V40), textul de pana acum. `usb`: partitia locului de pe disc USB in care se
-	scrie (discUsbTinta); imaginile din memoria interna nu se schimba."""
+	scrie (discUsbTinta); imaginile din memoria interna nu se schimba. `loc` (MBW0912A): locul chkroot sau toata
+	partitia aleasa expres (_textLocConfirmare); atunci fraza lui ia locul celei despre pereche."""
+	text_loc = _textLocConfirmare(loc)
 	sus = _("Atenție: o înregistrare este în curs chiar acum.") + "\n" if inregistrare else ""
 	tehnic = (recuperare.strip() + "\n" if recuperare and recuperare.strip() else "") + \
 		_("Software: %s") % "  ·  ".join(_numeSiVersiune(c))
 	if esteCopieCompleta(c):
 		pereche = _("Este o copie completă: se pune înapoi exact cum a fost făcută, cu setările, canalele și pluginurile ei. "
 			"Setările de acum nu se mai copiază și nu se pun peste ea.")
+		if text_loc:
+			pereche += " " + text_loc
+	elif text_loc:
+		pereche = text_loc + " " + _("Înainte de instalare, setările și lista de canale se copiază pe stick.")
 	elif usb:
 		pereche = _("Noul software se instalează în locul celui care rulează acum, pe discul USB (%s). Imaginile din memoria internă nu se schimbă. Înainte de instalare, setările și lista de canale se copiază pe stick.") % usb
 	elif subdosar:
@@ -1491,6 +1521,36 @@ def detaliuPachet(c):
 	return "  ·  ".join(parti)
 
 
+def categoriePachet(c):
+	"""Tipul prezentat separat de verdict. Un marcaj de copie nu acorda permisiuni."""
+	return _("Copie") if esteCopieCompleta(c) or c.get("fel") == FEL_COPIE_VECHE or esteCopieHdsFaraSemn(c) else _("Imagine")
+
+
+def marimeArhiva(c):
+	"""Numai datele citite in fundal, niciodata stat/ZIP sau necesarul de instalare."""
+	if c.get("tip") != "zip":
+		return _("Dosar dezarhivat")
+	n = c.get("marime_arhiva")
+	if not isinstance(n, int) or isinstance(n, bool) or n < 0:
+		return _("Mărime necunoscută")
+	valoare, unitate = float(n), "B"
+	for unitate in ("B", "KB", "MB", "GB", "TB"):
+		if valoare < 1000 or unitate == "TB":
+			break
+		valoare /= 1000.0
+	text = ("%.2f" % valoare).rstrip("0").rstrip(".") if unitate != "B" else str(n)
+	return _("Arhivă: %s") % (text.replace(".", ",") + " " + unitate)
+
+
+def rezumatPachet(c):
+	return "  ·  ".join((categoriePachet(c), marimeArhiva(c), textFel(c.get("fel"))))
+
+
+def detaliuSelectie(c):
+	"""Numele integral si verdictul raman accesibile in detaliul derulabil."""
+	return "\n".join((rezumatPachet(c), _numePachet(c), detaliuPachet(c)))
+
+
 # culorile din tema si rezerva pentru alt skin; fondul si chenarul cartelei, din desenul Stitch
 _CULORI_LISTA = {
 	"fond": ("hdsPanelSolid", 0x10162A),
@@ -1545,33 +1605,25 @@ def _cartela(lat, inalt, gol, c, chenar, margine=0):
 
 
 def _intrariPachet(p, lat, inalt, f, c, margine=0):
-	"""Randul din lista pentru pachetul `p`: cheia (textul lui pe un rand), cartela, semnul in fata, titlul, randul mic
-	si eticheta starii. `f`: scara fata de 1920 px."""
-	from enigma import RT_HALIGN_CENTER, RT_HALIGN_LEFT, RT_VALIGN_CENTER
+	"""Doua linii pe intreaga latime; traducerile nu pot impinge titlul sub o eticheta."""
+	from enigma import RT_HALIGN_LEFT, RT_VALIGN_CENTER
 	from Components.MultiContent import MultiContentEntryText as T
-	gol, chenar = int(14 * f), max(2, int(3 * f))
+	gol, chenar = max(1, int(6 * f)), max(1, int(2 * f))
 	sus = inalt - gol
-	semn, x = int(30 * f), int(26 * f)
-	xt = x + semn + int(26 * f)
+	semn, x = int(10 * f), int(14 * f)
+	xt = x + semn + int(14 * f)
 	fel = p.get("fel") or FEL_REA
 	culoare = c[fel]
-	eticheta = textFel(fel)
-	le = int(len(eticheta) * 19 * f) + int(44 * f)
-	he = int(66 * f)
-	xe = lat - le - int(26 * f)
-	lt = max(10, xe - xt - int(20 * f))
+	lt = max(1, lat - xt - int(14 * f))
 	titlu = c["sters"] if fel == FEL_REA else c["text"]
 	mic = c["sters"] if fel == FEL_REA else c["mic"]
-	pe_eticheta = c["pe_verde"] if fel in (FEL_NOUA, FEL_STRAINA) else c["alb"]
 	st = RT_HALIGN_LEFT | RT_VALIGN_CENTER
 	return [_descriereCandidat(p)] + _cartela(lat, inalt, gol, c, chenar, margine) + [
 		T(pos=(x, (sus - semn) // 2), size=(semn, semn), font=0, text="", backcolor=culoare, backcolor_sel=culoare),
-		T(pos=(xt, int(12 * f)), size=(lt, int(50 * f)), font=0, flags=st, text=titluPachet(p), color=titlu,
+		T(pos=(xt, int(4 * f)), size=(lt, int(36 * f)), font=0, flags=st, text=titluPachet(p), color=titlu,
 			color_sel=c["text_ales"], backcolor=c["fond"], backcolor_sel=c["fond_ales"]),
-		T(pos=(xt, int(62 * f)), size=(lt, int(38 * f)), font=1, flags=st, text=detaliuPachet(p), color=mic,
+		T(pos=(xt, int(42 * f)), size=(lt, int(32 * f)), font=1, flags=st, text=rezumatPachet(p), color=mic,
 			color_sel=c["mic"], backcolor=c["fond"], backcolor_sel=c["fond_ales"]),
-		T(pos=(xe, (sus - he) // 2), size=(le, he), font=2, flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER, text=eticheta,
-			color=pe_eticheta, color_sel=pe_eticheta, backcolor=culoare, backcolor_sel=culoare),
 	]
 
 
@@ -2036,6 +2088,212 @@ def _radacinaMutataDeInitramfs(root, mounts="/proc/mounts", oaspete="/etc/.guest
 	return bool(tip) and tip not in ("ubifs", "rootfs")
 
 
+# LOCUL FARA rootsubdir (MBW0912A, 09.12.2026; AS819, Amiko Viper 4K V40: pe 08.12 instalarea din meniu a sters imaginile
+# din celelalte locuri). Pe pornirea multipla chkroot (Amiko Viper 4K V20/V30/V40, Protek 4K X2 si celelalte Dinobot cu
+# partitia „others”; Dreambox DM900/DM920, ET11000 cu mmcblk0boot1; Components/HdsPornireMultipla.py, MLB0912A) linia de
+# comanda e a incarcatorului: root=<partitia sistemelor>, fara rootsubdir. Initramfs-ul monteaza sistemul din
+# <partitie>/linuxrootfsN, deci locul pornit se vede NUMAI in /proc/self/mountinfo (campul root al lui /). Pana in A6
+# ramura „unic” dadea -r -k fara -m, iar programul de scriere (5.0.4, flash_ext4.c) stergea toata partitia sistemelor,
+# cu toate locurile ei. Acum:
+#   - / din /linuxrootfsN al partitiei din root=: se scrie NUMAI acel dosar, -r<partitie> -c<N> -m<N> (programul trece in
+#     modul chkroot si sterge si dezarhiveaza numai linuxrootfsN). Nucleul e comun tuturor locurilor: -k<partitia lui> se
+#     adauga NUMAI cand nucleul pachetului difera de cel din partitie (argumenteScriere, numai citire), iar ultima
+#     confirmare o spune; partitia nucleului necunoscuta sau necitibila = instalarea se opreste;
+#   - / la radacina partitiei, fara alte locuri cu imagine alaturi (dosarele linuxrootfsN cu etc): ca pana acum, -r -k;
+#   - / la radacina partitiei din root= cu alte locuri alaturi: LocNestabilit, instalarea se opreste. Omul poate alege
+#     expres „toata partitia” (Da/Nu, Nu implicit), cu imaginile care se sterg; alegerea tine numai pentru acelasi pachet
+#     si aceeasi pornire (tintaAleasa). Un loc de ales nu se ofera: cu o imagine la radacina partitiei, initramfs-ul o
+#     porneste mereu pe ea, deci o imagine pusa intr-un loc n-ar porni;
+#   - montarea lui / neclara, sau imaginea pornita pe alta partitie decat cea din root= (de pilda un loc de pe un disc
+#     USB): LocNestabilit fara alegere, instalarea se opreste (toata partitia din root= n-ar fi nici locul pornit).
+# Fara /proc/self/mountinfo (nu e un receptor: probele de pe PC) purtarea ramane cea de pana in A6.
+CALE_MOUNTINFO = "/proc/self/mountinfo"
+_LOC_MONTAT = re.compile(r"/linuxrootfs([1-9][0-9]?)")
+_DOSAR_LOC = re.compile(r"linuxrootfs([1-9][0-9]?)")
+NUCLEU_MAXIM_COMPARAT = 64 * 1024 * 1024
+
+
+class LocNestabilit(ValueError):
+	"""Locul pornit nu se poate stabili sigur pe o partitie care poate tine mai multe locuri: instalarea se opreste.
+	`intreg`: tinta „toata partitia”, folosita NUMAI dupa alegerea expresa a omului; `locuri`: imaginile care s-ar sterge,
+	[(N, nume)]."""
+
+	def __init__(self, text, intreg, locuri=()):
+		ValueError.__init__(self, text)
+		self.intreg = intreg
+		self.locuri = list(locuri)
+
+
+def _montareRadacina():
+	"""(dispozitivul, campul root) al montarii lui / (Components/HdsPornireMultipla.montareRadacina: ultima montare pe /,
+	fara „rootfs”); ("", "") cand nu se poate intelege; None cand /proc/self/mountinfo nu exista (nu e un receptor).
+	Probele o inlocuiesc."""
+	if not os.path.exists(CALE_MOUNTINFO):
+		return None
+	try:
+		from Components.HdsPornireMultipla import montareRadacina
+		return montareRadacina()
+	except Exception as eroare:
+		print("[HdsSoftwareUpdate] montarea lui /: %s" % eroare)
+		return ("", "")
+
+
+def _locuriLaRadacina(dosar="/"):
+	"""Locurile cu imagine de langa imaginea pornita la radacina partitiei: [(N, numele imaginii)] pentru dosarele
+	linuxrootfsN din `dosar` care au etc (ca la Components/HdsPornireMultipla._locuriChkroot: fara etc = loc gol, nu
+	conteaza). None la eroare de citire. Numai citire; probele o inlocuiesc."""
+	try:
+		nume = sorted(os.listdir(dosar))
+	except OSError:
+		return None
+	rez = []
+	for n in nume:
+		m = _DOSAR_LOC.fullmatch(n)
+		cale = os.path.join(dosar, n)
+		if m and not os.path.islink(cale) and os.path.isdir(os.path.join(cale, "etc")):
+			try:
+				from Components.HdsPornireMultipla import numeImagine
+				imagine = numeImagine(cale)
+			except Exception:
+				imagine = ""
+			rez.append((int(m.group(1)), imagine or n))
+	return sorted(rez)
+
+
+def _nucleuComun(p):
+	"""Partitia nucleului comun pe chkroot: kernel= din linia de comanda (partitie interna), altfel „kernel” din
+	blkdevparts, altfel partitia GPT numita „kernel” (sysfs, fara blkid); "" cand nu se stie."""
+	nucleu = p.get("kernel", "")
+	if re.fullmatch(_BLOC_EMMC, nucleu):
+		return nucleu
+	try:
+		from Components import HdsPornireMultipla
+		dev, _m = HdsPornireMultipla.dispozitivPartitie(p.get("blkdevparts", ""), "kernel")
+		dev = dev or HdsPornireMultipla._partitieNume("kernel", cuBlkid=False)
+	except Exception as eroare:
+		print("[HdsSoftwareUpdate] partitia nucleului: %s" % eroare)
+		dev = ""
+	return dev if dev and re.fullmatch(_BLOC_EMMC, dev) else ""
+
+
+def _textLocuriAlaturi(locuri):
+	lista = ", ".join(_("locul %(loc)s: %(imagine)s") % {"loc": n, "imagine": nume} for n, nume in locuri)
+	return _("Imaginea pornită acum stă la rădăcina partiției sistemelor, iar pe aceeași partiție mai sunt imagini în alte "
+		"locuri (%s). Instalarea ar scrie toată partiția și le-ar șterge. Instalarea este oprită.") % lista
+
+
+def _textMontareNeclara():
+	return _("Nu pot stabili sigur din ce loc rulează imaginea pornită acum, iar instalarea pe toată partiția sistemelor ar "
+		"putea șterge imaginile din celelalte locuri. Instalarea este oprită.")
+
+
+def _tintaFaraSubdosar(p):
+	"""Linia de comanda fara rootsubdir (vezi LOCUL FARA rootsubdir): „unic”, „chkroot” sau LocNestabilit."""
+	root = p.get("root", "")
+	unic = {"fel": "unic", "argumente": "-r -k", "subdosar": "", "radacina": root, "nucleu": p.get("kernel", ""), "loc": ""}
+	montare = _montareRadacina()
+	if montare is None:
+		return unic
+	dev, sub = montare
+	# „/dev/root”: radacina montata chiar de nucleu (fara initramfs), adica partitia din root=
+	if sub == "/" and dev in (root, "/dev/root"):
+		locuri = _locuriLaRadacina("/")
+		if locuri == []:
+			return unic
+		if locuri:
+			raise LocNestabilit(_textLocuriAlaturi(locuri), dict(unic, fel="intreg"), locuri)
+		raise LocNestabilit(_textMontareNeclara(), dict(unic, fel="intreg"))
+	m = _LOC_MONTAT.fullmatch(sub or "")
+	if m and dev and dev == root and re.fullmatch(_BLOC_EMMC, root) and p.get("rootfstype", "ext4") == "ext4":
+		n = m.group(1)
+		return {"fel": "chkroot", "argumente": "-r%s -c%s -m%s" % (root[len("/dev/"):], n, n),
+			"subdosar": "linuxrootfs" + n, "radacina": root, "nucleu": _nucleuComun(p), "loc": n}
+	if dev and dev != root and _discExternPornire(dev):
+		# imaginea pornita sta pe un disc extern montat peste radacina din root= (rapoartele DM900/DM920 241497, 565117,
+		# 287285, 363886: /dev/sda2 sau /dev/mmcblk1p1 pe /, cu /media/ba): scrierea ar lua memoria interna, alta imagine
+		# decat cea pornita; acelasi text ca pentru orice radacina de pe disc extern
+		raise ValueError(_textDiscExtern())
+	# imaginea pornita nu sta pe partitia din root= sau montarea nu se intelege: toata partitia din root= n-ar fi nici macar
+	# locul pornit, deci nu se ofera
+	raise LocNestabilit(_textMontareNeclara(), None)
+
+
+def tintaAleasa(cmdline, alegere=None, multiboot=None):
+	"""tintaScrierii, plus „toata partitia” cand omul a ales-o expres pentru aceasta pornire: `alegere` e perechea
+	(cmdline, pachet) din momentul alegerii, iar tinta „intreg” se da numai cand cmdline e acelasi. LocNestabilit altfel."""
+	try:
+		return tintaScrierii(cmdline, multiboot)
+	except LocNestabilit as e:
+		if e.intreg and alegere and alegere[0] == cmdline:
+			return e.intreg
+		raise
+
+
+def _nucleuLaFel(fisier, dispozitiv):
+	"""True cand partitia `dispozitiv` incepe exact cu octetii fisierului `fisier` (nucleul pachetului), False cand difera,
+	None cand nu se poate citi una dintre ele sau partitia nu e una interna. Numai citire, pe bucati de 1 MiB."""
+	if not dispozitiv or not re.fullmatch(_BLOC_EMMC, dispozitiv):
+		return None
+	try:
+		marime = os.path.getsize(fisier)
+		if marime <= 0 or marime > NUCLEU_MAXIM_COMPARAT:
+			return None
+		with open(fisier, "rb") as a, open(dispozitiv, "rb") as b:
+			ramas = marime
+			while ramas > 0:
+				bucata = min(ramas, 1024 * 1024)
+				x, y = a.read(bucata), b.read(bucata)
+				if len(x) != bucata or len(y) != bucata:
+					return None
+				if x != y:
+					return False
+				ramas -= bucata
+		return True
+	except (IOError, OSError, ValueError):
+		return None
+
+
+def _textNucleuNecitit():
+	return _("Nucleul este comun tuturor imaginilor de pe receptor, iar partiția lui nu se poate citi, deci nu știu dacă "
+		"trebuie scris. Instalarea este oprită. Nu s-a instalat nimic.")
+
+
+def argumenteScriere(t, cale_pachet):
+	"""Argumentele scrierii pentru tinta `t` si pachetul din dosarul `cale_pachet` -> (argumente, nucleu_scris). La
+	locurile chkroot -k<nucleul comun> numai cand nucleul pachetului difera de cel din partitie (nucleu_scris True/False);
+	la celelalte tinte t["argumente"] si None. ValueError cand nucleul comun nu se poate compara."""
+	if t.get("fel") != "chkroot":
+		return t["argumente"], None
+	la_fel = _nucleuLaFel(os.path.join(cale_pachet, NUME_KERNEL), t.get("nucleu", ""))
+	if la_fel is None:
+		raise ValueError(_textNucleuNecitit())
+	if la_fel:
+		return t["argumente"], False
+	return "%s -k%s" % (t["argumente"], t["nucleu"][len("/dev/"):]), True
+
+
+def locUrmatorChkroot(t):
+	"""Locul ales in STARTUP pentru pornirea urmatoare, cand e altul decat locul chkroot pornit acum (omul a ales alt loc
+	si n-a repornit): "N"; "" altfel sau la orice eroare. Numai citire (partitia de pornire montata ro si demontata)."""
+	if t.get("fel") != "chkroot":
+		return ""
+	try:
+		from Components import HdsPornireMultipla as M
+		boot, demonteaza = M._deschideBoot(None, None, numaiCitire=True)
+		if not boot:
+			return ""
+		try:
+			date = M._citeste(os.path.join(boot, M.FISIER_STARTUP), M.MAXIM_STARTUP + 1) or b""
+		finally:
+			if demonteaza:
+				demonteaza()
+		m = _DOSAR_LOC.fullmatch(M.parametri(date.decode("ascii", "replace")).get("rootsubdir", ""))
+		return m.group(1) if m and m.group(1) != t.get("loc") else ""
+	except Exception as eroare:
+		print("[HdsSoftwareUpdate] STARTUP de acum: %s" % eroare)
+		return ""
+
+
 def tintaScrierii(cmdline, multiboot=None):
 	"""Unde scrie instalarea: locul care ruleaza acum (vezi mai sus). Intoarce {"fel", "argumente", "subdosar", "radacina",
 	"nucleu", "loc"}; fel: "unic", "memorie", "kexec", "kexec_usb", "usb". ValueError cu textul pentru om la o pornire
@@ -2068,7 +2326,7 @@ def tintaScrierii(cmdline, multiboot=None):
 			return t
 		raise ValueError(_textDiscExtern())
 	if "rootsubdir" not in p:
-		return {"fel": "unic", "argumente": "-r -k", "subdosar": "", "radacina": root, "nucleu": p.get("kernel", ""), "loc": ""}
+		return _tintaFaraSubdosar(p)
 	if re.fullmatch(r"linuxrootfs[5-8]", p["rootsubdir"]):
 		from Components.HdsPornireMultipla import locGptPornit
 		loc_gpt = locGptPornit(cmdline)
@@ -2154,12 +2412,22 @@ def _simulareLocPornireMultipla(randuri, t):
 		subdosare == {"current root sub dir is: " + t["subdosar"].lower()}
 
 
-def _simulareAratacorect(iesire, cmdline=None, multiboot=None):
+def _simulareChkroot(randuri, t):
+	"""Locul chkroot (LOCUL FARA rootsubdir): programul trebuie sa fi trecut in modul chkroot, cu locul de acum si locul
+	scris amandoua N (deci opreste interfata si sterge numai linuxrootfsN), radacina chiar partitia locului si nucleul (cel
+	din blkdevparts, si cel dat cu -k cand se scrie) chiar partitia nucleului comun."""
+	tinte = _tinteDinIesire(randuri)
+	n = t["loc"]
+	return bool(t.get("nucleu")) and tinte == {"kernel": {t["nucleu"].lower()}, "rootfs": {t["radacina"].lower()}} and 		"chkroot mode is: 1" in randuri and 		set(r for r in randuri if r.startswith("flashing multiboot partition ")) == {"flashing multiboot partition " + n} and 		set(r for r in randuri if r.startswith("current root sub dir is:")) == {"current root sub dir is: linuxrootfs" + n} and 		"detected slot number from currentslotcode: " + n in randuri and "force e2 stop: enabled" in randuri
+
+
+def _simulareAratacorect(iesire, cmdline=None, multiboot=None, alegere=None):
 	"""Verificare PROPRIE, din text, ca ofgwrite a recunoscut pachetul — NU se are incredere in
 	textul lui de "succes" (identic la simulare si la scriere reala). Cere gasirea
 	explicita a kernelului, rootfs-ului SI a dispozitivelor tinta, fara nicio mentiune de eroare.
 	Cu rootsubdir=, destinatiile trebuie sa fie chiar kernel= si root=.
-	Numarul dat prin -m trebuie sa corespunda subdosarului pornit. Locurile kexec si cel de pe stick: _simulareLocPornireMultipla."""
+	Numarul dat prin -m trebuie sa corespunda subdosarului pornit. Locurile kexec si cel de pe stick: _simulareLocPornireMultipla.
+	Locul chkroot: _simulareChkroot; „toata partitia” numai cu `alegere` (tintaAleasa)."""
 	txt = (iesire or "").lower()
 	are_kernel = "found kernel file" in txt
 	are_rootfs = any(s in txt for s in (
@@ -2167,7 +2435,7 @@ def _simulareAratacorect(iesire, cmdline=None, multiboot=None):
 	))
 	cmdline = _citesteCmdline() if cmdline is None else cmdline
 	try:
-		t = tintaScrierii(cmdline, multiboot)
+		t = tintaAleasa(cmdline, alegere, multiboot)
 	except ValueError:
 		return False
 	if (HdsPazaModel.citesteReguli() or {}).get("machinebuild") in HdsPazaModel.MODELE_SCRIERE_VUPLUS:
@@ -2175,6 +2443,8 @@ def _simulareAratacorect(iesire, cmdline=None, multiboot=None):
 	subdosar = subdosarRadacina(cmdline)
 	if t["fel"] in ("kexec", "kexec_usb", "usb"):
 		are_dispozitive = _simulareLocPornireMultipla([r.strip() for r in txt.splitlines()], t)
+	elif t["fel"] == "chkroot":
+		are_dispozitive = _simulareChkroot([r.strip() for r in txt.splitlines()], t)
 	elif subdosar:
 		kernel, radacina = campCmdline(cmdline, "kernel"), campCmdline(cmdline, "root")
 		randuri = [r.strip() for r in txt.splitlines()]
@@ -2208,7 +2478,7 @@ _ANALIZA_FARA_ROST = re.compile(
 	r"Delete rootfs|Creating directory|"
 	r"Searching image files|Found mounted |Found /proc/mtd|Device:|Using (kernel|rootfs) mtd device|Read /proc/cmdline|"
 	r"Kexec mode|Chkroot mode|Current (rootfs|kernel|root sub dir) is:|Syncing filesystem|daemonize|Successfully|Checking E2|"
-	r"E2 is stopped|Boxname detect|Flashing multiboot partition|Flashing without rootSubDir|Using user defined slot)", re.I)
+	r"E2 is stopped|Boxname detect|Flashing multiboot partition|Flashing without rootSubDir|Using user defined slot|Using user defined current slot code|Detected slot number|Current multiboot partition|Force E2 stop)", re.I)
 
 
 def textNerecunoscut():
@@ -2317,7 +2587,7 @@ def skinActualizare(latime, inaltime):
 
 	def y(v):
 		return int(round(v * inaltime / 1080.0))
-	valori = {"fl": x(1500), "fh": y(820), "m": x(30), "cl": x(1440), "dy": y(20), "dh": y(140), "ly": y(170),
+	valori = {"fl": x(1800), "fh": y(820), "m": x(30), "cl": x(1740), "dy": y(20), "dh": y(140), "ly": y(170),
 		"lh": y(560), "f": y(28), "ih": y(56), "fc": y(20), "by": y(755), "bl": x(360), "bh": y(50), "bf": y(26),
 		"b2": x(410), "b3": x(790)}
 	return """
@@ -2368,7 +2638,7 @@ class HdsSoftwareUpdate(Screen):
 		self._culoriRand = _culoriLista()
 		self.onClose.append(self._laInchidere)
 
-		self["detaliu"] = Label(_("Se caută software de receptor pe stick și pe disc…"))
+		self["detaliu"] = ScrollLabel(_("Se caută software de receptor pe stick și pe disc…"))
 		from enigma import eListboxPythonMultiContent
 		self["lista"] = MenuList([], content=eListboxPythonMultiContent)
 		self["iesire"] = ScrollLabel("")
@@ -2387,6 +2657,8 @@ class HdsSoftwareUpdate(Screen):
 				"yellow": self._galben,
 				"up": self._sus,
 				"down": self._jos,
+				"left": lambda: self["detaliu"].pageUp(),
+				"right": lambda: self["detaliu"].pageDown(),
 			}, -2)
 
 		self.onLayoutFinish.append(self._pregatesteLista)
@@ -2405,9 +2677,9 @@ class HdsSoftwareUpdate(Screen):
 			p = 100
 		scara = getDesktop(0).size().width() / 1920.0
 		f = scara * p / 100.0
-		self._inaltimeRand = int(123 * f)     # 5 cartele incap in lista de 616 px a temei, fara bara de derulare
-		lista.l.setFont(0, gFont(skin.fontHds("Regular"), int(34 * f)))
-		lista.l.setFont(1, gFont(skin.fontHds("Regular"), int(25 * f)))
+		self._inaltimeRand = int(88 * f)
+		lista.l.setFont(0, gFont(skin.fontHds("Regular"), int(28 * f)))
+		lista.l.setFont(1, gFont(skin.fontHds("Regular"), int(23 * f)))
 		lista.l.setFont(2, gFont(skin.fontHds("Bold"), int(27 * f)))
 		lista.l.setItemHeight(self._inaltimeRand)
 		self._scaraRand = f
@@ -2437,14 +2709,19 @@ class HdsSoftwareUpdate(Screen):
 		"""Sus in lista, tot textul pentru randul ales, pe mai multe randuri, ca sa nu se taie: pe cartela nu incape."""
 		r = self._reparareSelectata()
 		c = self._candidatSelectat()
+		text = ""
 		if r is not None:
-			self["detaliu"].setText(r["text"])
+			text = r["text"]
 		elif c is not None and not pachetRefuzat(c) and faraLoc(c):
-			self["detaliu"].setText(textStickCazut(c))
+			text = textStickCazut(c)
 		elif c is not None and c.get("fel") == FEL_STRAINA:
-			self["detaliu"].setText(textImagineStraina(c))
+			text = textImagineStraina(c)
 		elif self._candidati:
-			self["detaliu"].setText(textGasite(len(self._candidati)))
+			text = textGasite(len(self._candidati))
+		if c is not None and r is None:
+			text = detaliuSelectie(c) + "\n" + text
+		if text:
+			self["detaliu"].setText(text)
 		if self._candidati:
 			repara = r is not None or (c is not None and not pachetRefuzat(c) and bool(c.get("disc_reparat")))
 			self._buton("key_green", _("Repară tipul partiției") if r is not None and r.get("tip") else (
@@ -2589,8 +2866,7 @@ class HdsSoftwareUpdate(Screen):
 				textGasite(len(self._candidati))
 			)
 			self._buton("key_green", _("Verifică software-ul"))
-			if self._reparari:
-				self._detaliuRand()
+			self._detaliuRand()
 		else:
 			self["lista"].setList([self._randReparare(r) for r in self._reparari] +
 				[self._randSimplu(_("Nu am găsit software de receptor pe stick sau pe disc.")), cauta_din_nou])
@@ -3063,7 +3339,14 @@ class HdsSoftwareUpdate(Screen):
 			return
 		cmdline = _citesteCmdline()
 		try:
-			tinta = tintaScrierii(cmdline)
+			tinta = tintaAleasa(cmdline, self._alegereIntreg(cale_pachet))
+		except LocNestabilit as eroare:
+			self._arataCorect = False
+			if eroare.intreg:
+				self._intreabaIntreg(eroare, cmdline, cale_pachet)
+			else:
+				self._eroareInapoiLaLista(str(eroare) + " " + _("Nu s-a instalat nimic pe receptor."))
+			return
 		except ValueError as eroare:
 			self._arataCorect = False
 			self._eroareInapoiLaLista(str(eroare))
@@ -3077,7 +3360,14 @@ class HdsSoftwareUpdate(Screen):
 			self._arataCorect = False
 			self._eroareInapoiLaLista(refuz)
 			return
-		argumente = tinta["argumente"]
+		try:
+			# MBW0912A: la locul chkroot nucleul comun se scrie numai cand al pachetului e altul (LOCUL FARA rootsubdir)
+			argumente, self._nucleuScris = argumenteScriere(tinta, cale_pachet)
+		except ValueError as eroare:
+			self._arataCorect = False
+			self._eroareInapoiLaLista(str(eroare))
+			return
+		self._argumenteVerificate = argumente
 		self._cmdlineVerificare = cmdline
 		self._faza = "verificare"
 		self._ocupat = True
@@ -3101,6 +3391,45 @@ class HdsSoftwareUpdate(Screen):
 		self._ecranInainte = citesteEcranul()
 		self._pornestePas(PAS_SIMULARE)
 		self._console.ePopen(comanda, self._verificareGata, ("simulare", self._simulareNr))
+
+	def _alegereIntreg(self, cale_pachet):
+		"""Alegerea expresa „toata partitia” (MBW0912A, LOCUL FARA rootsubdir), numai pentru acest pachet: (cmdline, pachet)
+		sau None."""
+		a = getattr(self, "_intregAles", None)
+		try:
+			return a if a and a[1] == os.path.realpath(cale_pachet) else None
+		except (OSError, ValueError):
+			return None
+
+	def _intreabaIntreg(self, eroare, cmdline, cale_pachet):
+		"""LocNestabilit: instalarea e oprita; omul poate alege expres toata partitia (Nu implicit). Pe receptor si in pagina
+		web (adaptorul raspunde la aceeasi intrebare)."""
+		def raspuns(da):
+			if da and self._candidatAles is not None and not self._scriereRealaPornita:
+				self._intregAles = (cmdline, os.path.realpath(cale_pachet))
+				self._porneesteVerificare(cale_pachet)
+			else:
+				self._intregAles = None
+				self._eroareInapoiLaLista(str(eroare) + " " + _("Nu s-a instalat nimic pe receptor."))
+		text = str(eroare) + "\n" + _("Poți instala totuși pe toată partiția sistemelor, dar imaginile din celelalte locuri se "
+			"șterg definitiv. Instalez pe toată partiția?")
+		self._intreaba(raspuns, text, _("Instalarea este oprită"), _("Da, instalează pe toată partiția"), False,
+			RANDURI_CONFIRMARE)
+
+	def _infoLoc(self):
+		"""Ce spune ultima confirmare despre loc (textUltimaConfirmare, `loc`): locul chkroot (si nucleul comun, si locul
+		ales pentru pornirea urmatoare) sau toata partitia aleasa expres; None la celelalte tinte."""
+		cale = (self._candidatAles or {}).get("cale_finala") or ""
+		try:
+			t = tintaAleasa(_citesteCmdline(), self._alegereIntreg(cale))
+		except ValueError:
+			return None
+		if t.get("fel") == "chkroot":
+			return {"fel": "chkroot", "loc": t["loc"], "nucleu": getattr(self, "_nucleuScris", None),
+				"urmator": locUrmatorChkroot(t)}
+		if t.get("fel") == "intreg":
+			return {"fel": "intreg"}
+		return None
 
 	def _oprireSimulare(self, depasita=False):
 		"""EXIT in timpul simularii, sau simularea mai lunga de LIMITA_SIMULARE_S: ofgwrite -n nu scrie nimic, deci se
@@ -3142,7 +3471,8 @@ class HdsSoftwareUpdate(Screen):
 		self._ultimaIesire = iesire or _("(fără nicio ieșire de la ofgwrite)")
 		cale = (self._candidatAles or {}).get("cale_finala") or ""
 		cmdline = _citesteCmdline()
-		self._arataCorect = retval == 0 and _simulareAratacorect(self._ultimaIesire, cmdline) and \
+		self._arataCorect = retval == 0 and \
+			_simulareAratacorect(self._ultimaIesire, cmdline, alegere=self._alegereIntreg(cale)) and \
 			getattr(self, "_cmdlineVerificare", cmdline) == cmdline and \
 			_ofgwriteAGasitPachetul(self._ultimaIesire, cale)
 		self._pornireVerificata = (cmdline, os.path.realpath(cale)) if self._arataCorect else None
@@ -3167,7 +3497,8 @@ class HdsSoftwareUpdate(Screen):
 		except Exception:
 			pass
 		self._intreaba(self._dupaConfirmareFlashReal,
-			textUltimaConfirmare(self._candidatAles, inregistrare, self._textRecuperare(), subdosarRadacina(), discUsbTinta()),
+			textUltimaConfirmare(self._candidatAles, inregistrare, self._textRecuperare(), subdosarRadacina(), discUsbTinta(),
+				loc=self._infoLoc()),
 			_("Ultima confirmare"), _("Da, instalează acum"), False, RANDURI_CONFIRMARE)
 
 	def _textRecuperare(self):
@@ -3264,13 +3595,20 @@ class HdsSoftwareUpdate(Screen):
 			return refuz
 		cmdline = _citesteCmdline()
 		try:
-			tinta = tintaScrierii(cmdline)
+			tinta = tintaAleasa(cmdline, self._alegereIntreg(cale_pachet))
 		except ValueError as eroare:
 			return str(eroare)
 		refuz = refuzTinta(tinta, cale_pachet)
 		if refuz:
 			return refuz
-		argumente = tinta["argumente"]
+		try:
+			argumente, _nucleu = argumenteScriere(tinta, cale_pachet)
+		except ValueError as eroare:
+			return str(eroare)
+		if tinta.get("fel") in ("chkroot", "intreg") and (argumente != getattr(self, "_argumenteVerificate", None) or
+				not self._arataCorect or getattr(self, "_pornireVerificata", None) != (cmdline, os.path.realpath(cale_pachet))):
+			# MBW0912A: locul chkroot (cu sau fara nucleu) si toata partitia numai exact cum au trecut verificarea
+			return _("Slotul sau pachetul nu mai corespunde verificării. Verifică din nou software-ul înainte de instalare.")
 		vuplus = (HdsPazaModel.citesteReguli() or {}).get("machinebuild") in HdsPazaModel.MODELE_SCRIERE_VUPLUS
 		if vuplus and not _copieCompletaVerificata(self._candidatAles or {}, cale_pachet) and (
 				not _verificaCopieVuplus(getattr(self, "_copieVuplus", None), locLucru(self._candidatAles))):

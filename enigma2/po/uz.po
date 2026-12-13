@@ -77737,7 +77737,6 @@ msgstr ""
 "Yuklovchi paketida shu model uchun tekshirilgan manifest mavjud emas. Model "
 "paketini yangilang."
 
-
 msgid ""
 "<a href=\"/settings-from-backup\">Setările importate</a>: starea lor și "
 "repornirea interfeței."
@@ -87319,3 +87318,415 @@ msgstr "Oddiy sahifalar, yangiliklar, forumlar va saytimiz uchun juda qulay: tez
 #: lib/python/Components/HdsIPAudio.py:42
 msgid "Pachet proprietar, descărcat direct de la autor."
 msgstr "Xususiy paket, to‘g‘ridan-to‘g‘ri muallifdan yuklab olingan."
+#: lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:2130
+msgid ". Cheie introdusă local, nesalvată (Salvează)"
+msgstr ". Mahalliy kiritilgan kalit, saqlanmagan (Saqlash)"
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1658
+msgid "Ai schimbări noi nesalvate. VERDE le salvează; EXIT renunță la ele."
+msgstr "Sizda yangi saqlanmagan o'zgarishlar bor. YASHIL tugma ularni saqlaydi; EXIT bekor qiladi."
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1655 lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:746
+msgid "Cheia și setările sunt salvate pe receptor."
+msgstr "Kalit va sozlamalar qabul qiluvchiga saqlandi."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:2051
+msgid "Cheie introdusă local, nesalvată (Salvează)"
+msgstr "Mahalliy kiritilgan kalit, saqlanmagan (Saqlash)"
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1222
+msgid "Cheie introdusă local, încă nesalvată. VERDE salvează pe receptor; EXIT renunță."
+msgstr "Mahalliy kiritilgan kalit, hali saqlanmagan. YASHIL qabul qiluvchiga saqlaydi; EXIT bekor qiladi."
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1640
+msgid "Se verifică salvarea pe receptor..."
+msgstr "Qabul qiluvchiga saqlash tekshirilmoqda..."
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1655 lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:2119
+msgid "Setările sunt salvate pe receptor."
+msgstr "Sozlamalar qabul qiluvchiga saqlandi."
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:783
+msgid "introdusă local, nesalvată (VERDE salvează)"
+msgstr "mahalliy kiritilgan, saqlanmagan (YASHIL saqlaydi)"
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Semnalul se măsoară acum pe %s. Antena nu s-a mișcat."
+msgstr "Signal hozir %s da o‘lchanmoqda. Antenna harakatlanmadi."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Poziția se leagă de satelit numai cu tunerul în modul avansat (Setări tuner). Poziția din motor se poate memora oricum, din „Memorează aici poziția”."
+msgstr "Pozitsiya faqat tyuner avansat rejimda (tyuner sozlamalari) bilan sun’iy yo‘ldoshga bog‘lanadi. Motor pozitsiyasi esa \"Pozitsiyani shu yerga saqlash\" orqali har qanday saqlanishi mumkin."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "În Setări tuner, %s nu e pe un LNB cu motor (DiSEqC 1.2)."
+msgstr "Tyuner sozlamalarida, %s motorli LNB (DiSEqC 1.2) da emas."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Alege întâi satelitul pe care îl cauți („Măsoară semnalul pe” sau „Mergi la satelit”), apoi mută antena cu pașii până apare semnalul."
+msgstr "Avval qidiryotgan sun’iy yo‘ldoshingizni tanlang (\"Signalni o‘lchash\" yoki \"Sun’iy yo‘ldoshga borish\"), so‘ng antennani qadamlar bilan suring, signal paydo bo‘lmaguncha."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Poziția %(n)d din memoria motorului se înlocuiește cu poziția de acum, iar %(sat)s merge de acum la poziția %(n)d (fără USALS). Continui?"
+msgstr "Motor xotirasidagi %(n)d-pozitsiya joriy pozitsiya bilan almashtiriladi, va %(sat)s endi %(n)d-pozitsiyaga boradi (USALS siz). Davom ettiramiz?"
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Poziția %(n)d e memorată în motor, iar %(sat)s merge de acum la ea."
+msgstr "Motor %(n)d-pozitsiya saqlandi, va %(sat)s endi shu yerga boradi."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Poziția %d a fost memorată în motor, dar Setări tuner nu s-au putut schimba."
+msgstr "Motor %d-pozitsiya saqlandi, lekin tyuner sozlamalari o‘zgartirib bo‘lmadi."
+
+#: lib/python/Screens/HdsDishMotor.py
+msgid "Măsoară semnalul pe (antena nu se mișcă)"
+msgstr "Signalni o‘lchash (antenna harakatlanmaydi)"
+
+#: lib/python/Screens/HdsDishMotor.py
+msgid "Păstrează aici poziția pentru %s..."
+msgstr "Bu pozitsiyani %s uchun saqlab qolish..."
+
+#: lib/python/Screens/HdsDishMotor.py
+msgid "0: poziția 0 a motorului   2: măsoară semnalul pe alt satelit (antena nu se mișcă)"
+msgstr "0: Motor 0-pozitsiyasi   2: Boshqa sun’iy yo‘ldoshda signalni o‘lchash (antenna harakatlanmaydi)"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Măsoară semnalul pe"
+msgstr "Signalni o‘lchash"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Antena nu se mișcă. După poziția 0 sau după pași vezi aici dacă antena a ajuns pe satelitul căutat."
+msgstr "Antena harakatlanmaydi. 0-pozitsiyadan yoki qadamlardan keyin, bu yerda antena qidirilayotgan sun’iy yo‘ldoshga yetganligini ko‘rasiz."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Măsoară semnalul pe acest satelit"
+msgstr "Ushbu sun’iy yo‘ldoshda signalni o‘lchash"
+
+#: lib/python/Screens/PositionerSetup.py
+msgid "Locul tău e locul antenei, același pentru motorul USALS: OK pe primul rând îl schimbă (țara și orașul sau coordonatele). Satelitul se alege cu Galben/Albastru, iar azimutul, elevația și skew-ul se calculează pe loc. Ecranul e doar calculator: antena se mișcă din Rotirea antenei, cu OK pe al doilea rând."
+msgstr "Sizning joylashuvingiz antenna joylashuvi, bu USALS motori uchun ham shunday: OK birinchi qatorda uni o‘zgartiradi (mamlakat va shahar yoki koordinatalar). Sun’iy yo‘ldosh Sariq/Kok tugmalari bilan tanlanadi, azimut, elevatsiya va skew darhol hisoblanadi. Ekran faqat kalkulyator: antenna antennani aylantirish menyusidan, OK ikkinchi qatorda harakatlanadi."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "În Setări tuner, motorul e pus pe „Toți sateliții” (USALS). Ca poziția să fie a lui %s, pune satelitul pe un LNB al lui, cu DiSEqC 1.2; poziția din motor se poate memora oricum, din „Memorează aici poziția”."
+msgstr "Tyuner sozlamalarida motor \"barcha sun'iy yo'ldoshlar\" (USALS) rejimiga o'rnatilgan. %s pozitsiyasi bo'lishi uchun, satelitni uning LNBlaridan biriga, DiSEqC 1.2 bilan qo'ying; motor pozitsiyasini ham \"pozitsiyani shu yerga saqlash\" orqali saqlashingiz mumkin."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit din cauza unei erori în receptor."
+msgstr "Avtomatik aniq sozlash resiverdagi xatolik tufayli to‘xtadi."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin, spre vest %(n)d/%(max)d: %(v)s (cel mai bun %(b)s). OK oprește."
+msgstr "Aniq sozlash, g‘arbga %(n)d/%(max)d: %(v)s (eng yaxshisi %(b)s). OK to‘xtatadi."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin, spre est %(n)d/%(max)d: %(v)s (cel mai bun %(b)s). OK oprește."
+msgstr "Aniq sozlash, sharqqa %(n)d/%(max)d: %(v)s (eng yaxshisi %(b)s). OK to‘xtatadi."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin pe %s: măsor semnalul, apoi caut cu pași mici spre vest și spre est (1-5 minute). OK oprește."
+msgstr "%s bo‘yicha aniq sozlash: signalni o‘lchayapman, keyin g‘arb va sharqqa kichik qadamlar bilan qidiraman (1-5 daqiqa). OK to‘xtatadi."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Pe %s nu e semnal stabil. Adu întâi antena pe satelit (Mergi la satelit sau pași), apoi pornește din nou reglajul fin."
+msgstr "%s da barqaror signal yo‘q. Avval antennani sun’iy yo‘ldoshga yo‘naltir (Sun’iy yo‘ldoshga borish yoki qadamlar), keyin aniq sozlashni qaytadan boshla."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Tunerul nu dă calitatea semnalului, deci reglajul fin automat nu are după ce se ghida."
+msgstr "Tyuner signal sifatini ko‘rsatmayapti, shuning uchun avtomatik aniq sozlashni amalga oshirib bo‘lmaydi."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Semnalul nu s-a mai putut citi; am dus antena înapoi la pornire și am oprit reglajul fin."
+msgstr "Signalni o‘qib bo‘lmadi; antennani boshlang‘ich nuqtaga qaytardim va aniq sozlashni to‘xtatdim."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Semnalul s-a pierdut în timpul căutării; am dus antena înapoi la pornire."
+msgstr "Qidiruv paytida signal yo‘qoldi; antennani boshlang‘ich nuqtaga qaytardim."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: duc antena pe locul cel mai bun."
+msgstr "Aniq sozlash: antennani eng yaxshi nuqtaga olib boryapman."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: duc antena înapoi la pornire."
+msgstr "Aniq sozlash: antennani boshlang‘ich nuqtaga qaytaryapman."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: nu am găsit un loc mai bun; antena e din nou la pornire (%s)."
+msgstr "Aniq sozlash: yaxshiroq nuqta topilmadi; antenna yana boshlang‘ich nuqtada (%s)."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: antena s-a întors la pornire, dar semnalul e mai slab (%(acum)s, înainte %(inainte)s). Folosește Mergi la satelit."
+msgstr "Aniq sozlash: antenna boshlang‘ich nuqtaga qaytdi, lekin signal kuchsizroq (%(acum)s, avval %(inainte)s). Sun’iy yo‘ldoshga borish funksiyasidan foydalan."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin gata: antena era deja pe locul cel mai bun (%s)."
+msgstr "Aniq sozlash tugadi: antenna allaqachon eng yaxshi nuqtada edi (%s)."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin gata: de la %(inainte)s la %(acum)s."
+msgstr "Aniq sozlash tugadi: %(inainte)s dan %(acum)s gacha."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Rămâne așa până schimbi satelitul."
+msgstr "Sun’iy yo‘ldoshni o‘zgartirmaguningcha shunday qoladi."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "La ieșire receptorul trimite din nou comanda motorului; ca să rămână, memorează poziția (Galben)."
+msgstr "Chiqishda resiver motorga yana buyruq yuboradi; saqlab qolish uchun pozitsiyani saqlash (Sariq) tugmasini bos."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Ca să rămână și după: Galben, Memorează aici poziția, numărul %d."
+msgstr "Keyinchalik ham saqlanib qolishi uchun: Sariq, Pozitsiyani shu yerga saqlash, %d-raqam."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Ca să rămână și după: Galben, Păstrează aici poziția."
+msgstr "Keyinchalik ham saqlanib qolishi uchun: Sariq, Bu pozitsiyani saqlab qolish."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit."
+msgstr "Avtomatik aniq sozlash to‘xtadi."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Tunerul nu a putut fi pregătit după un pas, deci reglajul fin s-a oprit."
+msgstr "Bir qadamdan keyin tyunerni tayyorlab bo‘lmadi, shuning uchun aniq sozlash to‘xtadi."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit; antena e la pornire."
+msgstr "Avtomatik aniq sozlash to‘xtadi; antenna boshlang‘ich nuqtada."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit; antena e mutată spre est față de pornire (pași: %d)."
+msgstr "Avtomatik aniq sozlash to‘xtadi; antenna boshlang‘ich nuqtaga nisbatan sharqqa surilgan (qadamlar: %d)."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit; antena e mutată spre vest față de pornire (pași: %d)."
+msgstr "Avtomatik aniq sozlash to‘xtadi; antenna boshlang‘ich nuqtaga nisbatan g‘arbga surilgan (qadamlar: %d)."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Reglaj fin automat"
+msgstr "Avtomatik aniq sozlash"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Receptorul caută singur, cu pași mici spre vest și spre est, locul cu semnalul cel mai bun pe satelitul măsurat și oprește antena acolo. Durează 1-5 minute; orice comandă îl oprește."
+msgstr "Resiver o‘lchanayotgan sun’iy yo‘ldoshda eng yaxshi signal nuqtasini g‘arb va sharqqa kichik qadamlar bilan o‘zi qidiradi va antennani o‘sha yerda to‘xtatadi. Bu 1-5 daqiqa davom etadi; har qanday buyruq uni to‘xtatadi."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Oprește reglajul fin"
+msgstr "Aniq sozlashni to‘xtatish"
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin gata: tunerul arată %s în toată zona cu semnal, deci am dus antena în mijlocul ei."
+msgstr "Aniq sozlash tugadi: tyuner butun signal hududida %s ko‘rsatmoqda, shuning uchun antennani uning o‘rtasiga olib keldim."
+
+#: lib/python/Screens/HdsDishMotor.py
+msgid "0: poziția 0 a motorului   2: semnalul pe alt satelit   5: reglaj fin automat"
+msgstr "0: Motor 0-pozitsiyasi   2: Boshqa sun’iy yo‘ldoshda signal   5: Avtomatik aniq sozlash"
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: tunerul arată %s în toată zona căutată, deci nu se vede unde e mijlocul ei; antena e din nou la pornire."
+msgstr "Inzoiy sozlash: tuner %s ni qidirilgan to‘liq zonada ko‘rsatadi, shuning uchun uning o‘rtasi ko‘rinmaydi; antenna yana boshlang‘ich pozitsiyada."
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Adresa de conectare YouTube nu este validă."
+msgstr "YouTube ulanish manzili noto'g'ri."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Cauți aici și pornești filmul pe receptor. Poți conecta contul Google cu un cod."
+msgstr "Bu yerdan qidirasan va videoni qabul qilgichda yoqasan. Google akkauntni kod orqali ulashing mumkin."
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Clientul Google configurat oferă abonamente și playlisturi. Pentru istoricul contului și Vizionez mai târziu folosește conectarea TV."
+msgstr "Sozlangan Google mijoz obunalar va pleylistlarni taqdim etadi. Hisob tarixi va Keyinroq ko'rish uchun TV orqali ulanishdan foydalan."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Cod QR pentru conectarea Google"
+msgstr "Google ulanishi uchun QR kod"
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Conectarea TV folosește serviciul YouTube. Dacă acesta se schimbă, cere un cod nou."
+msgstr "TV orqali ulanish YouTube xizmatidan foydalanadi. Agar u o'zgarsa, yangi kod so'ra."
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Conectarea YouTube nu răspunde acum. Încearcă din nou."
+msgstr "YouTube ulanishi hozir javob bermayapti. Qaytadan urinib ko'r."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Deconectează contul nativ"
+msgstr "Asosiy hisobni uzish"
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Lista contului YouTube nu a putut fi citită. Încearcă din nou sau reconectează contul."
+msgstr "YouTube hisob ro'yxatini o'qib bo'lmadi. Qaytadan urinib ko'r yoki hisobni qayta ula."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py lib/python/Screens/HdsYouTube.py
+msgid "Vizionez mai târziu"
+msgstr "Keyinroq ko'rish"
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "YouTube a refuzat conectarea. Cere un cod nou."
+msgstr "YouTube ulanishni rad etdi. Yangi kod so'ra."
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "YouTube a schimbat conectarea cu cod. Încearcă din nou mai târziu."
+msgstr "YouTube kodli ulanishni o'zgartirdi. Keyinroq qaytadan urinib ko'r."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "YouTube pe ecranul HD Satelit: recomandate, căutare, în direct și cont Google cu un cod."
+msgstr "HD Satelit ekranida YouTube: tavsiya etilganlar, qidiruv, jonli efir va kod orqali Google akkaunt."
+
+#: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py lib/python/Plugins/Extensions/HdsWebControl/betatester_web.py
+msgid "Contul meu"
+msgstr "Hisobim"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Conectează contul Google"
+msgstr "Google hisobini ulash"
+
+#: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Playlisturile mele"
+msgstr "Pleylistlarim"
+
+#: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Pe telefon deschide google.com/device și scrie codul afișat."
+msgstr "Telefoningizda google.com/device sahifasini oching va ko'rsatilgan kodni kiriting."
+
+#: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Alege contul Google și confirmă. Abonamentele apar automat pe receptor."
+msgstr "Google hisobini tanlang va tasdiqlang. Obunalar qabul qiluvchida avtomatik ravishda paydo bo'ladi."
+#: lib/python/Components/HdsBetaTester.py
+msgid "Receptoarele, mesajele și asistențele tale din contul de pe site."
+msgstr "Saytdagi hisobingdagi resiverlar, xabarlar va yordam seanslari."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Receptorul nu e legat de un cont de pe hdsatelit.com. Intră în contul tău pe site, deschide pagina Beta tester și apasă „E al meu” la receptorul tău, sau scrie acolo identificatorul de pe ecranul Beta tester."
+msgstr "Resiver hdsatelit.com hisobiga bogʻlanmagan. Saytda hisobingga kir, Beta-testchi sahifasini och va resivering yonida \"Bu meniki\" tugmasini bos yoki Beta-testchi ekranidagi identifikatorni u yerga yoz."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Serverul nu are încă această pagină. Mai încearcă peste câteva zile."
+msgstr "Serverda hali bu sahifa yoʻq. Bir necha kundan keyin qayta urinib koʻr."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Nu ai trimis încă niciun mesaj echipei de pe receptor (Beta tester > Trimite un mesaj)."
+msgstr "Resiverdan jamoaga hali xabar yubormading (Beta-testchi > Xabar yuborish)."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Nu ai cerut încă asistență (Meniu > Setări > Asistență la distanță)."
+msgstr "Hali yordam soʻramading (Menyu > Sozlamalar > Masofaviy yordam)."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Problemă"
+msgstr "Muammo"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "încheiată"
+msgstr "yakunlangan"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "neînceput"
+msgstr "boshlanmagan"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Contul „%s” de pe hdsatelit.com"
+msgstr "hdsatelit.com saytidagi \"%s\" hisobi"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Contul tău de pe hdsatelit.com"
+msgstr "hdsatelit.com saytidagi hisobing"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Contul nu are încă niciun receptor."
+msgstr "Hisobda hali hech qanday resiver yoʻq."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "acesta"
+msgstr "ushbu"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Imaginea %s"
+msgstr "Imidj %s"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "văzut ultima dată: %s"
+msgstr "oxirgi marta koʻrilgan: %s"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Identificatorul începe cu %s"
+msgstr "Identifikator %s bilan boshlanadi"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "ieșit din program"
+msgstr "dasturdan chiqqan"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Intră în contul tău de îndată ce receptorul își face profilul."
+msgstr "Resiver oʻz profilini yaratishi bilan hisobingga kir."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Răspunsul echipei"
+msgstr "Jamoa javobi"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Durată: %s"
+msgstr "Davomiyligi: %s"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Verificări și acțiuni făcute de echipă pe receptorul tău: %d"
+msgstr "Jamoa tomonidan resiveringda bajarilgan tekshiruv va harakatlar: %d"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Ce ți-am scris pe ecran"
+msgstr "Ekraningda yozganlarimiz"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Ai răspuns: %s"
+msgstr "Sening javobing: %s"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Receptoarele mele"
+msgstr "Mening resiverlarim"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Mesajele mele și răspunsurile echipei"
+msgstr "Mening xabarlarim va jamoa javoblari"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Cererile mele de asistență la distanță"
+msgstr "Masofaviy yordam soʻrovlarim"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/betatester_web.py
+msgid "Reîncarcă contul"
+msgstr "Hisobni qayta yuklash"
+
+#: lib/python/Screens/HdsBetaTester.py
+msgid "OK deschide, Roșu înapoi. Cele mai noi sunt sus."
+msgstr "OK ochadi, Qizil ortga. Eng yangilari yuqorida."
+
+#: lib/python/Screens/HdsBetaTester.py
+msgid "Se cer datele contului de la server."
+msgstr "Serverdan hisob maʼlumotlari soʻralmoqda."
+
+#: lib/python/Screens/HdsBetaTester.py
+#, python-format
+msgid "Receptoarele mele (%d)"
+msgstr "Mening resiverlarim (%d)"
+
+#: lib/python/Screens/HdsBetaTester.py
+#, python-format
+msgid "Mesajele mele și răspunsurile echipei (%d)"
+msgstr "Mening xabarlarim va jamoa javoblari (%d)"
+
+#: lib/python/Screens/HdsBetaTester.py
+#, python-format
+msgid "Cererile mele de asistență la distanță (%d)"
+msgstr "Masofaviy yordam soʻrovlarim (%d)"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Receptorul nu e legat de un cont. Intră în contul tău pe hdsatelit.com, la Beta tester, și apasă „E al meu” lângă acest receptor."
+msgstr "Resiver hisobga bog'lanmagan. hdsatelit.com saytidagi hisobingga kir, Beta tester bo'limida ushbu resiver yonidagi \"Meniki\" tugmasini bos."

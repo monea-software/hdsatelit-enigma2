@@ -55,6 +55,16 @@ CEASURILE BAZEI (Pornire):
 
 Partea de sus e curata: enigma (eTimer, iPlayableService, iServiceInformation, config) se importa tarziu, deci
 modulul se probeaza pe PC (test_culegere_canale.py).
+
+Cu baza si sistemul de fisiere standard, Pornire instaleaza adaptorul local
+LucruProces: citirea, migrarea, unirea, confirmarile, bugetul si scrierea merg
+intr-un executabil Python separat, cu prioritate joasa. Captura si aplicarea
+folosesc felii de 2 ms si cel mult 16 mesaje pe tic; cozile sunt marginite.
+O versiune schimbata in timpul capturii o reia; un rand schimbat ulterior
+ramane local, iar unirea conflictuala se reia fara marcarea antetului.
+Publicarea atomica cere acordul generatiei GUI. Copia si oprirea dreneaza
+notele vii; o eroare nu le marcheaza drept scrise. Executantii injectati isi
+pastreaza contractul initial descris mai sus.
 """
 
 from __future__ import absolute_import
@@ -63,6 +73,7 @@ import errno
 import os
 import re
 import time
+import copy
 
 try:
 	from Components.HdsListeText import text_lista
@@ -238,6 +249,8 @@ def valori_hbbtv(info, c):
 	if H is None:
 		return {}
 	try:
+		if not H.hbbtv_pornit():
+			return {}  # HbbTV oprit sau modul sigur: AIT-ul nu se citeste, nu se scrie nimic despre el in baza
 		return H.grupe_baza(H.din_info(info, c))
 	except Exception as e:
 		_jurnal("HbbTV: %s" % e)
@@ -548,16 +561,533 @@ class RezerveLamedb(object):
 
 
 def versiune_imagine():
-	"""Versiunea care ruleaza („0.1.5”) din jurnalul versiunilor, sau "" daca nu se stie."""
+	"""Versiunea din antetul mic al imaginii, fara incarcarea jurnalului."""
 	try:
 		try:
 			from Components import HdsJurnalVersiuni as J
 		except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
 			import HdsJurnalVersiuni as J
-		v = J.versiunea_care_ruleaza()
+		return J.versiune_din_build(J.build_curent())
 	except Exception:
 		return ""
-	return v.get("versiune", "") if isinstance(v, dict) else ""
+
+
+def _proces():
+	try:
+		from Components import HdsCulegereProces
+	except ImportError:
+		import HdsCulegereProces
+	return HdsCulegereProces
+
+
+class _BazaProces(B.BazaCanale):
+	"""Adaptorul unei instante existente; identitatea bazei si cititorii ei raman.
+
+	Numai drumurile de lucru integral sunt inlocuite. Operatiile pe un canal
+	continua pe GUI. Nu se schimba clasa globala sau implementarea bazei.
+	"""
+	def preincarca(self):
+		return self._culegereProces.citeste()
+
+	def incarca(self):
+		if not self._culegereProces.citit:
+			self._culegereProces.citeste()
+		return self._stare
+
+	def _asigura(self):
+		self.incarca()
+
+	def salveaza(self, motiv=B.PRAG, sincron=False):
+		p = self._culegereProces
+		if sincron:
+			return p.goleste(motiv)
+		return p.scrie(motiv)
+
+	def pregateste_index(self):
+		# Cititorul nu porneste o a doua parsare Python in paralel cu procesul.
+		self.incarca()
+		while not self._culegereProces.citit:
+			if self._culegereProces.ultima_eroare:
+				raise RuntimeError(self._culegereProces.ultima_eroare)
+			yield
+
+	def reincearca(self, acum=None):
+		if self._stare == B.NUMAI_CITIRE and self._motiv in (B.NECITIT, B.DOSAR_LIPSA):
+			acum = self._ceas() if acum is None else acum
+			if self._reincercari < B.REINCERCARI_MAX and acum - self._ultima_incercare >= B.REINCERCARE_S:
+				self._reincercari += 1
+				self._ultima_incercare = acum
+				return self._culegereProces.citeste()
+		return False
+
+	def la_oprire(self, asteapta_s=ASTEPTARE_OPRIRE_S):
+		return self._culegereProces.inchide(asteapta_s)
+
+	def opreste_scrierile(self):
+		self._stare, self._motiv = B.OPRIT, None
+		self._culegereProces.opreste()
+
+	def _sterge(self, harta, k):
+		nou = False
+		if not self._culegereProces.citit and harta is self._c:
+			nou = k not in self._culegereProces.uitate
+			self._culegereProces.uitate.add(k)
+		return B.BazaCanale._sterge(self, harta, k) or nou
+
+	def uita(self, ref_sau_cheie=None):
+		if ref_sau_cheie is None:
+			p = self._culegereProces
+			p.opreste()
+			p.oprit = False
+			if not p.citit:
+				self._incarcat = True
+				p.citit = True
+				self._stare, self._motiv = B.SCRIE, None
+				self._schimba()
+		return B.BazaCanale.uita(self, ref_sau_cheie)
+
+
+class LucruProces(object):
+	"""Captura si aplicare in felii; numai procesul face lucrul pe intreaga baza."""
+	FELIE_S = 0.002
+	MESAJE_TIC = 16
+	PAUZA_MS = 1
+	TERMEN_S = 600.0
+
+	def __init__(self, b, fabrica, dosar):
+		self.b, self.dosar = b, dosar
+		self.citit = b._incarcat
+		self.citire_anterioara = b._incarcare_index
+		if self.citire_anterioara is not None:
+			# Un generator vechi, deja suspendat, nu mai publica peste notele vii.
+			b._incarcat = True
+		self.ceas = fabrica()
+		self.ceas.callback.append(self.tic)
+		self.g = 0
+		self.lucru = None
+		self.retras = None
+		self.asteptate = {}
+		self.uitate = set()
+		self.oprit = False
+		self.inchidere = False
+		self.ultima_eroare = None
+		self.pid = None
+		self.masuratori = {}
+		self.max_callback_ms = 0.0
+		self.max_snapshot = 0
+		self._cron = getattr(time, "perf_counter", time.time)
+
+	def citeste(self):
+		if self.oprit or self.citit and self.b._stare != B.NUMAI_CITIRE:
+			return False
+		if self.lucru is not None and self.lucru["op"] == "citeste":
+			return True
+		self.asteptate["citeste"] = {}
+		self._continua()
+		return True
+
+	def scrie(self, motiv):
+		b = self.b
+		if self.oprit or motiv not in B.MOTIVE or b._stare == B.OPRIT:
+			return False
+		if not self.citit:
+			self.citeste()
+		elif not b._poate_scrie(motiv) or not b.murdar() or b._uitare_prea_deasa(motiv):
+			return False
+		elif motiv == B.PRAG and b._ceas() - b._ultima_scriere < b.prag_s():
+			return False
+		elif motiv == B.PRAG and b._contor._zi == B._zi(b._ceas()) and b._contor._octeti + b._octeti > B.BUGET_ZI:
+			return False
+		vechi = self.asteptate.get("scrie", {}).get("motiv")
+		self.asteptate["scrie"] = {"motiv": vechi if vechi is not None and motiv == B.PRAG else motiv}
+		self._continua()
+		return True
+
+	def pregateste(self, op, argumente=None):
+		if not self.oprit:
+			self.asteptate[op] = argumente or {}
+			self._continua()
+
+	def _continua(self):
+		if self.oprit or self.lucru is not None or not self.asteptate:
+			return
+		if self.retras is not None:
+			if self.retras.fir.is_alive():
+				self.ceas.start(self.PAUZA_MS, True)
+				return
+			self.retras = None
+		if self.b._fir is not None and self.b._fir.is_alive():
+			self.ceas.start(self.PAUZA_MS, True)
+			return
+		op = next((x for x in ("citeste", "scrie", "migreaza", "uneste") if x in self.asteptate), None)
+		if self.inchidere and op in ("migreaza", "uneste"):
+			self.asteptate.pop(op)
+			self._continua()
+			return
+		if self.citire_anterioara is not None and not self.citire_anterioara[0].is_set():
+			self.ceas.start(self.PAUZA_MS, True)
+			return
+		if op != "citeste" and not self.citit:
+			self.citeste()
+			return
+		arg = self.asteptate.pop(op)
+		b, H = self.b, _proces()
+		if op == "scrie" and not b.murdar():
+			self._continua()
+			return
+		if op == "scrie" and not b._poate_scrie(arg["motiv"]):
+			self.ultima_eroare = "baza nu permite scrierea"
+			return
+		self.g += 1
+		self.ultima_eroare = None
+		r = {"v": H.PROTOCOL, "g": self.g, "op": op, "cale": os.path.abspath(b.cale), "acum": b._ceas(),
+			"contor": b._contor.cale, "versiune": b.versiune, "scrisa": b.versiune_scrisa, "imagine": b._imagine,
+			"contor_mem": [b._contor._zi, b._contor._scrieri, b._contor._octeti],
+			"viu": b._viu_bun, "ultima": b._ultima_scriere, "reusita": b._ultima_scriere_reusita}
+		r.update((k, v) for k, v in arg.items() if k != "raspuns")
+		l = {"op": op, "arg": arg, "g": self.g, "v": b.versiune, "transport": H.Transport(r), "de_la": self._cron(),
+			"snap": {"c": {}, "t": {}, "a": []}, "conf": {}, "sg": {}, "date": {"c": {}, "t": {}, "a": []},
+			"asamblare": H.Asamblare(), "captura": None, "de_trimis": None, "meta": None, "inceput": False,
+			"aplicare": None, "conflicte": False, "publicat": False}
+		self.lucru = l
+		l["opace_vii"] = b._altele
+		if op != "citeste":
+			l["captura"] = self._captura(l)
+		self.ceas.start(self.PAUZA_MS, True)
+
+	def _captura(self, l):
+		b, H = self.b, _proces()
+		yield ["antet", copy.deepcopy(b._antet)]
+		for fel, harta in (("t", b._t), ("c", b._c)):
+			for k, text in harta.items():
+				l["snap"][fel][k] = text
+				for m in H.parti(fel, k, text):
+					yield m
+		for i, text in enumerate(b._altele):
+			l["snap"]["a"].append(text)
+			for m in H.parti("a", str(i), text):
+				yield m
+		for fel, harta in (("conf", b._confirmat), ("sg", b._sg)):
+			for k, valoare in harta.items():
+				v = copy.deepcopy(valoare)
+				l[fel][k] = v
+				yield [fel, k, v]
+		if b.versiune != l["v"]:
+			raise RuntimeError("baza schimbata in timpul capturii")
+		yield ["sfarsit"]
+
+	def _reia(self):
+		l = self.lucru
+		self.asteptate.setdefault(l["op"], l["arg"])
+		l["transport"].anuleaza()
+		self.retras = l["transport"]
+		self.lucru = None
+		self._continua()
+
+	def _verifica_meta(self, l, m):
+		if m.get("g") != l["g"] or m.get("stare") not in (B.SCRIE, B.NUMAI_CITIRE, B.AMANAT, B.OPRIT) or not isinstance(m.get("antet"), dict) or type(m.get("viu")) is not bool or not isinstance(m.get("rez"), dict):
+			raise ValueError("schema rezultatului")
+		for camp in ("versiune", "scrisa", "rele", "v_fisier", "c", "t", "a"):
+			if type(m.get(camp)) is not int or m[camp] < 0:
+				raise ValueError("numar invalid")
+		if m.get("motiv") is not None and (not isinstance(m["motiv"], str) or len(m["motiv"]) > 128):
+			raise ValueError("motiv invalid")
+		if any(type(m.get(k)) not in (int, float) or not 0 <= m[k] <= self.TERMEN_S * 2000 for k in ("cpu_ms", "wall_ms")):
+			raise ValueError("masuratori invalide")
+		if any(m[x] != len(l["date"][x]) for x in ("c", "t", "a")) or l["asamblare"].cheie is not None:
+			raise ValueError("rezultat incomplet")
+
+	def _primeste(self, l, m):
+		if self.oprit or self.lucru is not l or self.g != l["g"]:
+			raise ValueError("rezultat al unei generatii incheiate")
+		if isinstance(m, list):
+			if not l["inceput"] or l["meta"] is not None:
+				raise ValueError("ordine rezultat")
+			rand = l["asamblare"].primeste(m)
+			if rand is not None:
+				fel, k, text = rand
+				if fel == "a":
+					if k != str(len(l["date"]["a"])):
+						raise ValueError("ordine randuri opace")
+					l["date"]["a"].append(text)
+				else:
+					if k in l["date"][fel]:
+						raise ValueError("cheie duplicata")
+					potrivire = B._RE_CHEIE_RAND.match(text)
+					if potrivire is not None:
+						if potrivire.group(1) != ("k" if fel == "c" else "tp") or potrivire.group(2) != k:
+							raise ValueError("cheia randului nu corespunde")
+					else:
+						o = B._loads(text) if len(text) <= B.RAND_CITIT else None
+						if not isinstance(o, dict) or o.get("k" if fel == "c" else "tp") != k:
+							raise ValueError("schema randului rezultat")
+					l["date"][fel][k] = text
+			return
+		if not isinstance(m, dict) or type(m.get("g")) is not int or m["g"] != l["g"]:
+			raise ValueError("generatie sau schema invalida")
+		fel = m.get("fel")
+		if fel == "inceput" and not l["inceput"] and m.get("v") == _proces().PROTOCOL and type(m.get("pid")) is int:
+			l["inceput"] = True
+			self.pid = m["pid"]
+		elif fel == "pregatit" and l["inceput"] and l["meta"] is None:
+			self._verifica_meta(l, m)
+			self.masuratori[l["op"]] = {k: m[k] for k in ("cpu_ms", "wall_ms", "nice")}
+			l["meta"] = m
+			l["aplicare"] = self._aplica(l)
+		elif fel == "scris" and l["publicat"] and type(m.get("ok")) is bool and m.get("versiune") == l["v"]:
+			if type(m.get("versiune")) is not int or type(m.get("acum")) not in (int, float) or m["acum"] != l["transport"].cerere["acum"] or type(m.get("octeti")) is not int or not 0 <= m["octeti"] <= _proces().MAX_TOTAL:
+				raise ValueError("schema scrierii")
+			if not m["ok"]:
+				raise IOError("scrierea separata a esuat: %s" % str(m.get("eroare", ""))[:512])
+			b = self.b
+			contor = m.get("contor_mem")
+			if not isinstance(contor, list) or len(contor) != 3 or not isinstance(contor[0], str) or any(type(x) is not int or x < 0 for x in contor[1:]):
+				raise ValueError("schema contorului")
+			b._contor._zi, b._contor._scrieri, b._contor._octeti = contor
+			b.versiune_scrisa = l["versiune_salvata"]
+			b._ultima_scriere = b._ultima_scriere_reusita = m["acum"]
+			b._viu_bun, b._erori = True, 0
+			self._gata(l)
+		elif fel == "amanat" and l["op"] == "scrie" and not l["inceput"]:
+			l["amanat"] = True
+			self._gata(l)
+		elif fel == "schimbat" and not l["inceput"]:
+			self._reia()
+		else:
+			raise ValueError("raspuns neasteptat")
+
+	def _aplica(self, l):
+		b, op, date = self.b, l["op"], l["date"]
+		for fel, harta in (("t", b._t), ("c", b._c)):
+			inainte = l["snap"][fel]
+			for k, text in date[fel].items():
+				vechi = harta.get(k)
+				if op == "citeste":
+					if fel == "c" and k in self.uitate:
+						yield None
+						continue
+					if vechi is not None:
+						local, strain = B._loads(vechi), B._loads(text)
+						if isinstance(local, dict) and isinstance(strain, dict):
+							rec, _schimbat = b._uneste_rec(local, strain, b._ceas(), tp=fel == "t")
+							text = B.rand_tp(rec) if fel == "t" else B.rand_canal(rec)
+						else:
+							text = vechi
+				elif vechi != inainte.get(k):
+					l["conflicte"] = True
+					yield None
+					continue
+				if text != vechi:
+					b._seteaza(harta, k, text)
+				yield None
+			if op != "citeste":
+				for k, text in inainte.items():
+					if k not in date[fel]:
+						if harta.get(k) == text:
+							b._sterge(harta, k)
+						else:
+							l["conflicte"] = True
+					yield None
+		# Listele opace nu se modifica in culegerea unui canal. Identitatea listei
+		# este verificata separat; socoteala ei are si ea puncte de cedare.
+		vechi_opace = b._altele
+		if op == "citeste" or b._altele is l.get("opace_vii"):
+			b._altele = date["a"]
+			for text in vechi_opace:
+				b._octeti -= len(text) + 1
+				yield None
+			for text in date["a"]:
+				b._octeti += len(text) + 1
+				yield None
+		if op == "citeste":
+			m = l["meta"]
+			b._incarcat = True
+			self.citit = True
+			b._incarcare_index = None
+			b._stare, b._motiv = m["stare"], m["motiv"]
+			b._viu_bun, b._v_fisier, b._rele_la_citire = m["viu"], m["v_fisier"], m["rele"]
+			b._antet = m["antet"]
+			b.versiune += m["versiune"]
+			b._ultima_scriere = b._ceas()
+			self.uitate.clear()
+		elif op == "scrie":
+			for fel, harta in (("conf", b._confirmat), ("sg", b._sg)):
+				for k, valeur in l[fel].items():
+					if harta.get(k) == valeur and b._c.get(k) == date["c"].get(k):
+						harta.pop(k, None)
+					yield None
+		elif not l["conflicte"]:
+			b._antet = l["meta"]["antet"]
+		stabil = b.versiune == l["v"] and not l["conflicte"]
+		if op == "citeste" or l["meta"]["versiune"] != l["v"]:
+			b._schimba()
+		if op == "citeste" and stabil and l["v"] == 0:
+			b.versiune_scrisa = b.versiune
+		l["versiune_salvata"] = b.versiune if stabil else l["v"]
+
+	def _gata(self, l):
+		l["transport"].anuleaza()
+		self.lucru = None
+		if l["op"] in ("uneste", "migreaza"):
+			if l["conflicte"]:
+				self.asteptate.setdefault(l["op"], l["arg"])
+			else:
+				l["arg"].get("raspuns", lambda x: None)(l["meta"]["rez"])
+		if l["op"] == "scrie" and self.b.murdar() and not l.get("amanat"):
+			self.asteptate.setdefault("scrie", l["arg"])
+		self._continua()
+
+	def tic(self):
+		de_la = self._cron()
+		try:
+			l = self.lucru
+			if self.oprit:
+				return
+			if l is None:
+				self._continua()
+				return
+			if self._cron() - l["de_la"] > self.TERMEN_S:
+				raise RuntimeError("termenul procesului depasit")
+			t = l["transport"]
+			if l["captura"] is not None and t.terminat.is_set():
+				raise RuntimeError(t.eroare or "copil oprit in timpul capturii")
+			for _i in range(self.MESAJE_TIC):
+				if self._cron() - de_la >= self.FELIE_S:
+					break
+				if l["captura"] is not None:
+					if self.b.versiune != l["v"]:
+						self._reia()
+						return
+					if l["de_trimis"] is None:
+						try:
+							l["de_trimis"] = next(l["captura"])
+						except StopIteration:
+							l["captura"] = None
+							continue
+					self.max_snapshot = max(self.max_snapshot, len(repr(l["de_trimis"])))
+					if not t.trimite(l["de_trimis"]):
+						break
+					l["de_trimis"] = None
+				elif l["aplicare"] is not None:
+					try:
+						next(l["aplicare"])
+					except StopIteration:
+						l["aplicare"] = None
+						if l["op"] == "scrie":
+							if not t.trimite(["publica", l["g"]]):
+								raise RuntimeError("coada publicarii ocupata")
+							l["publicat"] = True
+						else:
+							self._gata(l)
+							return
+				else:
+					date = t.primeste()
+					if date is None:
+						if t.terminat.is_set():
+							raise RuntimeError(t.eroare or "copil fara rezultat complet")
+						break
+					self._primeste(l, _proces().desface(date))
+					if self.lucru is not l:
+						return
+		except RuntimeError as e:
+			if self.lucru is not None and self.lucru["captura"] is not None and "dictionary" in str(e):
+				self._reia()
+			else:
+				self._eroare(e)
+		except Exception as e:
+			self._eroare(e)
+		finally:
+			self.max_callback_ms = max(self.max_callback_ms, (self._cron() - de_la) * 1000)
+			if self.lucru is not None and not self.oprit:
+				self.ceas.start(self.PAUZA_MS, True)
+
+	def _eroare(self, e):
+		self.ultima_eroare = str(e)
+		_jurnal("procesul culegerii: %s" % e)
+		l = self.lucru
+		if l is not None:
+			l["transport"].anuleaza()
+			self.lucru = None
+			if l["op"] == "scrie":
+				self.b._eroare(e)
+			elif l["op"] in ("uneste", "migreaza"):
+				l["arg"].get("raspuns", lambda x: None)(None)
+		self.asteptate.clear()
+
+	def goleste(self, motiv=B.COPIE, asteapta_s=ASTEPTARE_OPRIRE_S):
+		if self.oprit:
+			return False
+		termen = self._cron() + asteapta_s
+		self.ultima_eroare = None
+		self.scrie(motiv)
+		if self.lucru is not None and self.lucru["op"] in ("migreaza", "uneste") and self.lucru["meta"] is None:
+			# Pregatirea speculativa nu tine pe loc persistarea notelor vii.
+			self._reia()
+		while self._cron() < termen:
+			l = self.lucru
+			if l is not None:
+				l["transport"].progres.clear()
+			self.tic()
+			if self.ultima_eroare:
+				return False
+			if self.citit and not self.b.murdar() and self.lucru is not None and self.lucru["op"] in ("migreaza", "uneste") and self.lucru["meta"] is None:
+				return True
+			if self.lucru is None:
+				if self.citit and not self.b.murdar():
+					return True
+				if not self.scrie(motiv):
+					return False
+			l = self.lucru
+			if l is not None:
+				t = l["transport"]
+				if l["captura"] is not None and t.intrare.full() or l["captura"] is None and l["aplicare"] is None and t.iesire.empty():
+					t.progres.wait(0.01)
+		return False
+
+	def inchide(self, asteapta_s=ASTEPTARE_OPRIRE_S):
+		self.inchidere = True
+		ok = self.goleste(B.OPRIRE, asteapta_s)
+		self.opreste()
+		self.b._oprire = True
+		return ok
+
+	def opreste(self):
+		self.oprit = True
+		self.g += 1
+		self.ceas.stop()
+		self.asteptate.clear()
+		if self.lucru is not None:
+			self.lucru["transport"].anuleaza(asteapta=True)
+			self.lucru = None
+		if self.retras is not None:
+			self.retras.anuleaza(asteapta=True)
+			self.retras = None
+		if self.b._fir is not None and self.b._fir.is_alive():
+			self.b._fir.join(ASTEPTARE_OPRIRE_S)
+			if self.b._fir.is_alive():
+				raise RuntimeError("lucrul anterior nu s-a oprit")
+
+
+class _PasiProces(object):
+	def __init__(self, p, op, argumente):
+		self.rez, self.gata, self.asteapta = None, False, True
+		def raspuns(rez):
+			self.rez, self.gata = rez, True
+		argumente["raspuns"] = raspuns
+		p.pregateste(op, argumente)
+
+	def pas(self):
+		return not self.gata
+
+
+def _instaleaza_proces(b, fabrica, dosar):
+	# Executantii si sistemele de fisiere injectate de apelanti isi pastreaza contractul.
+	if type(b) is not B.BazaCanale or type(b._fs) is not B.SistemFisiere or type(b._contor) is not B.ContorZi or b._porneste_fir is not B._fir_implicit:
+		return getattr(b, "_culegereProces", None)
+	p = LucruProces(b, fabrica, dosar)
+	b._culegereProces = p
+	b.__class__ = _BazaProces
+	return p
 
 
 # ---------------------------------------------------------------- culegerea
@@ -794,6 +1324,7 @@ class Pornire(object):
 		self.zilnic = zilnic or BP.Zilnic()
 		self._stb_activ = stb_activ or BP.stb_activ
 		fabrica = fabrica_ceas or P._ceasEnigma
+		self.proces = _instaleaza_proces(b, fabrica, dosar)
 		self.ceasIncarcare = fabrica()
 		self.ceasIncarcare.callback.append(self._incarca)
 		self.ceasMigrare = fabrica()
@@ -873,7 +1404,7 @@ class Pornire(object):
 			self._dupaMigrare(rez)
 			return
 		try:
-			self._pasi = B.Migrare(self.b, self.dosar)
+			self._pasi = _PasiProces(self.proces, "migreaza", {"dosar": self.dosar}) if self.proces else B.Migrare(self.b, self.dosar)
 		except Exception as e:
 			_jurnal("migrarea: %s" % e)
 			self._dupaMigrare(None)
@@ -886,6 +1417,9 @@ class Pornire(object):
 		inceput = self._cronometru()
 		try:
 			while self._pasi.pas():
+				if getattr(self._pasi, "asteapta", False):
+					self.ceasMigrare.start(ASTEPTARE_FIR_UNIRE_MS, True)
+					return
 				if self._cronometru() - inceput >= FELIE_MIGRARE_S:
 					self.ceasMigrare.start(PAUZA_MIGRARE_MS, True)
 					return
@@ -915,6 +1449,9 @@ class Pornire(object):
 	# ------------------------------------------------ baza de pornire (Components/HdsBazaPornire.py)
 
 	def _unire_implicita(self, b):
+		if self.proces is not None:
+			return _PasiProces(self.proces, "uneste", {"imagine_baza": BP.cale_imagine(),
+				"stb": os.path.join(self.dosar, os.path.basename(BP.CALE_STB)), "lamedb": self.cale_lamedb})
 		# citirea lamedb-ului si harta cheilor de rezerva pe firul unirii, nu pe al interfetei (3-10 s pe 0.7.6), iar
 		# pasii taiati dupa felie (o bucata de 200 de randuri tinea 0,5 s pe procesorul receptorului, 1,5-3 s in enigma2)
 		return BP.Unire(b, cale_stb=os.path.join(self.dosar, os.path.basename(BP.CALE_STB)), cale_lamedb=self.cale_lamedb,

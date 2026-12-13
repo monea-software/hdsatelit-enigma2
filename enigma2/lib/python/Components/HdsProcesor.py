@@ -82,6 +82,7 @@ CPUFREQ = "/sys/devices/system/cpu/cpu0/cpufreq"
 PM_CPU = ("/proc/msp/pm_cpu", "/proc/hisi/msp/pm_cpu")
 PM_TEMP = ("/proc/msp/pm_temp", "/proc/hisi/msp/pm_temp")
 TERMICE = ("/sys/class/thermal/thermal_zone0/temp", "/sys/devices/virtual/thermal/thermal_zone0/temp")
+TEMPERATURA_PLACA = "/proc/stb/fp/temp_sensor"
 SCRIPT_LOAD = "/lib/modules/*/extra/load"
 STAT = "/proc/stat"
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
@@ -635,6 +636,46 @@ def citesteTemperatura():
 				t = int(round(v / 1000.0)) if v > 1000 else v
 				break
 	return (t if temperaturaValida(t) else None), pm
+
+
+def _senzorInformativ(c, divizor):
+	"""Numai informare, apelat de lucratorul citireFundal, niciodata de paza."""
+	rez = {"sursa": c, "unitate": "°C", "valoare": None, "stare": "lipsa"}
+	try:
+		with io.open(cale(c), "r", encoding="utf-8", errors="replace") as f:
+			text = f.read(65)
+	except FileNotFoundError:
+		return rez
+	except OSError:
+		rez["stare"] = "eroare"
+		return rez
+	text = text.strip() if len(text) <= 64 else "?"
+	if not text:
+		rez["stare"] = "gol"
+	elif re.fullmatch(r"[+-]?[0-9]+(?:\.[0-9]+)?", text):
+		valoare = float(text) / divizor
+		if math.isfinite(valoare):
+			rez.update(stare="ok", valoare=valoare)
+		else:
+			rez["stare"] = "invalid"
+	else:
+		rez["stare"] = "invalid"
+	return rez
+
+
+def citesteSenzoriInformativi():
+	"""Contract HDS: fp in °C; ABI thermal in m°C. Pozitia fizica fp nu este identificata drept SoC."""
+	fp = _senzorInformativ(TEMPERATURA_PLACA, 1.0)
+	fp["fel"] = "placa"
+	termic = None
+	for c in TERMICE:
+		d = _senzorInformativ(c, 1000.0)
+		if termic is None or d["stare"] != "lipsa":
+			termic = d
+		if d["stare"] != "lipsa":
+			break
+	termic["fel"] = "termic"
+	return [fp, termic]
 
 
 def areSenzor():
@@ -1560,6 +1601,8 @@ def citireNoua(stat_inainte=None, stat_acum=None):
 		"racit": _racitDeCurand(p),
 		"frecventa_khz": cur,
 		"temperatura": temp,
+		"temperatura_pm": pm.get("temperatura"),
+		"senzori_temperatura": citesteSenzoriInformativi(),
 		"tensiune_mv": pm.get("tensiune_mv"),
 		"stare_driver": pm.get("stare_driver"),
 		"trepte": parseTimeInState(_citeste(CPUFREQ + "/stats/time_in_state", 4096)),
@@ -1694,8 +1737,10 @@ def randuriInformatii(d=None):
 		rez.append((_("Modul procesorului"), numeMod(d.get("mod"))))
 		rez.append((_("Frecvența setată"), textFrecventaSetata(d, True)))
 		rez.append((_("Frecvența de acum"), textFrecventa(d.get("frecventa_khz"))))
-	if d.get("temperatura") is not None:
+	if d.get("temperatura") is not None and ("senzori_temperatura" not in d or d.get("temperatura_pm") is not None):
 		rez.append((_("Temperatura"), textTemperatura(d["temperatura"])))
+	if "senzori_temperatura" in d:
+		rez.extend(randuriTemperaturi(d))
 	if d.get("tensiune_mv"):
 		rez.append((_("Tensiunea"), textTensiune(d.get("tensiune_mv"))))
 	if d.get("folosit_procent") is not None:
@@ -1709,14 +1754,39 @@ CEAS_INFORMATII_MS = 2000
 LATIME_ETICHETA = 26
 
 
-def randuriTextInformatii(d=None):
+def randuriTemperaturi(d):
+	"""Aceeasi valoare, unitate, stare si provenienta pe TV si web; fara verdict termic."""
+	rez = []
+	for s in d.get("senzori_temperatura", ()):
+		if s["fel"] == "placa":
+			eticheta, sursa = _("Temperatura plăcii"), _("Senzor placă")
+		else:
+			eticheta, sursa = _("Temperatura zonei termice"), _("Senzor termic")
+		stare = s["stare"]
+		if stare == "ok":
+			valoare = "%s °C" % (("%.3f" % s["valoare"]).rstrip("0").rstrip("."))
+		else:
+			texte = {"lipsa": _("senzor lipsă"), "gol": _("fișier gol"),
+				"invalid": _("valoare invalidă"), "eroare": _("eroare de citire")}
+			valoare = "%s (°C)" % texte.get(stare, _("se citește"))
+		rez.append((eticheta, valoare))
+		rez.append((sursa, s["sursa"]))
+	return rez
+
+
+def randuriTextInformatii(d=None, numai_temperaturi=False):
 	"""randuriInformatii ca randuri de text aliniate ca in „Informatii” („  Eticheta:     valoare”)."""
-	return [u"  %s%s" % ((e + ":").ljust(LATIME_ETICHETA), v) for e, v in randuriInformatii(d)]
+	if d is None:
+		d = citireFundal()
+	randuri = randuriTemperaturi(d) if numai_temperaturi else randuriInformatii(d)
+	if d.get("se_citeste"):
+		randuri.append((_("Temperatura plăcii"), _("se citește")))
+	return [u"  %s%s" % ((e + ":").ljust(max(LATIME_ETICHETA, len(e) + 3)), v) for e, v in randuri]
 
 
-def textInformatii(inainte, dupa, d=None):
+def textInformatii(inainte, dupa, d=None, numai_temperaturi=False):
 	"""Textul „Informatii”: randurile date, cele ale procesorului, apoi restul."""
-	return u"\n".join(list(inainte) + randuriTextInformatii(d) + list(dupa))
+	return u"\n".join(list(inainte) + randuriTextInformatii(d, numai_temperaturi) + list(dupa))
 
 
 def textFaraSalt(eticheta, text):
@@ -1745,14 +1815,16 @@ class InformatiiVii(object):
 	populate() da o data randurile de dinainte si de dupa (text()); ceasul refoloseste numai citirea procesorului
 	(HdsProcesor.citire, cativa ms), nu reface tot ecranul, si nu muta textul derulat (textFaraSalt)."""
 
-	def __init__(self, ecran, ms=CEAS_INFORMATII_MS, nume_text="text"):
+	def __init__(self, ecran, ms=CEAS_INFORMATII_MS, nume_text="text", numai_temperaturi=False):
 		from enigma import eTimer
 		self.ecran = ecran
 		self.nume_text = nume_text
 		self.ms = ms
+		self.numai_temperaturi = numai_temperaturi
 		self.inainte = []
 		self.dupa = []
 		self.gata = False
+		self.activ = False
 		self.ceas = eTimer()
 		self.ceas.callback.append(self.improspateaza)
 		ecran.onShown.append(self.porneste)
@@ -1760,33 +1832,35 @@ class InformatiiVii(object):
 		ecran.onClose.append(self.opreste)
 
 	def porneste(self):
+		self.activ = True
 		self.ceas.start(self.ms, False)
 
 	def opreste(self):
+		self.activ = False
 		self.ceas.stop()
 
 	def text(self, inainte, dupa, d=None):
 		"""Din populate(): tine randurile celelalte si intoarce textul intreg."""
 		self.inainte, self.dupa, self.gata = list(inainte), list(dupa), True
-		return textInformatii(self.inainte, self.dupa, citireFundal() if d is None else d)
+		return textInformatii(self.inainte, self.dupa, citireFundal() if d is None else d, self.numai_temperaturi)
 
 	def improspateaza(self):
-		if not self.gata:
+		if not self.gata or not self.activ:
 			return
 		try:
-			textFaraSalt(self.ecran[self.nume_text], textInformatii(self.inainte, self.dupa, citireFundal(1.0)))
+			textFaraSalt(self.ecran[self.nume_text], textInformatii(self.inainte, self.dupa, citireFundal(1.0), self.numai_temperaturi))
 		except Exception as e:
 			_jurnal("informatiile: %r" % (e,))
 
 
-def textEcranInformatii(ecran, inainte, dupa):
+def textEcranInformatii(ecran, inainte, dupa, numai_temperaturi=False):
 	"""Din populate() al ecranului „Informatii”: textul intreg, cu randurile procesorului intre `inainte` si `dupa`.
 	Ecranul adevarat are ecran.procesorVii (InformatiiVii, improspatarea vie); ecranul fals al paginii web
 	(informatii_web._textEcran) nu il are si primeste o citire proaspata la fiecare cerere."""
 	vii = getattr(ecran, "procesorVii", None)
 	if vii is not None:
 		return vii.text(inainte, dupa)
-	return textInformatii(inainte, dupa)
+	return textInformatii(inainte, dupa, citireFundal(), numai_temperaturi)
 
 
 def temperaturaCuloare(t):

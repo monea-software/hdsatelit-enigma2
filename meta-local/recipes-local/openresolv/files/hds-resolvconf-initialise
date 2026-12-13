@@ -1,6 +1,7 @@
 #!/bin/sh
 # Preserve the active resolver when installing DNS support on a running receiver.
 set -eu
+case "${1:-start}" in stop) exit 0 ;; start|restart|reload|force-reload) ;; *) exit 1 ;; esac
 command -v resolvconf >/dev/null 2>&1 || exit 0
 if resolvconf -l 2>/dev/null | grep -q '^nameserver[[:space:]]'; then
     # Existing registrations include the normal network and any active VPN.
@@ -13,7 +14,11 @@ trap 'rm -f "$tmp"' EXIT HUP INT TERM
 if [ -r /etc/resolv.conf ]; then
     awk '$1 == "nameserver" || $1 == "search" || $1 == "domain" || $1 == "options" { print }' /etc/resolv.conf > "$tmp"
 fi
-[ -s "$tmp" ] || exit 0
+if ! grep -q '^nameserver[[:space:]]' "$tmp"; then
+    gateway=$(ip -o route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="via") {print $(i+1); exit}}')
+    case "$gateway" in ''|*[!0-9.]*) gateway=1.1.1.1 ;; esac
+    printf 'nameserver %s\n' "$gateway" >> "$tmp"
+fi
 iface=$(ip -o route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="dev") {print $(i+1); exit}}')
 case "$iface" in
     ''|*[!a-zA-Z0-9_.:-]*) iface=lo ;;

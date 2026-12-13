@@ -159,6 +159,10 @@ CFLAGS:append:gbx34k = " -DBROADCOM_PLATFORM"
 CXXFLAGS:append:gbx34k = " -DBROADCOM_PLATFORM"
 CFLAGS:append:ax51 = " -DBROADCOM_PLATFORM"
 CXXFLAGS:append:ax51 = " -DBROADCOM_PLATFORM"
+# Galaxy Innovations ET11000 (ETX0412A, 04.12.2026; masina et1x000): EGL din et-v3ddriver-et1x000 (Broadcom v3d-nxpl), ca la
+# libepoxy_1.5.10.bbappend; desenul ramane pe procesor (peticul 0006), deci nxserver (pornit numai cu Kodi) nu trebuie
+CFLAGS:append:et1x000 = " -DBROADCOM_PLATFORM"
+CXXFLAGS:append:et1x000 = " -DBROADCOM_PLATFORM"
 CFLAGS:append:osmio4kplus = " -DBROADCOM_PLATFORM"
 CXXFLAGS:append:osmio4kplus = " -DBROADCOM_PLATFORM"
 CFLAGS:append:osmini4k = " -DBROADCOM_PLATFORM"
@@ -390,6 +394,16 @@ PR:arm = "r0.video3.jit4.wvn1"
 # H7: acelasi defconfig ca H17, verificat din nou pentru portul V13.
 CFLAGS:append:zgemmah7 = " -DBROADCOM_PLATFORM"
 CXXFLAGS:append:zgemmah7 = " -DBROADCOM_PLATFORM"
+
+# CZT0712A (07.12.2026): Dreambox One/Two (meson64, aarch64) iau peticele hdsdvb 0008-0012 AICI, inaintea lui 0037, care schimba
+# GStreamerQuirkHdsDvb.cpp/.h facute de 0009. BitBake aplica :append-urile in ordinea citirii, deci din bbappend-ul
+# recipes-local/dream-meson64 ele veneau dupa 0037 (si dupa 0038-WebCore, 0039) si dreamtwo cadea la do_patch (07.12 04:56,
+# "can't find file to patch"). Pe arm si mips 0008-0012 sunt mai sus, tot inaintea lui 0037; ordinea e acum aceeasi.
+SRC_URI:append:meson64 = " file://0008-GStreamer-require-gl-and-mpegts-only-when-their-options-are-on.patch \
+                           file://0009-GStreamer-add-the-hdsdvb-quirk-for-the-board-decoder-of-satellite-receivers.patch \
+                           file://0010-GStreamer-punch-the-video-hole-when-painting-without-compositing.patch \
+                           file://0011-GStreamer-hdsdvb-stops-decodebin3-at-the-caps-of-the-board-sinks.patch \
+                           file://0012-GStreamer-hdsdvb-board-sinks-preroll-e2-async-for-playbin3-and-MSE.patch"
 
 # Registrul comun contine toate decodoarele instalate.
 SRC_URI:append = " file://0037-GStreamer-shared-decoder-registry.patch"

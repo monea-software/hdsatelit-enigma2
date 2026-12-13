@@ -96,6 +96,7 @@ struct gOpcode
 		{
 			ePoint offset;
 			eTextPara *textpara;
+			int flags; /* HDSatelit: gPainter::RT_EMOJI_MONO or 0 */
 		} *renderPara;
 		
 		struct psetFont
@@ -236,11 +237,16 @@ public:
 		RT_VALIGN_BOTTOM = 16,
 		
 		RT_WRAP = 32,
-		RT_HALIGN_LEFT_EXPLICIT = 64
+		RT_HALIGN_LEFT_EXPLICIT = 64,
+		/* HDSatelit: the colour emoji drawn as their monochrome mask in the colour of the painter, for the shadow and
+		   outline passes of eLabel (lib/gdi/font.cpp, eTextPara::blit) */
+		RT_EMOJI_MONO = 0x100000
 	};
 	void renderText(const eRect &position, const std::string &string, int flags=0);
 	
 	void renderPara(eTextPara *para, ePoint offset=ePoint(0, 0));
+	/* HDSatelit: the same, with RT_EMOJI_MONO (or 0) in flags */
+	void renderPara(eTextPara *para, ePoint offset, int flags);
 
 	void fill(const eRect &area);
 	void fill(const gRegion &area);

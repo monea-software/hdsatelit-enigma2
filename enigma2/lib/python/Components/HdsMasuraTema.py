@@ -28,6 +28,10 @@ def _timpCpu():
 
 def masoaraTema(functie, nume=None):
 	"""Doar codul nativ si crearea obiectelor raman pe firul care le-a cerut."""
+	# Atributele si widgeturile sunt deja cuprinse in readSkin/applySkin.
+	# Ceasul CPU pe fiecare atribut costa mai mult decat multe atribute.
+	if functie.__module__ == "skin" and functie.__name__ != "readSkin":
+		return functie
 	nume = nume or "%s.%s" % (functie.__module__, functie.__qualname__)
 
 	@wraps(functie)
@@ -86,6 +90,13 @@ def instaleazaMasuratori(spatiu, nume):
 		else:
 			functie = dictionar.get(parti[-1])
 			if not hasattr(functie, '__code__') or getattr(functie, '_hdsMasuraPornire', False):
+				continue
+			# Masuram ecranul intreg. Convertoarele, parsarea, setterele si
+			# incarcatoarele sunt chemate de mii de ori in aceeasi faza.
+			modul = functie.__module__
+			if not (modul.startswith("Screens.") and parti[-1] == "__init__" or
+					modul == "Components.GUISkin" or
+					modul in ("mytest", "__main__") and parti[-1] == "doInstantiateDialog"):
 				continue
 			masurata = masoaraTema(functie)
 			masurata._hdsMasuraPornire = True

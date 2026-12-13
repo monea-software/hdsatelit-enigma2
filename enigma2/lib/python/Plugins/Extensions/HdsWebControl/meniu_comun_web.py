@@ -306,7 +306,8 @@ def sablon(text, stil, config_pagina, inlocuiri=None):
 	rez = rez.replace("__SCRIPT_COMUN__", _traducePagina(SCRIPT_COMUN, "js").replace("__CONFIG__", config_pagina))
 	for cheie, valoare in (inlocuiri or {}).items():
 		rez = rez.replace(cheie, valoare)
-	return rez
+	from .grila_derulare_web import adauga
+	return adauga(rez)
 
 
 # ---------------------------------------------------------------- traducerea paginilor

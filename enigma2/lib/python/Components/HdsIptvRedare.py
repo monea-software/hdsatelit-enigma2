@@ -30,6 +30,8 @@ PAS_PORNIT_MS = 1000
 # oricum ceasul (PAS_MS pana la prima imagine, PAS_PORNIT_MS dupa); laTampon tine minte numai incarcarea tamponului (bara ferestrei),
 # cel mult o data la CITIRE_TAMPON_S, iar una sarita o citeste ceasul la urmatorul _pas.
 CITIRE_TAMPON_S = 0.5  # Eduard 23.11.2026: 2 pe secunda (IPF1 pusese 5)
+SUBALIMENTARE_S = 15.0
+INTERVAL_PROBE_MAX_S = 2.5
 PRAG_OPRIT_S = 3.0       # imaginea sta pe loc (sau, cat nu se stie pozitia, releul nu mai primeste nimic): se arata iar fereastra
 PTS_REFUZAT = -1         # _ptsVideo: driverul refuza VIDEO_GET_PTS pe descriptorul de citire (None = inca nu se stie)
 AVANS_FARA_PTS = 45000   # 0,5 s (ceasul de 90 kHz): cat trebuie sa creasca pozitia redarii, cu marimea imaginii stiuta, cand PTS_REFUZAT
@@ -196,6 +198,74 @@ def _motiv(f):
 	return "format"           # fluxul a venit, dar imaginea n-a pornit
 
 
+def _notaSubalimentare(durata, probe, intrare, consum, procent, marime):
+	# Numai valori numerice: nici referinta, nici calea, nici exceptia playerului
+	# nu ajung in jurnal. HdsJurnal scrie asincron in hds-zap.log.
+	from Components import HdsJurnal
+	text = _("Subalimentare IPTV susținută: interval %.1f s, %d probe; intrare medie %d B/s, consum mediu %d B/s, tampon %d%% (%d B), conform playerului. Verifică stabilitatea conexiunii și oprește temporar alte descărcări; măsurarea nu stabilește viteza abonamentului sau cauza serverului.") % (durata, probe, intrare, consum, procent, marime)
+	text += " " + _("Tamponul rămâne la setarea curentă: contractul playerului nu permite ajustarea automată cu păstrarea opțiunilor explicite.")
+	HdsJurnal.avert("zap", "iptv-lent", text)
+
+
+class Subalimentare(object):
+	"""Statistici ale playerului, nu trafic global sau viteza memorata a releului.
+
+	getBufferCharge nativ: procent, intrare B/s, iesire B/s, ms, marime B.
+	Cinci zerouri de la un player fara masuratori nu sunt un tampon gol.
+	Memorie constanta; numai evBuffering citit dupa rarirea IPF1 aduce probe.
+	"""
+	def __init__(self):
+		self.reseteaza()
+
+	def reseteaza(self):
+		self.spus = False
+		self._intrerupe()
+
+	def _intrerupe(self):
+		self.inceput = self.ultima = None
+		self.probe = 0
+		self.intrare = self.consum = 0.0
+		self.intrare_veche = self.consum_vechi = 0
+
+	def proba(self, acum, valori, flux, activ):
+		if self.spus:
+			return None
+		if (not activ or not flux or not flux.get("trimis") or flux.get("raspuns_ms") is None
+				or flux.get("motiv") or flux.get("eroare_sursa")):
+			self._intrerupe()
+			return None
+		if (not isinstance(valori, (tuple, list)) or len(valori) != 5
+				or any(type(v) is not int for v in valori)):
+			self._intrerupe()
+			return None
+		procent, intrare, consum, ramas, marime = valori
+		if not (0 <= procent <= 10 and 0 <= intrare < consum * 0.8 and marime > 0):
+			self._intrerupe()
+			return None
+		if self.ultima is not None:
+			dt = acum - self.ultima
+			if dt < CITIRE_TAMPON_S:
+				return None
+			if dt > INTERVAL_PROBE_MAX_S:
+				self._intrerupe()
+		if self.inceput is None:
+			self.inceput = acum
+		else:
+			# Integrare in timp, fara lista de esantioane si fara a numara
+			# ultima valoare ca si cum ar acoperi tot intervalul.
+			dt = acum - self.ultima
+			self.intrare += (self.intrare_veche + intrare) * 0.5 * dt
+			self.consum += (self.consum_vechi + consum) * 0.5 * dt
+		self.ultima = acum
+		self.intrare_veche, self.consum_vechi = intrare, consum
+		self.probe += 1
+		durata = acum - self.inceput
+		if durata < SUBALIMENTARE_S:
+			return None
+		self.spus = True
+		return durata, self.probe, int(self.intrare / durata), int(self.consum / durata), procent, marime
+
+
 class Stare(object):
 	"""Hotararile, fara nimic din enigma2. `ceas` si `flux` se dau in probe."""
 
@@ -340,6 +410,10 @@ class Legatura(object):
 		self.tip = 4097
 		self._tampon_la = None       # cand s-a citit ultima oara incarcarea tamponului (laTampon)
 		self._tampon_sarit = False   # un evBuffering sarit: il citeste ceasul la urmatorul _pas
+		self.pornire_proxy = None
+		from Components import HdsFluxProxyAPI
+		HdsFluxProxyAPI.instaleazaObservare()
+		self._subalimentare = Subalimentare()
 		if hasattr(infobar, "onClose"):
 			infobar.onClose.append(self.inchide)
 
@@ -441,7 +515,7 @@ class Legatura(object):
 		return (service.getPtrString() if service else None), (ref.toString() if ref else None)
 
 	def _curent(self):
-		if self.inchis or not self.stare.urmarit() or self.stare.esuat:
+		if self.inchis or (not self.stare.urmarit() and self.pornire_proxy is None) or self.stare.esuat:
 			return False
 		try:
 			acum = self._identitate()
@@ -578,12 +652,15 @@ class Legatura(object):
 			return
 		self.laEnd()
 		self.inchisa_de_om = False
-		eIptv = self.stare.laStart(self._cale())
+		cale = self._cale()
+		eIptv = self.stare.laStart(cale)
+		from Components import HdsFluxProxyAPI
+		self.pornire_proxy = HdsFluxProxyAPI.startupRequest(cale)
 		global _mesaj_4k
 		if _mesaj_4k[0] is not None and _mesaj_4k[0][:2] != (self.stare.sid, self.stare.cheie):
 			# alt canal: la intoarcerea pe canalul 4K randul se spune din nou (numai repornirile la rand ale aceluiasi canal tac)
 			_mesaj_4k = (None, 0.0)
-		if eIptv:
+		if eIptv or self.pornire_proxy is not None:
 			self.serviciu, self.referinta = self._identitate()
 			ref = self.session.nav.getCurrentlyPlayingServiceReference() if getattr(self.session, "nav", None) else None
 			self.tip = getattr(ref, "type", 4097)
@@ -594,6 +671,12 @@ class Legatura(object):
 			self._ascunde()
 
 	def laEnd(self):
+		if self.pornire_proxy is not None:
+			self.pornire_proxy.cancel()
+			self.pornire_proxy = None
+		self._subalimentare.reseteaza()
+		self._tampon_la = None
+		self._tampon_sarit = False
 		# evEnd (alt canal, un film, o inregistrare redata, standby) si laStart: fondul negru al unui canal 4K pleaca
 		_fondNegru(self.session, False)
 		self._opresteSubtitrari()
@@ -615,6 +698,12 @@ class Legatura(object):
 		self._pas()
 
 	def _confirmaPornit(self):
+		if self.pornire_proxy is not None:
+			self.pornire_proxy.finish('playing', 200)
+			if not self.stare.urmarit():
+				self.stare.pornit = True
+				self._ascunde()
+				return
 		canal = self.stare.laPornit()
 		if canal:
 			if self.ecran is not None:
@@ -671,14 +760,27 @@ class Legatura(object):
 
 	def _citesteTampon(self):
 		self._tampon_sarit = False
-		if self.inchis or not self.stare.urmarit():
+		if not self._curent():
 			return
+		generatie = self.generatie
 		try:
 			service = self.session.nav.getCurrentService()
 			streamed = service and service.streamed()
 			if streamed:
-				self.stare.laTampon(streamed.getBufferCharge()[0])
+				valori = streamed.getBufferCharge()
+				flux = self.stare.flux(self.stare.sid, self.stare.cheie)
+				if generatie != self.generatie or not self._curent():
+					return
+				if valori:
+					self.stare.laTampon(valori[0])
+				activ = self.stare.pornit and getattr(self.infobar, "seekstate", (0,))[0] == 0
+				diagnostic = self._subalimentare.proba(self.stare.ceas(), valori, flux, activ)
+				if diagnostic:
+					self._notaInFundal(_notaSubalimentare, *diagnostic)
+			else:
+				self._subalimentare._intrerupe()
 		except Exception as e:
+			self._subalimentare._intrerupe()
 			print("[HdsIptvRedare] tamponul: %s" % type(e).__name__)
 
 	def _ascunde(self):
@@ -727,6 +829,28 @@ class Legatura(object):
 		if not self._curent():
 			self._ascunde()
 			return
+		if self.pornire_proxy is not None and not self.stare.pornit:
+			from Components import HdsFluxProxyAPI as P
+			from Tools.HdsFluxProxy import STARTUP_SECONDS
+			request = self.pornire_proxy
+			if self.stare.durata() >= STARTUP_SECONDS:
+				if request.snapshot()['state'] == 'ready':
+					request.finish('failed', 200, 'frame')
+				else:
+					request.finish('failed')
+				request.cancel()
+			verdict = P.startupState(request)
+			if verdict['state'] == 'failed' and self._curent():
+				# Inchidem numai serviciul vazut, nu canalul comun ori inregistrarea.
+				self.stare.esuat = True
+				self.session.nav.stopService()
+				P.startupMessage(self.session.nav, verdict['text'])
+				self._ascunde()
+				_fondNegru(self.session, True)
+				from Tools import Notifications
+				from Screens.MessageBox import MessageBox
+				Notifications.AddPopup(text=verdict['text'], type=MessageBox.TYPE_ERROR, timeout=10, id='HdsFluxStartup')
+				return
 		if self._tampon_sarit:
 			self._citesteTampon()
 		hd = self.stare.fullHd()

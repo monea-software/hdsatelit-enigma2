@@ -31,6 +31,7 @@ import posixpath
 import re
 import stat
 import threading
+import uuid
 
 try:
 	from Components.HdsInterfeteCam import CATEGORIE_ACCES, DOSAR_SCRIPTURI, SCRIPT_MAXIM, Sistem, e_script_modul, feluri
@@ -44,10 +45,11 @@ LACAT_OPKG = '/run/opkg.lock'
 LACATE = '/proc/locks'
 LISTA_MAXIM = 1024 * 1024
 STARE_MAXIM = 8 * 1024 * 1024
-_lacat = threading.Lock()
+_lacat = threading.RLock()
 _memorie = {'cheie': None, 'pachete': {}}    # starea opkg citita ultima data: (mtime, marime) -> {pachet: [cale script]}
 # scripturile tinute de un pachet instalat care lipsesc fara sa avem copie (sterse inainte de prima copie); la fiecare sincronizare
 LIPSA_FARA_COPIE = set()
+_lipsa_plan = {'radacina': None, 'lipsa': None, 'pachete': (), 'semne': {}}
 INCERCARE = '/tmp/.hds-scripturi-reinstalare'   # tmpfs: o singura reinstalare pe pornirea receptorului
 RUTE = '/proc/net/route'
 TERMEN_UPDATE_S = 300
@@ -55,6 +57,328 @@ TERMEN_INSTALARE_S = 600
 _reinstalare = {'lucrare': None}
 _NUME_SCRIPT = re.compile(r'^[A-Za-z][A-Za-z0-9_-]{0,31}\.[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$')
 _DATE_ACCES = ('.conf', '.server', '.user', '.key', '.keys')
+
+
+def _semn(cale):
+	try:
+		s = os.lstat(cale)
+	except FileNotFoundError:
+		return None
+	rez = [s.st_dev, s.st_ino, s.st_mode, s.st_size, s.st_mtime_ns, s.st_ctime_ns]
+	if stat.S_ISLNK(s.st_mode):
+		try:
+			t = os.stat(cale)
+			tinta = [t.st_dev, t.st_ino, t.st_mode, t.st_size, t.st_mtime_ns, t.st_ctime_ns]
+		except FileNotFoundError:
+			tinta = None
+		rez.extend([os.path.realpath(cale), tinta])
+	return rez
+
+
+class Fotografie(Sistem):
+	"""Numai citire. Retine si directoarele, inclusiv aparitii dupa scanare."""
+	def __init__(self, sistem):
+		super().__init__(sistem.radacina)
+		self.sistem = sistem
+		self.semne = {}
+		self.urmarite = set()
+
+	def cale(self, p):
+		c = self.sistem.cale(p)
+		self.semne.setdefault(p, _semn(c))
+		self.urmarite.add(p)
+		return c
+
+	def citeste(self, p, maxim=STARE_MAXIM):
+		self.cale(p)
+		return self.sistem.citeste(p, maxim)
+
+	def listeaza(self, p):
+		self.cale(p)
+		return self.sistem.listeaza(p)
+
+	def legatura(self, p):
+		self.cale(p)
+		return self.sistem.legatura(p)
+
+	def executabil(self, p):
+		self.cale(p)
+		return self.sistem.executabil(p)
+
+	def configurare(self):
+		for p in ('/etc/opkg.conf', '/etc/opkg', '/etc/opkg/opkg.conf'):
+			self.cale(p)
+		try:
+			for n in self.listeaza('/etc/opkg'):
+				if n.endswith('.conf'):
+					self.cale('/etc/opkg/' + n)
+		except OSError:
+			pass
+		return citeste_configurarea(self.radacina)
+
+	def incheie(self, fel, generatie, operatii, lipsa=()):
+		if any(_semn(self.sistem.cale(p)) != s for p, s in self.semne.items()):
+			raise ValueError('Stare schimbata in timpul scanarii')
+		return dict(versiune=1, identitate=uuid.uuid4().hex, generatie=generatie,
+			radacina=self.radacina, fel=fel, semne=self.semne, operatii=operatii,
+			lipsa=sorted(lipsa), pid=os.getpid())
+
+
+def _operatie(s, fel, cale, date=None, surse=(), fapte=(), **kw):
+	# Parintii lipsa sunt urmariti: aparitia lor invalideaza planul.
+	dependente = list(surse)
+	for p in (cale,) + tuple(surse):
+		s.cale(p)
+		q = posixpath.dirname(p)
+		while q and q != '/':
+			s.cale(q)
+			if q not in dependente:
+				dependente.append(q)
+			q = posixpath.dirname(q)
+	return dict(fel=fel, cale=cale, date=date, surse=dependente, fapte=list(fapte), **kw)
+
+
+def pregateste_plan(sistem=None, generatie=0, separat=None):
+	"""Pe lucrator: citirile reale se trimit procesului de date existent.
+
+	Sistemele injectate de probe isi pastreaza contractul local. Nicio functie
+	sau instanta nu este trimisa copilului; doar radacina si generatia.
+	"""
+	sistem = sistem or Sistem()
+	if separat is None:
+		separat = os.name == 'posix' and sistem.radacina in ('/', '')
+	if separat:
+		from Tools.HdsProcesLent import ruleaza
+		return ruleaza('Components.HdsPazaScripturi',
+			dict(radacina=sistem.radacina, generatie=generatie))
+	return _plan_local(sistem, generatie)
+
+
+class AplicarePlan(object):
+	"""Un singur pas finit: o verificare stat sau o tranzactie de fisier.
+
+	Proprietarul furnizeaza generatia la FIECARE pas. Lockul nu ramane tinut
+	intre ticuri. La refuz/eroare pasii deja incheiati raman valizi, iar cel
+	curent revine atomic; urmatoarea scanare reia numai diferentele ramase.
+	"""
+	def __init__(self, sistem, plan, fel, identitate, generatie, executa):
+		if plan.get('versiune') != 1 or plan.get('fel') != fel or \
+				plan.get('radacina') != sistem.radacina or plan.get('identitate') != identitate or \
+				plan.get('generatie') != generatie:
+			raise ValueError('Identitate de plan invalida')
+		self.sistem, self.plan, self.executa = sistem, plan, executa
+		self.semne = dict(plan['semne'])
+		self.aliasuri = {}
+		for p, s in self.semne.items():
+			if s and len(s) > 6:
+				self.aliasuri.setdefault(s[6], set()).add(p)
+		self.verificari = iter(self.semne)
+		self.operatii = iter(plan['operatii'])
+		self.generatie = generatie
+		self.facute = []
+		self.gata = False
+		self.reusit = False
+		self._validat = False
+		self._final = None
+		# Directoarele detecteaza aparitii/disparitii, configurarea si statusul
+		# invalideaza toate actiunile, nu numai fisierul care urmeaza.
+		self.garzi = plan['garzi']
+
+	def _verifica(self, p):
+		if _semn(self.sistem.cale(p)) != self.semne[p]:
+			raise ValueError('Plan invechit')
+
+	def pas(self, generatie):
+		# Aplicarea de pe GUI nu asteapta o sincronizare compatibila in curs.
+		if not _lacat.acquire(blocking=False):
+			return True
+		try:
+			return self._pas(generatie)
+		finally:
+			_lacat.release()
+
+	def _pas(self, generatie):
+		if self.gata:
+			return False
+		try:
+			if generatie != self.generatie:
+				raise ValueError('Plan anulat')
+			if not self._validat:
+				try:
+					self._verifica(next(self.verificari))
+					return True
+				except StopIteration:
+					self._validat = True
+					return True
+			try:
+				op = next(self.operatii)
+			except StopIteration:
+				if self._final is None:
+					self._final = iter(self.semne)
+				try:
+					self._verifica(next(self._final))
+					return True
+				except StopIteration:
+					pass
+				for p in self.garzi:
+					self._verifica(p)
+				self.gata = True
+				self.reusit = True
+				return False
+			for p in self.garzi:
+				self._verifica(p)
+			for p in [op['cale']] + op['surse']:
+				self._verifica(p)
+			if opkg_lucreaza(self.sistem):
+				raise ValueError('opkg ocupat')
+			rezultat = self.executa(self.sistem, op)
+			# Numai dependentele schimbate de aceasta tranzactie. O modificare
+			# externa a altei surse nu este absorbita in fotografie.
+			modificate = [op['cale']] + op.get('schimbate', [])
+			actualizate, tinte = set(), set()
+			for p in modificate:
+				q = p
+				while q and q != '/':
+					if q in self.semne:
+						vechi = self.semne[q]
+						if vechi and len(vechi) > 6:
+							self.aliasuri[vechi[6]].discard(q)
+						self.semne[q] = _semn(self.sistem.cale(q))
+						nou = self.semne[q]
+						if nou and len(nou) > 6:
+							self.aliasuri.setdefault(nou[6], set()).add(q)
+						actualizate.add(q)
+						tinte.add(os.path.realpath(self.sistem.cale(q)))
+					q = posixpath.dirname(q)
+			for tinta in tinte:
+				for p in self.aliasuri.get(tinta, ()):
+					if p in actualizate:
+						continue
+					acum = _semn(self.sistem.cale(p))
+					if not acum or acum[:7] != self.semne[p][:7]:
+						raise ValueError('Legatura schimbata')
+					self.semne[p] = acum
+			if rezultat is not False:
+				self.facute.extend(tuple(x) for x in op['fapte'])
+			return True
+		except Exception:
+			self.gata = True
+			raise
+
+
+class PregatirePlanuri(object):
+	"""Proprietar in parinte: o citire si un singur ultim succesor.
+
+	Cititorul si ceasul sunt cele ale interfetei. Callbackurile raman aici;
+	copilul primeste exclusiv dictionarul inchis din pregateste_plan.
+	"""
+	def __init__(self, cititor, programeaza=None):
+		self.cititor = cititor
+		self.programeaza = programeaza
+		self.ceas = None
+		self.generatie = 0
+		self.ocupat = False
+		self.urmatoare = None
+		self.aplicare = None
+		self._cerere = None
+
+	def in_curs(self):
+		return self.ocupat
+
+	def cere(self, sistem, dupa):
+		self.generatie += 1
+		self.urmatoare = (sistem, dupa, self.generatie)
+		if not self.ocupat:
+			self._incepe()
+
+	def anuleaza(self):
+		self.generatie += 1
+		self.urmatoare = None
+		# Citirea pura in curs se recolteaza prin mecanismul existent. Nu
+		# pornim un alt copil in paralel cu cel al cererii retrase.
+
+	def _incepe(self):
+		if self.urmatoare is None:
+			self.ocupat = False
+			return
+		self.ocupat = True
+		self._cerere, self.urmatoare = self.urmatoare, None
+		self.modul = 0
+		self.fapte = []
+		self._citeste()
+
+	def _citeste(self):
+		s, _, g = self._cerere
+		if g != self.generatie:
+			self._termina(ValueError('Pregatire inlocuita'))
+			return
+		if self.modul == 0:
+			import sys
+			m = sys.modules[__name__]
+		else:
+			try:
+				from Components import HdsAdaptorModule as m
+			except ImportError:
+				import HdsAdaptorModule as m
+		self.m = m
+		def lucru():
+			p = m.pregateste_plan(s, g)
+			return m.aplica_plan(s, p, p['identitate'], g)
+		try:
+			if not self.cititor.porneste(lucru, self._gata_plan):
+				raise RuntimeError('Cititor ocupat')
+		except Exception as e:
+			self._termina(e)
+
+	def _gata_plan(self, aplicare, eroare):
+		if eroare is not None:
+			self._termina(eroare)
+			return
+		self.aplicare = aplicare
+		try:
+			self._agendeaza()
+		except Exception as e:
+			self._termina(e)
+
+	def _agendeaza(self):
+		if self.programeaza is not None:
+			self.programeaza(self._tic)
+			return
+		if self.ceas is None:
+			from enigma import eTimer
+			self.ceas = eTimer()
+			self.ceas.callback.append(self._tic)
+		self.ceas.start(1, True)
+
+	def _tic(self):
+		try:
+			if self.aplicare.pas(self.generatie):
+				self._agendeaza()
+				return
+			if self.modul == 0:
+				publica_plan(self.aplicare)
+			self.fapte.extend(self.aplicare.facute)
+			self.aplicare = None
+			self.modul += 1
+			if self.modul < 2:
+				self._citeste()
+			else:
+				self._termina(None)
+		except Exception as e:
+			self._termina(e)
+
+	def _termina(self, eroare):
+		_, dupa, g = self._cerere
+		self.aplicare = None
+		self.ocupat = False
+		try:
+			if g == self.generatie:
+				dupa(self.fapte, eroare)
+		except Exception as e:
+			_jurnal('callback pregatire: %r' % (e,))
+		finally:
+			if not self.ocupat:
+				self._incepe()
 
 
 def _drept_script(sistem, cale):
@@ -100,12 +424,12 @@ def _cheie_stare(sistem, fisier):
 	return (st.st_mtime, st.st_size)
 
 
-def scripturile_pachetelor(sistem, conf=None):
+def scripturile_pachetelor(sistem, conf=None, memoreaza=True):
 	"""{pachet: [cale <fel>.<x> din DOSAR_SCRIPTURI]} pentru pachetele instalate din categoria modulelor de acces, din starea
 	opkg si listele lor de fisiere; citite din nou numai cand fisierul de stare s-a schimbat."""
 	conf = conf or citeste_configurarea(sistem.radacina)
 	cheie = (sistem.radacina, _cheie_stare(sistem, conf.status_file))
-	if cheie[1] is not None and _memorie['cheie'] == cheie:
+	if memoreaza and cheie[1] is not None and _memorie['cheie'] == cheie:
 		return _memorie['pachete']
 	feluri_ = feluri(sistem)
 	rez = {}
@@ -126,7 +450,8 @@ def scripturile_pachetelor(sistem, conf=None):
 			cale = r.split('\t', 1)[0].strip()
 			if posixpath.dirname(cale) == DOSAR_SCRIPTURI and e_script_modul(posixpath.basename(cale), feluri_):
 				rez.setdefault(n, []).append(cale)
-	_memorie.update(cheie=cheie, pachete=rez)
+	if memoreaza:
+		_memorie.update(cheie=cheie, pachete=rez)
 	return rez
 
 
@@ -171,83 +496,142 @@ def _citeste_octeti(cale):
 		return fh.read(SCRIPT_MAXIM + 1)
 
 
-def _sincronizeaza(sistem):
-	pachete = scripturile_pachetelor(sistem)
-	copii = sistem.cale(COPII)
-	ocupat = None
-	facute = []
-	pastrate = set()
-	lipsa = set()
+def _plan_local(sistem, generatie=0):
+	s = Fotografie(sistem)
+	conf = s.configurare()
+	# Fiecare plan reciteste starea/manifeste, inclusiv in-place cu aceeasi ora.
+	pachete = scripturile_pachetelor(s, conf, memoreaza=False)
+	s.cale(conf.info_dir)
+	s.cale(COPII)
+	operatii, pastrate, lipsa = [], set(), set()
+	feluri_ = feluri(s)
+	try:
+		nume_scripturi = sorted(s.listeaza(DOSAR_SCRIPTURI))
+	except OSError:
+		nume_scripturi = []
+	for n in nume_scripturi:
+		if not _NUME_SCRIPT.fullmatch(n) or n.lower().endswith(_DATE_ACCES) or not e_script_modul(n, feluri_):
+			continue
+		p = DOSAR_SCRIPTURI + '/' + n
+		st = _semn(s.cale(p))
+		if st and stat.S_ISREG(st[2]) and not st[2] & 0o111 and st[3]:
+			operatii.append(_operatie(s, 'drept', p, mod=stat.S_IMODE(st[2]),
+				fapte=[('drept de rulare', p)]))
 	for pachet in sorted(pachete):
+		manifest = posixpath.join(conf.info_dir, pachet + '.list')
 		for cale in pachete[pachet]:
 			nume = posixpath.basename(cale)
-			copie = os.path.join(copii, pachet, nume)
+			copie = posixpath.join(COPII, pachet, nume)
 			pastrate.add((pachet, nume))
-			real = sistem.cale(cale)
-			if os.path.lexists(real):
-				if os.path.islink(real) or not os.path.isfile(real):
+			real = s.cale(cale)
+			st = _semn(real)
+			sc = _semn(s.cale(copie))
+			if st is not None:
+				if not stat.S_ISREG(st[2]):
 					continue
-				st = os.stat(real)
-				try:
-					sc = os.stat(copie)
-					if (sc.st_size, sc.st_mtime_ns) == (st.st_size, st.st_mtime_ns):
-						continue   # copia are marimea si ora scriptului: nu se mai citeste nimic
-				except OSError:
-					pass
+				if sc and (sc[3], sc[4]) == (st[3], st[4]):
+					continue
 				date = _citeste_octeti(real)
 				if len(date) > SCRIPT_MAXIM:
 					continue
 				try:
-					vechi = _citeste_octeti(copie)
-				except (OSError, IOError):
-					vechi = None
-				if vechi != date:
-					_scrie(copie, date)
-					facute.append(('copiat', cale))
-				try:
-					os.utime(copie, ns=(st.st_atime_ns, st.st_mtime_ns))
+					vechi = _citeste_octeti(s.cale(copie))
 				except OSError:
-					pass
-				continue
-			if not os.path.isfile(copie):
-				# sters inainte de prima noastra copie (de pilda pe o versiune fara paza): nu avem ce pune la loc; ramane in
-				# LIPSA_FARA_COPIE (de folosit de ecran) si se scrie in jurnal o singura data
+					vechi = None
+				fapte = [('copiat', cale)] if vechi != date else []
+				operatii.append(_operatie(s, 'copie', copie, date.decode('latin1'),
+					surse=(cale, manifest), fapte=fapte, scrie=vechi != date, ora=st[4]))
+			elif not sc or not stat.S_ISREG(sc[2]):
 				lipsa.add(cale)
-				if cale not in LIPSA_FARA_COPIE:
-					facute.append(('lipsa fara copie', cale))
-				continue
-			if ocupat is None:
-				ocupat = opkg_lucreaza(sistem)
-			if ocupat:
-				continue
-			_scrie(real, _citeste_octeti(copie))
-			facute.append(('pus la loc', cale))
-	LIPSA_FARA_COPIE.clear()
-	LIPSA_FARA_COPIE.update(lipsa)
+			else:
+				date = _citeste_octeti(s.cale(copie))
+				if len(date) <= SCRIPT_MAXIM:
+					operatii.append(_operatie(s, 'restaureaza', cale, date.decode('latin1'),
+						surse=(copie, manifest), fapte=[('pus la loc', cale)]))
 	try:
-		dosare = sorted(os.listdir(copii))
+		dosare = sorted(s.listeaza(COPII))
 	except OSError:
 		dosare = []
 	for pachet in dosare:
-		d = os.path.join(copii, pachet)
+		d = COPII + '/' + pachet
+		manifest = posixpath.join(conf.info_dir, pachet + '.list')
 		try:
-			fisiere = sorted(os.listdir(d))
+			fisiere = sorted(s.listeaza(d))
 		except OSError:
 			continue
-		for nume in fisiere:
-			if (pachet, nume) not in pastrate and not nume.startswith('.'):
-				os.remove(os.path.join(d, nume))
-				facute.append(('copie stearsa', pachet + '/' + nume))
+		for n in fisiere:
+			if (pachet, n) not in pastrate and not n.startswith('.'):
+				operatii.append(_operatie(s, 'sterge', d + '/' + n,
+					surse=(manifest,), fapte=[('copie stearsa', pachet + '/' + n)]))
+		operatii.append(_operatie(s, 'dosar', d, surse=(manifest,)))
+	plan = s.incheie('paza', generatie, operatii, lipsa)
+	plan['pachete_lipsa'] = sorted(p for p, cai in pachete.items() if any(c in lipsa for c in cai))
+	plan['garzi'] = [p for p in s.semne if p.startswith('/etc/opkg') or
+		p in (conf.status_file, conf.info_dir, DOSAR_SCRIPTURI, COPII)]
+	return plan
+
+
+def _executa_plan(sistem, op):
+	c = sistem.cale(op['cale'])
+	fel = op['fel']
+	if fel == 'drept':
+		rezultat = _drept_script(sistem, c)
+		if rezultat is False and os.name == 'posix' and not os.lstat(c).st_mode & 0o111:
+			raise OSError('Dreptul de rulare nu a fost aplicat')
+		return rezultat
+	elif fel in ('copie', 'restaureaza'):
+		if fel == 'restaureaza' or op['scrie']:
+			_scrie(c, op['date'].encode('latin1'))
+		if fel == 'copie':
+			try:
+				os.utime(c, ns=(op['ora'], op['ora']))
+			except OSError:
+				pass  # ca in contractul initial: data copiei este doar optimizare
+	elif fel == 'sterge':
+		os.remove(c)
+	elif fel == 'dosar':
 		try:
-			if not os.listdir(d):
-				os.rmdir(d)
+			os.rmdir(c)
 		except OSError:
-			pass
-	return facute
+			pass  # dosarul nevid ramane, inclusiv fisierele ascunse
+	else:
+		raise ValueError('Operatie de paza necunoscuta')
+
+
+def aplica_plan(sistem, plan, identitate, generatie):
+	return AplicarePlan(sistem, plan, 'paza', identitate, generatie, _executa_plan)
+
+
+def publica_plan(aplicare):
+	if not aplicare.reusit:
+		raise ValueError('Plan neincheiat')
+	lipsa = set(aplicare.plan['lipsa'])
+	for p in sorted(lipsa - LIPSA_FARA_COPIE):
+		aplicare.facute.append(('lipsa fara copie', p))
+	LIPSA_FARA_COPIE.clear()
+	LIPSA_FARA_COPIE.update(lipsa)
+	_lipsa_plan.update(radacina=aplicare.sistem.radacina, lipsa=lipsa,
+		pachete=aplicare.plan['pachete_lipsa'],
+		semne={p: s for p, s in aplicare.semne.items() if
+			(p in aplicare.garzi and p not in (DOSAR_SCRIPTURI, COPII)) or
+			p.endswith('.list') or p in lipsa or (s is None and p.startswith(COPII + '/'))})
+
+
+def _sincronizeaza(sistem):
+	plan = pregateste_plan(sistem)
+	a = aplica_plan(sistem, plan, plan['identitate'], plan['generatie'])
+	while a.pas(plan['generatie']):
+		pass
+	publica_plan(a)
+	return a.facute
 
 
 def pachete_de_reinstalat(sistem):
 	"""[pachet] instalate al caror script <fel>.<x> e in LIPSA_FARA_COPIE (dupa ultima sincronizare)"""
+	if _lipsa_plan['radacina'] == sistem.radacina and _lipsa_plan['lipsa'] == LIPSA_FARA_COPIE:
+		if any(_semn(sistem.cale(p)) != s for p, s in _lipsa_plan['semne'].items()):
+			return []  # proprietarul cere o scanare noua, nu reinstaleaza un plan vechi
+		return list(_lipsa_plan['pachete'])
 	pachete = scripturile_pachetelor(sistem)
 	return sorted(p for p, cai in pachete.items() if any(c in LIPSA_FARA_COPIE for c in cai))
 
@@ -370,8 +754,7 @@ def sincronizeaza(sistem=None, reinstalare=True):
 	sistem = sistem or Sistem()
 	try:
 		with _lacat:
-			facute = _drepturi_scripturi(sistem)
-			facute.extend(_sincronizeaza(sistem))
+			facute = _sincronizeaza(sistem)
 	except Exception as e:
 		_jurnal("sincronizarea: %r" % (e,))
 		return []
@@ -394,3 +777,23 @@ def _argumenteUpdate(rad="/"):
 	except Exception as e:
 		print("[HdsSurseOpkg] %r" % (e,))
 		return ["update"]
+
+
+def _serveste_plan():
+	# Intrare inchisa a mecanismului HdsProcesLent, nici efecte, nici exec.
+	import json
+	import sys
+	os.setpriority(os.PRIO_PROCESS, 0, 19)
+	q = json.loads(sys.stdin.buffer.read(32769))
+	if set(q) != {'radacina', 'generatie'} or type(q['radacina']) is not str or type(q['generatie']) is not int:
+		raise ValueError('Cerere de plan invalida')
+	p = _plan_local(Sistem(q['radacina']), q['generatie'])
+	p['nice'] = os.getpriority(os.PRIO_PROCESS, 0)
+	sys.stdout.write(json.dumps(p, ensure_ascii=True))
+
+
+if __name__ == '__main__':
+	import sys
+	if sys.argv[1:] != ['--hds-proces'] or os.name != 'posix':
+		raise SystemExit(2)
+	_serveste_plan()

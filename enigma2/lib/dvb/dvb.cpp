@@ -18,6 +18,35 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/ioctl.h>
+#if defined(__sh__)
+#include <linux/dvb/dmx.h>
+
+static void hdsSparkPrimeDemux()
+{
+	for (int nr = 0; nr < 2; ++nr)
+	{
+		char path[64];
+		snprintf(path, sizeof(path), "/dev/dvb/adapter0/demux%d", nr);
+		int fd = open(path, O_RDWR | O_CLOEXEC);
+		if (fd < 0)
+		{
+			eDebug("[hdsdemux] prime demux%d: open failed (%m)", nr);
+			continue;
+		}
+		dmx_pes_filter_params pes = {};
+		pes.pid = 0x1fff;
+		pes.input = DMX_IN_FRONTEND;
+		pes.output = DMX_OUT_DECODER;
+		pes.pes_type = DMX_PES_VIDEO0;
+		pes.flags = DMX_IMMEDIATE_START;
+		int res = ioctl(fd, DMX_SET_PES_FILTER, &pes);
+		eDebug("[hdsdemux] prime demux%d: PES result=%d errno=%d", nr, res, res < 0 ? errno : 0);
+		res = ioctl(fd, DMX_STOP);
+		eDebug("[hdsdemux] prime demux%d: STOP result=%d errno=%d", nr, res, res < 0 ? errno : 0);
+		close(fd);
+	}
+}
+#endif
 
 DEFINE_REF(eDVBRegisteredFrontend);
 DEFINE_REF(eDVBRegisteredDemux);
@@ -97,7 +126,7 @@ eDVBAllocatedDemux::eDVBAllocatedDemux(eDVBRegisteredDemux *demux): m_demux(demu
 
 eDVBAllocatedDemux::~eDVBAllocatedDemux()
 {
-	--m_demux->m_inuse;
+	if (!--m_demux->m_inuse) m_demux->m_hds_speech = false;
 }
 
 DEFINE_REF(eDVBResourceManager);
@@ -134,6 +163,9 @@ eDVBResourceManager::eDVBResourceManager()
 		/* search available adapters... */
 
 		// add linux devices
+#if defined(__sh__)
+	hdsSparkPrimeDemux();
+#endif
 		/* puntea vtuner (lib/dvb/hdsvtuner.cpp, ca in enigma2 OE-Alliance): intai tunerele pe USB (adapter1..N), legate de vtuner,
 		   care fac frontend-uri virtuale pe adapter0; abia apoi adapter0, cu frontend-urile placii si cele virtuale.
 		   Fara stick in mufa ordinea si adaptoarele raman cele de dinainte (adapter0, apoi 1..N care nu sunt USB). */
@@ -183,8 +215,12 @@ eDVBResourceManager::eDVBResourceManager()
 
 	eDebug("found %zd adapter, %zd frontends(%zd sim) and %zd demux, boxtype %d",
 		m_adapter.size(), m_frontend.size(), m_simulate_frontend.size(), m_demux.size(), m_boxtype);
-#if HAVE_HISILICON
+#if HAVE_HISILICON || defined(__sh__)
+#if defined(__sh__)
+	eDebug("[hdsdemux] demux choice for spark: tuners from the first free demux, playback from the last (boxtype not used)");
+#else
 	eDebug("[hdsdemux] demux choice for HiSilicon: tuners from the first free demux, playback from the last (boxtype not used)");
+#endif
 #endif
 
 	eDVBCAService::registerChannelCallback(this);
@@ -630,7 +666,7 @@ alloc_fe_by_id_not_possible:
 
 #define capHoldDecodeReference 64
 
-#if HAVE_HISILICON
+#if HAVE_HISILICON || defined(__sh__)
 // ==== HDS_DEMUX_HISI_INCEPUT ====
 // Demux choice on HiSilicon boxes. The driver has one TS buffer and one dvr device per demux; DMX_SET_SOURCE with a
 // dvr source attaches the RAM port of that same demux. There may be fewer ca devices than demuxes (3 demux and 2 ca
@@ -691,6 +727,8 @@ namespace hdsdemux
 #endif
 RESULT eDVBResourceManager::allocateDemux(eDVBRegisteredFrontend *fe, ePtr<eDVBAllocatedDemux> &demux, int &cap)
 {
+	// Main-loop priority handover: close passive PES readers before examining allocation state.
+	hdsReleaseSpeech();
 		/* find first unused demux which is on same adapter as frontend (or any, if PVR)
 		   never use the first one unless we need a decoding demux. */
 
@@ -704,7 +742,7 @@ RESULT eDVBResourceManager::allocateDemux(eDVBRegisteredFrontend *fe, ePtr<eDVBA
 
 	ePtr<eDVBRegisteredDemux> unused;
 
-#if HAVE_HISILICON
+#if HAVE_HISILICON || defined(__sh__)
 	cap |= capHoldDecodeReference; // this is checked in eDVBChannel::getDemux
 	{
 		std::vector<hdsdemux::Slot> slots;
@@ -715,7 +753,7 @@ RESULT eDVBResourceManager::allocateDemux(eDVBRegisteredFrontend *fe, ePtr<eDVBA
 		{
 			hdsdemux::Slot slot;
 			slot.inUse = i->m_inuse > 0;
-			slot.onRequestAdapter = i->m_adapter == adapter;
+			slot.onRequestAdapter = !i->m_hds_speech && i->m_adapter == adapter;
 			slot.source = slot.inUse ? i->m_demux->getSource() : -1;
 			slots.push_back(slot);
 			registered.push_back(i);
@@ -743,6 +781,7 @@ RESULT eDVBResourceManager::allocateDemux(eDVBRegisteredFrontend *fe, ePtr<eDVBA
 		cap |= capHoldDecodeReference; // this is checked in eDVBChannel::getDemux
 		for (; i != m_demux.end(); ++i, ++n)
 		{
+			if (i->m_hds_speech) continue;
 			if (!i->m_inuse)
 			{
 				if (!unused)
@@ -781,6 +820,7 @@ RESULT eDVBResourceManager::allocateDemux(eDVBRegisteredFrontend *fe, ePtr<eDVBA
 
 		for (; i != m_demux.end(); ++i, ++n)
 		{
+			if (i->m_hds_speech) continue;
 			int is_decode = n < 2;
 
 			int in_use = is_decode ? (i->m_demux->getRefCount() != 2) : i->m_inuse;
@@ -799,6 +839,7 @@ RESULT eDVBResourceManager::allocateDemux(eDVBRegisteredFrontend *fe, ePtr<eDVBA
 		cap |= capHoldDecodeReference; // this is checked in eDVBChannel::getDemux
 		for (; i != m_demux.end(); ++i, ++n)
 		{
+			if (i->m_hds_speech) continue;
 			if (fe)
 			{
 				if (!i->m_inuse)
@@ -2144,7 +2185,7 @@ RESULT eDVBChannel::getDemux(ePtr<iDVBDemux> &demux, int cap)
 {
 	ePtr<eDVBAllocatedDemux> &our_demux = (cap & capDecode) ? m_decoder_demux : m_demux;
 
-#if HAVE_HISILICON
+#if HAVE_HISILICON || defined(__sh__)
 	/* A playback channel (no frontend) feeds a single demux through the dvr device of that demux. The role asking
 	   second (decoding or not) takes the demux the first role already holds; a second demux would get no data. */
 	if (!our_demux && !m_frontend)
@@ -2248,7 +2289,12 @@ RESULT eDVBChannel::playSource(ePtr<iTsSource> &source, const char *streaminfo_f
 		ePtr<eDVBAllocatedDemux> &demux = m_demux ? m_demux : m_decoder_demux;
 		if (demux)
 		{
+#if defined(__sh__)
+			eDVBRegisteredDemux *registered = *demux;
+			m_pvr_fd_dst = demux->get().openDVRLast(O_WRONLY, registered->m_adapter->getNumDemux());
+#else
 			m_pvr_fd_dst = demux->get().openDVR(O_WRONLY);
+#endif
 			if (m_pvr_fd_dst < 0)
 			{
 				eDebug("can't open /dev/dvb/adapterX/dvrX - you need to buy the new(!) $$$ box! (%m)"); // or wait for the driver to be improved.
@@ -2437,4 +2483,24 @@ RESULT eCueSheet::connectEvent(const sigc::slot<void(int)> &event, ePtr<eConnect
 {
 	connection = new eConnection(this, m_event.connect(event));
 	return 0;
+}
+
+// A speech reader never retargets a demux owned by a decoder, recorder, stream or scan.
+RESULT eDVBResourceManager::allocateSpeechDemux(eDVBRegisteredFrontend *fe, int excluded, ePtr<eDVBAllocatedDemux> &demux)
+{
+ if (!fe) return -1;
+ for (auto i = m_demux.begin(); i != m_demux.end(); ++i)
+ {
+  uint8_t id = 0;
+  if (i->m_inuse || i->m_adapter != fe->m_adapter || i->m_demux->getCADemuxID(id) || id == excluded) continue;
+  if (i->m_demux->setSourceFrontend(fe->m_frontend->getDVBID())) continue;
+  i->m_hds_speech = true;
+  demux = new eDVBAllocatedDemux(i);
+  return 0;
+ }
+ return -1;
+}
+RESULT eDVBChannel::getSpeechDemux(int excluded, ePtr<eDVBAllocatedDemux> &demux)
+{
+ return m_frontend ? m_mgr->allocateSpeechDemux((eDVBRegisteredFrontend*)*m_frontend, excluded, demux) : -1;
 }

@@ -150,7 +150,13 @@ def cauta(film, limbi, conturi, amprenta=None):
 		raise EroareSursa(_t("An OpenSubtitles application key is required. Create one in your OpenSubtitles.com profile under API Consumers and enter it in subtitle download settings."))
 	imdb = imdbBun(film.get("imdb"))
 	tmdb = (u"%s" % (film.get("tmdb") or u"")).strip()
-	if imdb or tmdb.isdigit():
+	if film.get("serial") and imdb and film.get("sezon") is not None:
+		# episod de serial: ID-ul SERIALULUI (parent_imdb_id) cu sezonul si episodul; fara retragere pe alt fel de cautare
+		rez = _cauta({"languages": ",".join(_limbiOs(limbi)), "parent_imdb_id": int(imdb[2:]),
+			"season_number": film["sezon"], "episode_number": film.get("episod")}, conturi)
+		if rez:
+			return rez
+	elif imdb or tmdb.isdigit():
 		# filmul de pe un canal TV: dupa ID (imdb_id e numarul fara "tt"), apoi dupa titlu daca nu e nimic
 		parametri = {"languages": ",".join(_limbiOs(limbi))}
 		if imdb:
@@ -166,6 +172,21 @@ def cauta(film, limbi, conturi, amprenta=None):
 		parametri["season_number"] = film["sezon"]
 		parametri["episode_number"] = film.get("episod")
 	return _cauta(parametri, conturi)
+
+
+def _intSauNone(v):
+	try:
+		return int(v)
+	except (TypeError, ValueError):
+		return None
+
+
+def _imdbSerie(detalii):
+	"""ID-ul IMDb al serialului din campurile sursei (feature_details.parent_imdb_id), "tt..." sau "" fara el."""
+	try:
+		return "tt%07d" % int(detalii.get("parent_imdb_id"))
+	except (TypeError, ValueError):
+		return u""
 
 
 def _cauta(parametri, conturi):
@@ -190,6 +211,8 @@ def _cauta(parametri, conturi):
 			"surzi": bool(a.get("hearing_impaired")),
 			"detalii": " ".join(str(v) for v in (detalii.get("title"), detalii.get("year")) if v),
 			"fisier": fisiere[0].get("file_name") or "", "fps": fpsDin(a.get("fps")),
+			"serie_imdb": _imdbSerie(detalii), "sezon": _intSauNone(detalii.get("season_number")),
+			"episod": _intSauNone(detalii.get("episode_number")),
 			"automata": bool(a.get("ai_translated") or a.get("machine_translated"))})
 	return rez
 

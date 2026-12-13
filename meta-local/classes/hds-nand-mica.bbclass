@@ -90,7 +90,7 @@ hds_nand_mica_tine() {
 do_image_hdsnfi[depends] += "mtd-utils-native:do_populate_sysroot squashfs-tools-native:do_populate_sysroot \
     dreambox-buildimage-native:do_populate_sysroot python3-native:do_populate_sysroot \
     dreambox-secondstage-${MACHINE}:do_deploy"
-do_image_hdsnfi[file-checksums] += "${@'%s:True %s:True %s:True %s:True' % (d.getVar('HDS_NAND_MICA_UNEALTA'), d.getVar('HDS_NAND_MICA_INIT'), d.getVar('HDS_DM500HD_SIZE'), d.getVar('HDS_DM500HD_MODEL')) if 'hdsnandmica' in (d.getVar('OVERRIDES') or '').split(':') else ''}"
+do_image_hdsnfi[file-checksums] += "${@'%s:True %s:True %s:True %s:True %s:True' % (d.getVar('HDS_NAND_MICA_UNEALTA'), d.getVar('HDS_NAND_MICA_INIT'), d.getVar('HDS_DM500HD_SIZE'), d.getVar('HDS_DM500HD_MODEL'), d.getVar('HDS_NAND_MICA_LISTA')) if 'hdsnandmica' in (d.getVar('OVERRIDES') or '').split(':') else ''}"
 do_image_hdsnfi[vardeps] += "HDS_NAND_MICA_BLOCURI"
 
 IMAGE_CMD:hdsnfi () {
@@ -106,6 +106,11 @@ IMAGE_CMD:hdsnfi () {
 	$P $S check secondstage ${DEPLOY_DIR_IMAGE}/secondstage-${MACHINE}.bin > $W/secondstage-size.json \
 		|| bbfatal "DM500HD nand-mica: secondstage lipseste sau e prea mare"
 	# 2. partitia root: pornirea + squashfs, cu poarta de 52 MiB (rezerva pentru stratul scriibil)
+	# NFV1112A (11.12.2026): inainte de squashfs, fisierele din randurile fisier ale listei (hwdb.bin e facut de eudev la
+	# constructie si nu apartine niciunui pachet; typelib-urile glib, alsa ucm, pydoc_data apartin unor pachete ramase). Aici,
+	# nu in ROOTFS_POSTPROCESS, ca sa taie dupa orice fisier facut la sfarsitul rootfs-ului; o cale fara potrivire opreste.
+	$P ${HDS_NAND_MICA_UNEALTA} fisiere ${IMAGE_ROOTFS} ${HDS_NAND_MICA_LISTA} --raport ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}.nand-mica-fisiere.json \
+		|| bbfatal "DM500HD nand-mica: fisierele din lista nu s-au taiat (vezi jurnalul)"
 	$P ${HDS_NAND_MICA_UNEALTA} root ${IMAGE_ROOTFS} $W/etapa ${IMGDEPLOYDIR}/${IMAGE_NAME}.rootfs.jffs2 \
 		--init ${HDS_NAND_MICA_INIT} --mksquashfs mksquashfs --mkfs mkfs.jffs2 --blocuri-kib ${HDS_NAND_MICA_BLOCURI} \
 		--versiune "${DISTRO_NAME}-${DISTRO_VERSION}.${BUILD_VERSION}" --raport ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}.nand-mica.json \

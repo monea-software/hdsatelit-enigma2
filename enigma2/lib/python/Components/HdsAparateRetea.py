@@ -156,6 +156,9 @@ def _adrese_locale(radacina=""):
 			ultima = rest.split("/")[0].split()[0] if rest else None
 		elif "/32 host LOCAL" in t and ultima and not ultima.startswith("127.") and ultima not in rez:
 			rez.append(ultima)
+	if not rez:
+		from Components.HdsStareRetea import _local_ipv4
+		return _local_ipv4(radacina)
 	return rez
 
 

@@ -54,7 +54,8 @@ CAI_SIGLE = (eEnv.resolve('${datadir}/enigma2/%s/'),
 	'/media/usb/%s/',
 	'/media/mmc/%s/',
 	'/media/cf/%s/',
-	'/%s/')
+	'/%s/',
+	'/data/%s/')
 # radacinile montarilor; in probe se pot inlocui cu dosare temporare
 RADACINI_MEDIA = ("/media", "/run/media")
 DOSARE_SIGLE = ("picon",)
@@ -300,7 +301,8 @@ def _cai_sigle(dosar):
 			altele.extend(_cai_pluginuri)
 	locale, de_retea = [], []
 	for cale in altele:
-		(de_retea if _e_retea(cale, retea) else locale).append(cale)
+		# Datele interne pot aparea dupa init; prima lor verificare ramane pe lucrator.
+		(de_retea if cale.replace(os.sep, "/").startswith("/data/") or _e_retea(cale, retea) else locale).append(cale)
 	return locale, de_retea, altele
 
 
@@ -327,8 +329,9 @@ def _reface(dosar):
 		gasite = _existente(toate)
 		with _zavor:
 			if generatie == _generatie:
+				precedent = _dosare.get(dosar)
+				vechi = _vechi.pop(dosar, precedent[1] if precedent is not None else None)
 				_dosare[dosar] = (acum, gasite)
-				vechi = _vechi.pop(dosar, None)
 				if vechi is not None and list(vechi) != list(gasite):
 					# OPT1: cautarile facute cu lista veche nu mai sunt bune
 					_generatie += 1

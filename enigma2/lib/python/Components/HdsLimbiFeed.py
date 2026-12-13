@@ -4,7 +4,9 @@
 """LMB1: politica limbilor, comuna receptorului, asistentului si paginii web.
 
 Marcajul vine din reteta, din lista HDS_MASINI_FLASH_MIC; varianta USB are 0.
-Nu se curata automat nicio limba. Engleza, romana si alegerea salvata sunt protejate.
+Nu se curata automat nicio limba. LRS0912A: sunt protejate numai limba salvata si limba meniului de acum;
+romana si engleza se pot sterge cand meniul e in alta limba (nu sunt rezerva pentru nimic: gettext cade pe
+textul din cod, nu pe alt catalog; engleza ramane protejata cand e limba activa, de pilda rezerva en_EN).
 """
 import gettext
 import os
@@ -78,8 +80,29 @@ def estePachet(nume):
     return bool(re.fullmatch(r'enigma2-hdsatelit-po-[a-z]{2,3}', nume or ''))
 
 
+def activa():
+    # Limba in care sunt textele meniului acum (poate fi en_EN cand cea salvata nu are inca catalog).
+    try:
+        from Components.Language import language
+        a = language.activeLanguage
+        return a if isinstance(a, str) else ''
+    except Exception:
+        return ''
+
+
+def coduriProtejate(rad='/', limba=None):
+    """LRS0912A: limba salvata si limba meniului de acum. Cu `limba` data, numai aceea. Romana si engleza nu mai sunt
+    protejate dinainte: pachetul -po-ro are numai traducerea romaneasca a textelor Enigma2 scrise in engleza."""
+    if limba:
+        return {cod(limba)}
+    c = {cod(aleasa(rad))}
+    if rad == '/' and activa():
+        c.add(cod(activa()))
+    return c
+
+
 def protejat(nume, rad='/', limba=None):
-    return isinstance(nume, str) and nume in {PREFIX + c for c in ('en', 'ro', cod(limba or aleasa(rad)))}
+    return isinstance(nume, str) and nume in {PREFIX + c for c in coduriProtejate(rad, limba)}
 
 
 def completari(limba):
@@ -125,7 +148,7 @@ def salveaza(argumente):
 def areProtejateInstalate(rad='/'):
     # Fara autoremove cand ar putea atinge un catalog protejat instalat ca dependinta.
     return separate(rad) or any(os.path.isfile(os.path.join(rad, 'usr/share/enigma2/po', c,
-        'LC_MESSAGES/enigma2.mo')) for c in ('en', 'ro', cod(aleasa(rad))))
+        'LC_MESSAGES/enigma2.mo')) for c in coduriProtejate(rad))
 
 
 def separate(rad='/'):

@@ -190,6 +190,17 @@ ARE_PAGINA_TELECOMENZI = True
 def _trimiteTasta(cod, lung=False):
 	"""Codurile canonice folosesc dispozitivul receptorului si o singura eliberare.
 	Faza lunga explicita merge si cand emulatorul nu are un dispozitiv nativ fizic."""
+	if _sesiune is not None and _sesiune.current_dialog is None and cod not in (113, 114, 115):
+		raise RuntimeError(_t("Interfața se pregătește. Reîncearcă peste o clipă."))
+	import sys
+	module = sys.modules.get("Plugins.Extensions.HdsWebControl.tasta_tinuta")
+	if module is not None:
+		module.cancel()
+	from contextlib import nullcontext
+	observer = sys.modules.get("Plugins.Extensions.HdsWebControl.observator_intrare")
+	def inject(function, phase):
+		with observer.native_injection(cod, phase) if observer is not None else nullcontext():
+			function(cod, phase)
 	try:
 		from enigma import eRCMapper
 		m = eRCMapper.getInstance()
@@ -197,19 +208,20 @@ def _trimiteTasta(cod, lung=False):
 		m = None
 	if m is not None and not lung:
 		try:
-			m.inject(cod, 0)
+			inject(m.inject, 0)
 		finally:
-			m.inject(cod, 1)
+			inject(m.inject, 1)
 		return
 	from enigma import eActionMap
 	harta = eActionMap.getInstance()
 	dispozitiv = "dreambox advanced remote control (native)"
+	trimite = lambda key, phase: harta.keyPressed(dispozitiv, key, phase)
 	try:
-		harta.keyPressed(dispozitiv, cod, 0)
+		inject(trimite, 0)
 		if lung:
-			harta.keyPressed(dispozitiv, cod, 3)
+			inject(trimite, 3)
 	finally:
-		harta.keyPressed(dispozitiv, cod, 1)
+		inject(trimite, 1)
 
 
 def profilTaste(sesiune=None, config=None):
@@ -1448,6 +1460,7 @@ _PAGINA_PANOU = """<!DOCTYPE html>
 <form class="cauta-setari" id="cautaSetari" action="/search-settings" method="get" role="search"><input type="search" name="q" maxlength="60" placeholder="Caută în meniu: scrie un cuvânt, de exemplu subtitrări" aria-label="Caută în meniu" autocomplete="off"><button type="submit">Caută</button></form>
 <p id="bandaModSigur" style="display:none;max-width:1360px;margin:0 auto 12px;padding:10px 14px;border:1px solid #f5b83d;border-radius:8px;background:#2b2107;line-height:1.45"><a href="/safe-mode" id="bandaModSigurText" style="color:#f5b83d"></a></p>
 <p id="bandaAltaImagine" style="display:none;max-width:1360px;margin:0 auto 12px;padding:10px 14px;border:1px solid #f5b83d;border-radius:8px;background:#2b2107;line-height:1.45"><a href="/import" id="bandaAltaImagineText" style="color:#f5b83d"></a></p>
+<p id="bandaActualizare" style="display:none;max-width:1360px;margin:0 auto 12px;padding:14px;border:1px solid #f5b83d;border-radius:8px;line-height:1.45"><span id="bandaActualizareText" dir="auto"></span> <button type="button" onclick="actualizareImportanta()" id="bandaActualizareButon"></button></p>
 <div class="card card-ecran">
   <h2>Ecranul receptorului</h2>
   <div class="ecran-tel" id="ecranTel">
@@ -1974,6 +1987,14 @@ function arataSemnal(s){
   v.style.color = s.slab ? "#ff6b5e" : "";
   document.getElementById("stSemnalText").textContent = s.text || "";
 }
+var CHEIE_ANUNT_ACTUALIZARE = "";
+function actualizareImportanta(){
+  if(!CHEIE_ANUNT_ACTUALIZARE){ return; }
+  cerere("/api/updates-announcement?actiune=instaleaza&cheie=" + encodeURIComponent(CHEIE_ANUNT_ACTUALIZARE), "POST").then(function(d){
+    if(d.result){ location.href = adresa("/updates"); }
+    else { document.getElementById("bandaActualizareText").textContent = d.message || ""; }
+  });
+}
 function actualizeazaStare(){
   cerere("/api/statusinfo").then(function(d){
     tlSensuri(d.taste_context);
@@ -2002,6 +2023,11 @@ function actualizeazaStare(){
     document.getElementById("bandaModSigur").style.display = d.mod_sigur ? "" : "none";
     document.getElementById("bandaAltaImagineText").textContent = d.alta_imagine || "";
     document.getElementById("bandaAltaImagine").style.display = d.alta_imagine ? "" : "none";
+    var anunt = d.actualizare_importanta || {};
+    CHEIE_ANUNT_ACTUALIZARE = anunt.cheie || "";
+    document.getElementById("bandaActualizareText").textContent = anunt.text || "";
+    document.getElementById("bandaActualizareButon").textContent = anunt.acum || "";
+    document.getElementById("bandaActualizare").style.display = anunt.text ? "" : "none";
     actualizeazaHbbtv(d.currservice_serviceref || "");
     var tipServiciu = ((d.currservice_serviceref || "").split(":")[2] || "").toLowerCase();
     document.getElementById("stRadio").style.display = (tipServiciu === "2" || tipServiciu === "a") ? "" : "none";
@@ -2376,6 +2402,11 @@ def seteazaAplicatii(argumente):
 		valoare = valoare.decode("ascii", "replace")
 	return aplicatii_web.seteaza(cheie, valoare.strip(), config.plugins.hdswebcontrol.aplicatii,
 		config.plugins.hdswebcontrol.aplicatii_afara, configfile.save, cod_acasa=parolaWebCeruta())
+
+
+def _anuntActualizarePanou():
+	from .actualizari_web import banda_anunt
+	return banda_anunt()
 
 
 def _configPanou(csrf, jeton, browser):
@@ -3110,6 +3141,20 @@ def zapReferinta(sref_text):
 	return True, sref_text, 200
 
 
+def _raspunsCuStarePornire(corp):
+	"""Adaos comun panoului si aplicatiilor, dupa autentificarea rutei originale."""
+	if not isinstance(corp, bytes):
+		return corp
+	try:
+		date = json.loads(corp)
+		if not isinstance(date, dict) or date.get("result") is not True:
+			return corp
+		date["pregatire"] = dict(getattr(_sesiune, "hdsPornireStare", {}))
+		return json.dumps(date, ensure_ascii=False).encode("utf-8", "replace")
+	except (ValueError, TypeError):
+		return corp
+
+
 def _construiesteResurse():
 	"""Construieste arborele de resurse Twisted. Import intarziat al twisted.web,
 	ca fisierul sa poata fi macar incarcat (py_compile/import de test) chiar si
@@ -3197,6 +3242,7 @@ def _construiesteResurse():
 			return self._raspunde(request, {
 				"result": True,
 				"currservice_name": nume_serviciu,
+				"pregatire": dict(getattr(_sesiune, "hdsPornireStare", {})),
 				"channel_error": getattr(getattr(nav, "_hdsChannelZapRunner", None), "motiv", ""),
 				"currservice_serviceref": ref_serviciu,
 				"volume": volum,
@@ -3208,6 +3254,7 @@ def _construiesteResurse():
 				# intrebarea primei porniri, copia altei imagini (scanare_import_web.banda_panou): textul benzii cat
 				# timp e deschisa, altfel ""
 				"alta_imagine": scanare_import_web.banda_panou(),
+				"actualizare_importanta": _anuntActualizarePanou(),
 				# semnalul si calitatea, ca pe bara de la TV (la DAB+ / DVB-T2 din satelit: tunerul purtatorului)
 				"semnal": radio_web.semnal_panou(nav) if nav is not None and not in_standby else None,
 				# DVB-I (internet_web.dvbiPanou): canalul are si varianta de internet / merge acum prin
@@ -3242,9 +3289,35 @@ def _construiesteResurse():
 				return self._eroare(request, _t("'command' trebuie sa fie un cod numeric de tasta Linux"))
 			if not 0 < cod <= 0x2FF:
 				return self._eroare(request, _t("'command' trebuie sa fie un cod de tasta Linux (1-767)"))
+			if _sesiune is not None and _sesiune.current_dialog is None and cod not in (113, 114, 115):
+				return self._eroare(request, _t("Interfața se pregătește. Reîncearcă peste o clipă."), 503)
 			lung = request.args.get(b"lung", [b"0"])[0] in (b"1", b"da")
+			faze = request.args.get(b"flag")
+			if faze is not None:
+				if lung or len(faze) != 1 or faze[0] not in (b"0", b"1", b"2"):
+					return self._eroare(request, _t("Faza tastei: 0=apăsat, 2=repetat, 1=eliberat. Nu o combina cu lung."))
+				from . import tasta_tinuta
+				try:
+					owner = request.args.get(b"observer", [b""])[0].decode("ascii")
+					if owner:
+						from . import observator_intrare
+						stare = observator_intrare.run_web(owner, lambda: tasta_tinuta.event(cod, int(faze[0])))
+					else:
+						stare = tasta_tinuta.event(cod, int(faze[0]))
+				except ValueError as eroare:
+					return self._eroare(request, _t("Tasta nu este apăsată din interfața web."))
+				except Exception as eroare:
+					return self._eroare(request, "injectare esuata: %s" % eroare, 500)
+				return self._raspunde(request, dict(result=True, command=cod, **stare))
 			try:
-				_trimiteTasta(cod, lung)
+				owner = request.args.get(b"observer", [b""])[0].decode("ascii")
+				if owner:
+					if lung:
+						raise ValueError("observer: lung")
+					from . import observator_intrare
+					observator_intrare.run_web(owner, lambda: _trimiteTasta(cod, lung))
+				else:
+					_trimiteTasta(cod, lung)
 			except Exception as eroare:
 				return self._eroare(request, "injectare esuata: %s" % eroare, 500)
 			return self._raspunde(request, {"result": True, "command": cod})
@@ -3252,6 +3325,24 @@ def _construiesteResurse():
 	class TasteContextResource(HdsJsonResource):
 		def render_GET(self, request):
 			return self._raspunde(request, dict(result=True, **profilTaste()))
+
+	class InputObserverResource(HdsJsonResource):
+		schimbaCeva = True
+
+		def render_POST(self, request):
+			return self.render_GET(request)
+
+		def render_GET(self, request):
+			from . import observator_intrare
+			try:
+				mode = request.args.get(b"action", [b"state"])[0].decode("ascii")
+				name = request.args.get(b"device", [b""])[0].decode("ascii")
+				state = observator_intrare.action(mode, name)
+			except (ValueError, UnicodeError, IndexError):
+				return self._eroare(request, _t("Datele de observare a tastelor nu sunt valide sau observarea este ocupată."))
+			except Exception:
+				return self._eroare(request, _t("Observarea tastelor s-a oprit."), 500)
+			return self._raspunde(request, dict(result=True, **state))
 
 	class ZapResource(HdsJsonResource):
 		schimbaCeva = True
@@ -4006,7 +4097,7 @@ def _construiesteResurse():
 	# ---------------------------------------------------------------- Ecranul de pornire, Ce e nou
 	# (ecran_pornire_web.py, jurnal_web.py: aceleasi date ca ecranele de pe televizor)
 	_ECRANE, _ECRANE_PAGINA = _ruteAmanate(
-		'ecran_pornire_web', (b'screens', b'screen-photo', b'screen-select', b'screen-delete', b'screen-at-location', b'screen-upload'),
+		'ecran_pornire_web', (b'screen-animation', b'screen-animation-set', b'screens', b'screen-photo', b'screen-select', b'screen-delete', b'screen-at-location', b'screen-upload'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	_SIGLE, _SIGLE_PAGINA = _ruteAmanate(
 		'galerie_sigle_web', (b'logos-startup', b'logos-photo', b'logos-set', b'logos-back'),
@@ -4210,7 +4301,7 @@ def _construiesteResurse():
 	# Perechea ecranului "Actualizare software" (Screens/HdsActualizari.py): starea, cautarea, instalarea si
 	# repornirea pe calea sigura; aceeasi lucrare ca pe televizor (Components/HdsActualizari.py).
 	_ACTUALIZARI, _ACTUALIZARI_PAGINA = _ruteAmanate(
-		'actualizari_web', (b'updates', b'updates-search', b'updates-install', b'updates-daily', b'updates-auto-restart', b'updates-automatic', b'updates-restart', b'updates-quick', b'updates-repair'),
+		'actualizari_web', (b'updates', b'updates-search', b'updates-install', b'updates-daily', b'updates-auto-restart', b'updates-automatic', b'updates-announcement', b'updates-restart', b'updates-quick', b'updates-repair'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	_PARTEA_DOUA, _PARTEA_DOUA_PAGINA = _ruteAmanate(
 		'partea_doua_web', (b'part-two', b'part-two-start'),
@@ -4434,6 +4525,20 @@ def _construiesteResurse():
 	from . import cadru_web
 	_CADRU = cadru_web.rute(resource, pe_fir=True)
 
+	class StarePornireResource(resource.Resource):
+		isLeaf = True
+
+		def __init__(self, original):
+			resource.Resource.__init__(self)
+			self.original = original
+
+		def render(self, request):
+			corp = self.original.render(request)
+			rezultat = _raspunsCuStarePornire(corp)
+			if rezultat is not corp and request.responseHeaders.hasHeader(b"content-length"):
+				request.setHeader(b"content-length", str(len(rezultat)).encode("ascii"))
+			return rezultat
+
 	class ApiResource(resource.Resource):
 		def __init__(self):
 			resource.Resource.__init__(self)
@@ -4441,9 +4546,10 @@ def _construiesteResurse():
 			# ceruta de aplicatii)
 			for nume, resursa in _BLUETOOTH.items():
 				self.putChild(nume, resursa)
-			self.putChild(b"statusinfo", _APLICATII["alege"](b"statusinfo", StatusInfoResource()))
+			self.putChild(b"statusinfo", StarePornireResource(_APLICATII["alege"](b"statusinfo", StatusInfoResource())))
 			self.putChild(b"remotecontrol", _APLICATII["alege"](b"remotecontrol", RemoteControlResource()))
 			self.putChild(b"context-keys", TasteContextResource())
+			self.putChild(b"input-observer", InputObserverResource())
 			self.putChild(b"mouse", _MOUSE[b"mouse"])
 			self.putChild(b"zap", _APLICATII["alege"](b"zap", ZapResource()))
 			self.putChild(b"message-tv", MesajTelevizorResource())
@@ -4453,6 +4559,8 @@ def _construiesteResurse():
 			self.putChild(b"fonts", FonturiResource())
 			self.putChild(b"fonts-download", FonturiDescarcaResource())
 			self.putChild(b"fonts-delete", FonturiStergeResource())
+			self.putChild(b"screen-animation", _ECRANE[b"screen-animation"])
+			self.putChild(b"screen-animation-set", _ECRANE[b"screen-animation-set"])
 			self.putChild(b"screens", _ECRANE[b"screens"])
 			self.putChild(b"screen-photo", _ECRANE[b"screen-photo"])
 			self.putChild(b"screen-select", _ECRANE[b"screen-select"])
@@ -5094,20 +5202,60 @@ def _construiesteServer(radacina):
 	return _FabricaLimitata(_SiteHds(radacina, requestFactory=_CerereHds, timeout=TERMEN_CERERE_S))
 
 
+_pregatirePornireWeb = {"generatie": 0, "apel": None, "pas": 0, "radacina": None}
+
+
+def _anuleazaPornireWeb():
+	stare = _pregatirePornireWeb
+	stare["generatie"] += 1
+	apel, stare["apel"] = stare["apel"], None
+	if apel is not None and apel.active():
+		apel.cancel()
+
+
+def _pregatesteAccesoriiWeb(reactor, radacina=None):
+	"""Exportul temei si HTTPS urmeaza HTTP, cate un pas pe principal."""
+	stare = _pregatirePornireWeb
+	if radacina is not None:
+		stare["radacina"] = radacina
+	if stare["apel"] is not None:
+		return
+	generatie = stare["generatie"]
+	def pas():
+		if generatie != stare["generatie"]:
+			return
+		stare["apel"] = None
+		if stare["pas"] == 0:
+			try:
+				from . import tema_export
+				tema_export.porneste()
+			except Exception as eroare:
+				_jurnal("culorile pentru celelalte interfete web: %s" % eroare)
+			stare["pas"] = 1
+		elif stare["pas"] == 1 and stare["radacina"] is not None:
+			try:
+				from . import https_web
+				https_web.porneste(reactor, lambda: _construiesteServer(stare["radacina"]))
+			except Exception as eroare:
+				_jurnal("https nu porneste: %s" % eroare)
+			stare["pas"] = 2
+		if generatie == stare["generatie"] and stare["pas"] < 2 and stare["radacina"] is not None:
+			stare["apel"] = reactor.callLater(0.001, pas)
+	if stare["pas"] == 0 or (stare["pas"] == 1 and stare["radacina"] is not None):
+		stare["apel"] = reactor.callLater(0.001, pas)
+
+
 def porneste(reason, session=None, **kwargs):
 	global _server_pornit, _sesiune, _port_folosit
 	if reason != 0:
-		return  # 0 = pornire sesiune; alte valori (oprire) nu ne intereseaza aici
+		_anuleazaPornireWeb()
+		return
 	if session is not None:
 		_sesiune = session  # pentru scanare_web.py: ecranele se deschid pe televizor prin ea
 	initConfigHdsWebControl()
-	# culorile si stilul receptorului pentru celelalte interfete web (OSCam Retuned): /etc/enigma2/hds-tema-web.css,
-	# tinut la zi singur (tema_export.py); merge si cand interfata web e oprita
-	try:
-		from . import tema_export
-		tema_export.porneste()
-	except Exception as eroare:
-		_jurnal("culorile pentru celelalte interfete web: %s" % eroare)
+	from twisted.internet import reactor
+	# Exportul ramane activ si cu HTTP oprit. Niciun import de decor inainte de listenTCP.
+	_pregatesteAccesoriiWeb(reactor)
 	if not config.plugins.hdswebcontrol.activ.value:
 		_jurnal("dezactivat din configurare, nu pornesc")
 		# portul scris de o pornire de dinainte (enigma2 repornit fara repornirea receptorului) nu mai e adevarat
@@ -5119,7 +5267,6 @@ def porneste(reason, session=None, **kwargs):
 	if _server_pornit is not None:
 		return  # deja pornit (WHERE_SESSIONSTART poate fi chemat mai mult de o data la unele imagini)
 	try:
-		from twisted.internet import reactor
 		radacina = _construiesteResurse()
 		port = config.plugins.hdswebcontrol.port.value
 		try:
@@ -5136,12 +5283,8 @@ def porneste(reason, session=None, **kwargs):
 		_scriePortulAcum(port)
 		if port == PORT_IMPLICIT:
 			_pornesteTrimitereaDin8080()
-		# aceeasi interfata si pe HTTPS 443, cu certificatul facut de receptor (panoul calculatorului din /files)
-		try:
-			from . import https_web
-			https_web.porneste(reactor, lambda: _construiesteServer(radacina))
-		except Exception as eroare:
-			_jurnal("https nu porneste: %s" % eroare)
+		_pregatesteAccesoriiWeb(reactor, radacina)
+		reactor.addSystemEventTrigger("before", "shutdown", _anuleazaPornireWeb)
 	except Exception as eroare:
 		_jurnal("nu am putut porni: %s" % eroare)
 

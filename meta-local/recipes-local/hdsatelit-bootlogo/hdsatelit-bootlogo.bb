@@ -4,7 +4,7 @@ facute, din care utilizatorul alege din meniu sau din interfata web. Pozele nu a
 versiunea imaginii le scrie interfata peste poza, la pornire. Monea Software pentru HD Satelit."
 LICENSE = "CLOSED"
 PV = "0.5.0"
-PR = "r1"
+PR = "r2"
 
 SRC_URI = " \
     file://backdrop.mvi \
@@ -30,6 +30,7 @@ SRC_URI = " \
     file://ecran-lavanda.mvi \
     file://ecran-munti.mvi \
     file://ecran-orbita.mvi \
+    file://ecran-oktus-startup.mvi \
     file://ecran-orhidee.mvi \
     file://ecran-padure.mvi \
     file://ecran-particule.mvi \

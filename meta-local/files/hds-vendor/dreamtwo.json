@@ -220,14 +220,14 @@
    "source_sha256": "7b1bfd90db92e7f9371306b128ee42ca4131747e967cc72bc8c889fa3945370c",
    "source": "github.com.oe-mirrors.recovery.git@6a605edfa30f302fb22bee39e030e06f6a7e4595",
    "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-recovery/recovery_1.4.bb",
-   "version": "1.4+git188+6a605edf+6a605edfa3-r0",
+   "version": "1.4+git188+6a605ed0+6a605edfa3-r0",
    "version_inputs": [
     {
      "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-recovery/recovery_1.4.bb",
      "sha256": "1b808805f7d2a0613f09a8226853a34c0def69db1b39ad23f2d6ee99b160e926"
     }
    ],
-   "version_source": "gitpkgv: 188 comiteri pana la 6a605edfa3 (formula verificata pe flash-scripts dm900 din A5); de verificat cu manifestul primei constructii"
+   "version_source": "gitpkgv: 188 comiteri pana la 6a605edfa3; PKGV = <PV>+git<N>+<rev[:7]> (gitpkgv.bbclass) + AUTOINC+<rev[:10]> (package.bbclass package_setup_pkgv), AUTOINC = PRSERV_PV_AUTOINC = 0 fara server PR; verificat pe manifestul constructiilor dreamtwo si dreamone din 07.12.2026 (VDR0712A)"
   },
   "meson-mali": {
    "source_sha256": "ba238397849c115046fd269e47209a95ce41e4e88140a23b0eea166c66fc2422",

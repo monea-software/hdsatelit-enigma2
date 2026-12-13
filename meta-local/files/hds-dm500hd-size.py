@@ -18,6 +18,11 @@ LIMITS = {'rootfs': ROOTFS_LIMIT, 'boot': 0x3c0000 - 0x4000, 'secondstage': 0x40
 MAX_NFI = 64 * 1024 * 1024 * 528 // 512 + 4096
 # placile v1 cu NAND de 64 MB (aceleasi limite); DM500HDv2 / DM800SEv2 au alt incarcator si alt NAND
 MODELE_V1 = ('dm500hd', 'dm800se')
+# NFV1112A (11.12.2026): incarcatorul (secondstage) al placilor V1 e 84 (V2: 88/89, files/hds-dm800sev2-nfi.py). Un .nfi V1 cu
+# incarcatorul 89 al DM800SE V2 (140784 octeti, aceasta suma) ar rescrie incarcatorul V1 cu unul al altei placi: refuzat. Suma e a
+# originalului verificat de NFI1012A (LOADER_SHA256 din hds-dm800sev2-nfi.py); aici se compara primii 140784 octeti decodati.
+LOADER89_OCTETI = 140784
+LOADER89_SHA256 = 'd4d683022cfb405fe63820ae2e159408a6b01b6a037928e3d9e39bdfc27efad5'
 
 
 def check(path, kind):
@@ -73,10 +78,13 @@ def nfi_info(archive, proofs=None, model='dm500hd'):
             if expected and (not 0 < expected['bytes'] <= LIMITS[kind] or padded != (expected['bytes'] + 511) // 512 * 512):
                 raise ValueError(m + ': NFI si proba de marime difera pentru ' + kind)
             content_hash, consumed = hashlib.sha256(), 0
+            loader = bytearray()
             remaining = length
             while remaining:
                 raw = read_exact(min(remaining, 528 * 2048))
                 remaining -= len(raw)
+                if kind == 'secondstage':
+                    loader += b''.join(raw[i:i + 512] for i in range(0, len(raw), 528))
                 if expected:
                     decoded = b''.join(raw[i:i + 512] for i in range(0, len(raw), 528))
                     take = min(len(decoded), max(0, expected['bytes'] - consumed))
@@ -86,9 +94,14 @@ def nfi_info(archive, proofs=None, model='dm500hd'):
                         raise ValueError(m + ': aliniere NFI gresita pentru ' + kind)
             if expected and content_hash.hexdigest() != expected['sha256']:
                 raise ValueError(m + ': continutul NFI difera de proba ' + kind)
+            if kind == 'secondstage':
+                if hashlib.sha256(bytes(loader[:LOADER89_OCTETI])).hexdigest() == LOADER89_SHA256:
+                    raise ValueError(m + ': incarcatorul din NFI este 89, al placii v2, nu 84 al placii v1')
+                useful = bytes(loader).rstrip(b'\xff')
+                loader_info = {'bytes': len(useful), 'sha256': hashlib.sha256(useful).hexdigest()}
         if stream.read(1):
             raise ValueError(m + ': date suplimentare dupa partitiile NFI')
-    return {'name': nfi[0], 'bytes': archive.getinfo(nfi[0]).file_size, 'sha256': digest.hexdigest()}
+    return {'name': nfi[0], 'bytes': archive.getinfo(nfi[0]).file_size, 'sha256': digest.hexdigest(), 'loader': loader_info}
 
 
 def seal(archive, rootfs, boot_proof, marker):

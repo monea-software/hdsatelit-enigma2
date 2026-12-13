@@ -19,7 +19,7 @@ def _cached(x):
 
 from Screens.Rc import Rc
 
-from Tools.Directories import resolveFilename, SCOPE_CURRENT_SKIN
+from Tools.Directories import resolveFilename, SCOPE_CURRENT_SKIN, SCOPE_LANGUAGE
 
 from Tools.LoadPixmap import LoadPixmap
 
@@ -35,6 +35,14 @@ class LanguageSelection(Screen):
 		Screen.__init__(self, session)
 
 		self.oldActiveLanguage = language.getActiveLanguage()
+		self._inchis = False
+		# Screen.doClose goleste __dict__; callbackurile pastreaza separat acest semn.
+		self._viata = {"inchis": False}
+		self._salvat = False
+		self._confirmare = False
+		self._lucrari = {}
+		self._tinta = None
+		self.onClose.append(self._incheiePregatirea)
 
 		self.list = []
 		self["languages"] = List(self.list)
@@ -68,34 +76,118 @@ class LanguageSelection(Screen):
 			pos += 1
 
 	def save(self):
+		if self._inchis or self._salvat or self._confirmare:
+			return
+		if not self["languages"].getCurrent():
+			return
+		self._confirmare = True
+		# Revalidam si o selectie lasata mult timp pe ecran, fara asteptare pe UI.
+		self._pregatesteLimba(revalideaza=True)
+
+	def _pregatesteLimba(self, revalideaza=False):
+		if self._inchis or self._salvat:
+			return
+		# Dupa OK, o selectie noua poate avea o pregatire veche deja expirata.
+		revalideaza = revalideaza or self._confirmare
+		curent = self["languages"].getCurrent()
+		if not curent:
+			return
+		cod = curent[0]
+		from Components.Language import LIMBA_REZERVA
+		activ = cod if cod in language.lang else (LIMBA_REZERVA if LIMBA_REZERVA in language.lang else
+			(language.langlist[0] if language.langlist else LIMBA_REZERVA))
+		date = language.toate.get(activ)
+		cheie = (activ, (resolveFilename(SCOPE_LANGUAGE, ""), date[1] if date else "en"))
+		self._tinta = cheie
+		lucrare = self._lucrari.get(cheie)
+		if lucrare is not None and (not revalideaza or not lucrare["gata"]):
+			self._continuaPregatirea(cheie, lucrare)
+			return
+		lucrare = {"gata": False, "eroare": None}
+		self._lucrari[cheie] = lucrare
+		try:
+			from Tools import HdsLocaleCompat
+			pregateste = getattr(HdsLocaleCompat, "pregateste", None)
+			if not callable(pregateste):
+				raise RuntimeError("API pregateste indisponibil")
+			semnal = pregateste("enigma2", cheie[1][0], languages=[cheie[1][1]])
+			if semnal is None:
+				raise RuntimeError("pregatirea catalogului nu a pornit")
+			def asteapta():
+				import gettext
+				semnal.wait()
+				# Event inseamna terminare, inclusiv eroare/invalideaza. Consumam rezultatul
+				# prin API-ul gettext pe worker, niciodata prin asteptare sau I/O pe UI.
+				catalog = gettext.translation("enigma2", cheie[1][0], languages=[cheie[1][1]])
+				return (cheie[0], cheie[1], catalog)
+			from twisted.internet.threads import deferToThread
+			viata = self._viata
+			def gata(catalog):
+				if viata["inchis"]:
+					return
+				lucrare["catalog"] = catalog
+				lucrare["gata"] = True
+				self._continuaPregatirea(cheie, lucrare)
+			def esec(eroare):
+				if viata["inchis"]:
+					return
+				lucrare["gata"] = True
+				lucrare["eroare"] = eroare.value
+				self._continuaPregatirea(cheie, lucrare)
+			deferToThread(asteapta).addCallbacks(gata, esec)
+		except Exception as eroare:
+			lucrare["gata"] = True
+			lucrare["eroare"] = eroare
+			self._continuaPregatirea(cheie, lucrare)
+
+	def _continuaPregatirea(self, cheie, lucrare):
+		if (self._inchis or self._salvat or self._tinta != cheie or
+			self._lucrari.get(cheie) is not lucrare or not lucrare["gata"] or not self._confirmare):
+			return
+		self._confirmare = False
+		catalog = lucrare.get("catalog")
+		if lucrare["eroare"] is None and (type(catalog) is not tuple or len(catalog) != 3 or catalog[:2] != cheie):
+			lucrare["eroare"] = ValueError("rezultatul pregatirii nu corespunde limbii")
+		if lucrare["eroare"] is not None:
+			print("[LanguageSelection] pregatirea catalogului: %r" % (lucrare["eroare"],))
+			from Screens.MessageBox import MessageBox
+			self.session.open(MessageBox, _("Nu am putut pregăti limba aleasă. Încearcă din nou."),
+				type=MessageBox.TYPE_ERROR)
+			return
+		self._catalogPregatit = catalog
+		self._salveazaPregatit()
+
+	def _salveazaPregatit(self):
 		cod = self["languages"].getCurrent()[0]
+		viata, session = self._viata, self.session
 		if cod not in language.lang:
 			from Components.Language import limbiPeStick
 			from Screens.MessageBox import MessageBox
 			if not limbiPeStick():
 				# limba din feed (imaginea mica): se salveaza ca oricare, meniurile raman in engleza pana vine, iar
 				# receptorul o descarca si o instaleaza singur, fara intrebare (Components/HdsLimbaRestaurare.py)
-				self.run()
+				if not self.run() or viata["inchis"]:
+					return
 				from Components import HdsLimbaRestaurare
 				try:
-					HdsLimbaRestaurare.cereAcum(self.session, spus=True)
+					HdsLimbaRestaurare.cereAcum(session, spus=True)
 				except Exception as e:
 					print("[LanguageSelection] descarcarea limbii: %r" % (e,))
 				date = language.toate.get(cod)
 				nume = (date and _cached("%s_%s" % date[1:3])) or (date[0] if date else cod)
-				self.session.openWithCallback(lambda *args: self.close(), MessageBox,
+				session.openWithCallback(lambda *args: None if viata["inchis"] else self.close(), MessageBox,
 					HdsLimbaRestaurare.textSeDescarca(nume), type=MessageBox.TYPE_INFO, timeout=10)
 				return
 			def raspuns(da):
-				if da:
+				if da and not viata["inchis"]:
 					from Screens.HdsParteaDoua import HdsParteaDoua
-					self.session.openWithCallback(lambda *args: self._dupaInstalareaLimbii(cod), HdsParteaDoua)
-			self.session.openWithCallback(raspuns, MessageBox,
+					session.openWithCallback(lambda *args: None if viata["inchis"] else self._dupaInstalareaLimbii(cod), HdsParteaDoua)
+			session.openWithCallback(raspuns, MessageBox,
 				_("Limba aleasa lipseste din baza. Deschid instalarea limbilor pe stick?"),
 				type=MessageBox.TYPE_YESNO, default=False)
 			return
-		self.run()
-		self.close()
+		if self.run() and not viata["inchis"]:
+			self.close()
 
 	def _dupaInstalareaLimbii(self, cod):
 		self.updateList()
@@ -103,16 +195,27 @@ class LanguageSelection(Screen):
 			for i, x in enumerate(self.list):
 				if x[0] == cod:
 					self["languages"].index = i
-					self.run()
-					self.close()
+					self.save()
 					return
 
 	def cancel(self):
 		# HDSatelit: EXIT anuleaza si limba salvata: mutarea cursorului o schimba numai in memorie (run, justlocal), deci
 		# fara asta limba pe care a stat cursorul ultima data se scria la iesirea enigma2 si venea la pornirea urmatoare
-		config.osd.language.cancel()
-		language.activateLanguage(self.oldActiveLanguage)
+		self._incheiePregatirea()
 		self.close()
+
+	def _incheiePregatirea(self):
+		self._viata["inchis"] = True
+		self._inchis = True
+		self._confirmare = False
+		self._tinta = None
+		self._lucrari.clear()
+		self._catalogPregatit = None
+		if not self._salvat:
+			config.osd.language.cancel()
+			# Previzualizarea schimba numai config in memorie, nu catalogul activ.
+			if language.getActiveLanguage() != self.oldActiveLanguage:
+				language.activateLanguage(self.oldActiveLanguage)
 
 	def run(self, justlocal = False):
 		print("updating language...")
@@ -122,10 +225,23 @@ class LanguageSelection(Screen):
 		
 		if justlocal:
 			return
+		if self._salvat:
+			return
+		self._salvat = True
 
+		viata, session = self._viata, self.session
+		try:
+			language.activateLanguage(lang, catalogPregatit=self._catalogPregatit)
+		except Exception as eroare:
+			if not viata["inchis"]:
+				self._salvat = False
+				config.osd.language.cancel()
+				print("[LanguageSelection] activarea catalogului: %r" % (eroare,))
+				from Screens.MessageBox import MessageBox
+				session.open(MessageBox, _("Nu am putut pregăti limba aleasă. Încearcă din nou."),
+					type=MessageBox.TYPE_ERROR)
+			return False
 		config.osd.language.save()
-
-		language.activateLanguage(lang)
 		config.misc.languageselected.value = 0
 		config.misc.languageselected.save()
 		# ca pagina web (limba_interfata_web): alegerea ramane si dupa o oprire fara iesire curata
@@ -133,18 +249,22 @@ class LanguageSelection(Screen):
 		configfile.save()
 		if lang in language.lang:
 			from Components import HdsLimbaRestaurare
-			HdsLimbaRestaurare.cereAcum(self.session, spus=True)
+			HdsLimbaRestaurare.cereAcum(session, spus=True)
 		print("ok")
+		return True
 
-	def updateList(self):
+	def updateList(self, reciteste=True):
 		first_time = not self.list
 
-		languageList = language.getLanguageList(suplimentare=True)
+		if reciteste:
+			self._inventarLimbi = language.getLanguageList(suplimentare=True)
+			from Components.Language import etichetaFaraCatalog
+			self._etichetaLipsa = etichetaFaraCatalog()
+		languageList = self._inventarLimbi
 		if not languageList: # no language available => display only english
 			list = [ LanguageEntryComponent("en", _cached("en_EN"), "en_EN") ]
 		else:
-			from Components.Language import etichetaFaraCatalog
-			eticheta = etichetaFaraCatalog()
+			eticheta = self._etichetaLipsa
 			list = [LanguageEntryComponent(file=x[1][2].lower(),
 				name=(_cached("%s_%s" % x[1][1:3]) or x[1][0]) +
 				(" " + eticheta if x[0] not in language.lang else ""), index=x[0]) for x in languageList]
@@ -160,9 +280,12 @@ class LanguageSelection(Screen):
 		print("done")
 
 	def changed(self):
+		if not self["languages"].getCurrent() or self._inchis:
+			return
 		self.run(justlocal = True)
-		self.updateList()
+		self.updateList(reciteste=False)
 		self["description"].setText(_cached("T1"))
+		self._pregatesteLimba()
 
 class LanguageWizard(LanguageSelection, Rc):
 	def __init__(self, session):
@@ -184,9 +307,12 @@ class LanguageWizard(LanguageSelection, Rc):
 		self.selectKey("RIGHT")
 		
 	def changed(self):
+		if not self["languages"].getCurrent() or self._inchis:
+			return
 		self.run(justlocal = True)
-		self.updateList()
+		self.updateList(reciteste=False)
 		self.setText()
+		self._pregatesteLimba()
 		
 	def setText(self):
 		

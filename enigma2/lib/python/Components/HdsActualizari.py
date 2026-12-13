@@ -134,6 +134,12 @@ def _t(text):
 ADRESA_FEED = 'https://stb.hdsatelit.com/feed'
 GAZDA_FEED = 'stb.hdsatelit.com'
 FISIER_MODEL = '/etc/hdsatelit-model'
+# DHB0412A (04.12.2026): Dreambox DM500HD varianta B (varianta=nand-mica in FISIER_MODEL): sistemul sta in memoria interna
+# ca squashfs (numai citire) cu un strat scriibil de ~8 MiB; o actualizare din feed a unui pachet al imaginii l-ar copia
+# intreg in stratul scriibil (enigma2-hdsatelit are zeci de MB). Pachetele imaginii (lista facuta la constructie,
+# classes/hds-nand-mica.bbclass din strat) se schimba numai cu imaginea noua (.nfi); ce s-a luat din feed la cerere
+# (limbi, pluginuri) se actualizeaza ca pana acum.
+FISIER_PACHETE_NAND = '/usr/share/hdsatelit/pachete-imagine-nand.txt'
 CONF_PUBLIC = '/etc/opkg/hdsatelit-feed.conf'
 CONF_PROBA = '/etc/opkg/hdsatelit-proba-feed.conf'
 NETRC = ('/home/root/.netrc', '/.netrc')
@@ -148,7 +154,9 @@ PACHET_PRINCIPAL = 'enigma2-hdsatelit'
 PRAG_PACHETE = 150
 # Starea feedului bazei (stare.json) creste cu fiecare model nou (drivere si completari pe masina, ~15-20 KB pe model):
 # 250 KB la 13 modele in 0.7.4 (12.11.2026). 2 MB ajung pentru ~90 de modele; un JSON de 2 MB se citeste usor si pe Solo SE.
-MARIME_STARE_MAX = 2 * 1024 * 1024
+# Actualizarea 7 de 0.8.0 (09.12.2026, UNI0912B, dupa FDC0912A): feedul complet al imaginilor publicate ajunge la ~1,9 MB,
+# deci limita de citire creste la 8 MB (unealta feedului tine stare.json sub 2 MB cat mai sunt receptoare cu limita veche).
+MARIME_STARE_MAX = 8 * 1024 * 1024
 TIMP_STARE = 20
 # pazeste_listele cere stare.json pe firul interfetei, imediat dupa opkg update: timp scurt
 TIMP_STARE_PAZA = 6
@@ -341,6 +349,12 @@ MOTIVE = (
 	('drivere', N_('Actualizarea schimbă driverele receptorului.')),
 	('biblioteci', N_('Actualizarea cere biblioteci de bază pe care imaginea de acum nu le are.')),
 	('prea-multe', N_('Actualizarea are prea multe pachete pentru o instalare din meniu.')),
+	# DHB0412A: DM500HD cu tot sistemul in memoria interna (FISIER_PACHETE_NAND)
+	('nfi', N_('Pe acest receptor sistemul stă întreg în memoria internă, deci versiunea nouă vine ca imagine nouă (.nfi). '
+		'O scrii din modul de salvare: pagina web a receptorului, din browser.')),
+	# VSO0512A (05.12.2026): Vu+ Solo varianta B (acelasi marcaj varianta=nand-mica): imaginea noua se scrie de pe stick (CFE)
+	('nand-vuplus', N_('Pe acest receptor sistemul stă întreg în memoria internă, deci versiunea nouă vine ca imagine nouă. '
+		'O scrii de pe stick: dosarul vuplus/solo din arhiva HD Satelit pentru Vu+ Solo (varianta pentru memoria internă).')),
 	('alt-motiv', N_('Pentru această actualizare trebuie pusă imaginea nouă.')),
 )
 TEXT_MOTIV = dict(MOTIVE)
@@ -554,8 +568,46 @@ def imaginea(radacina='/', conf=None):
 	conf = conf or P.citeste_configurarea(radacina)
 	baza = baza_receptorului(radacina)
 	v = instalate(radacina, conf).get(PACHET_PRINCIPAL, '')
-	return {'baza': baza, 'versiune': versiune_din_pachet(v), 'pachet': v,
+	rez = {'baza': baza, 'versiune': versiune_din_pachet(v), 'pachet': v,
 		'arhitecturi': list(getattr(conf, 'arhitecturi', None) or [])}
+	# DHB0412A: numai pe DM500HD varianta B (pe celelalte receptoare dictionarul ramane cel de pana acum)
+	nfi = pachete_nfi(radacina)
+	if nfi:
+		rez['pachete_nfi'] = nfi
+		# VSO0512A: motivul spune omului cum se scrie imaginea noua pe placa lui (Dreambox .nfi sau Vu+ Solo de pe stick)
+		rez['motiv_nfi'] = motiv_imagine_nand(radacina)
+	return rez
+
+
+# VSO0512A (05.12.2026): receptoarele cu tot sistemul in memoria interna care scriu imaginea noua de pe stick (CFE Vu+)
+MODELE_NAND_VUPLUS = ('vusolo',)
+
+
+def motiv_imagine_nand(radacina='/'):
+	"""VSO0512A: motivul imaginii noi pe un receptor nand-mica: 'nand-vuplus' pe Vu+ Solo (de pe stick), altfel 'nfi'
+	(Dreambox DM500HD/DM800SE, din modul de salvare)"""
+	return 'nand-vuplus' if _model_scris(radacina) in MODELE_NAND_VUPLUS else 'nfi'
+
+
+def este_nand_mica(radacina='/'):
+	"""DHB0412A: receptorul are varianta=nand-mica in FISIER_MODEL (Dreambox DM500HD, tot sistemul in memoria interna)"""
+	try:
+		with open(_cale(radacina, FISIER_MODEL), 'r', encoding='utf-8', errors='replace') as f:
+			return any(r.strip() == 'varianta=nand-mica' for r in f)
+	except (IOError, OSError):
+		return False
+
+
+def pachete_nfi(radacina='/'):
+	"""DHB0412A: pachetele care se schimba numai cu imaginea noua (.nfi), pe un receptor nand-mica (este_nand_mica);
+	[] pe orice alt receptor sau fara lista"""
+	if not este_nand_mica(radacina):
+		return []
+	try:
+		with open(_cale(radacina, FISIER_PACHETE_NAND), 'r', encoding='utf-8', errors='replace') as f:
+			return sorted({r.strip() for r in f if r.strip()})
+	except (IOError, OSError):
+		return []
 
 
 def baza_pentru_despre(radacina='/'):
@@ -1275,9 +1327,14 @@ def limba_noutati():
 	"""The menu language, using the same language keys as the version journal."""
 	try:
 		from Components.Language import language
-		return str(language.getLanguage() or 'en').replace('-', '_').split('_')[0].lower()
+		limba = language.getLanguage()
 	except Exception:
-		return 'ro'
+		try:
+			from Components.config import config
+			limba = config.osd.language.value
+		except Exception:
+			limba = 'en'
+	return str(limba or 'en').replace('-', '_').split('_')[0].lower()
 
 
 def descarca_noutati_limba(stare, adresa, credentiale=None, limba=None, deschide=None):
@@ -1312,22 +1369,32 @@ def descarca_noutati_limba(stare, adresa, credentiale=None, limba=None, deschide
 	nou = dict(stare)
 	nou['versiuni'] = [dict(v, **{limba: date[v['versiune']]}) if v.get('versiune') in date else dict(v)
 		for v in stare.get('versiuni') or []]
+	# Actualizarile pe aceeasi baza nu au o versiune mai noua in istoric.
+	# Limba listei de rezerva vine din acelasi fisier verificat prin amprenta.
+	if date.get(stare.get('versiune')):
+		nou['ce_e_nou_traduse'] = {limba: list(date[stare['versiune']])}
 	return nou
 
 
 def noutati(server, limba=None):
 	"""Ce e nou, grupat pe versiuni, pentru ecran si pagina web: [(versiune, [randuri])], de la cea mai noua.
-	Din server['versiuni'] (alese la cautare), in limba data (engleza, apoi romana, cand lipseste); fara ele, sau cand
-	nu ramane nimic, "ce_e_nou" al versiunii de pe server (feedurile de dinainte)."""
+	Din server['versiuni'] (alese la cautare), in limba meniului, apoi engleza. Lista veche fara limba declarata
+	este in romana si se arata numai in meniul romanesc."""
 	server = server or {}
 	limba = limba or limba_noutati()
 	rez = []
 	for v in server.get('versiuni') or []:
-		randuri = v.get(limba) or v.get('en') or v.get('ro') or []
+		randuri = v.get(limba) or v.get('en') or []
 		if randuri:
 			rez.append((v.get('versiune', ''), list(randuri)))
-	if not rez and server.get('ce_e_nou'):
-		rez = [(server.get('versiune', ''), list(server['ce_e_nou']))]
+	if not rez:
+		traduse = server.get('ce_e_nou_traduse')
+		randuri = (traduse.get(limba) or traduse.get('en')) if isinstance(traduse, dict) else None
+		limba_rezerva = server.get('ce_e_nou_limba') or 'ro'
+		if not randuri and limba_rezerva in (limba, 'en'):
+			randuri = server.get('ce_e_nou')
+		if randuri and _randuri_bune(randuri):
+			rez = [(server.get('versiune', ''), list(randuri))]
 	return rez
 
 
@@ -1444,7 +1511,7 @@ def dependinte_lipsa(plan, inst, feed, furn=None):
 	return rez
 
 
-def verdict(stare, baza, plan, lipsa=(), baza_feed=None, arhitecturi=None):
+def verdict(stare, baza, plan, lipsa=(), baza_feed=None, arhitecturi=None, pachete_nfi=(), motiv_nfi='nfi'):
 	"""{'motive': [...], 'detalii': [...], 'imagine_noua': bool, 'poate_instala': bool}. baza = baza scrisa, baza_feed =
 	baza din adresele feedului (implicit aceeasi; alta numai pentru un feed unic, motiv_baza); arhitecturi: ale
 	receptorului (VAN0: imagine_noua numai cand e si pentru el, imagine_noua_pentru)"""
@@ -1471,6 +1538,12 @@ def verdict(stare, baza, plan, lipsa=(), baza_feed=None, arhitecturi=None):
 		# 0.7.7 (DRV): driverul placii semnat in „drivere_placii” si potrivit receptorului (planul_driverelor)
 		if m and not (m == 'drivere' and x.get('driver_placii')):
 			adauga(m, x['nume'])
+	# DHB0412A: pe DM500HD varianta B pachetele imaginii (din squashfs) vin numai cu imaginea noua (pachete_nfi)
+	nfi = set(pachete_nfi or ())
+	for x in plan:
+		if x['nume'] in nfi:
+			# VSO0512A: pe Vu+ Solo B motivul 'nand-vuplus' (imaginea noua de pe stick), pe Dreambox 'nfi'
+			adauga(motiv_nfi if motiv_nfi in TEXT_MOTIV else 'nfi', x['nume'])
 	if lipsa:
 		adauga('biblioteci')
 		detalii.extend(lipsa)
@@ -1581,22 +1654,50 @@ def _intrare_proprie(cale):
 	return bool(re.match(r'^/usr/lib/enigma2/python/Plugins/(Extensions|SystemPlugins)/Hds[^/]+/plugin\.py[co]?$', cale))
 
 
-def _intrare_utila(disc):
+def _octeti_inventar(f, cooperare):
+	"""Citirea este feliata; parse/compile/marshal raman apeluri native indivizibile."""
+	bucati = []
+	while True:
+		cooperare()
+		bucata = f.read(65536)
+		if not bucata:
+			break
+		bucati.append(bucata)
+	cooperare()
+	return b''.join(bucati)
+
+
+def _pasi_inventar(elemente, cooperare):
+	for element in elemente:
+		if cooperare is not None:
+			cooperare()
+		yield element
+
+
+def _intrare_utila(disc, cooperare=None):
 	"""Verifica definitia Plugins fara sa importe sau sa execute extensia."""
 	try:
+		if cooperare is not None:
+			cooperare()
 		if disc.endswith('.py'):
 			import ast
 			with open(disc, 'rb') as f:
-				arbore = ast.parse(f.read(), filename=disc)
+				sursa = f.read() if cooperare is None else _octeti_inventar(f, cooperare)
+			arbore = ast.parse(sursa, filename=disc)
+			if cooperare is not None:
+				cooperare()
 			compile(arbore, disc, 'exec')
 			# Nu acceptam o functie imbricata intr-o clasa sau in alta functie.
-			de_vazut = list(arbore.body)
+			de_vazut = list(_pasi_inventar(arbore.body, cooperare))
 			while de_vazut:
+				if cooperare is not None:
+					cooperare()
 				nod = de_vazut.pop()
 				if isinstance(nod, ast.FunctionDef) and nod.name == 'Plugins':
 					return True
 				if not isinstance(nod, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
-					de_vazut.extend(ast.iter_child_nodes(nod))
+					for copil in _pasi_inventar(ast.iter_child_nodes(nod), cooperare):
+						de_vazut.append(copil)
 		else:
 			import dis
 			import importlib.util
@@ -1606,10 +1707,12 @@ def _intrare_utila(disc):
 				antet = f.read(16)
 				if antet[:4] != importlib.util.MAGIC_NUMBER or len(antet) != 16 or int.from_bytes(antet[4:8], 'little') & ~3:
 					return False
-				cod = marshal.load(f)
+				cod = marshal.load(f) if cooperare is None else marshal.loads(_octeti_inventar(f, cooperare))
+			if cooperare is not None:
+				cooperare()
 			return isinstance(cod, types.CodeType) and any(isinstance(c, types.CodeType) and c.co_name == 'Plugins'
-				for c in cod.co_consts) and any(i.opname == 'STORE_NAME' and i.argval == 'Plugins'
-				for i in dis.get_instructions(cod))
+				for c in _pasi_inventar(cod.co_consts, cooperare)) and any(i.opname == 'STORE_NAME' and i.argval == 'Plugins'
+				for i in _pasi_inventar(dis.get_instructions(cod), cooperare))
 	except (OSError, ValueError, SyntaxError, EOFError, TypeError):
 		pass
 	return False
@@ -1631,40 +1734,152 @@ def text_limite_reparatie(rep):
 	return ' '.join(texte)
 
 
-def _sub_legatura_rupta(cale, radacina='/'):
+def _sub_legatura_rupta(cale, radacina='/', cooperare=None):
 	"""True cand un dosar de deasupra caii e o legatura spre ceva ce lipseste (stickul partii a doua, scos)"""
 	oprire = os.path.abspath(radacina or '/')
 	d = os.path.dirname(cale)
 	while d and d != oprire and d != os.path.dirname(d):
+		if cooperare is not None:
+			cooperare()
 		if os.path.islink(d) and not os.path.exists(d):
 			return True
 		d = os.path.dirname(d)
 	return False
 
 
-def _randuri_info(radacina, conf, nume, fel):
-	return P._randuri(os.path.join(_cale(radacina, conf.info_dir), '%s.%s' % (nume, fel)))
+def _randuri_cu_pauze(f, cooperare):
+	rez, rest = [], []
+	while True:
+		cooperare()
+		bucata = f.read(65536)
+		if not bucata:
+			break
+		for rand in bucata.splitlines(keepends=True):
+			cooperare()
+			if rand.endswith(('\n', '\r', '\v', '\f', '\x1c', '\x1d', '\x1e', '\x85', '\u2028', '\u2029')):
+				rez.append((''.join(rest) + rand).splitlines()[0])
+				rest = []
+			else:
+				rest.append(rand)
+	if rest:
+		rez.append(''.join(rest))
+	return rez
 
 
-def fisiere_lipsa(radacina, conf, nume, ignorate=()):
+def _semn_inventar(cale, cooperare):
+	"""Aceeasi identitate a inventarului opkg, cu checkpoint la fiecare bloc."""
+	try:
+		cooperare()
+		with open(cale, 'rb') as f:
+			meta = P._metadate_strofe(os.fstat(f.fileno()))
+			digest = None
+			for _ in range(2):
+				f.seek(0)
+				h = hashlib.sha256()
+				while True:
+					cooperare()
+					bloc = f.read(65536)
+					if not bloc:
+						break
+					h.update(bloc)
+				curent = h.digest()
+				if digest is not None and digest != curent:
+					raise P._InventarSchimbat()
+				digest = curent
+			if meta != P._metadate_strofe(os.fstat(f.fileno())):
+				raise P._InventarSchimbat()
+		if meta[:2] != P._metadate_strofe(os.stat(cale))[:2]:
+			raise P._InventarSchimbat()
+		return meta + (digest,)
+	except FileNotFoundError:
+		return None
+
+
+def _lista_stabila_inventar(cale, cooperare):
+	# Nu modificam cache-ul sau lacatele gestionarului de pachete. Fotografia
+	# locala are aceleasi verificari de continut, generatie si trei incercari.
+	import io
+	generatie = P._generatie_strofe
+	for _ in range(3):
+		try:
+			inainte = _semn_inventar(cale, cooperare)
+			if inainte is None:
+				return []
+			if generatie != P._generatie_strofe:
+				raise OSError()
+			try:
+				with open(cale, 'rb') as f:
+					octeti = _octeti_inventar(f, cooperare)
+			except FileNotFoundError:
+				continue
+			if hashlib.sha256(octeti).digest() != inainte[-1]:
+				continue
+			text = octeti.decode('utf-8', errors='surrogateescape').replace('\r\n', '\n').replace('\r', '\n')
+			del octeti
+			rez = _randuri_cu_pauze(io.StringIO(text), cooperare)
+			if generatie != P._generatie_strofe:
+				raise OSError()
+			if inainte == _semn_inventar(cale, cooperare):
+				if generatie != P._generatie_strofe:
+					raise OSError()
+				return rez
+		except P._InventarSchimbat:
+			continue
+	raise OSError()
+
+
+def _randuri_info(radacina, conf, nume, fel, cooperare=None):
+	cale = os.path.join(_cale(radacina, conf.info_dir), '%s.%s' % (nume, fel))
+	if cooperare is None:
+		return P._randuri(cale)
+	try:
+		cooperare()
+		if fel == 'list' and hasattr(P, 'randuri_lista'):
+			return _lista_stabila_inventar(cale, cooperare)
+		with open(cale, 'r', encoding='utf-8', errors='replace') as f:
+			return _randuri_cu_pauze(f, cooperare)
+	except OSError:
+		return []
+
+
+def fisiere_lipsa(radacina, conf, nume, ignorate=(), cooperare=None):
 	"""Fisierele si legaturile pachetului instalat `nume` (info/<nume>.list) care lipsesc de pe disc, fara cele care nu
 	intra in reparatie (vezi mai sus) si fara `ignorate`"""
 	lista = os.path.join(conf.info_dir, nume + '.list')
-	if nume == 'enigma2-hdsatelit' and not _randuri_info(radacina, conf, nume, 'list'):
+	# O fotografie per apel; nicio recitire completa doar pentru a verifica existenta.
+	randuri = _randuri_info(radacina, conf, nume, 'list', cooperare)
+	if nume == 'enigma2-hdsatelit' and not randuri:
 		# Fara inventarul programului nu putem declara imaginea intreaga.
 		return [lista]
-	conffiles = set(r.split()[0] for r in _randuri_info(radacina, conf, nume, 'conffiles') if r.strip())
+	conffiles = set()
+	for r in _randuri_info(radacina, conf, nume, 'conffiles', cooperare):
+		if cooperare is not None:
+			cooperare()
+		if r.strip():
+			conffiles.add(r.split()[0])
 	try:
 		from Components.HdsPluginPolicy import ignoredPaths
 	except ImportError:
 		from HdsPluginPolicy import ignoredPaths
+	if cooperare is not None:
+		cooperare()
 	ignored_prefixes = ignoredPaths(radacina)
+	if cooperare is not None:
+		cooperare()
+	utila = _intrare_utila if cooperare is None else lambda disc: _intrare_utila(disc, cooperare)
+	legatura_rupta = _sub_legatura_rupta if cooperare is None else lambda disc, rad: _sub_legatura_rupta(disc, rad, cooperare)
+	# DHB0412A: pe DM500HD varianta B sursa .py lipseste dinadins (numai .pyc, ca sistemul sa incapa in memoria interna);
+	# .pyc-ul alaturat e programul, iar o reinstalare din feed ar umple stratul scriibil
+	fara_py = este_nand_mica(radacina)
 	rez = []
+	vazute = set()
 	intrari = set()
 	if nume in ('enigma2-plugin-extensions-hdsfisiere', 'enigma2-plugin-extensions-hdscutlisteditor'):
 		intrari.add('/usr/lib/enigma2/python/Plugins/Extensions/%s/plugin.py' %
 			('HdsFisiere' if nume.endswith('-hdsfisiere') else 'HdsCutListEditor'))
-	for r in _randuri_info(radacina, conf, nume, 'list'):
+	for r in randuri:
+		if cooperare is not None:
+			cooperare()
 		parti = r.split('\t')
 		cale = parti[0].strip()
 		mod = parti[1].strip() if len(parti) > 1 else ''
@@ -1679,31 +1894,39 @@ def fisiere_lipsa(radacina, conf, nume, ignorate=()):
 			continue
 		disc = _cale(radacina, cale)
 		if proprie and cale.endswith(('.pyc', '.pyo')) and os.path.exists(disc[:-1]):
-			if not _intrare_utila(disc[:-1]) and cale[:-1] not in rez:
+			if not utila(disc[:-1]) and cale[:-1] not in vazute:
 				rez.append(cale[:-1])
+				vazute.add(cale[:-1])
 			continue
 		if os.path.lexists(disc):
 			# Sursa prezenta are intaietate. Un pyc vechi nu salveaza o sursa golita.
-			if proprie and (cale.endswith('.py') or not os.path.exists(disc[:-1])) and not _intrare_utila(disc) and cale not in rez:
+			if proprie and (cale.endswith('.py') or not os.path.exists(disc[:-1])) and not utila(disc) and cale not in vazute:
 				rez.append(cale)
+				vazute.add(cale)
 			continue
-		if proprie and cale.endswith('.py') and any(_intrare_utila(disc + c) for c in ('c', 'o')):
+		if proprie and cale.endswith('.py') and any(utila(disc + c) for c in ('c', 'o')):
 			continue
 		if cale.endswith(('.pyc', '.pyo')) and os.path.lexists(disc[:-1]):
 			continue
-		if _sub_legatura_rupta(disc, radacina):
+		if fara_py and cale.endswith('.py') and os.path.lexists(disc + 'c'):
+			continue
+		if legatura_rupta(disc, radacina):
 			continue
 		rez.append(cale)
+		vazute.add(cale)
 	for cale in sorted(intrari):
+		if cooperare is not None:
+			cooperare()
 		if cale in conffiles or cale.startswith(ignored_prefixes):
 			continue
 		disc = _cale(radacina, cale)
-		if _sub_legatura_rupta(disc, radacina):
+		if legatura_rupta(disc, radacina):
 			continue
-		utila = _intrare_utila(disc) if os.path.exists(disc) else any(_intrare_utila(disc + c) for c in ('c', 'o'))
-		if not utila and not any(c in rez for c in (cale, cale + 'c', cale + 'o')):
+		buna = utila(disc) if os.path.exists(disc) else any(utila(disc + c) for c in ('c', 'o'))
+		if not buna and not any(c in vazute for c in (cale, cale + 'c', cale + 'o')):
 			rez.append(cale)
-	if not rez and nume.startswith(('enigma2-plugin-extensions-hds', 'enigma2-plugin-systemplugins-hds')) and not _randuri_info(radacina, conf, nume, 'list'):
+			vazute.add(cale)
+	if not rez and nume.startswith(('enigma2-plugin-extensions-hds', 'enigma2-plugin-systemplugins-hds')) and not randuri:
 		rez.append(lista)
 	return rez
 
@@ -2037,6 +2260,8 @@ def rezultat_din_liste(radacina, surse, stare, conf=None, repara=False):
 			'lipsa': dict((n, c[:MAX_CAI_REPARATIE]) for n, c in rep['lipsa'].items()),
 			'numar': sum(len(c) for c in rep['lipsa'].values()), 'sarite': rep['sarite'], 'fara_feed': rep['fara_feed'],
 			'eroare': rep.get('eroare', ''), 'externe': rep.get('externe', []), 'resturi': rep.get('resturi', {})}
+	# Snapshot calculat în fundal. Nu recitim status-ul opkg pe firul interfeței pentru anunț.
+	rez['_anunt_important_date'] = date_anunt_important(stare, img, bf)
 	return rez
 
 
@@ -2057,7 +2282,8 @@ def pachet_din_stare(stare, nume, arhitectura=None):
 
 def rezultat_cautare(stare, img, plan, lipsa, cand=None, baza_feed=None):
 	"""Rezultatul unei cautari reusite, cum il arata ecranul si pagina web"""
-	v = verdict(stare, img['baza'], plan, lipsa, baza_feed, img.get('arhitecturi'))
+	v = verdict(stare, img['baza'], plan, lipsa, baza_feed, img.get('arhitecturi'), img.get('pachete_nfi'),
+		img.get('motiv_nfi', 'nfi'))
 	# ZGO9 (0.8.0): versiunea pentru arhitectura receptorului; un model lasat pe dinafara nu vede numarul si noutatile
 	# versiunii celorlalte
 	v_rec = versiunea_receptorului(stare, img.get('arhitecturi'))
@@ -2082,6 +2308,8 @@ def rezultat_cautare(stare, img, plan, lipsa, cand=None, baza_feed=None):
 		'server': {'baza': stare.get('baza'), 'actualizare': stare.get('actualizare'),
 			'versiune': v_rec,
 			'data': '' if pe_dinafara else stare.get('data') or '', 'ce_e_nou': [] if pe_dinafara else list(stare.get('ce_e_nou') or []),
+			'ce_e_nou_limba': stare.get('ce_e_nou_limba') or 'ro',
+			'ce_e_nou_traduse': {} if pe_dinafara else stare.get('ce_e_nou_traduse') or {},
 			# alese acum, fata de versiunea instalata la cautare: dupa instalare ea e deja cea noua, iar "Ce e nou"
 			# trebuie sa ramana cel vazut inainte
 			'versiuni': versiuni_noi(stare, img.get('versiune'), v_rec),
@@ -2872,6 +3100,9 @@ def config_actualizari():
 	if 'asteptare' not in config.hds_actualizari.content.items:
 		# "<cheia versiunii> <ora la care a fost vazuta prima data>" (ASTEPTARE_MAX_S)
 		config.hds_actualizari.asteptare = ConfigText(default='', fixed_size=False)
+	if 'anunt_important' not in config.hds_actualizari.content.items:
+		config.hds_actualizari.anunt_important = ConfigYesNo(default=True)
+		config.hds_actualizari.anunt_important_stare = ConfigText(default='', fixed_size=False)
 	return config.hds_actualizari
 
 
@@ -2908,7 +3139,7 @@ def seteaza_zilnic(pornit):
 	c.zilnic.save()
 	try:
 		from Components.config import configfile
-		configfile.save()
+		configfile.saveInBackground()
 	except Exception:
 		pass
 	return bool(c.zilnic.value)
@@ -3469,6 +3700,8 @@ class Actualizari(object):
 		rezultat.setdefault('cautat_la', int(time.time()))
 		self.rezultat = rezultat
 		self.faza, self.pas, self.progres = 'liber', '', (0, 0)
+		if self._semnat and rezultat.get('stare') in (DISPONIBILA, LA_ZI, IMAGINE_NOUA):
+			anunturi.primeste_date(rezultat.pop('_anunt_important_date', None))
 		# motivul unei cautari esuate intra si el in jurnal (adresa fara nume si parola, curata); fara el, din jurnalul unui
 		# tester se vedea numai „cautare: eroare”
 		eroare = rezultat.get('eroare')
@@ -3633,8 +3866,48 @@ class Actualizari(object):
 			_necesar, problema = rez if rez and not eroare else (None, ('loc-necunoscut', curata(eroare)))
 			if problema:
 				return self._refuz_loc_inainte_opkg(problema, nume, a_doua)
-			self._ruleaza_opkg(cai, nume, argumente, a_doua)
+			if a_doua:
+				self._ruleaza_opkg(cai, nume, argumente, a_doua)
+			else:
+				self._descarca_dependintele(cai, nume, argumente)
 		self._lucrare(lambda: verifica_loc_radacina(semnat, plan, radacina), gata)
+
+	def _descarca_dependintele(self, cai, nume, argumente, coborare=False):
+		"""Opkg aduce si dependintele in cache inainte de prima scriere a actualizarii.
+
+		Ipkg poate relua descarcarea intrerupta, fara sa repete vreun postinst.
+		Pachetele principale sunt deja locale si verificate de descarcarea semnata.
+		"""
+		from Components.Ipkg import IpkgComponent
+		ipkg = self._ipkg = IpkgComponent()
+		linii = []
+		self.pas = _t('Se descarcă pachetele...')
+		self._schimbat()
+
+		def eveniment(e, param):
+			if self._ipkg is not ipkg:
+				return
+			if e == IpkgComponent.EVENT_LINE:
+				linii.append(curata(param))
+				self._jurnal(param)
+			elif e == IpkgComponent.EVENT_DONE:
+				ipkg.removeCallback(eveniment)
+				self._ipkg = None
+				if param:
+					if not coborare and not oprit_de_semnal(param) and downgrade_cerute(linii):
+						self._lista_ipkg = linii
+						return self._incearca_coborarea(cai, nume, param, descarcare=True)
+					return self._refuz_loc_inainte_opkg(('descarcare',
+						motiv_eroare(linii, implicit=_t('Nu s-au putut descărca pachetele.'))), nume, False)
+				self._ruleaza_opkg(cai, nume, argumente, False)
+		ipkg.addCallback(eveniment)
+		ipkg.setCurrentCommand(IpkgComponent.CMD_INSTALL)
+		try:
+			ipkg.runCmd([argumente[0], '--download-only'] + list(argumente[1:]))
+		except Exception as e:
+			ipkg.removeCallback(eveniment)
+			self._ipkg = None
+			self._refuz_loc_inainte_opkg(('descarcare', curata(e)), nume, False)
 
 	def _ruleaza_opkg(self, cai, nume, argumente, a_doua):
 		"""Ruleaza opkg cu argumentele date; la sfarsit verifica instalarea (_dupa_instalare) sau, o singura data, cand
@@ -3703,7 +3976,7 @@ class Actualizari(object):
 		self._partea_doua_detasa = False
 		return self._descarcare_cazuta(problema, nume)
 
-	def _incearca_coborarea(self, cai, nume, cod):
+	def _incearca_coborarea(self, cai, nume, cod, descarcare=False):
 		"""opkg a iesit cu `cod` si a cerut o coborare de versiune: pe un fir, se verifica in listele semnate ale feedului
 		ca toate coborarile sunt pachete straine duse la versiunea HD Satelit (downgrade_straine); atunci aceleasi pachete
 		verificate se instaleaza din nou cu --force-downgrade, altfel rezultatul primei incercari ramane"""
@@ -3726,6 +3999,8 @@ class Actualizari(object):
 					motiv = 'opkg nu primeste pachetele descarcate'
 			if not argumente:
 				self._jurnal('fara a doua incercare: %s' % motiv)
+				if descarcare:
+					return self._refuz_loc_inainte_opkg(('descarcare', motiv), nume, False)
 				self._sfarsit_opkg()
 				return self._dupa_instalare(cod)
 			self._inlocuite = inlocuite
@@ -3733,6 +4008,8 @@ class Actualizari(object):
 				'a doua incercare cu --force-downgrade' % ', '.join('%s %s -> %s' % x for x in inlocuite))
 			self.pas = _t('Se pregătește instalarea...')
 			self._schimbat()
+			if descarcare:
+				return self._descarca_dependintele(cai, nume, argumente, coborare=True)
 			self._verifica_si_ruleaza_opkg(cai, nume, argumente, a_doua=True)
 		self._lucrare(calculeaza, gata)
 
@@ -4321,6 +4598,8 @@ class Actualizari(object):
 			'zilnic': zilnic_pornit(),
 			# 0.8.0 (AUT1)
 			'automat': automat_pornit(),
+			'anunt_important': anunt_important_pornit(),
+			'anunt': anunturi.public(),
 			'jurnal': self.jurnal[-30:],
 		}
 
@@ -4428,6 +4707,168 @@ def cere_repornirea_imaginii(motiv=''):
 
 
 # ---------------------------------------------------------------- verificarea zilnica (numai anunta)
+
+def anunt_important_pornit():
+	try:
+		return bool(config_actualizari().anunt_important.value)
+	except Exception:
+		return True
+
+
+def _salveaza_anunt(nume, valoare):
+	c = getattr(config_actualizari(), nume)
+	c.value = valoare
+	c.save()
+	from Components.config import configfile
+	configfile.save()
+
+
+def seteaza_anunt_important(pornit):
+	_salveaza_anunt('anunt_important', bool(pornit))
+	anunturi.armeaza()
+	actualizari._schimbat()
+	return bool(pornit)
+
+
+def date_anunt_important(stare, img, baza_feed):
+	"""Numai date din starea deja verificată și semnată. Pachet nou pentru model,
+	chiar dacă versiunea afișată a rămas aceeași; niciodată anunț de reinstalare."""
+	if not isinstance(stare, dict) or stare.get('important') is not True:
+		return None
+	texte = stare.get('anunt')
+	if not isinstance(texte, dict) or not 1 <= len(texte) <= 40:
+		return None
+	if any(not isinstance(k, str) or not re.match(r'^[a-z]{2,3}$', k) or
+			not isinstance(v, str) or not v.strip() or len(v) > 700 or
+			any(ord(ch) < 32 and ch != '\n' for ch in v) for k, v in texte.items()):
+		return None
+	n = stare.get('actualizare')
+	if type(n) is not int or not 1 <= n <= 999 or not img.get('pachet') or not img.get('baza'):
+		return None
+	if motiv_baza(stare, baza_feed or img['baza'], img['baza']) or imagine_noua_pentru(stare, img.get('arhitecturi')):
+		return None
+	arh = set(img.get('arhitecturi') or [])
+	pachete = [p for p in stare.get('pachete') or [] if isinstance(p, dict) and
+		p.get('nume') == PACHET_PRINCIPAL and p.get('arhitectura') in arh and isinstance(p.get('versiune'), str)]
+	if not pachete or any(P.compara_versiuni(p['versiune'], img['pachet']) <= 0 for p in pachete):
+		return None
+	cheie = '%s/%d/%s' % (stare.get('baza'), n, sorted(p['versiune'] for p in pachete)[0])
+	return cheie, dict(texte)
+
+
+class AnuntImportant(object):
+	"""Un anunț pe publicare; numai Mai târziu îl readuce peste o zi.
+	Ceasul verifică disponibilitatea vizionării, fără rețea și fără legare la zap."""
+	def __init__(self):
+		self.cheie = ''
+		self.texte = {}
+		self.ceas = None
+		self._legatura = None
+		self.fereastra = None
+		self._pornita = ''
+
+	def primeste(self, stare, img, baza_feed=None):
+		self.primeste_date(date_anunt_important(stare, img, baza_feed))
+
+	def primeste_date(self, date):
+		self.cheie, self.texte = date if date else ('', {})
+		self.armeaza()
+
+	def _memorie(self):
+		try:
+			d = json.loads(config_actualizari().anunt_important_stare.value or '{}')
+			return d if isinstance(d, dict) else {}
+		except (ValueError, TypeError):
+			return {}
+
+	def _tine_minte(self, revino=0):
+		_salveaza_anunt('anunt_important_stare', json.dumps({'cheie': self.cheie, 'revino': int(revino)}))
+
+	def public(self):
+		if not self.cheie or not anunt_important_pornit() or actualizari.repornire or self._pornita == self.cheie:
+			return {}
+		memorie = self._memorie()
+		if memorie.get('cheie') == self.cheie:
+			revino = memorie.get('revino')
+			# După afișare rămâne banda web; amânarea o ascunde și aici timp de 24h.
+			if isinstance(revino, (int, float)) and revino > _acum():
+				return {}
+		limba = (limba_noutati() or 'en').replace('-', '_').split('_')[0].lower()
+		text = self.texte.get(limba) or self.texte.get('en')
+		if not text:
+			return {}
+		return {'cheie': self.cheie, 'text': text, 'titlu': _t('Actualizare importantă'),
+			'acum': _t('Actualizează acum'), 'amanare': _t('Mai târziu')}
+
+	def armeaza(self):
+		if self.ceas is not None:
+			self.ceas.stop()
+		if not self.cheie or not anunt_important_pornit() or self._pornita == self.cheie:
+			return
+		memorie = self._memorie()
+		if memorie.get('cheie') == self.cheie and not memorie.get('revino'):
+			return
+		if self.ceas is None:
+			from enigma import eTimer
+			self.ceas = eTimer()
+			try:
+				self._legatura = self.ceas.timeout.connect(self.incearca)
+			except AttributeError:
+				self.ceas.callback.append(self.incearca)
+		self.ceas.startLongTimer(30)
+
+	def incearca(self):
+		if self.ceas is not None:
+			self.ceas.stop()
+		memorie = self._memorie()
+		if self.fereastra is not None or (memorie.get('cheie') == self.cheie and not memorie.get('revino')):
+			return
+		date = self.public()
+		s = actualizari.sesiunea()
+		try:
+			from Screens.InfoBar import InfoBar
+			poate = s is not None and s.current_dialog is InfoBar.instance and InfoBar.instance is not None and \
+				getattr(s, 'in_exec', False) and s.nav.getCurrentlyPlayingServiceReference() is not None
+			if not date or not poate or e_in_standby() or actualizari.ocupat() or actualizari.rapid or \
+					motiv_asteptare(s, actualizari.radacina):
+				return self.armeaza()
+			from Screens.HdsActualizari import HdsAnuntActualizare
+			cheie = self.cheie
+			def inchis(*_args):
+				self.fereastra = None
+				self.armeaza()
+			self.fereastra = s.openWithCallback(inchis, HdsAnuntActualizare, date['text'], cheie)
+			if self.fereastra is not None:
+				self._tine_minte()
+			else:
+				self.armeaza()
+		except Exception as e:
+			print('[HdsActualizari] anunt important: %r' % (e,))
+			self.armeaza()
+
+	def raspunde(self, actiune, cheie):
+		if not cheie or cheie != self.cheie or not self.public():
+			return False
+		if actiune == 'amanare':
+			self._tine_minte(_acum() + ZI)
+			self.armeaza()
+			return True
+		if actiune != 'instaleaza':
+			return False
+		s = actualizari.sesiunea()
+		if s is None or actualizari.ocupat() or actualizari.rapid or motiv_asteptare(s, actualizari.radacina):
+			return False
+		reporneste = _reporneste_implicit(actualizari.sesiunea)
+		if reporneste is None or not actualizari.actualizeazaRapid(reporneste):
+			return False
+		self._pornita = self.cheie
+		self._tine_minte()
+		self.armeaza()
+		return True
+
+
+anunturi = AnuntImportant()
+
 
 def text_anunt(stare, img, baza_feed=None):
 	"""Textul anuntului zilnic, sau None cand nu e nimic nou de spus; cheia lui (anuntat o singura data). O versiune
@@ -4563,6 +5004,8 @@ def fereastra_feed_ascunsa():
 	o instaleaza actualizarile automate. Fereastra revine cand instalarea singura a cazut pentru versiunea aceea sau
 	asteapta de prea mult (asteapta_de_prea_mult). Fereastra pentru o imagine noua ramane."""
 	try:
+		if anunturi.cheie and anunt_important_pornit():
+			return True
 		if not instalare_automata_posibila():
 			return False
 		v = _verificare[0] if _verificare else None
@@ -4760,6 +5203,7 @@ class VerificareZilnica(object):
 				print('[HdsActualizari] verificarea zilnica: %s' % (curata(stare.get('eroare')) or cod))
 				return self.porneste(REINCERCARE)
 			self._pauza = 0
+			anunturi.primeste(stare, img, baza_dupa)
 			text, cheie = text_anunt(stare, img, baza_dupa)
 			c = config_actualizari()
 			# o versiune noua are fereastra ei pe ecranul obisnuit (Components/HdsImagineOnline.py); ramane anuntul pentru

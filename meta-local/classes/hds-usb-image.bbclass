@@ -26,6 +26,7 @@ HDS_USB_MASINI:append:dm500hd = " dm500hd"
 # DSE0512A (05.12.2026): Dreambox DM800SE V1, la fel (hdsatelit-dm800se/ pe stick sau disc, pornirea mica V21B in NAND);
 # pe masina (RZC0512A), ca lista sa ramana aceeasi pe celelalte masini
 HDS_USB_MASINI:append:dm800se = " dm800se"
+HDS_USB_MASINI:append:vusolo = " vusolo"
 IMAGE_FSTYPES:hdsusb = "tar.bz2"
 IMAGE_ROOTFS_MAXSIZE:hdsusb = ""
 IMAGE_POSTPROCESS_COMMAND:append:hdsusb = " hds_usb_transport "
@@ -50,7 +51,9 @@ hds_usb_marcaj_rootfs() {
 	[ -s "$f" ] || bbfatal "USB: lipseste marcajul modelului"
 	printf '%s\n' 'varianta=usb' >> "$f"
 	case "${MACHINE}" in
-	h8|h8se)
+	# VSO0512A: pe Vu+ Solo radacina e radacina.ext4 de pe stick, montata prin loop de hds-pornire-stick; nucleul vusolo
+	# (linux-vuplus 3.9.6) are acelasi pkg_postinst care sterge si rescrie mtd1 (nucleul din NAND)
+	h8|h8se|vusolo)
 		# radacina o monteaza initramfs-ul nucleului (ext4 de pe stick): fstab nu mai spune ubifs
 		sed -i 's#^rootfs\([[:space:]]\+\)/\([[:space:]]\+\)ubifs\([[:space:]]\+\)[^[:space:]]\+#rootfs\1/\2auto\3defaults,noatime#' "${IMAGE_ROOTFS}${sysconfdir}/fstab"
 		grep -Eq '^rootfs[[:space:]]+/[[:space:]]+auto[[:space:]]' "${IMAGE_ROOTFS}${sysconfdir}/fstab" || bbfatal "USB H8: randul radacinii din fstab nu s-a schimbat"
@@ -77,8 +80,15 @@ def hds_usb_stick_propriu(d, deploy, nume, masina):
         flash = os.path.join(d.getVar('DEPLOY_DIR_IMAGE'), nume + '_flash.zip')
         if not os.path.isfile(flash):
             bb.fatal('USB: lipseste %s.tar.bz2 si %s_flash.zip' % (nume, nume))
-        with zipfile.ZipFile(flash) as z, z.open(masina + '/rootfs.tar.bz2') as sursa, open(tar + '.partial', 'wb') as tinta:
-            shutil.copyfileobj(sursa, tinta)
+        # MOD0512A (05.12.2026): dosarul din _flash.zip e IMAGEDIR, iar hdsatelit-image.bb il pune pe e2/update pentru toate
+        # modelele (dreambox-tar.inc avea ${MACHINE}); prima constructie dm800se-disc a cazut aici cu KeyError pe dm800se/
+        with zipfile.ZipFile(flash) as z:
+            membre = [n for n in ((d.getVar('IMAGEDIR') or masina).strip('/') + '/rootfs.tar.bz2', masina + '/rootfs.tar.bz2')
+                      if n in z.namelist()]
+            if not membre:
+                bb.fatal('USB: %s_flash.zip nu are rootfs.tar.bz2 in %s/ (are: %s)' % (nume, d.getVar('IMAGEDIR'), ', '.join(z.namelist())))
+            with z.open(membre[0]) as sursa, open(tar + '.partial', 'wb') as tinta:
+                shutil.copyfileobj(sursa, tinta)
         os.replace(tar + '.partial', tar)
     versiune = '%s-%s.%s\n' % (d.getVar('DISTRO_NAME'), d.getVar('DISTRO_VERSION'), d.getVar('DATE'))
     dosar = 'hdsatelit-%s' % masina
@@ -104,9 +114,9 @@ python hds_usb_transport() {
 
     masina = d.getVar('MACHINE')
     mb = d.getVar('MACHINEBUILD')
-    perechi = {'vusolose': 'vusolose', 'h8': 'zgemmah82hplus', 'h8se': 'zgemmah8se', 'dm500hd': 'dm500hd', 'dm800': 'dm800', 'dm800se': 'dm800se'}
+    perechi = {'vusolose': 'vusolose', 'h8': 'zgemmah82hplus', 'h8se': 'zgemmah8se', 'dm500hd': 'dm500hd', 'dm800': 'dm800', 'dm800se': 'dm800se', 'vusolo': 'vusolo'}
     if d.getVar('HDS_VARIANTA') != 'usb' or perechi.get(masina) != mb:
-        bb.fatal('Transportul USB este pregatit numai pentru vusolose, zgemmah82hplus (h8), zgemmah8se (h8se), dm500hd, dm800 si dm800se')
+        bb.fatal('Transportul USB este pregatit numai pentru vusolose, zgemmah82hplus (h8), zgemmah8se (h8se), dm500hd, dm800, dm800se si vusolo')
     deploy = d.getVar('IMGDEPLOYDIR')
     nume = d.getVar('IMAGE_NAME')
     asteptat = '%s-%s-%s-%s' % (d.getVar('DISTRO_NAME'), d.getVar('DISTRO_VERSION'), mb, d.getVar('DATE'))

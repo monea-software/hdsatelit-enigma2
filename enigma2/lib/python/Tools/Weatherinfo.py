@@ -963,6 +963,12 @@ class Weatherinfo:
 			return None
 
 		def lucreaza():
+			# TID-ul lucratorului Linux, fara a schimba prioritatea interfetei.
+			import os
+			try:
+				os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+			except (AttributeError, OSError):
+				pass
 			try:
 				date, eroare = lucru(), None
 			except Exception as esec:
@@ -976,7 +982,8 @@ class Weatherinfo:
 						self.error = "bucla principala indisponibila"
 
 		try:
-			fir = threading.Thread(target=lucreaza, name="Weatherinfo", daemon=True)
+			from Tools.HdsFirFundal import FirFundal
+			fir = FirFundal(target=lucreaza, name="Weatherinfo")
 			self._thread = fir
 			fir.start()
 			return fir

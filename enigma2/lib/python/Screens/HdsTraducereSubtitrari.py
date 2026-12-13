@@ -17,6 +17,7 @@
 from __future__ import absolute_import
 
 from copy import copy, deepcopy
+from threading import Event
 
 from enigma import getDesktop, eSubtitleWidget, eTimer
 
@@ -25,7 +26,7 @@ from Screens.ChoiceBox import ChoiceBox
 from Screens.VirtualKeyBoard import VirtualKeyBoard
 from Components.ActionMap import ActionMap
 from Components.ConfigList import ConfigListScreen
-from Components.config import configfile, getConfigListEntry, ConfigSelection, ConfigSubsection, ConfigText, \
+from Components.config import config, configfile, getConfigListEntry, ConfigSelection, ConfigSubsection, ConfigText, \
 	ConfigYesNo
 from Components.GUIComponent import GUIComponent
 from Components.ScrollLabel import ScrollLabel
@@ -433,13 +434,13 @@ class HdsTraducereTelefon(Screen):
 		self._bazaWeb = baza
 		if not baza:
 			_deseneazaQr(self, "qr", u"")
-			self["adresa"].setText(u"")
+			self["adresa"].setText("http://" + _numeLocal() + self.DESTINATIE)
 			return
 		_deseneazaQr(self, "qr", baza + self.DESTINATIE)
 		gazda = baza.split("//", 1)[-1]
 		port = gazda[gazda.index(":"):] if ":" in gazda else u""
-		self["adresa"].setText(_("Sau scrie în browser: %s\nsau %s") % (baza + self.DESTINATIE,
-			"http://" + _numeLocal() + port + self.DESTINATIE))
+		self["adresa"].setText(_("Sau scrie în browser: %s\nsau %s") % (
+			"http://" + _numeLocal() + port + self.DESTINATIE, baza + self.DESTINATIE))
 
 	def _bate(self):
 		if self._ecranInchis:
@@ -473,6 +474,7 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 		self.setari = _copieSetari(self._globale)
 		self._initiale = {n: e.value for n, e in self.setari.dict().items()}
 		self._cheiNoi = []
+		self._rezultatSalvarii = None
 		self._toate = False
 		self._cheiPuse = set()			# serviciile cu adresa a caror cheie s-a scris chiar acum, in acest ecran
 		self._proxiuri = {}				# id(element text) -> randul-proxy care ii arata valoarea
@@ -500,6 +502,7 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 		self.randContorEpg = ConfigSelection(choices=[("contor", self._textContorEpg())], default="contor")
 		self.randContorTexte = ConfigSelection(choices=[("contor", self._textContorTexte())], default="contor")
 		# randurile-buton: codul QR pentru telefon, cautarea serverului din casa
+		self.randPistaOcr = ConfigSelection(choices=[("pista", _("OK: diagnostic și alegere explicită"))], default="pista")
 		self.randTelefon = ConfigSelection(choices=[("telefon", _("OK: cod QR"))], default="telefon")
 		self.randCauta = ConfigSelection(choices=[("cauta", _("OK caută"))], default="cauta")
 		self.randRezerve = ConfigSelection(choices=[("rezerve", u"")], default="rezerve")
@@ -583,6 +586,8 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 			getConfigListEntry(_("Traducerea subtitrărilor"), s.pornit)]
 		if self.randCanal is not None and s.pornit.value:
 			lista.append(getConfigListEntry(_("Traducerea pe canalul de acum"), self.randCanal))
+		if s.pornit.value:
+			lista.append(getConfigListEntry(_("Pista de subtitrare și OCR"), self.randPistaOcr))
 		lista.append(getConfigListEntry(_("Serviciul"), s.serviciu))
 		if _camp(s, "hds_fara_cheie") is not None:
 			lista.append(getConfigListEntry(_("HD Satelit fără cheie, ca rezervă"), s.hds_fara_cheie))
@@ -657,7 +662,7 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 		if not self._toate:
 			vizibile = self._numeVizibile()
 			elemente = [getattr(s, n) for n in vizibile if _camp(s, n) is not None]
-			butoane = (self.randTelefon, self.randCauta, self.randProba, self.randChei[0], self.randCanal)
+			butoane = (self.randTelefon, self.randPistaOcr, self.randCauta, self.randProba, self.randChei[0], self.randCanal)
 			lista = [r for r in lista if self._real(r[1]) in elemente or r[1] in butoane]
 		ascunse = self._ascunseSchimbate()
 		text = (_("%d reglaje ascunse schimbate") % ascunse) if ascunse and not self._toate else _("OK le deschide")
@@ -777,8 +782,8 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 			return _("Se citesc cheile salvate. Încearcă din nou în câteva clipe.")
 		if idx >= len(chei_s):
 			return _("lipsește (OK o scrie)")
-		if any(c["serviciu"] == serv for c in self._cheiNoi):
-			return chei_s[idx] + ": " + _("pregătită (VERDE salvează)")
+		if any(c["serviciu"] == serv and c.get("indice") in (None, idx) for c in self._cheiNoi):
+			return chei_s[idx] + ": " + _("introdusă local, nesalvată (VERDE salvează)")
 		stari = T.chei().stare_chei(serv)
 		if idx < len(stari):
 			txt_stare = stari[idx]["stare_text"]
@@ -891,8 +896,10 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 			nume = (self._canal or {}).get("nume") or u""
 			return (nume + u": " if nume else u"") + _("Nu: pe canalul acesta subtitrările nu se mai traduc și nu mai "
 				"pornesc singure pentru traducere.")
+		if e is self.randPistaOcr:
+			return self._diagnosticPista()["mesaj"]
 		if e is s.pornit and hasattr(T, "diagnosticPornire"):
-			text = T.diagnosticPornire(s=s)["mesaj"]
+			text = self._diagnosticPista()["mesaj"]
 			if not s.pornit.value:
 				text += " " + _("Choose a service, add its access key from your phone, then enable translation.")
 			return text
@@ -1043,6 +1050,14 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 	def _improspateaza(self):
 		if self._ecranInchis:
 			return
+		if self._rezultatSalvarii is not None and self._rezultatSalvarii["gata"].is_set():
+			rezultat, self._rezultatSalvarii = self._rezultatSalvarii, None
+			self._salvareInLucru = False
+			if rezultat["bine"]:
+				self._salvareConfirmata()
+			else:
+				self._mesaj(_("Setările nu s-au putut salva. Încearcă din nou."))
+			return
 		serv = self.setari.serviciu.value
 		semn = (serv, len(self._listaChei(serv)), getattr(T.chei(), "inCurs", lambda: False)())
 		if semn != self._semnCheilor:
@@ -1083,6 +1098,9 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 	def _ok(self):
 		e = self._curent()
 		s = self.setari
+		if e is self.randPistaOcr:
+			self.alegePistaOcr()
+			return
 		if e is self.randToate:
 			self._toate = not self._toate
 			self._facLista()
@@ -1209,14 +1227,18 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 					self._mesaj(_("Cheia are caractere care nu pot fi într-o cheie (sau e prea lungă). Nu s-a schimbat nimic."))
 					return
 				self._cheiNoi.append({"serviciu": serv, "valoare": valoare, "indice": idx})
-				self._mesaj(_("Cheie pregătită. VERDE salvează; EXIT renunță."))
+				self._mesaj(_("Cheie introdusă local, încă nesalvată. VERDE salvează pe receptor; EXIT renunță."))
 			except Exception as eroare:
 				print("[HdsTraducereSubtitrari] inchiderea tastaturii: %s" % eroare.__class__.__name__)
 				self._textMesaj = _("Cheia nu s-a putut pregăti. Încearcă din nou.")
 				self["ajutor"].setText(self._textMesaj)
 		try:
 			titlu = _titluCheie(serv, idx)
-			self.session.openWithCallback(gata, VirtualKeyBoard, title=titlu, text=(self._listaChei(serv)[idx] if idx < len(self._listaChei(serv)) else u""), hdsSecret=True)
+			tastatura = self.session.openWithCallback(gata, VirtualKeyBoard, title=titlu, text=(self._listaChei(serv)[idx] if idx < len(self._listaChei(serv)) else u""), hdsSecret=True)
+			# Constructorul nu foloseste locale=. API-ul dialogului schimba numai asezarea lui.
+			tastatura.lang = "en_EN"
+			tastatura.setLang()
+			tastatura.buildVirtualKeyBoard()
 		except Exception as eroare:
 			print("[HdsTraducereSubtitrari] deschiderea tastaturii: %s" % eroare.__class__.__name__)
 			self._mesaj(_("Tastatura nu s-a putut deschide. Încearcă din nou."))
@@ -1269,6 +1291,29 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 
 	def instructiuni(self):
 		self.session.open(HdsTraducereInstructiuni, self.setari.serviciu.value)
+
+	def _diagnosticPista(self):
+		d = dict(T.diagnosticPornire(s=self.setari))
+		h = T.diagnosticServiciuHds(T.lantul(self.setari))
+		if h.get("mesaj"):
+			d["mesaj"] += " " + h["mesaj"]
+		return d
+
+	def alegePistaOcr(self):
+		from Screens.MessageBox import MessageBox
+		d = self._diagnosticPista()
+		generatie = d.get("generatie")
+		def ales(raspuns):
+			# EXIT, expirarea si o pista schimbata intre timp nu sunt acord.
+			if raspuns is not True or self._ecranInchis:
+				return
+			if T.diagnosticPornire(s=self.setari).get("generatie") != generatie:
+				return
+			from Screens.AudioSelection import SubtitleSelection
+			self.session.open(SubtitleSelection)
+		self.session.openWithCallback(ales, MessageBox, d["mesaj"] + " " +
+			_("Deschizi lista pentru a alege tu altă pistă? OCR citește imaginile doar dacă traducerea DVB este pornită. Alegerea actuală rămâne până alegi alta."),
+			type=MessageBox.TYPE_YESNO, default=False, timeout=20, timeout_default=False)
 
 	# ------------------------------------------------------------------ regiunea Azure (din lista, nu de mana)
 	def _alegeRegiunea(self):
@@ -1577,29 +1622,76 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 			for n, valoare in schimbate:
 				getattr(finale, n).value = valoare
 			if self._cheiNoi:
+				servicii = {c["serviciu"] for c in self._cheiNoi}
+				ok, mesaj, asteptate_chei, legaturi = T.chei().pregatesteMaiMulte(self._cheiNoi, s=finale)
+				if not ok:
+					self._mesaj(mesaj)
+					return
 				ok, mesaj = T.chei().schimbaMaiMulte(self._cheiNoi, s=finale)
 				if not ok:
 					self._mesaj(mesaj)
 					return
+				magazin = T.chei()
+				citite = T.Chei(magazin.cale, identitate=magazin.identitate()).citeste_toate()
+				if any(citite.get(s, []) != asteptate_chei.get(s, []) for s in servicii):
+					self._mesaj(_("Cheia nu s-a putut salva pe receptor."))
+					return
+				# Lotul a fost scris. O eroare ulterioara la settings nu trebuie sa repete stergerile.
+				self._cheiNoi[:] = []
+				self._aSalvatChei = True
 			for n, valoare in schimbate:
 				e = getattr(self._globale, n)
 				e.value = valoare
 				e.save()
-			configfile.save()
-			T.instanta().setariSchimbate()
 			self._salveazaCanalul()
-			diagnostic = T.diagnosticPornire(s=finale) if finale.pornit.value and hasattr(T, "diagnosticPornire") else None
+			self._fotografieSalvata = {n: e.value for n, e in self.setari.dict().items()}
+			campuri = ["config.hds_traducere." + n for n, v in schimbate]
+			text = dict(rand.split("=", 1) for rand in config.pickle().splitlines() if "=" in rand)
+			asteptate = {n: text.get(n) for n in campuri}
+			if not configfile.saveInBackground():
+				raise OSError("Scriere neacceptata")
+			fundal = getattr(configfile, "_salvareFundal", None)
+			rezultat = {"gata": Event(), "bine": False}
+			cale = configfile.CONFIG_FILE
+			def verifica():
+				try:
+					if fundal is not None:
+						fundal["terminat"].wait()
+					with open(cale, encoding="utf-8", errors="surrogateescape") as f:
+						citite = dict(rand.rstrip("\n").split("=", 1) for rand in f if "=" in rand)
+					rezultat["bine"] = not configfile._eroareScriere and all(citite.get(n) == v for n, v in asteptate.items())
+				except Exception:
+					pass
+				finally:
+					rezultat["gata"].set()
+			from Tools.HdsFirFundal import FirFundal
+			FirFundal(target=verifica, name="hds-traducere-confirmare").start()
+			self._rezultatSalvarii = rezultat
+			self._salvareInLucru = True
+			self._mesaj(_("Se verifică salvarea pe receptor..."))
 		except Exception as eroare:
 			print("[HdsTraducereSubtitrari] salvarea: %s" % eroare.__class__.__name__)
 			self._mesaj(_("Setările nu s-au putut salva. Încearcă din nou."))
 			return
-		self._cheiNoi[:] = []
+
+	def _salvareConfirmata(self):
+		try:
+			T.instanta().setariSchimbate()
+			diagnostic = T.diagnosticPornire(s=self._globale) if self._globale.pornit.value and hasattr(T, "diagnosticPornire") else None
+		except Exception as eroare:
+			print("[HdsTraducereSubtitrari] salvarea: %s" % eroare.__class__.__name__)
+			self._mesaj(_("Setările nu s-au putut salva. Încearcă din nou."))
+			return
+		from Screens.MessageBox import MessageBox
+		mesaj = _("Cheia și setările sunt salvate pe receptor.") if getattr(self, "_aSalvatChei", False) else _("Setările sunt salvate pe receptor.")
+		self._initiale.update(self._fotografieSalvata)
+		if self._schimbat():
+			self._mesaj(mesaj + " " + _("Ai schimbări noi nesalvate. VERDE le salvează; EXIT renunță la ele."))
+			return
 		if diagnostic and not diagnostic["poate_traduce"]:
-			from Screens.MessageBox import MessageBox
-			self.session.openWithCallback(lambda *raspuns: self.close(), MessageBox,
-				diagnostic["mesaj"], type=MessageBox.TYPE_INFO, timeout=8)
-		else:
-			self.close()
+			mesaj += "\n" + diagnostic["mesaj"]
+		self.session.openWithCallback(lambda *raspuns: self.close(), MessageBox,
+			mesaj, type=MessageBox.TYPE_INFO, timeout=8)
 
 	def _canalSchimbat(self):
 		"""randul canalului de acum spune altceva decat lista canalelor oprite"""
@@ -1613,6 +1705,8 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 		oprit = not self.randCanal.value
 		if T.puneOpritPeCanal(self._canal["cheie"], oprit, self._canal.get("nume") or u""):
 			self._canal["oprit"] = oprit
+		else:
+			raise OSError("Canalul nu s-a putut salva")
 
 	def _schimbat(self):
 		"""o setare schimbata si nesalvata, sau o cheie scrisa aici pentru un server cu adresa (se leaga la Verde)"""

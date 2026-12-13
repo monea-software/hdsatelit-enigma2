@@ -631,7 +631,12 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			G.asculta(self._eveniment, True)
 			self._ascult = True
 		self._incarcaSursa()
-		self._pozitieInitiala()
+		if getattr(self, '_satbaseRevenire', False):
+			self._satbaseRevenire = False
+			self._incarcaBuchet()
+			self._seteazaFocus()
+		else:
+			self._pozitieInitiala()
 		self._arata()
 		if self.buchetNou:
 			self._buchetNouFiltre()
@@ -2200,6 +2205,44 @@ class HdsEditorCanale(Screen, HelpableScreen):
 
 	# ------------------------------------------------------------ operatiile
 
+	def _actualizeazaListaSatbase(self):
+		if self.inchis or getattr(self, '_satbaseDeschis', False) or self._asteapta():
+			return
+		if self.s.nesalvate() or self.mana is not None:
+			self._spune(_('Salvează schimbările editorului înainte de actualizarea listei SatBase.'))
+			return
+		try:
+			from Components import HdsSatbaseContributii as C
+			from Screens.HdsSatbaseContributii import HdsSatbaseContributii
+			self.s.s._verifica()
+			# Cererea este acceptata inainte de eliberarea editorului. Backendul amana unirea cat acesta e activ.
+			pornit = C.actualizeaza_lista(fortat=True)
+			if not pornit and not C.stare_lista().get('in_curs'):
+				self._spune(_('Lista SatBase nu a putut fi actualizată. Încearcă din nou.'))
+				return
+			# Legatura UI ascunde erorile inchiderii; aici avem nevoie de rezultatul partii comune.
+			self.s.s.inchide()
+		except Exception as e:
+			_jurnal('actualizarea listei SatBase: %r' % (e,))
+			self._spune(_('Lista SatBase nu a putut fi actualizată. Încearcă din nou.'))
+			return
+		self.s = None
+		self._satbaseDeschis = True
+		self._legaTastatura(False)
+		try:
+			self.session.openWithCallback(self._dupaListaSatbase, HdsSatbaseContributii)
+		except Exception as e:
+			_jurnal('ecranul listei SatBase: %r' % (e,))
+			self._dupaListaSatbase()
+
+	def _dupaListaSatbase(self, *_a):
+		if not getattr(self, '_satbaseDeschis', False):
+			return
+		self._satbaseDeschis = False
+		if not self.inchis:
+			self._satbaseRevenire = True
+			self._deschideSesiunea()
+
 	def _satelitiImagineLipsa(self):
 		"""Cati sateliti ai listei imaginii lipsesc din satellites.xml (0 cand nu e lista imaginii)."""
 		try:
@@ -3133,6 +3176,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			if self.focus == L.BUCHET and not self._laRadacina() and are('exporta_m3u'):
 				lista.append((_('Scrie buchetul ca m3u pe stick…'), 'exporta_m3u'))
 		lista.append((_('Copii de siguranță'), 'copii'))
+		lista.append((_('Actualizează lista sateliților de pe SatBase'), 'satbase_actualizeaza'))
 		# SXP (0.7.5): satelitii listei imaginii care lipsesc din satellites.xml (scurtat de o lista de canale straina);
 		# cei cu canale sau la tunere se pun singuri la pornire (Components/HdsSatelitiImagine.py), aici toti
 		lipsa_imagine = self._satelitiImagineLipsa()
@@ -3264,6 +3308,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 				self._incarcaBuchet()
 				self._laCheieBuchet(a[1])
 				self._dupaSchimbare()
+		elif a == 'satbase_actualizeaza':
+			self._actualizeazaListaSatbase()
 		elif a == 'sateliti_imagine':
 			self._puneSatelitiImagine()
 		elif a == 'inapoi_imagine':

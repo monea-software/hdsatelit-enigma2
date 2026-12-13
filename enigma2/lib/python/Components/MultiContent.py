@@ -1,4 +1,5 @@
 from enigma import eListboxPythonMultiContent, RT_HALIGN_LEFT, RT_VALIGN_TOP
+from gettext import gettext as _
 
 def MultiContentTemplateColor(n): return 0xff000000 | n
 
@@ -56,3 +57,56 @@ def MultiContentEntryProgress(pos = (0, 0), size = (0, 0), percent = None, borde
 # Bara de progres umpluta cu o poza (TYPE_PROGRESS_PIXMAP), ca in OE-Alliance: dupa procent vine poza, apoi ca mai sus.
 def MultiContentEntryProgressPixmap(pos = (0, 0), size = (0, 0), percent = None, pixmap = None, borderWidth = None, foreColor = None, foreColorSelected = None, backColor = None, backColorSelected = None, borderColor = None, borderColorSelected = None, cornerRadius = None, cornerEdges = None):
 	return (eListboxPythonMultiContent.TYPE_PROGRESS_PIXMAP, _i(pos[0]), _i(pos[1]), _i(size[0]), _i(size[1]), _i(percent), pixmap, _i(borderWidth), _c(foreColor), _c(foreColorSelected), _c(backColor), _c(backColorSelected))
+
+
+def _gradientNumber(value):
+	value = _i(value)
+	if not isinstance(value, int):
+		raise TypeError(_("Degradeul listei cere numere întregi."))
+	if not -1000000 <= value <= 1000000:
+		raise ValueError(_("Valoarea pentru degradeul listei este în afara limitelor."))
+	return value
+
+
+def _gradientEntry(kind, pos, size, direction, colors, fullSize, cornerRadius, cornerEdges):
+	# Contract HDS: x,y,w,h,direction, normal[3], selected[3], fullSize,radius,edges.
+	x, y = pos
+	width, height = size
+	x, y, width, height, direction, fullSize, cornerRadius, cornerEdges = (
+		_gradientNumber(v) for v in (x, y, width, height, direction, fullSize, cornerRadius, cornerEdges))
+	if direction not in (0, 1, 2) or fullSize < 0 or cornerRadius < 0 or not 0 <= cornerEdges <= 15:
+		raise ValueError(_("Geometria degradeului listei nu este validă."))
+	colors = tuple(_c(c) for c in colors)
+	for color in colors:
+		if color is not None and (not isinstance(color, int) or not -0x80000000 <= color <= 0xffffffff):
+			raise ValueError(_("Culoarea degradeului listei nu este validă."))
+	native = getattr(eListboxPythonMultiContent, kind, None)
+	if native is None:
+		# Old binaries only: flat rectangle, without gradient, alpha blending or rounded corners.
+		if not direction or width <= 0 or height <= 0:
+			return MultiContentEntryRectangle((x, y), (0, 0))
+		return MultiContentEntryRectangle((x, y), (width, height), colors[0],
+			colors[3] if colors[3] is not None else colors[0])
+	return (native, x, y, width, height, direction) + colors + (fullSize, cornerRadius, cornerEdges)
+
+
+def MultiContentEntryLinearGradient(pos=(0, 0), size=(0, 0), direction=1, startColor=None, midColor=None, endColor=None, startColorSelected=None, midColorSelected=None, endColorSelected=None, fullSize=0, cornerRadius=0, cornerEdges=15):
+	"""Native linear gradient. None selected stops inherit normal stops; missing middle means two colors.
+
+	fullSize=0 spans the entry; a positive length keeps the color interval independent of clipping.
+	Direction 0 and nonpositive sizes draw nothing. Old binaries use an explicitly flat rectangle.
+	Colors replace destination ARGB; rounded corners select pixel centres. Positions beyond fullSize saturate at the end color.
+	"""
+	return _gradientEntry("TYPE_LINEAR_GRADIENT", pos, size, direction,
+		(startColor, midColor, endColor, startColorSelected, midColorSelected, endColorSelected),
+		fullSize, cornerRadius, cornerEdges)
+
+
+def MultiContentEntryLinearGradientAlphaBlend(pos=(0, 0), size=(0, 0), direction=1, startColor=None, midColor=None, endColor=None, startColorSelected=None, midColorSelected=None, endColorSelected=None, fullSize=0, cornerRadius=0, cornerEdges=15):
+	"""Same tuple contract, composited over the existing background (ARGB transparency, 0=opaque).
+
+	Rounded edges are antialiased. Old binaries fall back to a flat rectangle without alpha blending.
+	"""
+	return _gradientEntry("TYPE_LINEAR_GRADIENT_ALPHABLEND", pos, size, direction,
+		(startColor, midColor, endColor, startColorSelected, midColorSelected, endColorSelected),
+		fullSize, cornerRadius, cornerEdges)

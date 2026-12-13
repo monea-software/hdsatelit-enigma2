@@ -94,6 +94,8 @@ public:
    notation : ; < = > ? for A..F) colours the next letters, \C goes back to the colour of the widget */
 #define GS_COLORCHANGE 64
 #define GS_COLORRESET 128
+/* HDSatelit: the glyph comes from the emoji font; blit draws it in colour on 32 bit surfaces when emoji-color.font is there */
+#define GS_EMOJI 256
 
 struct pGlyph
 {
@@ -124,6 +126,8 @@ class eTextPara: public iObject
 	/* HDSatelit: the third font, after the font of the text and the Replacement font, only for symbols (font.cpp) */
 	static std::string fallback_facename;
 	static std::string emoji_facename;
+	/* HDSatelit: the colour layers of the emoji font, same glyph numbers (font.cpp, hdsfontbitmap.h); empty = none */
+	static std::string emoji_color_facename;
 	static std::set<int> forced_replaces;
 
 	eRect area;
@@ -158,6 +162,7 @@ public:
 	static void setReplacementFont(std::string font);
 	static void setFallbackFont(std::string font);
 	static void setEmojiFont(std::string font);
+	static void setEmojiColorFont(std::string font);
 	static void forceReplacementGlyph(int unicode);
 	/* HDSatelit: how many of the code points have no glyph in the font `face` nor in the replacement font, nor in the
 	   fallback font: the ones renderString leaves out (-1: no such font). own = true (the subtitles): a letter only the
@@ -170,6 +175,10 @@ public:
 
 
 	void blit(gDC &dc, const ePoint &offset, const gRGB &background, const gRGB &foreground);
+	/* HDSatelit: colour_emoji = the emoji in their own colours where the surface allows it (the text passes of
+	   lib/gdi/grc.cpp without RT_EMOJI_MONO); the 4 argument form (the masks drawn directly: subtitles, teletext, boot
+	   screen) keeps them monochrome */
+	void blit(gDC &dc, const ePoint &offset, const gRGB &background, const gRGB &foreground, bool colour_emoji);
 
 	enum
 	{

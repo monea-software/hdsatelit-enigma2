@@ -3167,45 +3167,14 @@ def rating_text(rating):
 
 def next_events(r):
 	"""[(inceput, titlu), ...] emisiunile de dupa cea curenta, din cache-ul EPG al imaginii; memo 60 s pe serviciu."""
-	sref = r.sref()
-	if not sref:
+	if not r.sref():
 		return ()
-	now = _now()
-	if _epg["ref"] == sref and _epg["g"] == _epg["gen"] and 0.0 <= now - _epg["t"] < 60.0:
-		return _epg["val"]
-	val = ()
-	try:
-		mod = sys.modules.get("enigma")
-		epgc = getattr(mod, "eEPGCache", None)
-		if epgc is None:
-			return ()
-		cache = epgc.getInstance()
-		ref = str(sref) if not PY2 else u(sref).encode("utf-8")
-		lst = cache.lookupEvent(["BT", (ref, 0, -1, 1440)])
-		rows = []
-		if isinstance(lst, (list, tuple)):
-			for e in lst[:12]:
-				try:
-					begin = int(e[0])
-					title = u(e[1]).strip()
-				except Exception:
-					continue
-				if begin > 0 and title:
-					rows.append((begin, title[:120]))
-		rows.sort()
-		cutoff = now
-		cur = event_data(r, 0)
-		if cur and cur["begin"] > 0:
-			cutoff = cur["begin"] + max(cur["dur"], 1) - 1
-		val = tuple([x for x in rows if x[0] > cutoff][:6])
-	except Exception as e:
-		log_once("lookupEvent", e)
-		val = ()
-	_epg["ref"] = sref
-	_epg["g"] = _epg["gen"]
-	_epg["t"] = now
-	_epg["val"] = val
-	return val
+	cutoff = _now()
+	cur = event_data(r, 0)
+	if cur and cur["begin"] > 0:
+		cutoff = cur["begin"] + max(cur["dur"], 1) - 1
+	return tuple((x[1], x[3]) for x in epg_list(r) if x[1] > cutoff)[:6]
+
 
 
 def event_line(ev):
@@ -3230,6 +3199,7 @@ EPG_TTL = 60.0
 EPG_VIS = 8
 # rows = (id, inceput, durata, titlu); span = minutele cerute pana acum de la t (bucatile urmatoare adauga la el)
 _epg_list = {"ref": None, "g": -1, "t": -1000.0, "rows": (), "span": EPG_CHUNK, "done": False}
+_epg_lucru = None
 # id = emisiunea sub cursor; i = ultima pozitie (pentru id-ul care dispare); mut = omul a apasat sus / jos (abia atunci
 # se deseneaza cursorul); top = primul rand vazut; vis = randurile vazute (le spune skinul, EpgRow,<n>,<vazute>);
 # drawn = skinul activ deseneaza lista (un convertor EpgRow s-a creat): numai atunci tastele ghidului lucreaza
@@ -3277,28 +3247,76 @@ def _epg_read(sref, start, minutes):
 	cache = _epg_cache()
 	if ref is None or cache is None:
 		return []
-	try:
-		lst = cache.lookupEvent(["IBDT", (ref, 0, int(start), int(minutes))])
-	except Exception as e:
-		log_once("lookupEvent IBDT", e)
-		return []
+	# lookupEvent parseaza nativ cu GIL-ul luat. O zi intreaga intr-un
+	# singur apel ar opri GUI chiar daca apelul vine dintr-un fir separat.
+	from time import sleep
 	rows = []
 	seen = set()
-	if isinstance(lst, (list, tuple)):
-		for e in lst[:EPG_ROWS + 20]:
-			try:
-				eid = int(e[0])
-				begin = int(e[1])
-				dur = int(e[2])
-				title = u(e[3]).strip()
-			except Exception:
-				continue
-			if begin <= 0 or not title or eid in seen:
-				continue
-			seen.add(eid)
-			rows.append((eid, begin, max(dur, 0), title[:120]))
+	inceput = int(_now()) if start < 0 else int(start)
+	for offset in range(0, int(minutes), 60):
+		try:
+			lst = cache.lookupEvent(["IBDT", (ref, 0, inceput + offset * 60, min(60, int(minutes) - offset))])
+		except Exception as e:
+			log_once("lookupEvent IBDT", e)
+			return []
+		if isinstance(lst, (list, tuple)):
+			for e in lst[:EPG_ROWS + 20]:
+				try:
+					eid = int(e[0])
+					begin = int(e[1])
+					dur = int(e[2])
+					title = u(e[3]).strip()
+				except Exception:
+					continue
+				if begin <= 0 or not title or eid in seen:
+					continue
+				seen.add(eid)
+				rows.append((eid, begin, max(dur, 0), title[:120]))
+		if len(rows) >= EPG_ROWS:
+			break
+		# Cedeaza explicit GIL-ul intre cel mult o ora de program nativ.
+		if offset + 60 < minutes:
+			sleep(.001)
 	rows.sort(key=lambda x: x[1])
 	return rows
+
+
+def _epg_cere(sref, start, minutes, continua=False):
+	"""O singura citire de ghid in fundal; numai valorile ajung inapoi pe GUI."""
+	global _epg_lucru
+	if _epg_lucru is not None:
+		return
+	from twisted.internet.threads import deferToThread
+	semn = (sref, _epg["gen"], start, minutes, continua)
+	_epg_lucru = semn
+	def gata(rows):
+		global _epg_lucru
+		_epg_lucru = None
+		m = _epg_list
+		if m["ref"] == sref and _epg["gen"] == semn[1]:
+			if continua:
+				have = set(x[0] for x in m["rows"])
+				new = tuple(x for x in rows if x[0] not in have and x[1] >= start)[:EPG_ROWS - len(m["rows"])]
+				m["span"] += minutes
+				m["done"] = not bool(new) or len(m["rows"]) + len(new) >= EPG_ROWS
+				if new and m["rows"] and _epg_sel["mut"] and _epg_sel["id"] == m["rows"][-1][0]:
+					_epg_sel["id"], _epg_sel["i"] = new[0][0], len(m["rows"])
+				m["rows"] += new
+			else:
+				m["rows"] = tuple(rows[:EPG_ROWS])
+				m["span"] = minutes
+				m["done"] = False
+			m["g"], m["t"] = semn[1], _now()
+		# Si dupa zap in timpul citirii: pagina cere acum serviciul actual.
+		page_refresh(EPG_PAGE)
+	def esec(eroare):
+		log_once("epg fundal", getattr(eroare, "value", eroare))
+		gata(())
+	try:
+		deferToThread(_epg_read, sref, start, minutes).addCallbacks(gata, esec)
+	except Exception:
+		_epg_lucru = None
+		raise
 
 
 def _eit_rows(r):
@@ -3322,14 +3340,11 @@ def epg_list(r):
 			return ()
 		now = _now()
 		m = _epg_list
+		if m["ref"] != sref:
+			m.update(ref=sref, g=-1, t=-1000.0, rows=(), span=EPG_CHUNK, done=False)
 		if not (m["ref"] == sref and m["g"] == _epg["gen"] and 0.0 <= now - m["t"] < EPG_TTL):
 			span = m["span"] if m["ref"] == sref else EPG_CHUNK
-			m["rows"] = tuple(_epg_read(sref, -1, span)[:EPG_ROWS])
-			m["ref"] = sref
-			m["g"] = _epg["gen"]
-			m["t"] = now
-			m["span"] = span
-			m["done"] = False
+			_epg_cere(sref, -1, span)
 		rows = tuple([x for x in m["rows"] if x[1] + max(x[2], 1) > now])
 		if not rows:
 			return tuple(_eit_rows(r))
@@ -3355,14 +3370,8 @@ def epg_more(r):
 			return False
 		last = m["rows"][-1]
 		start = last[1] + max(last[2], 60)
-		have = set([x[0] for x in m["rows"]])
-		new = [x for x in _epg_read(sref, start, EPG_CHUNK) if x[0] not in have and x[1] >= last[1]]
-		m["span"] += EPG_CHUNK
-		if not new:
-			m["done"] = True
-			return False
-		m["rows"] = (m["rows"] + tuple(new))[:EPG_ROWS]
-		return True
+		_epg_cere(sref, start, EPG_CHUNK, True)
+		return False
 	except Exception as e:
 		log_once("epg_more", e)
 		return False
@@ -5859,6 +5868,9 @@ def _local_ipv4():
 			last = t[3:].strip().split(u"/")[0].split()[0] if t[3:].strip() else None
 		elif u"/32 host LOCAL" in t and last and not last.startswith(u"127.") and last not in out:
 			out.append(last)
+	if not out:
+		from Components.HdsStareRetea import _local_ipv4 as adrese_ipv4
+		return adrese_ipv4()
 	return out
 
 

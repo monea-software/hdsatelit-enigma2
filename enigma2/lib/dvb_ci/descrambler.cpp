@@ -2,7 +2,8 @@
    licenta GPLv2 a enigma2. Modificat de moneasoftware.com si hdsatelit.com, 2026: legarea de slotul si jurnalul nostru
    (dvbci_hds_compat.h); eroarea driverului (errno) in jurnal si intoarsa ca -errno; deschiderea unui caN anume si
    alegerea lui dupa lib/dvb_ci/hdscica.h (dispozitivul care primeste cheia CI+, AX HD51, forumul 479); a doua forma a
-   cererilor, „OE 2.2”, pentru driverele care o refuza pe prima (descrambler_oe22_*). */
+   cererilor, „OE 2.2”, pentru driverele care o refuza pe prima (descrambler_oe22_*); CIP0812A: /dev/ciplus_ca0,
+   descifratorul CI+ separat al driverelor Zgemma H7 si AX HD51, incercat intai cand exista (ca in neutrino). */
 #include <lib/dvb_ci/dvbci_hds_compat.h>
 #include <errno.h>
 #include <stdio.h>
@@ -11,6 +12,8 @@
 #include <fcntl.h>
 #include <stdlib.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <lib/dvb_ci/descrambler.h>
 #include <lib/dvb_ci/hdscica.h>
 #include <lib/base/eerror.h>
@@ -341,18 +344,56 @@ bool descrambler_oe22_incearca(eDVBCISlot *slot, int fd_curent, int ca_curent, c
 	return false;
 }
 
-/* deschide /dev/dvb/adapter0/ca<ca>; -1 cand nu se poate */
+/* CIP0812A: driverul are descifratorul CI+ separat (/dev/ciplus_ca0: Zgemma H7, AX HD51; neutrino il foloseste pe toate
+   placile ARM/MIPS) */
+bool descrambler_ciplus_exista()
+{
+	return access(HDS_CA_CALE_CIPLUS, F_OK) == 0;
+}
+
+/* ce este dispozitivul, pentru jurnal: dispozitiv de caractere major:minor, sau legatura si unde duce */
+static void descrambler_descrie(const char *cale, char *buf, size_t marime)
+{
+	struct stat st;
+	if (lstat(cale, &st) != 0)
+	{
+		snprintf(buf, marime, "lipseste (%s)", strerror(errno));
+		return;
+	}
+	if (S_ISLNK(st.st_mode))
+	{
+		char tinta[128];
+		ssize_t n = readlink(cale, tinta, sizeof(tinta) - 1);
+		tinta[n > 0 ? n : 0] = '\0';
+		snprintf(buf, marime, "legatura spre %s", tinta);
+		return;
+	}
+	if (S_ISCHR(st.st_mode))
+		snprintf(buf, marime, "dispozitiv %u:%u", (unsigned)major(st.st_rdev), (unsigned)minor(st.st_rdev));
+	else
+		snprintf(buf, marime, "mod %o", (unsigned)st.st_mode);
+}
+
+/* ce este /dev/ciplus_ca0 pe placa aceasta (lipseste / dispozitiv major:minor / legatura spre ...), pentru hds-ci.log */
+void descrambler_ciplus_descriere(char *buf, size_t marime)
+{
+	descrambler_descrie(HDS_CA_CALE_CIPLUS, buf, marime);
+}
+
+/* deschide /dev/dvb/adapter0/ca<ca> (sau /dev/ciplus_ca0 pentru HDS_CA_NR_CIPLUS); -1 cand nu se poate */
 int descrambler_open_ca(eDVBCISlot *slot, int ca)
 {
-	std::string filename = "/dev/dvb/adapter0/ca" + std::to_string(ca);
-	int desc_fd = open(filename.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
+	char filename[64], fel[96];
+	hdsCaCale(ca, filename, sizeof(filename));
+	int desc_fd = open(filename, O_RDWR | O_NONBLOCK | O_CLOEXEC);
 	if (desc_fd == -1)
 	{
 		int eroare = errno;
-		eWarning("[CI%d descrambler] can not open %s: %s", slot->getSlotID(), filename.c_str(), strerror(eroare));
+		eWarning("[CI%d descrambler] can not open %s: %s", slot->getSlotID(), filename, strerror(eroare));
 		return -1;
 	}
-	eDebug("[CI%d descrambler] using ca device %s", slot->getSlotID(), filename.c_str());
+	descrambler_descrie(filename, fel, sizeof(fel));
+	eDebug("[CI%d descrambler] using ca device %s (%s)", slot->getSlotID(), filename, fel);
 	return desc_fd;
 }
 
@@ -362,8 +403,8 @@ int descrambler_open_ca(eDVBCISlot *slot, int ca)
 int descrambler_init(eDVBCISlot *slot, uint8_t ca_demux_id, int *ca_ales, int *fel_ales)
 {
 	int ca[HDS_CA_FELURI], fel[HDS_CA_FELURI];
-	int n = hdsCaCandidati(slot->getDescramblingOptions(), slot->getCaAles(), HDS_CA_INTAI_PLACA, ca_demux_id,
-		slot->getCADecodeDemuxID(), ca, fel, HDS_CA_FELURI);
+	int n = hdsCaCandidatiCu(slot->getDescramblingOptions(), slot->getCaAles(), HDS_CA_INTAI_PLACA, ca_demux_id,
+		slot->getCADecodeDemuxID(), descrambler_ciplus_exista(), ca, fel, HDS_CA_FELURI);
 	for (int i = 0; i < n; i++)
 	{
 		int desc_fd = descrambler_open_ca(slot, ca[i]);
@@ -384,22 +425,31 @@ int descrambler_init(eDVBCISlot *slot, uint8_t ca_demux_id, int *ca_ales, int *f
    ales de mana ramane primul deschis (descrambler_init, ca in OE-Alliance), iar celelalte se incearca NUMAI cand driverul
    ii refuza cheia; altfel imaginea statea (darog69, AX HD51: optiunea 3 ramasa de pe 0.7.4, ca1 cu errno 22). */
 bool descrambler_set_key_alt(eDVBCISlot *slot, int ca_curent, int parity, unsigned char *data, int *fd_nou, int *ca_nou,
-	int *fel_nou, char *incercate, size_t marime)
+	int *fel_nou, char *incercate, size_t marime, const std::vector<uint16_t> *piduri)
 {
 	int ca[HDS_CA_FELURI], fel[HDS_CA_FELURI];
-	int n = hdsCaCandidati(HDS_CA_AUTOMAT, slot->getCaAles(), HDS_CA_INTAI_PLACA, slot->getCADemuxID(),
-		slot->getCADecodeDemuxID(), ca, fel, HDS_CA_FELURI);
+	int n = hdsCaCandidatiCu(HDS_CA_AUTOMAT, slot->getCaAles(), HDS_CA_INTAI_PLACA, slot->getCADemuxID(),
+		slot->getCADecodeDemuxID(), descrambler_ciplus_exista(), ca, fel, HDS_CA_FELURI);
 	for (int i = 0; i < n; i++)
 	{
 		if (ca[i] == ca_curent)
 			continue;
 		size_t l = strlen(incercate);
+		char nume[16];
+		hdsCaNume(ca[i], nume, sizeof(nume));
 		int fd = descrambler_open_ca(slot, ca[i]);
 		if (fd < 0)
 		{
-			snprintf(incercate + l, marime > l ? marime - l : 0, "; ca%d: nu se deschide", ca[i]);
+			snprintf(incercate + l, marime > l ? marime - l : 0, "; %s: nu se deschide", nume);
 			continue;
 		}
+		/* CIP0812A: PID-urile programelor legate inaintea cheii, ca in neutrino (resendKey: PID-urile, apoi cheia); la
+		   refuz se dezleaga, ca dispozitivul sa nu ramana cu ele */
+		std::vector<uint16_t> legate;
+		if (piduri)
+			for (size_t k = 0; k < piduri->size(); k++)
+				if (descrambler_set_pid(fd, slot, 1, (*piduri)[k]) == 0)
+					legate.push_back((*piduri)[k]);
 		int rezultat = descrambler_set_key(fd, slot, parity, data);
 		if (rezultat == 0)
 		{
@@ -408,7 +458,10 @@ bool descrambler_set_key_alt(eDVBCISlot *slot, int ca_curent, int parity, unsign
 			*fel_nou = fel[i];
 			return true;
 		}
-		snprintf(incercate + l, marime > l ? marime - l : 0, "; ca%d: %s", ca[i], strerror(-rezultat));
+		for (size_t k = 0; k < legate.size(); k++)
+			descrambler_set_pid(fd, slot, 0, legate[k]);
+		snprintf(incercate + l, marime > l ? marime - l : 0, "; %s%s: %s", nume, piduri && !piduri->empty() ? " cu PID-urile" : "",
+			strerror(-rezultat));
 		descrambler_deinit(fd);
 	}
 	return false;

@@ -4,6 +4,7 @@
 hds_lib_python_Screens_installdir = $(pkglibdir)/python/Screens
 
 hds_lib_python_Screens_install_PYTHON = \
+	lib/python/Screens/HdsSemnTasta.py \
 	lib/python/Screens/HdsServicii.py \
 	lib/python/Screens/HdsSatbaseContributii.py lib/python/Screens/HdsBluetooth.py \
 	lib/python/Screens/HdsParteaDoua.py lib/python/Screens/Timers.py lib/python/Screens/TagEditor.py \
@@ -48,6 +49,7 @@ hds_lib_python_Screens_install_PYTHON = \
 	lib/python/Screens/HdsSoftwareUpdate.py lib/python/Screens/TempFanControl.py \
 	lib/python/Screens/CleanupWizard.py lib/python/Screens/HdsCrashlogAutoSubmit.py \
 	lib/python/Screens/HdsCautareCanale.py lib/python/Screens/HdsCautaSetari.py \
+	lib/python/Screens/HdsCautareVocala.py \
 	lib/python/Screens/HdsHdmiInfo.py lib/python/Screens/HdsExtensii.py lib/python/Screens/HdsIpkDosare.py \
 	lib/python/Screens/HdsDishMotor.py lib/python/Screens/HdsDabUsb.py lib/python/Screens/HdsEditorCanale.py \
 	lib/python/Screens/HdsEditorCanaleLegatura.py lib/python/Screens/HdsEditorCanaleLogica.py \

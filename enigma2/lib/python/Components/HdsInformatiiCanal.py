@@ -346,9 +346,101 @@ def _procent(brut):
 	return "%d %%" % (brut * 100 // 65536)
 
 
-def randuriTuner(rec_info, feinfo, ref, centru, I, nimmanager, mod_receptie):
+def diagnosticTuner(feinfo, ref=None, nav=None):
+	"""Un esantion local, fara cache: LOCK confirma numai sincronizarea RF, nu PMT sau imaginea.
+	Identitatea se verifica de o parte si de alta a statisticilor native, citite o singura data.
+	NavigationInstance deja incarcat permite si ecranului deschis inainte de zap sa citeasca serviciul curent.
+	"""
+	if nav is None:
+		import sys
+		nav = getattr(sys.modules.get("NavigationInstance"), "instance", None)
+
+	def referinta(r):
+		return r.toString() if r is not None else ""
+
+	def date(functie):
+		try:
+			d = functie()
+			return dict(d) if isinstance(d, dict) else {}
+		except Exception:
+			return {}
+
+	schimbat = False
+	ref_text = referinta(ref)
+	if nav is not None:
+		try:
+			curenta = nav.getCurrentlyPlayingServiceReference()
+			schimbat = referinta(curenta) != ref_text
+			service = nav.getCurrentService()
+			feinfo = service.frontendInfo() if service is not None else None
+		except Exception:
+			feinfo, schimbat = None, True
+	prima = date(lambda: feinfo.getFrontendData()) if feinfo is not None else {}
+	status = date(lambda: feinfo.getFrontendStatus()) if feinfo is not None else {}
+	ultima = date(lambda: feinfo.getFrontendData()) if feinfo is not None else {}
+	identitate = ("tuner_number", "tuner_type")
+	schimbat = schimbat or any(prima.get(k) != ultima.get(k) for k in identitate)
+	if nav is not None:
+		try:
+			schimbat = schimbat or referinta(nav.getCurrentlyPlayingServiceReference()) != ref_text
+		except Exception:
+			schimbat = True
+	# Slotul este metadatum nativ, nu un parametru din lista de canale.
+	slot = prima.get("tuner_number")
+	are_identitate = isinstance(slot, int) and not isinstance(slot, bool) and slot >= 0
+	stare = status.get("tuner_state")
+	lock = status.get("tuner_locked")
+	lock_valid = isinstance(lock, (int, bool)) and lock in (0, 1)
+	confirmat = bool(ref_text and not schimbat and are_identitate and stare == "LOCKED" and lock_valid and lock == 1)
+	fara_tuner = not status and not prima and not ultima and bool(ref_text) and (
+		protocolFlux(ref_text) is not None or not ref_text.startswith("1:"))
+	if schimbat:
+		text = _("Serviciul sau tunerul s-a schimbat în timpul citirii")
+	elif fara_tuner:
+		text = _("Fără tuner DVB pentru serviciul curent")
+	else:
+		text = {
+			"LOCKED": _("Sincronizare RF confirmată") if confirmat else _("Sincronizare RF neconfirmată"),
+			"TUNING": _("În curs de acordare..."),
+			"FAILED": _("Acordare eșuată"),
+			"LOSTLOCK": _("Semnal pierdut"),
+			"IDLE": _("Inactiv / În așteptare semnal"),
+		}.get(stare, _("Date tuner insuficiente"))
+	return {"status": status, "date": prima, "confirmat": confirmat, "stare": text,
+		"lock_brut": lock if lock_valid else None, "schimbat": schimbat}
+
+
+def masuratoareTuner(diagnostic, text):
+	"""Pastreaza valoarea bruta; eticheta precizeaza ca nu confirma receptia curenta."""
+	return text if diagnostic["confirmat"] else _("%s (neconfirmat)") % text
+
+
+def randuriDiagnosticTuner(diagnostic, cu_db=False):
+	status = diagnostic["status"]
+	Labels = [(_("Sincronizare (Lock)"), _("DA (LOCK)") if diagnostic["confirmat"] else _("Neconfirmată"), TYPE_TEXT),
+		(_("Stare acordare"), diagnostic["stare"], TYPE_TEXT)]
+	if not diagnostic["confirmat"] and diagnostic["lock_brut"] is not None:
+		Labels.append((_("Lock brut (neconfirmat)"), str(diagnostic["lock_brut"] * 1), TYPE_TEXT))
+	for eticheta, cheie in ((_("Calitate semnal (SNR)"), "tuner_signal_quality"),
+			(_("Nivel semnal (AGC)"), "tuner_signal_power"), (_("Rată erori (BER)"), "tuner_bit_error_rate")):
+		brut = status.get(cheie)
+		if not isinstance(brut, int) or brut < 0:
+			text = _("Not available")
+		else:
+			text = str(brut) if cheie == "tuner_bit_error_rate" else _procent(brut)
+			db = status.get("tuner_signal_quality_db")
+			if cu_db and cheie == "tuner_signal_quality" and isinstance(db, int) and db != 0x12345678:
+				text = "%s (%.2f dB)" % (text, db / 100.0)
+			text = masuratoareTuner(diagnostic, text)
+		Labels.append((eticheta, text, TYPE_TEXT))
+	return Labels
+
+
+def randuriTuner(rec_info, feinfo, ref, centru, I, nimmanager, mod_receptie, diagnostic=None):
 	"""Albastru (Stare tuner). `mod_receptie` = randul "Direct pe receptorul %s" deja facut de apelant (pe receptor)."""
 	Labels = []
+	if diagnostic is None:
+		diagnostic = diagnosticTuner(feinfo, ref)
 	if rec_info["is_pc_emu"]:
 		if rec_info["is_connected"]:
 			Labels.append((_("Conexiune tunere"), _("Conectat prin rețea la receptor (DVB-TR)"), TYPE_TEXT))
@@ -357,7 +449,7 @@ def randuriTuner(rec_info, feinfo, ref, centru, I, nimmanager, mod_receptie):
 			Labels.append((_("Tunere preluate"), ", ".join(rec_info["connected_tuners"]), TYPE_TEXT))
 
 			# tunerul canalului de acum
-			frontendData = feinfo and feinfo.getFrontendData()
+			frontendData = diagnostic["date"]
 			tuner_num = frontendData.get("tuner_number") if frontendData else None
 			if tuner_num is None and ref:
 				info = centru.info(ref)
@@ -380,35 +472,7 @@ def randuriTuner(rec_info, feinfo, ref, centru, I, nimmanager, mod_receptie):
 			Labels.append(("", "", TYPE_TEXT))
 			Labels.append((_("Telemetrie semnal"), _("Semnal recepționat live de la tunerul receptorului:"), TYPE_TEXT))
 
-			status = (feinfo and feinfo.getFrontendStatus()) or {}
-			if status.get("tuner_locked"):
-				lock_text = _("DA (Semnal sincronizat cu succes - LOCK)")
-			else:
-				lock_text = _("NU (Fără sincronizare / În căutare semnal)")
-			Labels.append((_("Sincronizare (Lock)"), lock_text, TYPE_TEXT))
-			raw_state = status.get("tuner_state", "IDLE")
-			state_map = {
-				"LOCKED": _("Blocat pe frecvență (Recepție optimă)"),
-				"TUNING": _("În curs de acordare..."),
-				"FAILED": _("Lipsă semnal RF pe frecvență"),
-				"LOSTLOCK": _("Semnal pierdut"),
-				"IDLE": _("Inactiv / În așteptare semnal"),
-			}
-			Labels.append((_("Stare acordare"), state_map.get(raw_state, raw_state), TYPE_TEXT))
-			snr_raw = status.get("tuner_signal_quality")
-			snr_db_raw = status.get("tuner_signal_quality_db")
-			if snr_raw is not None and snr_raw > 0:
-				if snr_db_raw is not None and snr_db_raw != 0x12345678:
-					snr_str = "%s (%.2f dB)" % (_procent(snr_raw), snr_db_raw / 100.0)
-				else:
-					snr_str = _procent(snr_raw)
-			else:
-				snr_str = "0 %"
-			Labels.append((_("Calitate semnal (SNR)"), snr_str, TYPE_TEXT))
-			agc_raw = status.get("tuner_signal_power")
-			Labels.append((_("Nivel semnal (AGC)"), _procent(agc_raw) if agc_raw is not None and agc_raw > 0 else "0 %", TYPE_TEXT))
-			ber_raw = status.get("tuner_bit_error_rate")
-			Labels.append((_("Rată erori (BER)"), str(ber_raw) if ber_raw is not None else "0", TYPE_TEXT))
+			Labels.extend(randuriDiagnosticTuner(diagnostic, cu_db=True))
 		else:
 			# emulator neconectat la receptor: pasii de conectare
 			Labels.append((_("Stare conexiune"), _("Receptor neconectat (Niciun tuner activ)"), TYPE_TEXT))
@@ -440,13 +504,5 @@ def randuriTuner(rec_info, feinfo, ref, centru, I, nimmanager, mod_receptie):
 				descriere = ""
 			if descriere:
 				Labels.append((nume_sloturi[idx], descriere, TYPE_TEXT))
-		status = (feinfo and feinfo.getFrontendStatus()) or {}
-		locked = status.get("tuner_locked")
-		Labels.append((_("Sincronizare (Lock)"), _("DA (LOCK)") if locked else _("NU (Fără semnal)"), TYPE_TEXT))
-		snr_raw = status.get("tuner_signal_quality")
-		Labels.append((_("Calitate semnal (SNR)"), _procent(snr_raw) if snr_raw is not None else "0 %", TYPE_TEXT))
-		agc_raw = status.get("tuner_signal_power")
-		Labels.append((_("Nivel semnal (AGC)"), _procent(agc_raw) if agc_raw is not None else "0 %", TYPE_TEXT))
-		ber_raw = status.get("tuner_bit_error_rate")
-		Labels.append((_("Rată erori (BER)"), str(ber_raw) if ber_raw is not None else "0", TYPE_TEXT))
+		Labels.extend(randuriDiagnosticTuner(diagnostic))
 	return Labels

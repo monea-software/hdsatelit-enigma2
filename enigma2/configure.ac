@@ -1,5 +1,5 @@
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
-AC_INIT([enigma2],[0.8.0],[https://hdsatelit.com])
+AC_INIT([enigma2],[0.8.1],[https://hdsatelit.com])
 AM_INIT_AUTOMAKE([dist-bzip2 no-define tar-pax -Wno-portability])
 AC_CONFIG_HEADERS([enigma2_config.h])
 
@@ -193,8 +193,34 @@ case "$BOXTYPE" in
 esac
 
 case "$BOXTYPE" in
+	dm7080)
+		AC_DEFINE([HAVE_HDS_DM7080_OLED],[1],[Enable the native monochrome OLED on Dreambox DM7080 without legacy dbox headers])
+		;;
+esac
+
+case "$BOXTYPE" in
 	dm7080|dm820|dm900|dm920)
 		AC_DEFINE([HAVE_HDS_DREAM_CADRU],[1],[Replace the retained frame when stopping the main Dream decoder])
+		;;
+esac
+
+dnl Dreambox One and Two (machines dreamone and dreamtwo: Amlogic S922X, SOC_FAMILY meson64; MES0412A, 04.12.2026). The
+dnl only place with their machine names. The SoC has no audio decoder: the kernel offers /dev/dvb/adapter0/dreamaudio0
+dnl with the DVB audio API and the dreamaudiod service of the BSP decodes for it, paced by the kernel tsync clock, with
+dnl the volume of the ALSA control "Master"; the meson64 video driver has its own stream type numbers, refuses PES
+dnl writes on video0 (a still picture goes in with VIDEO_SET_FRAME) and sends no reliable size events; there is no
+dnl /proc/stb/video/videomode (the output mode is /sys/class/display/mode). HAVE_DREAMBOX_MESON selects all of that in
+dnl lib/dvb/decoder.cpp, lib/dvb/volume.cpp, lib/driver/avswitch.cpp and lib/gui/evideo.cpp (lib/dvb/hdsdreammeson.h),
+dnl with H.265 as 22 and E-AC-3 bypass 7 as on the other Dreambox (HAVE_DREAMBOX_AV itself stays defined only in the
+dnl list above). No ION and no retained frame: those are the Broadcom Dream drivers. Every other machine: nothing.
+AC_MSG_CHECKING([whether boxtype $BOXTYPE is a Dreambox with the Amlogic meson64 decoder])
+case "$BOXTYPE" in
+	dreamone|dreamtwo)
+		AC_DEFINE([HAVE_DREAMBOX_MESON],[1],[Define to 1 on Dreambox One and Two (dreamone, dreamtwo; meson64): dreamaudio sound, tsync clock, ALSA volume, meson64 stream types, VIDEO_SET_FRAME pictures, sysfs video output])
+		AC_MSG_RESULT([yes])
+		;;
+	*)
+		AC_MSG_RESULT([no])
 		;;
 esac
 

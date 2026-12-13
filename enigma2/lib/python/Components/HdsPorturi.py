@@ -780,15 +780,19 @@ def _pe_principal(functie):
 
 def pe_fir(lucru, la_final):
 	"""lucru() pe un fir separat; la_final(rezultat) pe firul enigma2. Exceptiile raman in jurnal (rezultat None)."""
+	from Tools.HdsFirFundal import FirFundal
 	def fir():
+		try:
+			os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+		except (AttributeError, OSError):
+			pass
 		try:
 			r = lucru()
 		except Exception as e:
 			_jurnal('eroare pe fir: %s: %s' % (e.__class__.__name__, e))
 			r = None
 		_pe_principal(lambda: la_final(r))
-	t = threading.Thread(target=fir)
-	t.daemon = True
+	t = FirFundal(target=fir, name="hds-porturi")
 	t.start()
 
 

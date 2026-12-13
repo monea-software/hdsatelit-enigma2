@@ -245,6 +245,15 @@
 			"ro": "Acuarelă",
 			"en": "Watercolor",
 			"grup": "picturi"
+		},
+		{
+			"id": "oktus-startup",
+			"ro": "HDSatelit startup screens",
+			"en": "HDSatelit startup screens",
+			"grup": "logo",
+			"autor": "oktus",
+			"autor_id": "4c1f0f9f0fdbfec3",
+			"galerie_id": "72f59e4805392c707d474f45"
 		}
 	],
 	"implicit": "grila",

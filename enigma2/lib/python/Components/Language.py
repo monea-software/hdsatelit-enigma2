@@ -289,21 +289,32 @@ class Language:
 		except:
 			print("Language " + str(name) + " not found")
 
-	def activateLanguage(self, index):
+	def activateLanguage(self, index, catalogPregatit=None):
 		if index not in self.lang:
 			# limba ascunsa (nu e in LIMBI_COMPLETE), fara catalog pe receptor sau necunoscuta: meniurile in limba de
 			# rezerva (sau in prima limba cu catalog, daca nici ea nu e), toate, nu jumatate in cheile textelor
 			rezerva = LIMBA_REZERVA if LIMBA_REZERVA in self.lang else (self.langlist[0] if self.langlist else LIMBA_REZERVA)
 			print("[Language] limba %r nu e in lista (ascunsa sau fara catalog), meniurile sunt in %s" % (index, rezerva))
 			index = rezerva
-		self._activeaza(index)
+		return self._activeaza(index, catalogPregatit)
 
-	def _activeaza(self, index):
+	def _activeaza(self, index, catalogPregatit=None):
+		# Rezultatul lucratorului apartine exact limbii si directorului cerute.
+		# Expirarea cacheului gettext nu invalideaza obiectul deja consumat acolo.
+		if catalogPregatit is not None:
+			lang = self.toate.get(index)
+			if (type(catalogPregatit) is not tuple or len(catalogPregatit) != 3 or
+				lang is None or catalogPregatit[0] != index or
+				catalogPregatit[1] != (resolveFilename(SCOPE_LANGUAGE, ""), lang[1]) or
+				not isinstance(catalogPregatit[2], gettext.GNUTranslations)):
+				raise ValueError("catalog pregatit pentru alt context")
+		instalat = False
 		try:
 			lang = self.toate[index]
 			print("Activating language " + lang[0])
 			dosar = resolveFilename(SCOPE_LANGUAGE, "")
-			catalog, cheie = _catalogTinutMinte(lang[1], dosar)
+			catalog, cheie = ((catalogPregatit[2], None) if catalogPregatit is not None else
+				_catalogTinutMinte(lang[1], dosar))
 			nou = catalog is None
 			if nou:
 				catalog = gettext.translation('enigma2', dosar, languages=[lang[1]])
@@ -318,9 +329,12 @@ class Language:
 			os.environ["LANGUAGE"] = index
 			print("[Language] LANGUAGE=%s" % index)
 			self.activeLanguage = index
+			instalat = True
 			for x in self.callbacks:
 				x()
 		except:
+			if catalogPregatit is not None and not instalat:
+				raise
 			print("Selected language does not exist!")
 
 	def activateLanguageIndex(self, index):

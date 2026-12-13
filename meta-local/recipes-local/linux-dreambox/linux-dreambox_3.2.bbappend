@@ -80,3 +80,22 @@ do_configure:append:dm800se() {
 		grep -qx "CONFIG_$o=y" ${B}/.config || bbfatal "DM800SE varianta B: CONFIG_$o nu e in nucleu"
 	done
 }
+
+# NFV1112A (11.12.2026): zram pe Dreambox V1 (DM800SE si DM500HD), pentru memoria mica. Rapoartele DM800SE 0.8.0 (DSE0912A) arata
+# MemTotal ~135 MB, SwapTotal 0 si MemFree ~10 MB cu interfata pornita: paginile de cod se reincarca mereu (de pe USB la varianta A,
+# din squashfs la varianta B), iar pe varianta B nu e niciun disc pe care sa stea un fisier swap. Defconfig-ul Dream 3.2 are
+# `# CONFIG_ZRAM is not set` (masurat in .config-ul constructiilor dm800se-nand/dm500hd-nand), cu STAGING, BLOCK, SYSFS si LZO
+# deja pornite. Modul (zram.ko, pachetul kernel-module-zram): Components/HdsSwap.py (SPK0912S) pune singur zram ca swap cu
+# prioritate mare, jumatate din RAM, prin modprobe, pe orice receptor cu memorie putina unde nucleul il are.
+MACHINE_KERNEL_PR:append:dm500hd = ".hdsnfv1"
+MACHINE_KERNEL_PR:append:dm800se = ".hdsnfv1"
+do_configure:append:dm500hd() {
+	${S}/scripts/config --file ${B}/.config --module ZRAM
+	${KERNEL_CONFIG_COMMAND}
+	grep -qx "CONFIG_ZRAM=m" ${B}/.config || bbfatal "DM500HD: CONFIG_ZRAM=m nu e in nucleu (NFV1112A)"
+}
+do_configure:append:dm800se() {
+	${S}/scripts/config --file ${B}/.config --module ZRAM
+	${KERNEL_CONFIG_COMMAND}
+	grep -qx "CONFIG_ZRAM=m" ${B}/.config || bbfatal "DM800SE: CONFIG_ZRAM=m nu e in nucleu (NFV1112A)"
+}

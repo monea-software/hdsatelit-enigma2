@@ -381,7 +381,7 @@ function arataAlegeri(alegeri){
     var b = document.createElement("button"); b.type = "button"; b.textContent = a.titlu;
     if(i === 0){ b.className = "principal"; }
     b.disabled = !a.se_poate || ocupat;
-    b.addEventListener("click", function(){ alege(a.cheie); });
+    b.addEventListener("click", function(){ if(a.cheie === "asistenta"){ location.href = "/assistance"; return; } alege(a.cheie); });
     var p = document.createElement("p"); p.textContent = a.descriere;
     div.appendChild(b); div.appendChild(p); d.appendChild(div);
   });

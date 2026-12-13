@@ -29,7 +29,7 @@ CLEANFILES += lib/python/enigma.py lib/python/enigma_python.cpp
 hds_lib_python_installdir = $(pkglibdir)/python
 
 hds_lib_python_install_PYTHON = \
-	lib/python/HdsEnigmaCompat.py lib/python/Scheduler.py lib/python/enigma.py lib/python/imp.py
+	lib/python/HdsEnigmaCompat.py lib/python/Scheduler.py lib/python/enigma.py lib/python/imp.py lib/python/crypt.py lib/python/spwd.py
 
 lib_python_libenigma_python_a_CPPFLAGS = -I$(top_builddir)/lib/python -I$(top_srcdir)/lib/python $(hds_lib_python_AM_CPPFLAGS)
 lib_python_libenigma_python_a_CXXFLAGS = $(hds_lib_python_AM_CXXFLAGS)

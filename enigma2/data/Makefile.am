@@ -17,7 +17,8 @@ endif
 # Afisajul propriu se instaleaza impreuna cu alegerea lui din skin.py.
 hds_data_hdsdisplaydir = $(pkgdatadir)/HDSatelit/display
 dist_hds_data_hdsdisplay_DATA = \
-	$(top_srcdir)/HDSatelit/display/skin_display.xml $(top_srcdir)/HDSatelit/display/skin_display128.xml
+	$(top_srcdir)/HDSatelit/display/skin_display.xml $(top_srcdir)/HDSatelit/display/skin_display128.xml \
+	$(top_srcdir)/HDSatelit/display/skin_display_dm7080.xml
 
 hds_data_displaydir = $(pkgdatadir)/display
 dist_hds_data_display_DATA = data/display/skin_display_hds_duo4k.xml

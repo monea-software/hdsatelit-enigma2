@@ -238,7 +238,8 @@ def _listareDirect(dosar, verifica=False):
     mt = None
     if not verifica:
         try:
-            mt = os.stat(dosar).st_mtime_ns
+            info = os.stat(dosar)
+            mt = info.st_mtime_ns
         except OSError:
             _LISTARI[dosar] = (acum, None, None)
             return None
@@ -248,7 +249,15 @@ def _listareDirect(dosar, verifica=False):
     # Un bytecode poate aparea imediat, inclusiv cu acelasi mtime al
     # directorului. In afara fotografiei ecranului citim cache-ul proaspat.
     try:
-        nume = frozenset(os.listdir(dosar))
+        # PathFinder a citit deja acelasi director. Pe POSIX numele lui sunt
+        # neschimbate; refolosim lista numai pentru exact acelasi mtime.
+        # Windows normalizeaza sufixele, deci acolo citim numele originale.
+        cautator = sys.path_importer_cache.get(dosar)
+        if (not verifica and os.name == 'posix' and type(cautator) is machinery.FileFinder
+                and mt is not None and getattr(cautator, '_path_mtime', None) == info.st_mtime):
+            nume = frozenset(cautator._path_cache)
+        else:
+            nume = frozenset(os.listdir(dosar))
     except OSError:
         nume = None
     _LISTARI[dosar] = (acum, mt, nume)

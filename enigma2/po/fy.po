@@ -79532,7 +79532,6 @@ msgstr ""
 "It pakket fan de opstartlader hat gjin kontrolearre manifest foar dit model."
 " Fernij it pakket foar it model."
 
-
 msgid ""
 "<a href=\"/settings-from-backup\">Setările importate</a>: starea lor și "
 "repornirea interfeței."
@@ -89147,3 +89146,415 @@ msgstr "Ideaal foar ienfâldige siden, nijs, foara en ús webside: start fluch o
 #: lib/python/Components/HdsIPAudio.py:42
 msgid "Pachet proprietar, descărcat direct de la autor."
 msgstr "Proprietêr pakket, direkt download fan de auteur."
+#: lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:2130
+msgid ". Cheie introdusă local, nesalvată (Salvează)"
+msgstr ". Lokaal ynfierde kaai, net opslein (Opslaan)"
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1658
+msgid "Ai schimbări noi nesalvate. VERDE le salvează; EXIT renunță la ele."
+msgstr "Do hast nije net opsleine wizigingen. GRIEN slacht se op; EXIT smyt se fuort."
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1655 lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:746
+msgid "Cheia și setările sunt salvate pe receptor."
+msgstr "De kaai en ynstellings binne op 'e ûntfanger opslein."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:2051
+msgid "Cheie introdusă local, nesalvată (Salvează)"
+msgstr "Lokaal ynfierde kaai, net opslein (Opslaan)"
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1222
+msgid "Cheie introdusă local, încă nesalvată. VERDE salvează pe receptor; EXIT renunță."
+msgstr "Lokaal ynfierde kaai, noch net opslein. GRIEN slacht op op 'e ûntfanger; EXIT smyt de wiziging fuort."
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1640
+msgid "Se verifică salvarea pe receptor..."
+msgstr "Opslaan op ûntfanger kontrolearje..."
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1655 lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:2119
+msgid "Setările sunt salvate pe receptor."
+msgstr "De ynstellings binne op 'e ûntfanger opslein."
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:783
+msgid "introdusă local, nesalvată (VERDE salvează)"
+msgstr "lokaal ynfierd, net opslein (GRIEN slacht op)"
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Semnalul se măsoară acum pe %s. Antena nu s-a mișcat."
+msgstr "It sein wurdt no op %s meeten. De skûtel hat net bewoech."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Poziția se leagă de satelit numai cu tunerul în modul avansat (Setări tuner). Poziția din motor se poate memora oricum, din „Memorează aici poziția”."
+msgstr "De posysje wurdt allen mei in satellyt koppel as de tuner yn de ynstellingsmodus (tuner ynstellingen) aktief is. De posysje fan de motor kin hjirby bewaard wurde, troch \"posysje hjir bewarje\"."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "În Setări tuner, %s nu e pe un LNB cu motor (DiSEqC 1.2)."
+msgstr "Yn tuner ynstellingen, %s is net op in LNB mei motor (DiSEqC 1.2)."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Alege întâi satelitul pe care îl cauți („Măsoară semnalul pe” sau „Mergi la satelit”), apoi mută antena cu pașii până apare semnalul."
+msgstr "Kies earst de satellyt dy't do sykst (\"meet it sein op\" of \"nei satellyt gean\"), dan draai de skûtel mei de stappen oant dat it sein opduikt."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Poziția %(n)d din memoria motorului se înlocuiește cu poziția de acum, iar %(sat)s merge de acum la poziția %(n)d (fără USALS). Continui?"
+msgstr "Posysje %(n)d yn it geheugen fan de motor wurdt ynplaatst troch de hjoeddei posysje, en %(sat)s geit noe nei posysje %(n)d (sûnder USALS). Doarwei?"
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Poziția %(n)d e memorată în motor, iar %(sat)s merge de acum la ea."
+msgstr "Posysje %(n)d is yn de motor bewaard, en %(sat)s geit noe nei dizze posysje."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Poziția %d a fost memorată în motor, dar Setări tuner nu s-au putut schimba."
+msgstr "Posysje %d is yn de motor bewaard, mar tuner ynstellingen kinne net wurde oanpast."
+
+#: lib/python/Screens/HdsDishMotor.py
+msgid "Măsoară semnalul pe (antena nu se mișcă)"
+msgstr "Meet it sein op (de skûtel bewoegt net)"
+
+#: lib/python/Screens/HdsDishMotor.py
+msgid "Păstrează aici poziția pentru %s..."
+msgstr "Bewarje hjir de posysje foar %s..."
+
+#: lib/python/Screens/HdsDishMotor.py
+msgid "0: poziția 0 a motorului   2: măsoară semnalul pe alt satelit (antena nu se mișcă)"
+msgstr "0: posysje 0 fan de motor   2: meet it sein op in oare satellyt (de skûtel bewoegt net)"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Măsoară semnalul pe"
+msgstr "Meet it sein op"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Antena nu se mișcă. După poziția 0 sau după pași vezi aici dacă antena a ajuns pe satelitul căutat."
+msgstr "De skûtel bewoegt net. Nei posysje 0 of nei de stappen sjoch hjir of de skûtel op de sochte satellyt is kume."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Măsoară semnalul pe acest satelit"
+msgstr "Meet it sein op dizze satellyt"
+
+#: lib/python/Screens/PositionerSetup.py
+msgid "Locul tău e locul antenei, același pentru motorul USALS: OK pe primul rând îl schimbă (țara și orașul sau coordonatele). Satelitul se alege cu Galben/Albastru, iar azimutul, elevația și skew-ul se calculează pe loc. Ecranul e doar calculator: antena se mișcă din Rotirea antenei, cu OK pe al doilea rând."
+msgstr "Dyn lokaasje is de lokaasje fan de skûtel, de selde foar de USALS-motor: OK op de earste regel wurkt it oan (it lân en de stêd of de koördinaaten). De satellyt wurdt kezen mei giel/blauw, en azimut, elevations en skew wurde op de plaats berekend. De skerm is allen in berekener: de skûtel bewoegt troch skûtel draaie, mei OK op de twadde regel."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "În Setări tuner, motorul e pus pe „Toți sateliții” (USALS). Ca poziția să fie a lui %s, pune satelitul pe un LNB al lui, cu DiSEqC 1.2; poziția din motor se poate memora oricum, din „Memorează aici poziția”."
+msgstr "Yn de tuner ynstellingen, is de motor op \"alle satellieten\" (USALS) sette. Foar dat de posysje fan %s is, sette de satelliet op in LNB fan him, mei DiSEqC 1.2; de posysje fan de motor kin oant enen fiel beward warre, troch \"posysje hjir bewarje\"."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit din cauza unei erori în receptor."
+msgstr "It automatysk fynôfstellen is stoppe troch in flater yn de ûntfanger."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin, spre vest %(n)d/%(max)d: %(v)s (cel mai bun %(b)s). OK oprește."
+msgstr "Fynôfstellen, nei it westen %(n)d/%(max)d: %(v)s (bêste %(b)s). OK stoppet."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin, spre est %(n)d/%(max)d: %(v)s (cel mai bun %(b)s). OK oprește."
+msgstr "Fynôfstellen, nei it easten %(n)d/%(max)d: %(v)s (bêste %(b)s). OK stoppet."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin pe %s: măsor semnalul, apoi caut cu pași mici spre vest și spre est (1-5 minute). OK oprește."
+msgstr "Fynôfstellen op %s: ik mjit it sein, dan sykje ik mei lytse stapkes nei it westen en easten (1-5 minuten). OK stoppet."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Pe %s nu e semnal stabil. Adu întâi antena pe satelit (Mergi la satelit sau pași), apoi pornește din nou reglajul fin."
+msgstr "Op %s is gjin stabyl sein. Set de skûtel earst op de satellyt (Nei satellyt gean of stapkes), begjin dan opnij mei it fynôfstellen."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Tunerul nu dă calitatea semnalului, deci reglajul fin automat nu are după ce se ghida."
+msgstr "De tuner jout de seinkwaliteit net troch, dus it automatysk fynôfstellen hat neat om him op te rjochtsjen."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Semnalul nu s-a mai putut citi; am dus antena înapoi la pornire și am oprit reglajul fin."
+msgstr "It sein koe net mear lêzen wurde; ik haw de skûtel weromset nei it begjin en it fynôfstellen stoppe."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Semnalul s-a pierdut în timpul căutării; am dus antena înapoi la pornire."
+msgstr "It sein is ferlern gien by it sykjen; ik haw de skûtel weromset nei it begjin."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: duc antena pe locul cel mai bun."
+msgstr "Fynôfstellen: ik set de skûtel op it bêste plak."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: duc antena înapoi la pornire."
+msgstr "Fynôfstellen: ik set de skûtel werom nei it begjin."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: nu am găsit un loc mai bun; antena e din nou la pornire (%s)."
+msgstr "Fynôfstellen: ik haw gjin better plak fûn; de skûtel stiet wer op it begjin (%s)."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: antena s-a întors la pornire, dar semnalul e mai slab (%(acum)s, înainte %(inainte)s). Folosește Mergi la satelit."
+msgstr "Fynôfstellen: de skûtel is weromgien nei it begjin, mar it sein is swakker (%(acum)s, earder %(inainte)s). Brûk Nei satellyt gean."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin gata: antena era deja pe locul cel mai bun (%s)."
+msgstr "Fynôfstellen klear: de skûtel stie al op it bêste plak (%s)."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin gata: de la %(inainte)s la %(acum)s."
+msgstr "Fynôfstellen klear: fan %(inainte)s nei %(acum)s."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Rămâne așa până schimbi satelitul."
+msgstr "It bliuwt sa oantst de satellyt feroarst."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "La ieșire receptorul trimite din nou comanda motorului; ca să rămână, memorează poziția (Galben)."
+msgstr "By it ôfsluten stjoert de ûntfanger it motorkommando opnij; om it sa te hâlden, bewarje de posysje (Giel)."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Ca să rămână și după: Galben, Memorează aici poziția, numărul %d."
+msgstr "Om it ek letter sa te hâlden: Giel, Posysje hjir bewarje, nûmer %d."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Ca să rămână și după: Galben, Păstrează aici poziția."
+msgstr "Om it ek letter sa te hâlden: Giel, Bewarje hjir de posysje."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit."
+msgstr "It automatysk fynôfstellen is stoppe."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Tunerul nu a putut fi pregătit după un pas, deci reglajul fin s-a oprit."
+msgstr "De tuner koe net klearmakke wurde nei in stap, dus it fynôfstellen is stoppe."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit; antena e la pornire."
+msgstr "It automatysk fynôfstellen is stoppe; de skûtel stiet op it begjin."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit; antena e mutată spre est față de pornire (pași: %d)."
+msgstr "It automatysk fynôfstellen is stoppe; de skûtel is nei it easten ferpleatst fergelike mei it begjin (stapkes: %d)."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit; antena e mutată spre vest față de pornire (pași: %d)."
+msgstr "It automatysk fynôfstellen is stoppe; de skûtel is nei it westen ferpleatst fergelike mei it begjin (stapkes: %d)."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Reglaj fin automat"
+msgstr "Automatysk fynôfstellen"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Receptorul caută singur, cu pași mici spre vest și spre est, locul cu semnalul cel mai bun pe satelitul măsurat și oprește antena acolo. Durează 1-5 minute; orice comandă îl oprește."
+msgstr "De ûntfanger siket sels, mei lytse stapkes nei it westen en easten, it plak mei it bêste sein op de mjitten satellyt en stoppet de skûtel dêr. It duorret 1-5 minuten; elke opdracht stoppet it."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Oprește reglajul fin"
+msgstr "Stop it fynôfstellen"
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin gata: tunerul arată %s în toată zona cu semnal, deci am dus antena în mijlocul ei."
+msgstr "Fynôfstellen klear: de tuner toant %s yn it hiele gebiet mei sein, dus ik haw de skûtel nei it midden dêrfan set."
+
+#: lib/python/Screens/HdsDishMotor.py
+msgid "0: poziția 0 a motorului   2: semnalul pe alt satelit   5: reglaj fin automat"
+msgstr "0: posysje 0 fan de motor   2: sein op in oare satellyt   5: automatyske fynynstelling"
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: tunerul arată %s în toată zona căutată, deci nu se vede unde e mijlocul ei; antena e din nou la pornire."
+msgstr "Fynreglazje: de tuner wurket %s oer de gans sokearea, sa't man net kin sjen wa de midden is; de skûtel is wer by 'e start."
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Adresa de conectare YouTube nu este validă."
+msgstr "YouTube-ynlogadres is net jildich."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Cauți aici și pornești filmul pe receptor. Poți conecta contul Google cu un cod."
+msgstr "Sykje hjir en start de film op de ûntfanger. Jo kinne jo Google-akkount keppelje mei in koade."
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Clientul Google configurat oferă abonamente și playlisturi. Pentru istoricul contului și Vizionez mai târziu folosește conectarea TV."
+msgstr "De ynstelde Google-klanten biedt abonneminten en muzyklistkes. Foar akkountskiednis en Letter besjen brûk de tv-ferbining."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Cod QR pentru conectarea Google"
+msgstr "QR-koade foar Google-ynlog"
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Conectarea TV folosește serviciul YouTube. Dacă acesta se schimbă, cere un cod nou."
+msgstr "De tv-ferbining brûkt de YouTube-tsjinst. As dizze feroaret, freegje dan om in nije koade."
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Conectarea YouTube nu răspunde acum. Încearcă din nou."
+msgstr "YouTube-ynlog reageret no net. Probearje it op nij."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Deconectează contul nativ"
+msgstr "Native akkount loskoppelje"
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Lista contului YouTube nu a putut fi citită. Încearcă din nou sau reconectează contul."
+msgstr "De YouTube-akkountlist koe net lêzen wurde. Probearje it op nij of ferbine it akkount op nij."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py lib/python/Screens/HdsYouTube.py
+msgid "Vizionez mai târziu"
+msgstr "Letter besjen"
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "YouTube a refuzat conectarea. Cere un cod nou."
+msgstr "YouTube hat it ynloggen wegerje. Freegje in nije koade."
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "YouTube a schimbat conectarea cu cod. Încearcă din nou mai târziu."
+msgstr "YouTube hat it ynloggen mei koade feroare. Probearje it letter op nij."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "YouTube pe ecranul HD Satelit: recomandate, căutare, în direct și cont Google cu un cod."
+msgstr "YouTube op it HD Satelit-skerm: oanrikeders, sykje, live en Google-akkount mei in koade."
+
+#: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py lib/python/Plugins/Extensions/HdsWebControl/betatester_web.py
+msgid "Contul meu"
+msgstr "Myn akkount"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Conectează contul Google"
+msgstr "Ferbine Google-akkount"
+
+#: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Playlisturile mele"
+msgstr "Myn ôfspeellisten"
+
+#: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Pe telefon deschide google.com/device și scrie codul afișat."
+msgstr "Iepenje op jo telefoan google.com/device en fier de werjûne koade yn."
+
+#: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Alege contul Google și confirmă. Abonamentele apar automat pe receptor."
+msgstr "Kies jo Google-akkount en befêstigje. Aboneminten ferskine automatysk op 'e ûntfanger."
+#: lib/python/Components/HdsBetaTester.py
+msgid "Receptoarele, mesajele și asistențele tale din contul de pe site."
+msgstr "Dyn ûntfangers, berjochten en help út dyn akkount op de webside."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Receptorul nu e legat de un cont de pe hdsatelit.com. Intră în contul tău pe site, deschide pagina Beta tester și apasă „E al meu” la receptorul tău, sau scrie acolo identificatorul de pe ecranul Beta tester."
+msgstr "De ûntfanger is net keppele oan in akkount op hdsatelit.com. Gean nei dyn akkount op de webside, iepenje de side Bètatester en druk op \"Is fan my\" by dyn ûntfanger, of fier dêr de identifier yn fan it Bètatester-skerm."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Serverul nu are încă această pagină. Mai încearcă peste câteva zile."
+msgstr "De tsjinner hat dizze side noch net. Besykje it oer in pear dagen wer."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Nu ai trimis încă niciun mesaj echipei de pe receptor (Beta tester > Trimite un mesaj)."
+msgstr "Do hast fan de ûntfanger ôf noch gjin berjocht oan it team stjoerd (Bètatester > Berjocht ferstjoere)."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Nu ai cerut încă asistență (Meniu > Setări > Asistență la distanță)."
+msgstr "Do hast noch gjin help frege (Menu > Ynstellings > Help op ôfstân)."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Problemă"
+msgstr "Probleem"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "încheiată"
+msgstr "ôfrûne"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "neînceput"
+msgstr "net begûn"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Contul „%s” de pe hdsatelit.com"
+msgstr "Akkount \"%s\" op hdsatelit.com"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Contul tău de pe hdsatelit.com"
+msgstr "Dyn akkount op hdsatelit.com"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Contul nu are încă niciun receptor."
+msgstr "It akkount hat noch gjin ûntfangers."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "acesta"
+msgstr "dizze"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Imaginea %s"
+msgstr "Image %s"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "văzut ultima dată: %s"
+msgstr "lêst sjoen: %s"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Identificatorul începe cu %s"
+msgstr "De identifier begjint mei %s."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "ieșit din program"
+msgstr "út it programma"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Intră în contul tău de îndată ce receptorul își face profilul."
+msgstr "Gean nei dyn akkount sadree't de ûntfanger syn profyl oanmakket."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Răspunsul echipei"
+msgstr "Antwurd fan it team"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Durată: %s"
+msgstr "Doer: %s"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Verificări și acțiuni făcute de echipă pe receptorul tău: %d"
+msgstr "Kontroles en aksjes dien troch it team op dyn ûntfanger: %d"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Ce ți-am scris pe ecran"
+msgstr "Wat wy op dyn skerm skreaun hawwe"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Ai răspuns: %s"
+msgstr "Dyn antwurd: %s"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Receptoarele mele"
+msgstr "Myn ûntfangers"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Mesajele mele și răspunsurile echipei"
+msgstr "Myn berjochten en antwurden fan it team"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Cererile mele de asistență la distanță"
+msgstr "Myn fersiken om help op ôfstân"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/betatester_web.py
+msgid "Reîncarcă contul"
+msgstr "Akkount fernije"
+
+#: lib/python/Screens/HdsBetaTester.py
+msgid "OK deschide, Roșu înapoi. Cele mai noi sunt sus."
+msgstr "OK iepenet, Read werom. Nijste boppe-oan."
+
+#: lib/python/Screens/HdsBetaTester.py
+msgid "Se cer datele contului de la server."
+msgstr "Akkountgegevens wurde opfrege fan de tsjinner."
+
+#: lib/python/Screens/HdsBetaTester.py
+#, python-format
+msgid "Receptoarele mele (%d)"
+msgstr "Myn ûntfangers (%d)"
+
+#: lib/python/Screens/HdsBetaTester.py
+#, python-format
+msgid "Mesajele mele și răspunsurile echipei (%d)"
+msgstr "Myn berjochten en antwurden fan it team (%d)"
+
+#: lib/python/Screens/HdsBetaTester.py
+#, python-format
+msgid "Cererile mele de asistență la distanță (%d)"
+msgstr "Myn fersiken om help op ôfstân (%d)"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Receptorul nu e legat de un cont. Intră în contul tău pe hdsatelit.com, la Beta tester, și apasă „E al meu” lângă acest receptor."
+msgstr "De ûntfanger is net oan in akkount keppele. Gean nei dyn akkount op hdsatelit.com, by Beta tester, en druk op „It is fan my” neist dizze ûntfanger."

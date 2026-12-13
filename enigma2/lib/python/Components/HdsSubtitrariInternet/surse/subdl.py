@@ -60,7 +60,17 @@ def cauta(film, limbi, conturi, amprenta=None):
 		raise EroareSursa(_t("Pentru SubDL scrie în setări cheia ta API (din panoul contului SubDL)."))
 	imdb = imdbBun(film.get("imdb"))
 	tmdb = (u"%s" % (film.get("tmdb") or u"")).strip()
-	if imdb or tmdb.isdigit():
+	if film.get("serial") and imdb and film.get("sezon") is not None:
+		# episod de serial: ID-ul serialului cu sezonul si episodul; rezultatele poarta ID-ul serialului din raspuns
+		d = _cere({"languages": _limbi(limbi), "subs_per_page": MAX_REZULTATE, "type": "tv", "imdb_id": imdb,
+			"season_number": film["sezon"], "episode_number": film.get("episod")}, conturi)
+		rez = _rezultate(d)
+		serii = [str(x.get("imdb_id") or "") for x in (d.get("results") or []) if isinstance(x, dict)]
+		for r in rez:
+			r["serie_imdb"] = imdb if imdb in serii else ""
+		if rez:
+			return rez
+	elif imdb or tmdb.isdigit():
 		# filmul de pe un canal TV: dupa ID (imdb_id cu "tt", tmdb_id numarul), apoi dupa titlu daca nu e nimic
 		parametri = {"languages": _limbi(limbi), "subs_per_page": MAX_REZULTATE, "type": "movie"}
 		if imdb:
@@ -79,6 +89,13 @@ def cauta(film, limbi, conturi, amprenta=None):
 	return _rezultate(_cere(parametri, conturi))
 
 
+def _intSauNone(v):
+	try:
+		return int(v)
+	except (TypeError, ValueError):
+		return None
+
+
 def _rezultate(d):
 	if d.get("status") is False:
 		return []
@@ -89,7 +106,8 @@ def _rezultate(d):
 		rez.append({"sursa": ID, "id": str(x["url"]), "limba": LB.canonic(x.get("language") or x.get("lang")) or "und",
 			"nume": x.get("release_name") or x.get("name") or "", "descarcari": None, "potrivire": False,
 			"surzi": bool(x.get("hi")), "detalii": (x.get("author") or "")[:80],
-			"fps": fpsDin(x.get("fps")) or fpsDin(x.get("framerate"))})
+			"fps": fpsDin(x.get("fps")) or fpsDin(x.get("framerate")), "serie_imdb": u"",
+			"sezon": _intSauNone(x.get("season")), "episod": _intSauNone(x.get("episode"))})
 	return rez
 
 

@@ -21,7 +21,7 @@ from Screens.Screen import Screen
 
 from . import grila as G
 from . import paleta as P
-from .ecrane import Previzualizare, skin_previzualizare, skin_taste, _scaleaza, _px, _tf
+from .ecrane import Previzualizare, skin_previzualizare, skin_taste, _scaleaza, _px, _tf, plan_complet
 from .texte import tr_str as _
 
 # textele noi ale ecranului: cheile merg in limbi-staging/*.json; pana atunci, textul de aici
@@ -57,7 +57,7 @@ PAS_ALFA = 72
 PAS_BANDA = 48
 
 
-def _skin():
+def _skin(elemente=None):
 	r = ['<screen name="HdsAlegeCuloare" position="0,0" size="1920,1080" flags="wfNoBorder" backgroundColor="#000C1220">',
 		'<widget name="titlu" position="96,36" size="980,64" font="Bold;44" foregroundColor="#00F2F4F8" backgroundColor="#000C1220" transparent="1" valign="center" noWrap="1" />',
 		'<widget name="eticheta" position="96,112" size="980,44" font="Regular;28" foregroundColor="#00AEB9CC" backgroundColor="#000C1220" transparent="1" valign="center" noWrap="1" />']
@@ -78,7 +78,7 @@ def _skin():
 	r.append('<widget name="valoare" position="96,776" size="980,44" font="Regular;28" foregroundColor="#00F2F4F8" backgroundColor="#000C1220" transparent="1" valign="center" noWrap="1" />')
 	r.append('<widget name="ajutor" position="96,830" size="980,140" font="Regular;26" foregroundColor="#00AEB9CC" backgroundColor="#000C1220" transparent="1" />')
 	r.append(skin_taste())
-	r.append(skin_previzualizare())
+	r.append(skin_previzualizare(elemente))
 	r.append("</screen>")
 	return _scaleaza("".join(r))
 
@@ -91,7 +91,8 @@ class HdsAlegeCuloare(Screen, Previzualizare):
 	"""Culoarea unui rol aleasa pe grila; `stare` e Stare din ecrane.py, `rol` cheia din paleta.EDITABILE."""
 
 	def __init__(self, session, stare, rol):
-		self.skin = _skin()
+		self.elemente_rol = plan_complet(rol)
+		self.skin = _skin(self.elemente_rol)
 		Screen.__init__(self, session)
 		self.skinName = "HdsAlegeCuloare"
 		self.stare = stare

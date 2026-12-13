@@ -727,6 +727,9 @@ class Releu(object):
 		self.automatNumaiCitire = False
 		self._dinLamedb = frozenset()   # cheile scurte potrivite singure din lamedb
 		self._lamedbPentru = None       # (amprenta lamedb, multimea CAID) pentru care e facuta _dinLamedb
+		self._lamedbLucrare = None
+		self._zapLamedb = None
+		self._ceasLamedb = None
 		self._verificatAutomat = None   # ora (monoton) ultimei verificari a celor doua fisiere
 		self._urmarit = None            # [nav, cheie, cheie scurta, ora zap-ului, fel]: canal pornit direct, ascultat
 		self._areImagine = False        # a venit imagine de la zap-ul urmarit (evVideoSizeChanged si celelalte)
@@ -877,6 +880,16 @@ class Releu(object):
 		"""Fisierul automat si lamedb citite din nou numai cand s-au schimbat, verificate cel mult o data la
 		VERIFICARE_AUTOMAT_S (si pe loc cand s-au schimbat sistemele alese). Sub lacat."""
 		acum = self._monoton()
+		lucrare = self._lamedbLucrare
+		if lucrare is not None:
+			if not lucrare['gata'].is_set():
+				return
+			self._lamedbLucrare = None
+			if lucrare['cheie'][1] == alese and lucrare.get('valid'):
+				self._dinLamedb = lucrare['date']
+				self._lamedbPentru = lucrare['cheie']
+			else:
+				fortat = True
 		if self._lamedbPentru is None or self._lamedbPentru[1] != alese:
 			fortat = True
 		if not fortat and self._verificatAutomat is not None and 0 <= acum - self._verificatAutomat < VERIFICARE_AUTOMAT_S:
@@ -885,11 +898,39 @@ class Releu(object):
 		self._citesteAutomat()
 		amprenta = self._amprentaDe(self.lamedb)
 		if self._lamedbPentru != (amprenta, alese):
-			t = time.time()
-			self._dinLamedb = citesteLamedb(self.lamedb, alese) if amprenta not in ("lipseste", None) else frozenset()
-			self._lamedbPentru = (amprenta, alese)
-			_jurnal("lamedb: %d canale cu %s trec singure (%.0f ms)" % (len(self._dinLamedb), textCaid(alese),
-				(time.time() - t) * 1000))
+			if self._lamedbPentru is not None and self._lamedbPentru[1] != alese:
+				self._dinLamedb = frozenset()
+			if amprenta in ('lipseste', None):
+				self._dinLamedb = frozenset()
+				self._lamedbPentru = (amprenta, alese)
+				return
+			lucrare = {'cheie': (amprenta, alese), 'gata': threading.Event(),
+				'date': self._dinLamedb, 'valid': True}
+			self._lamedbLucrare = lucrare
+			cale = self.lamedb
+
+			def citeste():
+				t = time.monotonic()
+				try:
+					lucrare['date'] = citesteLamedb(cale, alese)
+					lucrare['valid'] = self._amprentaDe(cale) == amprenta
+					_jurnal('lamedb: %d canale cu %s citite pe lucrator (%.0f ms)' % (
+						len(lucrare['date']), textCaid(alese), (time.monotonic() - t) * 1000))
+				except Exception as e:
+					_jurnal('citirea lamedb: %s' % type(e).__name__)
+				finally:
+					lucrare['gata'].set()
+			try:
+				threading.Thread(target=citeste, name='hds-releu-lamedb', daemon=True).start()
+			except Exception:
+				self._lamedbLucrare = None
+				self._verificatAutomat = None
+				raise
+			# Pe liste mici fotografia ajunge imediat; pe flash lent UI asteapta cel mult 5 ms.
+			if lucrare['gata'].wait(0.005) and lucrare.get('valid'):
+				self._dinLamedb = lucrare['date']
+				self._lamedbPentru = lucrare['cheie']
+				self._lamedbLucrare = None
 
 	def _citesteAutomat(self):
 		amprenta = self._amprentaDe(self.fisierAutomat)
@@ -1157,9 +1198,19 @@ class Releu(object):
 		self._asteapta = None
 		self._eliberare = None
 		self._asteptareModul = None     # un zap nou: asteptarea modulului pentru canalul vechi nu mai conteaza
+		self._zapLamedb = None
 		self._opresteUrmarirea()
 		k = cheie(playref)
 		fel = self.fel(k) if k else None
+		if k and self._lamedbLucrare is not None:
+			# Aceeasi decizie de releu dupa citire, fara a tine tastele pe loc.
+			self._zapLamedb = (nav, playref, getattr(nav, 'hdsGeneratieZap', None), vechi, vechiRef, self._monoton())
+			if self._ceasLamedb is None:
+				from enigma import eTimer
+				self._ceasLamedb = eTimer()
+				self._ceasLamedb.callback.append(self._pasLamedb)
+			self._ceasLamedb.start(20, True)
+			return playref, True
 		if fel is None:
 			if k:
 				self._urmaresteZap(nav, k)
@@ -1186,6 +1237,32 @@ class Releu(object):
 			self._prinReleu, self._refReleu = True, k
 			return playref, True
 		return self._direct(nav, playref, vechi, vechiRef)
+
+	def _pasLamedb(self):
+		asteptare = self._zapLamedb
+		if asteptare is None:
+			return
+		nav, ref, generatie, vechi, vechiRef, inceput = asteptare
+		if (getattr(nav, 'hdsGeneratieZap', None) != generatie or
+				cheie(nav.getCurrentlyPlayingServiceReference()) != cheie(ref)):
+			self._zapLamedb = None
+			return
+		with self._lacat:
+			self._improspateazaAutomat(self.automat()[1])
+		if self._lamedbLucrare is not None:
+			if self._monoton() - inceput >= 10:
+				self._zapLamedb = None
+				_jurnal('lamedb inca se citeste: canalul porneste direct, urmarirea PMT ramane activa')
+				self._urmaresteZap(nav, cheie(ref))
+				continuare = self._direct(nav, ref, vechi, vechiRef)
+				if not isinstance(continuare, tuple):
+					_pornesteDirect(nav, continuare)
+				return
+			self._ceasLamedb.start(20, True)
+			return
+		self._zapLamedb = None
+		self._prinReleu, self._refReleu = vechi, vechiRef
+		nav.playService(ref, checkParentalControl=False, forceRestart=True)
 
 	def _direct(self, nav, playref, vechi, vechiRef):
 		"""Canalul porneste direct (pe tuner). Daca zap-ul vine de pe un canal redat prin releu, sesiunea 8001 a releului

@@ -915,6 +915,7 @@ TEXTE_EROARE = {
 
 # textele stratului lansatorului (desenate de el jos pe ecran)
 TEXTE_STRAT = {
+	"ajutor-pagina": N_("ALBASTRU: pointer. Săgeți: mișcare. OK: clic. TEXT: tastatură. EXIT: închide."),
 	"scrie": N_("OK sau TEXT: scrie"),
 	"fara-camp": N_("Niciun câmp de scris pe ecran"),
 	"indicator": N_("Indicator: săgețile îl mișcă, OK face clic, ALBASTRU revine la selecție"),
@@ -1124,6 +1125,8 @@ class Navigator(object):
 			a += argumenteChenar(s)
 		if not hbbtv:
 			for cheie in sorted(TEXTE_STRAT):
+				if cheie == "ajutor-pagina" and not (aplicatie and self.aplicatie.get("taste") == "pagina"):
+					continue
 				a += ["--text", "%s=%s" % (cheie, b64(_traducere(TEXTE_STRAT[cheie])))]
 		font = str(s.get("font_minim", "14"))
 		if font.isdigit() and int(font) > 0 and not hbbtv and not aplicatie:

@@ -8,6 +8,7 @@
 	in skin.xml sau in unealta: python3 tools/fa_skin_pro.py (verificarea: optiunea verifica).
 	Numai <screen>: fara <colors>, <fonts>, <windowstyle> (skin.py incarca fisierul inaintea lui skin.xml, deci acestea
 	le-ar inlocui pe ale lui skin.xml si ale paletei alese). Culorile sunt rolurile din skin.xml.
+	Cronometrele folosesc ecranele, TimerListTimeFont si TimerListTimeColor din skin.xml, fara alta suprascriere Pro.
 	Imaginea HDSatelit il incarca numai cu tema Pro aleasa, in afara modului sigur; o greseala aici lasa tema Clasic.
 -->
 <skin hds-tema="pro">
@@ -183,7 +184,8 @@
 		<eLabel position="1630,980" size="76,36" backgroundColor="hdsCell" zPosition="3" />
 		<eLabel text="EXIT" position="1630,980" size="76,36" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsCell" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4" />
 		<eLabel text="Închide" position="1716,974" size="100,48" font="HdsRegular;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3" />
-		<widget source="session.CurrentService" render="Label" position="1000,146" size="808,44" font="HdsCond;28" foregroundColor="hdsGood" backgroundColor="hdsPanelDialog" transparent="0" valign="center" noWrap="1" zPosition="3"><convert type="HdsSignal">SysBar</convert></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="1000,146" size="808,44" backgroundColor="hdsPanelDialog" zPosition="2"><convert type="HdsSignal">SysBarOn</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="Label" position="1016,146" size="776,44" font="HdsCond;28" foregroundColor="hdsGood" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3"><convert type="HdsSignal">SysBar</convert></widget>
 	</screen>
 	<screen name="InfoBar" position="0,0" size="1920,1080" backgroundColor="transparent" flags="wfNoBorder">
 		<!-- Optional VPN badge; off by default. -->
@@ -198,6 +200,12 @@
 		<widget name="hdsVpnPornit" conditional="hdsVpnPornit" position="660,892" size="36,32" pixmap="HDSatelit/icons/vpn-on.png" alphatest="blend" scale="1" zPosition="7" />
 		<widget name="hdsVpnOprit" conditional="hdsVpnOprit" position="660,892" size="36,32" pixmap="HDSatelit/icons/vpn-off.png" alphatest="blend" scale="1" zPosition="7" />
 		<panel name="HdsInfoBarBase" />
+		<widget source="session.CurrentService" render="FixedLabel" position="1000,54" size="264,84" backgroundColor="hdsPanelDialog" zPosition="1"><convert type="HdsInfo">Bitrate,Mbps,FirstBar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="1000,54" size="264,1" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsInfo">Bitrate,Mbps,FirstBar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="1000,137" size="264,1" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsInfo">Bitrate,Mbps,FirstBar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="1000,55" size="1,82" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsInfo">Bitrate,Mbps,FirstBar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="1263,55" size="1,82" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsInfo">Bitrate,Mbps,FirstBar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="Label" position="1018,56" size="228,80" font="HdsCond;32" foregroundColor="hdsBrandLight" backgroundColor="hdsPanelDialog" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">Bitrate,Mbps,FirstBar</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="704,894" size="170,44" font="HdsBold;24" foregroundColor="hdsBrandLight" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">Label,next,Upper</convert></widget>
 		<widget source="session.Event_Next" render="Label" position="876,894" size="92,44" font="HdsBold;28" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3"><convert type="EventTime">StartTime</convert><convert type="ClockToText">Format:%H:%M</convert></widget>
 		<widget source="session.Event_Next" render="Label" position="976,894" size="560,44" font="HdsRegular;30" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3"><convert type="EventName">Name</convert></widget>
@@ -252,6 +260,12 @@
 	</screen>
 	<screen name="RadioInfoBar" position="0,0" size="1920,1080" backgroundColor="transparent" flags="wfNoBorder">
 		<panel name="HdsInfoBarBase" />
+		<widget source="session.CurrentService" render="FixedLabel" position="1000,54" size="264,84" backgroundColor="hdsPanelDialog" zPosition="1"><convert type="HdsInfo">Bitrate,Mbps,FirstBar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="1000,54" size="264,1" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsInfo">Bitrate,Mbps,FirstBar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="1000,137" size="264,1" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsInfo">Bitrate,Mbps,FirstBar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="1000,55" size="1,82" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsInfo">Bitrate,Mbps,FirstBar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="1263,55" size="1,82" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsInfo">Bitrate,Mbps,FirstBar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="Label" position="1018,56" size="228,80" font="HdsCond;32" foregroundColor="hdsBrandLight" backgroundColor="hdsPanelDialog" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">Bitrate,Mbps,FirstBar</convert></widget>
 		<eLabel position="112,890" size="96,36" backgroundColor="hdsBrand" zPosition="2" />
 		<widget source="session.CurrentService" render="Label" position="112,890" size="96,36" font="HdsBold;22" foregroundColor="white" backgroundColor="hdsBrand" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">Flag,radio</convert></widget>
 		<widget source="RdsDecoder" render="Label" position="704,894" size="1100,44" font="HdsRegular;30" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3"><convert type="RdsInfo">RadioText</convert></widget>
@@ -340,6 +354,8 @@
 		<widget name="linieJos" conditional="linieJos" position="48,390" size="1020,1" backgroundColor="hdsTrack" zPosition="2" />
 		<widget name="tastaOk" conditional="tastaOk" position="48,404" size="64,40" font="HdsBold;24" foregroundColor="hdsText" backgroundColor="hdsCell" halign="center" valign="center" noWrap="1" zPosition="2" />
 		<widget name="indiciu" conditional="indiciu" position="124,404" size="944,40" font="HdsRegular;26" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="top" noWrap="1" zPosition="2" />
+		<widget name="tastaGalbena" conditional="tastaGalbena" position="560,414" size="20,20" backgroundColor="key_yellow" zPosition="2" />
+		<widget name="indiciuGalben" conditional="indiciuGalben" position="596,404" size="472,40" font="HdsRegular;26" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="top" noWrap="1" zPosition="2" />
 		<widget name="icon" conditional="icon" position="0,0" size="1,1" transparent="1" zPosition="0" />
 		<widget name="ErrorPixmap" conditional="ErrorPixmap" position="0,0" size="1,1" transparent="1" zPosition="0" />
 		<widget name="InfoPixmap" conditional="InfoPixmap" position="0,0" size="1,1" transparent="1" zPosition="0" />

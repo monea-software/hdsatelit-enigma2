@@ -23,8 +23,21 @@
 # `ln -s libssl.so.3 /usr/lib/libssl.so.1.0.0` si `ln -s /usr/lib/libssl.so.3 /lib/libssl.so.1.0.0` (la fel .1.1 si libcrypto).
 # Programul se incarca prin legatura, dar functiile scoase dupa OpenSSL 1.0 (EVP_MD_CTX_create) nu sunt acolo. O legatura care nu
 # e a niciunui pachet opkg (nu e in /var/lib/opkg/info/*.list) si duce la o biblioteca cu alt nume si alt SONAME e straina. Biblioteca
-# e lipsa cand toate caile ei din /lib si /usr/lib sunt legaturi straine; pachetul nostru cerut le sterge (preinst-ul lui). Cand
-# fisierul adevarat exista langa o legatura straina, incarcatorul il ia pe el (prin /etc/ld.so.cache) si nu se cere nimic.
+# e lipsa cand toate caile ei din /lib si /usr/lib sunt legaturi straine; pachetul nostru cerut le sterge (preinst-ul lui).
+# AS571 (06.12.2026, Novaler 4K PRO f638dfdb, 0.8.0; la fel Vu+ Duo 4K, forum 789 #6424): cand fisierul adevarat exista langa o
+# legatura straina, incarcatorul NU il ia mereu pe el. Pluginul NovacamPro al producatorului pune libssl.so.1.0.0 si
+# libcrypto.so.1.0.0 adevarate in /usr/lib (postinst, mv + ldconfig -X), dar /etc/ld.so.cache nu le avea (ldconfig -p: numai
+# 1.0.2, 3 si 4), deci incarcatorul cauta in /lib intai si lua /lib/libssl.so.1.0.0 -> libssl.so.3 (LD_TRACE_LOADED_OBJECTS pe
+# ncam-emu, citit pe receptor); modulul novacampro cadea. Legatura straina dintr-un dosar cautat INAINTEA unei copii adevarate
+# (legaturiUmbrite) se sterge acum, apoi ldconfig (scoateUmbre): la un modul care nu a pornit (dupaCadereModul) si la pornirea
+# interfetei pentru modulul ales, pornit sau nu (verificaAlese); modulul porneste din nou. Butonul „Fix Me” al pluginului face
+# acelasi lucru, mai larg (toate legaturile libssl/libcrypto) si cu repornirea receptorului.
+# AS599 (06.12.2026, Novaler Multibox 4K SE 6a56425d, 0.8.0): /usr/bin/novacampro (adus de activarea Novacam Pro) e impachetat:
+# antetul citit aici nu are nici interpretor, nici DT_NEEDED (citesteElf = (40, "", [])), iar dupa despachetare incarcatorul cere
+# libcrypto.so.1.0.0 si lua /lib/libcrypto.so.1.0.0 -> libcrypto.so.3 („undefined symbol: EVP_CIPHER_block_size”, cod 127). La un
+# program fara interpretor si fara biblioteci in antet (impachetat sau static) umbrePentru ia toate legaturile straine din familia
+# OpenSSL (libssl.so.N, libcrypto.so.N) care umbresc o copie adevarata: un program static nu le foloseste, iar o legatura care umbreste
+# copia adevarata nu ajuta niciun program.
 #
 # Instalarea unui .ipk din fisier (Extensii, pe televizor si in web, 0.7.8): pachetele de module ale altora sunt de obicei un singur
 # .ipk "all" cu programele pentru toate procesoarele (ARM, MIPS, AARCH64, SH4 in dosare separate), iar preinst-ul unora iese cu 1 cand
@@ -248,6 +261,97 @@ def legaturiStraine(nume):
 		return []
 	ale = _aleUnuiPachet(candidati)
 	return [c for c in candidati if c not in ale]
+
+
+def legaturiUmbrite(nume):
+	"""Legaturile straine ale lui `nume` (legaturiStraine) aflate intr-un dosar cautat de incarcator INAINTEA unei copii adevarate
+	a lui `nume` (fisier sau legatura care nu e straina) dintr-un dosar cautat mai tarziu: [cai fara RADACINA]. AS571, sus."""
+	straine = legaturiStraine(nume)
+	if not straine:
+		return []
+	rez = []
+	for i, d in enumerate(DOSARE):
+		cale = d + "/" + nume
+		if cale not in straine:
+			continue
+		for d2 in DOSARE[i + 1:]:
+			c2 = d2 + "/" + nume
+			if c2 not in straine and os.path.exists(_c(c2)):
+				rez.append(cale)
+				break
+	return rez
+
+
+def umbrePentru(cai):
+	"""Legaturile straine care umbresc o copie adevarata (legaturiUmbrite) ale bibliotecilor cerute de programele `cai` (numai
+	antetele ELF, nimic rulat): [cai fara RADACINA], fara dubluri, in ordinea gasirii. Un program impachetat (AS599, sus: antetul
+	fara interpretor si fara DT_NEEDED) adauga legaturile umbrite din familia OpenSSL (numeOpenssl)."""
+	rez = []
+	impachetat = False
+	for cale in cai:
+		elf = citesteElf(cale)
+		if not elf:
+			continue
+		if not elf[1] and not elf[2]:
+			impachetat = True
+			continue
+		for b in elf[2]:
+			if "/" in b:
+				continue
+			for leg in legaturiUmbrite(b):
+				if leg not in rez:
+					rez.append(leg)
+	if impachetat:
+		for b in numeOpenssl():
+			for leg in legaturiUmbrite(b):
+				if leg not in rez:
+					rez.append(leg)
+	return rez
+
+
+def numeOpenssl():
+	"""Numele legaturilor din /lib si /usr/lib din familia OpenSSL cu versiune (libssl.so.1.0.0, libcrypto.so.1.1, ...; nu
+	libssl.so fara versiune), fara dubluri, in ordinea dosarelor. Numai legaturile: un fisier adevarat nu poate umbri nimic."""
+	rez = []
+	for d in DOSARE:
+		try:
+			intrari = sorted(os.listdir(_c(d)))
+		except (IOError, OSError):
+			continue
+		for n in intrari:
+			for prefix in ("libssl.so.", "libcrypto.so."):
+				rest = n[len(prefix):] if n.startswith(prefix) else ""
+				if rest and rest[0].isdigit() and not rest.strip("0123456789.") and n not in rez \
+						and os.path.islink(_c(d + "/" + n)):
+					rez.append(n)
+	return rez
+
+
+def scoateUmbre(legaturi):
+	"""Sterge legaturile date (din umbrePentru; numai cele care sunt inca legaturi), apoi ldconfig o data, ca incarcatorul sa ia
+	copia adevarata. -> [cai sterse]. Pe PC (RADACINA pusa) nu ruleaza ldconfig."""
+	sterse = []
+	for leg in legaturi or []:
+		p = _c(leg)
+		try:
+			if not os.path.islink(p):
+				continue
+			tinta = os.readlink(p)
+			os.remove(p)
+			sterse.append(leg)
+			_jurnal("legatura straina %s -> %s stearsa: umbrea biblioteca adevarata cu acelasi nume" % (leg, tinta))
+		except OSError as e:
+			_jurnal("legatura %s: %r" % (leg, e))
+	if sterse and not RADACINA:
+		try:
+			import subprocess
+			for program in ("/sbin/ldconfig", "/usr/sbin/ldconfig"):
+				if os.path.exists(program):
+					subprocess.call([program], timeout=60)
+					break
+		except Exception as e:
+			_jurnal("ldconfig: %r" % (e,))
+	return sterse
 
 
 def lipsa(cale, harta=None):
@@ -510,14 +614,21 @@ def _pornesteDinNou(fel, sufix, incercari=2):
 
 
 def dupaCadereModul(fel, sufix):
-	"""Un modul de acces care nu a pornit (HdsModuleAcces._dupa_operatie): bibliotecile lipsa din feed, apoi pornit din nou."""
+	"""Un modul de acces care nu a pornit (HdsModuleAcces._dupa_operatie): legaturile straine care umbresc o biblioteca adevarata
+	sterse (AS571), bibliotecile lipsa din feed, apoi pornit din nou (dupa instalare; fara pachet de instalat, imediat ce s-a sters
+	o legatura)."""
 	try:
 		if not fel or not sufix:
 			return []
 
 		def din_nou():
 			_pornesteDinNou(fel, sufix)
-		return cerePentru(_executabileModul(fel, sufix), sufix, dupa=din_nou)
+		cai = _executabileModul(fel, sufix)
+		sterse = scoateUmbre(umbrePentru(cai))
+		puse = cerePentru(cai, sufix, dupa=din_nou)
+		if sterse and not puse:
+			din_nou()
+		return puse
 	except Exception as e:
 		_jurnal("dupaCadereModul: %r" % (e,))
 		return []
@@ -536,8 +647,11 @@ _citiriAlese = []   # CitirePeFir in curs, tinute pana la apelul inapoi (ceasul 
 
 
 def _aleseFaraBiblioteci():
-	"""Numai citiri (merge pe un fir): [(fel, sufix, [(calea programului, [(biblioteca, pachet)])])] pentru modulul ales al
-	fiecarui fel care nu ruleaza, cu bibliotecile din harta care ii lipsesc (lipsa()). Arunca la o eroare (o prinde chematorul)."""
+	"""Merge pe un fir: [(fel, sufix, [(calea programului, [(biblioteca, pachet)])], reporneste)] pentru modulul ales al fiecarui
+	fel care nu ruleaza, cu bibliotecile din harta care ii lipsesc (lipsa()), si pentru modulul ales care ruleaza, dar caruia i s-a
+	sters o legatura straina care ii umbrea o biblioteca (AS571: softcam.NovaCam-OScam porneste doua programe; unul ruleaza, celalalt
+	cade pe biblioteca). Singura scriere: scoateUmbre. `reporneste`: modulul porneste din nou (ruleaza) sau porneste (oprit) in
+	_cereAlese. Arunca la o eroare (o prinde chematorul)."""
 	try:
 		from Components.HdsModuleAcces import SistemAcces, citeste, feluri
 	except ImportError:
@@ -547,14 +661,18 @@ def _aleseFaraBiblioteci():
 	for fel in feluri(sistem):
 		st = citeste(sistem, fel)
 		e = st.ales_emulator()
-		if e is None or e.pids:
+		if e is None:
 			continue
 		try:
-			cai = [(cale, lipsa(cale)) for cale in _executabileModul(fel, e.sufix)]
+			programe = _executabileModul(fel, e.sufix)
+			sterse = scoateUmbre(umbrePentru(programe))
+			if e.pids and not sterse:
+				continue
+			cai = [] if e.pids else [(cale, lipsa(cale)) for cale in programe]
 		except Exception as eroare:
 			_jurnal("dupaCadereModul: %r" % (eroare,))
 			continue
-		rez.append((fel, e.sufix, cai))
+		rez.append((fel, e.sufix, cai, bool(sterse)))
 	return rez
 
 
@@ -570,18 +688,53 @@ def _cereAlese(alese):
 		_jurnal("cerePentru: %r" % (e,))
 		return []
 	puse = []
-	for fel, sufix, cai in alese or []:
+	for ales in alese or []:
+		fel, sufix, cai = ales[0], ales[1], ales[2]
+		reporneste = len(ales) > 3 and ales[3]
+
 		def din_nou(fel=fel, sufix=sufix):
 			_pornesteDinNou(fel, sufix)
 		try:
+			ale_lui = []
 			for cale, lipsuri in cai:
 				for bib, _pachet in lipsuri:
 					p = HdsModuleLipsa.cereBiblioteca(bib, cale, sufix, dupa=din_nou)
 					if p and p not in puse:
 						puse.append(p)
+					if p:
+						ale_lui.append(p)
+			if reporneste and not ale_lui:
+				_reporneste(fel, sufix)
 		except Exception as e:
 			_jurnal("cerePentru: %r" % (e,))
 	return puse
+
+
+def _reporneste(fel, sufix, incercari=4):
+	"""AS571: dupa stergerea unei legaturi straine, modulul ales porneste din nou (Operatie „reporneste”; un modul oprit porneste).
+	HTN0712A: cu pornirea rapida (hds_acces_pornire_rapida, din fabrica) HdsModuleAcces.dupa_pornirea_interfetei porneste modulul ales
+	in acelasi timp cu citirea de aici; daca operatia aceea ruleaza chiar acum („ocupat”), poate ca a pornit programul cu legatura
+	veche si cade, iar dupaCadereModul nu mai gaseste nimic de sters. Deci inca o incercare peste 10 s, de cel mult `incercari` ori
+	(o pornire tine scriptul plus VERIFICARI = 6 s), ca la _pornesteDinNou."""
+	try:
+		from Components.HdsModuleAcces import Operatie
+		rez = {}
+		o = Operatie("reporneste", fel, sufix, la_final=rez.update)
+		if o.porneste() or rez.get("motiv") != "ocupat" or incercari <= 1:
+			return
+		_jurnal("repornirea %s.%s: alta operatie a modulelor ruleaza acum; incerc din nou peste 10 s" % (fel, sufix))
+		from enigma import eTimer
+		t = eTimer()
+		_ceasuri.append(t)
+
+		def iar():
+			if t in _ceasuri:
+				_ceasuri.remove(t)
+			_reporneste(fel, sufix, incercari - 1)
+		t.callback.append(iar)
+		t.start(10000, True)
+	except Exception as e:
+		_jurnal("repornirea %s.%s: %r" % (fel, sufix, e))
 
 
 def verificaAlese(cititor=None):

@@ -1,7 +1,8 @@
 /* Din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e019680741efdad5ca7e7902b20e4, lib/dvb_ci/dvbci_ccmgr.cpp;
    licenta GPLv2 a enigma2. Modificat de moneasoftware.com si hdsatelit.com, 2026: legarea de slotul si jurnalul nostru
    (dvbci_hds_compat.h); cheia CI+ refuzata de driver: celelalte dispozitive caN potrivite canalului, cel bun pastrat,
-   iar cand niciunul nu o primeste, starea 3 si mesajul pe ecran (set_descrambler_key, cheieRefuzata; AX HD51, forumul 479). */
+   iar cand niciunul nu o primeste, starea 3 si mesajul pe ecran (set_descrambler_key, cheieRefuzata; AX HD51, forumul 479);
+   CIP0812A (Zgemma H7, forumul 850): /dev/ciplus_ca0 intai cand exista, PID-urile legate inaintea cheii (ca in neutrino). */
 #include <lib/dvb_ci/dvbci_hds_compat.h>
 /* DVB CI Content Control Manager */
 
@@ -159,6 +160,7 @@ void eDVBCICcSession::addProgram(uint16_t program_number, std::vector<uint16_t> 
 	// add program means probably decoding on this slot is about to begin. So mark this slot as ready for descramble
 	eDVBCI_UI::getInstance()->setDecodingState(m_slot->getSlotID(), 1);
 	bool primul = m_programe.empty(); /* HD Satelit: forma OE 2.2, cheia dupa legarea PID-urilor (mai jos) */
+	bool refuzata_acum = false;        /* CIP0812A: cascada de refuz o singura data pe ADD PROGRAM */
 	// first open ca device and set descrambler key if it's not set yet
 	set_descrambler_key();
 
@@ -185,7 +187,10 @@ void eDVBCICcSession::addProgram(uint16_t program_number, std::vector<uint16_t> 
 		m_descrambler_new_key = false;
 		int rezultat = descrambler_oe22_set_key(m_descrambler_fd, m_slot, m_oe22_index, m_descrambler_odd_even, m_descrambler_key_iv);
 		if (rezultat < 0)
+		{
 			cheieRefuzata(rezultat);
+			refuzata_acum = true;
+		}
 		else
 		{
 			m_slot->setCaAles(m_descrambler_fel);
@@ -195,21 +200,42 @@ void eDVBCICcSession::addProgram(uint16_t program_number, std::vector<uint16_t> 
 	}
 
 	/* HD Satelit: cheia a fost refuzata in toate formele inainte sa existe PID-uri (asa vine pe AX HD51: cheia, apoi ADD
-	   PROGRAM); in forma OE 2.2 driverul poate cere PID-urile legate de index inaintea cheii, deci inca o incercare acum */
-	if (!m_oe22 && m_cheie_primita && m_cheie_refuzata)
+	   PROGRAM). CIP0812A: intai aceeasi cheie pe acelasi dispozitiv, acum cu PID-urile legate (ordinea din neutrino:
+	   PID-urile, apoi cheia, pe /dev/ciplus_ca0); apoi celelalte dispozitive, fiecare cu PID-urile legate inaintea cheii,
+	   si forma OE 2.2 (driverul poate cere PID-urile legate de index inaintea cheii). Abia daca si asa e refuzata: starea 3 */
+	char cand[64], nume[16];
+	snprintf(cand, sizeof(cand), "la ADD PROGRAM %04x", program_number);
+	if (!refuzata_acum && !m_oe22 && m_cheie_primita && m_cheie_refuzata)
 	{
-		char incercate[512];
-		snprintf(incercate, sizeof(incercate), "la ADD PROGRAM %04x", program_number);
-		if (!incearcaOe22(incercate, sizeof(incercate)))
+		int rezultat = descrambler_set_key(m_descrambler_fd, m_slot, m_descrambler_odd_even, m_descrambler_key_iv);
+		if (rezultat == 0)
 		{
-			/* abia acum refuzul e sigur (forma de azi pe toate dispozitivele, OE 2.2 si cu PID-urile legate): starea 3 si
-			   mesajul de pe ecran */
-			hdsjurnal::scrief("ci", hdsjurnal::AVERT, "slot", "CI%d CI+: cheia modulului refuzata de driver in toate formele, "
-				"si cu PID-urile legate (%s); optiunile de decriptare: %d", m_slot->getSlotID(), incercate,
-				m_slot->getDescramblingOptions());
-			m_slot->setCheieCiplusRefuzata(true);
+			hdsjurnal::scrief("ci", hdsjurnal::INFO, "slot", "CI%d CI+: cheia primita pe %s %s, dupa legarea PID-urilor; imaginea "
+				"de confirmat pe canal", m_slot->getSlotID(), hdsCaNume(m_descrambler_ca, nume, sizeof(nume)), cand);
+			m_slot->setCaAles(m_descrambler_fel);
+			m_slot->setCheieCiplusRefuzata(false);
+			m_cheie_refuzata = false;
 		}
+		else
+			cheieRefuzata(rezultat, cand);
 	}
+	/* CIP0812A: pe /dev/ciplus_ca0, ca in neutrino (resendKey: intai PID-urile, apoi cheia, la fiecare program), cheia
+	   primita deja se scrie din nou dupa legarea PID-urilor programului, si cand driverul o primise fara PID-uri (un
+	   driver care o pastreaza numai pe un descifrator cu PID-uri legate; si dupa zap, cand removeProgram le-a dezlegat) */
+	else if (!refuzata_acum && !m_oe22 && m_cheie_primita && m_descrambler_fel == HDS_CA_CIPLUS && m_descrambler_fd >= 0)
+	{
+		int rezultat = descrambler_set_key(m_descrambler_fd, m_slot, m_descrambler_odd_even, m_descrambler_key_iv);
+		if (rezultat < 0)
+			cheieRefuzata(rezultat, cand);
+	}
+}
+
+/* HD Satelit: PID-urile tuturor programelor legate acum de slot */
+void eDVBCICcSession::pidurileProgramelor(std::vector<uint16_t> &piduri)
+{
+	piduri.clear();
+	for (std::map<uint16_t, std::vector<uint16_t> >::iterator p = m_programe.begin(); p != m_programe.end(); ++p)
+		piduri.insert(piduri.end(), p->second.begin(), p->second.end());
 }
 
 void eDVBCICcSession::removeProgram(uint16_t program_number, std::vector<uint16_t> &pids)
@@ -964,33 +990,48 @@ void eDVBCICcSession::set_descrambler_key()
    modulului (nu pentru cea goala de la primul ADD PROGRAM): celelalte dispozitive potrivite canalului (hdsCaCandidati),
    cel care primeste cheia ramane deschis, PID-urile programelor se pun pe el si felul lui se tine minte. Cand niciunul
    nu o primeste: starea CI+ 3 si mesajul de pe ecran (Screens/Ci.py), cu erorile driverului in hds-ci.log. */
-void eDVBCICcSession::cheieRefuzata(int eroare)
+void eDVBCICcSession::cheieRefuzata(int eroare, const char *cand)
 {
 	if (!m_cheie_primita)
 		return;
-	char incercate[512];
-	snprintf(incercate, sizeof(incercate), "ca%d%s: %s", m_descrambler_ca, m_oe22 ? " OE 2.2" : "", strerror(-eroare));
+	char incercate[512], nume_vechi[16], nume_nou[16];
+	hdsCaNume(m_descrambler_ca, nume_vechi, sizeof(nume_vechi));
+	snprintf(incercate, sizeof(incercate), "%s%s%s%s: %s", cand ? cand : "", cand ? ": " : "", nume_vechi,
+		m_oe22 ? " OE 2.2" : "", strerror(-eroare));
 	/* forma OE 2.2 aleasa mai devreme si refuzata acum (alt dispozitiv, driver reincarcat): de la capat, ca la inceput */
+	bool era_oe22 = m_oe22;
+	int index_oe22 = m_oe22_index;
 	m_oe22 = false;
 	int fd = -1, ca = -1, fel = -1;
+	/* CIP0812A: cu programe deja legate, pe fiecare dispozitiv nou intai PID-urile, apoi cheia (ca in neutrino) */
+	std::vector<uint16_t> piduri;
+	pidurileProgramelor(piduri);
 	if (descrambler_set_key_alt(m_slot, m_descrambler_ca, m_descrambler_odd_even, m_descrambler_key_iv, &fd, &ca, &fel,
-		incercate, sizeof(incercate)))
+		incercate, sizeof(incercate), &piduri))
 	{
-		int vechi = m_descrambler_ca;
+		/* PID-urile de pe dispozitivul vechi se dezleaga (in forma lui) inainte sa fie inchis; apoi se leaga din nou pe cel
+		   nou, pentru driverele unde ciplus_ca0 si caN impart aceeasi tabela de PID-uri (dezlegarea le-ar fi sters) */
+		for (std::vector<uint16_t>::iterator it = piduri.begin(); it != piduri.end(); ++it)
+		{
+			if (era_oe22)
+				descrambler_oe22_set_pid(m_descrambler_fd, m_slot, index_oe22, 0, *it);
+			else
+				descrambler_set_pid(m_descrambler_fd, m_slot, 0, *it);
+		}
 		descrambler_deinit(m_descrambler_fd);
+		for (std::vector<uint16_t>::iterator it = piduri.begin(); it != piduri.end(); ++it)
+			descrambler_set_pid(fd, m_slot, 1, *it);
 		m_descrambler_fd = fd;
 		m_descrambler_ca = ca;
 		m_descrambler_fel = fel;
-		for (std::map<uint16_t, std::vector<uint16_t> >::iterator p = m_programe.begin(); p != m_programe.end(); ++p)
-			for (std::vector<uint16_t>::iterator it = p->second.begin(); it != p->second.end(); ++it)
-				descrambler_set_pid(m_descrambler_fd, m_slot, 1, *it);
+		hdsCaNume(ca, nume_nou, sizeof(nume_nou));
 		int optiune = m_slot->getDescramblingOptions();
 		if (optiune == HDS_CA_AUTOMAT)
-			hdsjurnal::scrief("ci", hdsjurnal::INFO, "slot", "CI%d CI+: cheia primita pe ca%d, ales singur (ca%d o refuza: %s)",
-				m_slot->getSlotID(), ca, vechi, strerror(-eroare));
+			hdsjurnal::scrief("ci", hdsjurnal::INFO, "slot", "CI%d CI+: cheia primita pe %s, ales singur (%s o refuza: %s)%s%s",
+				m_slot->getSlotID(), nume_nou, nume_vechi, strerror(-eroare), cand ? ", " : "", cand ? cand : "");
 		else
-			hdsjurnal::scrief("ci", hdsjurnal::INFO, "slot", "CI%d CI+: cheia primita pe ca%d, ales singur (ca%d o refuza: %s; "
-				"optiunea de decriptare %d aleasa de mana, Automat ar alege direct)", m_slot->getSlotID(), ca, vechi,
+			hdsjurnal::scrief("ci", hdsjurnal::INFO, "slot", "CI%d CI+: cheia primita pe %s, ales singur (%s o refuza: %s; "
+				"optiunea de decriptare %d aleasa de mana, Automat ar alege direct)", m_slot->getSlotID(), nume_nou, nume_vechi,
 				strerror(-eroare), optiune);
 		m_slot->setCaAles(fel);
 		m_slot->setCheieCiplusRefuzata(false);
@@ -1009,8 +1050,13 @@ void eDVBCICcSession::cheieRefuzata(int eroare)
 			incercate);
 		return;
 	}
-	hdsjurnal::scrief("ci", hdsjurnal::AVERT, "slot", "CI%d CI+: cheia modulului refuzata de driver pe toate dispozitivele "
-		"incercate (%s); optiunile de decriptare: %d", m_slot->getSlotID(), incercate, m_slot->getDescramblingOptions());
+	/* abia acum refuzul e sigur (forma de azi pe toate dispozitivele, si cu PID-urile legate, si OE 2.2): starea 3 si mesajul
+	   de pe ecran; /dev/ciplus_ca0 se spune separat, ca jurnalul urmator sa arate daca driverul il are */
+	char ciplus[160];
+	descrambler_ciplus_descriere(ciplus, sizeof(ciplus));
+	hdsjurnal::scrief("ci", hdsjurnal::AVERT, "slot", "CI%d CI+: cheia modulului refuzata de driver in toate formele, "
+		"si cu PID-urile legate (%s); /dev/ciplus_ca0: %s; optiunile de decriptare: %d", m_slot->getSlotID(), incercate,
+		ciplus, m_slot->getDescramblingOptions());
 	m_slot->setCheieCiplusRefuzata(true);
 }
 
@@ -1020,14 +1066,18 @@ void eDVBCICcSession::cheieRefuzata(int eroare)
 bool eDVBCICcSession::incearcaOe22(char *incercate, size_t marime)
 {
 	std::vector<uint16_t> piduri;
-	for (std::map<uint16_t, std::vector<uint16_t> >::iterator p = m_programe.begin(); p != m_programe.end(); ++p)
-		piduri.insert(piduri.end(), p->second.begin(), p->second.end());
+	pidurileProgramelor(piduri);
 	int fd = -1, ca = -1, fel = -1, index = -1;
 	if (!descrambler_oe22_incearca(m_slot, m_descrambler_fd, m_descrambler_ca, piduri, m_descrambler_odd_even,
 		m_descrambler_key_iv, &fd, &ca, &fel, &index, incercate, marime))
 		return false;
 	if (fd != m_descrambler_fd)
+	{
+		/* CIP0812A: dispozitivul vechi (de pilda /dev/ciplus_ca0, unde PID-urile sunt legate in forma de azi) ramane curat */
+		for (std::vector<uint16_t>::iterator it = piduri.begin(); it != piduri.end(); ++it)
+			descrambler_set_pid(m_descrambler_fd, m_slot, 0, *it);
 		descrambler_deinit(m_descrambler_fd);
+	}
 	m_descrambler_fd = fd;
 	m_descrambler_ca = ca;
 	m_descrambler_fel = fel;

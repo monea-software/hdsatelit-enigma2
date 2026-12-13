@@ -99,6 +99,11 @@ def opkgArguments(command, packages = (), options = (), roots = PACKAGE_FILE_ROO
 		# marcajul /etc/hds-limbi-feed e pus pe toate modelele. Stergerea unui catalog ramane fara --autoremove.
 		if any(isinstance(p, str) and p.startswith('enigma2-hdsatelit-po-') for p in packages):
 			options = tuple(o for o in options if o != '--autoremove')
+			# LRS0912A: enigma2-hdsatelit (modelele cu memorie mica) si po-toate declara Depends pe cataloagele ro si en: fara
+			# --force-depends opkg refuza stergerea (si pachetul principal le-ar aduce inapoi la fiecare actualizare, pana
+			# ce reteta nu le mai cere). Limba meniului ramane refuzata mai sus, dinaintea comenzii.
+			if '--force-depends' not in options:
+				options += ('--force-depends',)
 	arguments = [command]
 	for option in options:
 		if option not in _OPTIONS and not (isinstance(option, str) and option.startswith('--add-ignore-recommends=') and isPackageName(option.partition('=')[2])):
@@ -290,7 +295,7 @@ class IpkgComponent:
 		"""arguments: the list from opkgArguments(); a string is not accepted any more (it went through the shell)"""
 		self._anuleazaInventar()
 		self._cancelWait()
-		_pachete().invalideaza_strofe()
+		getattr(_pachete(), 'invalideaza_pentru_opkg', _pachete().invalideaza_strofe)()
 		self.retval = None
 		self.cache = None
 		self._lockRetries = 0
@@ -462,7 +467,7 @@ class IpkgComponent:
 			print("[Ipkg] the opkg lock is still held after %d s, running anyway" % S.ZAVOR_ASTEPTARE_S)
 			self._lockRetries = S.ZAVOR_REINCERCARI
 		self._cancelWait()
-		_pachete().invalideaza_strofe()
+		getattr(_pachete(), 'invalideaza_pentru_opkg', _pachete().invalideaza_strofe)()
 		self._execute(a['program'], a['argumente'], a['prefix'])
 
 	def _cancelWait(self):

@@ -797,6 +797,161 @@ def pe_tinta(tinta, dispozitiv, intern=False):
 	return bool(dispozitiv) and real(dispozitiv) in tinte
 
 
+# LOCUL FARA SUBDOSAR (MBW0912A, 09.12.2026; AS819, Amiko Viper 4K V40: pe 08.12 instalarea a sters imaginile din celelalte
+# locuri). Pe pornirea multipla chkroot (Viper 4K V20/V30/V40, Protek 4K X2, DM900/DM920, ET11000) /proc/cmdline nu are
+# rootsubdir; initramfs-ul monteaza sistemul din <partitie>/linuxrootfsN, iar locul se vede numai in /proc/self/mountinfo.
+# Fara -m programul de scriere sterge toata partitia sistemelor. Aici, ca la „Imagine nouă de pe stick”
+# (Screens/HdsSoftwareUpdate, LOCUL FARA rootsubdir), dar fara nimic importat (fisierul merge si in pachetul-punte):
+#   - / din /linuxrootfsN al partitiei din root=: numai acel loc, -r<partitie> -c<N> -m<N>; nucleul comun (-k) numai cand
+#     al imaginii noi e altul (tinta_de_scris, dupa descarcare) si niciodata singur din standby;
+#   - / la radacina partitiei cu alte locuri alaturi, sau locul neclar: refuz (nimic scris singur peste toata partitia;
+#     alegerea „toata partitia” se face numai din Actualizare software, cu intrebarea ei);
+#   - / la radacina fara alte locuri, sau fara mountinfo (probele de pe PC): ca pana acum.
+T_LOCURI_ALATURI = N_("Imaginea pornită acum stă la rădăcina memoriei, lângă imaginile din alte locuri, iar instalarea le-ar "
+	"șterge. Nu pun singur imaginea nouă; o poți instala din Actualizare software, unde alegi tu.")
+T_LOC_NECLAR = N_("Nu pot stabili sigur din ce loc rulează imaginea pornită acum, deci nu pun singur imaginea nouă, ca să nu "
+	"șterg imaginile din celelalte locuri.")
+T_NUCLEU_NECITIT = N_("Nucleul este comun tuturor imaginilor de pe receptor, iar partiția lui nu se poate citi. Nu s-a instalat "
+	"nimic.")
+T_NUCLEU_STANDBY = N_("Imaginea nouă aduce alt nucleu, comun tuturor imaginilor de pe receptor, deci nu o pun singur. Apasă "
+	"Da ca s-o instalezi.")
+P_NUCLEU_COMUN = N_("Imaginea nouă aduce alt nucleu, comun tuturor imaginilor de pe receptor: se scrie și el, iar toate "
+	"imaginile pornesc de acum cu el.")
+_RX_LOC_MONTAT = re.compile(r"^/linuxrootfs([1-9][0-9]?)\Z")
+_RX_DOSAR_LOC = re.compile(r"^linuxrootfs([1-9][0-9]?)\Z")
+_NUCLEU_MAXIM = 64 * 1024 * 1024
+
+
+def _montare_radacina(rad=None):
+	"""(dispozitivul, campul root) al montarii lui / din <rad>/proc/self/mountinfo (ultima, fara „rootfs”: dupa switch_root
+	radacina initiala ramane sub cea reala); ("", "") cand nu se intelege; None cand fisierul nu exista (nu e un receptor)."""
+	cale = os.path.join(rad or "/", "proc/self/mountinfo")
+	if not os.path.exists(cale):
+		return None
+	try:
+		with open(cale) as f:
+			text = f.read(262144)
+	except (IOError, OSError, ValueError):
+		return ("", "")
+	gasit = ("", "")
+	for rand in text.splitlines():
+		parti = rand.split(" - ", 1)
+		if len(parti) != 2:
+			continue
+		a, b = parti[0].split(), parti[1].split()
+		if len(a) >= 5 and len(b) >= 2 and a[4] == "/" and b[0] != "rootfs":
+			gasit = (b[1], a[3].replace("\\040", " "))
+	return gasit
+
+
+def _locuri_alaturi(rad=None):
+	"""Numerele locurilor cu imagine (linuxrootfsN cu etc) langa imaginea pornita la radacina partitiei; None la eroare."""
+	dosar = rad or "/"
+	try:
+		nume = os.listdir(dosar)
+	except OSError:
+		return None
+	rez = []
+	for n in nume:
+		m = _RX_DOSAR_LOC.match(n)
+		cale = os.path.join(dosar, n)
+		if m and not os.path.islink(cale) and os.path.isdir(os.path.join(cale, "etc")):
+			rez.append(int(m.group(1)))
+	return sorted(rez)
+
+
+def _nucleu_comun(cmdline, kernel, rad=None):
+	"""Partitia nucleului comun: kernel= (partitie interna), „kernel” din blkdevparts sau partitia GPT „kernel"; "" altfel."""
+	if _RX_MMC.match(kernel or ""):
+		return kernel
+	try:
+		for i, p in enumerate(_paza().partitiiDinCmdline(cmdline) or []):
+			if p[0] == "kernel":
+				return "/dev/mmcblk0p%d" % (i + 1)
+		gpt = _mediu().partitiiGptPeDisc("mmcblk0", os.path.join(rad or "/", "sys/class/block"))
+		gasite = [n for n, v in gpt.items() if v == "kernel"]
+		if len(gasite) == 1 and _RX_MMC.match("/dev/" + gasite[0]):
+			return "/dev/" + gasite[0]
+	except Exception as e:
+		_jurnal("partitia nucleului: %s" % e)
+	return ""
+
+
+def _refuz_text(motiv, text):
+	r = _refuz_loc(motiv)
+	r["text"] = _t(text)
+	return r
+
+
+def _loc_fara_subdosar(cmdline, radacina, kernel, rad=None):
+	"""Linia de comanda fara rootsubdir (LOCUL FARA SUBDOSAR): None = ca pana acum; altfel tinta chkroot sau refuzul."""
+	montare = _montare_radacina(rad)
+	if montare is None:
+		return None
+	dev, sub = montare
+	if dev and dev not in (radacina, "/dev/root") and dev.startswith(("/dev/sd", "/dev/mmcblk1", "/dev/nvme")):
+		# imaginea pornita sta pe un disc extern (rapoartele DM900/DM920: /dev/sda2 sau /dev/mmcblk1p1 montat peste /): ca
+		# orice pornire de pe stick, fara scriere singura (textul T_LOC_STRAIN)
+		return _refuz_loc("stick: radacina pornita pe %s %s" % (dev, sub))
+	if sub == "/" and dev not in (radacina, "/dev/root"):
+		return _refuz_text("radacina pornita pe alta partitie (%s)" % dev, T_LOC_NECLAR)
+	if sub == "/":
+		locuri = _locuri_alaturi(rad)
+		if locuri == []:
+			return None
+		if locuri:
+			return _refuz_text("alte locuri pe partitia sistemelor: %s" % locuri, T_LOCURI_ALATURI)
+		return _refuz_text("radacina nu se poate citi", T_LOC_NECLAR)
+	m = _RX_LOC_MONTAT.match(sub or "")
+	if not m or dev != radacina or not _RX_MMC.match(radacina) or (_camp(cmdline, "rootfstype") or "ext4") != "ext4":
+		return _refuz_text("locul pornit nu se poate stabili (%s %s)" % (dev, sub), T_LOC_NECLAR)
+	nucleu = _nucleu_comun(cmdline, kernel, rad)
+	if not nucleu:
+		return _refuz_text("partitia nucleului comun nu se stie", T_LOC_NECLAR)
+	n = m.group(1)
+	return {"bun": True, "fel": "chkroot", "kernel": nucleu, "radacina": radacina, "subdosar": "linuxrootfs" + n,
+		"loc": int(n), "argumente": ["-r" + radacina[len("/dev/"):], "-c" + n, "-m" + n]}
+
+
+def _nucleu_la_fel(fisier, dispozitiv, rad=None):
+	"""True cand partitia incepe exact cu octetii nucleului imaginii noi, False cand difera, None cand nu se pot citi.
+	Numai citire, pe bucati de 1 MiB."""
+	if not _RX_MMC.match(dispozitiv or ""):
+		return None
+	try:
+		marime = os.path.getsize(fisier)
+		if marime <= 0 or marime > _NUCLEU_MAXIM:
+			return None
+		with open(fisier, "rb") as a, open(os.path.join(rad or "/", dispozitiv.lstrip("/")), "rb") as b:
+			ramas = marime
+			while ramas > 0:
+				bucata = min(ramas, 1024 * 1024)
+				x, y = a.read(bucata), b.read(bucata)
+				if len(x) != bucata or len(y) != bucata:
+					return None
+				if x != y:
+					return False
+				ramas -= bucata
+		return True
+	except (IOError, OSError, ValueError):
+		return None
+
+
+def tinta_de_scris(tinta, dosar, din_standby=False, rad=None):
+	"""Tinta cu care se simuleaza si se scrie imaginea din `dosar` -> (tinta, textul refuzului). La locul chkroot nucleul
+	comun (-k) se adauga numai cand al imaginii noi e altul, si niciodata singur din standby; altfel tinta neschimbata."""
+	if tinta.get("fel") != "chkroot":
+		return tinta, ""
+	la_fel = _nucleu_la_fel(os.path.join(dosar, "kernel.bin"), tinta.get("kernel"), rad or RADACINA)
+	if la_fel is None:
+		return None, _t(T_NUCLEU_NECITIT)
+	if la_fel:
+		return tinta, ""
+	if din_standby:
+		return None, _t(T_NUCLEU_STANDBY)
+	return dict(tinta, argumente=list(tinta["argumente"]) + ["-k" + tinta["kernel"][len("/dev/"):]], nucleu_scris=True), ""
+
+
 def tinta_scriere(cmdline, reguli=None, rad=None):
 	"""Locul din care ruleaza imaginea, din /proc/cmdline si partitiile date de bootloader:
 	{"bun": True, "kernel", "radacina", "subdosar", "loc", "argumente"} sau {"bun": False, "motiv"}. Se scrie numai aici:
@@ -834,6 +989,11 @@ def tinta_scriere(cmdline, reguli=None, rad=None):
 		return _loc_pornire_multipla(cmdline)
 	if not _RX_MMC.match(radacina):
 		return _refuz_loc("radacina necunoscuta")
+	if not subdosar:
+		# MBW0912A: pornirea multipla chkroot (LOCUL FARA SUBDOSAR)
+		loc_chk = _loc_fara_subdosar(cmdline, radacina, kernel, rad)
+		if loc_chk is not None:
+			return loc_chk
 	if reguli.get("familie") == "broadcom" and subdosar and not H.partitiiDinCmdline(cmdline):
 		from Components.HdsPornireMultipla import locGptPornit
 		loc_gpt = locGptPornit(cmdline, rad)
@@ -1000,6 +1160,10 @@ def simulare_buna(iesire, tinta, dosar, punct_intern=None):
 			return False
 		if tinta["fel"] != "usb" and "Kexec mode is: 1" not in randuri:
 			return False
+	if tinta.get("fel") == "chkroot" and ("Chkroot mode is: 1" not in randuri or "Force E2 stop: ENABLED" not in randuri or
+			("Detected slot number from currentslotcode: %d" % tinta["loc"]) not in randuri):
+		# MBW0912A: modul chkroot, cu locul de acum chiar locul scris (programul sterge numai linuxrootfsN)
+		return False
 	subdosare = [r[len("Current root sub dir is:"):].strip() for r in randuri if r.startswith("Current root sub dir is:")]
 	if tinta["subdosar"]:
 		return tinta["subdosar"] in subdosare and set(subdosare) == set([tinta["subdosar"]]) and \
@@ -1762,6 +1926,11 @@ def verifica_dupa_scriere(punct, rad=None):
 	acum = versiunea_acum(rad)
 	tinta = citeste_tinta(rad, verifica_radacina=False)
 	aceeasi = bool(tinta.get("bun")) and all(tinta.get(c) == d.get(c) for c in ("kernel", "radacina", "subdosar"))
+	if not aceeasi and tinta.get("bun") and tinta.get("fel") == "chkroot" and not d.get("subdosar") and \
+			tinta.get("subdosar") == "linuxrootfs1" and all(tinta.get(c) == d.get(c) for c in ("kernel", "radacina")):
+		# MBW0912A: dupa scrierea partitiei intregi (imaginea singura la radacina), initramfs-ul chkroot muta la prima pornire
+		# imaginea in linuxrootfs1 (STARTUP cu rootsubdir, fara linuxrootfs1): acelasi loc, alta asezare
+		aceeasi = True
 	# dupa imaginea altora acest cod nu mai ruleaza: daca ruleaza, n-a scris
 	bun = not d.get("straina") and aceeasi and bool(acum) and compara(acum, u"%s" % d.get("versiune")) >= 0
 	if bun and re.match(r"^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\Z", u"%s" % (d.get("baza") or "")):
@@ -2018,6 +2187,7 @@ class ImagineOnline(object):
 		self._refa_copia = False
 		self._punct = None
 		self._tinta = None
+		self._tinta_scris = None
 		self._imagine = None
 		self._ceas = None
 		self._legatura = None
@@ -2274,6 +2444,7 @@ class ImagineOnline(object):
 		self._copie, self._refa_copia = None, False
 		self._imagine, self._punct, self.din_standby = imagine, punct, bool(din_standby)
 		self._tinta = tinta if tinta is not None else citeste_tinta()
+		self._tinta_scris = None
 		self._opreste = False
 		self.mesaj = ""
 		self.faza, self.pas, self.progres = "lucrez", self._t_loc(P_DESCARC, P_DESCARC_INTERN) % (0, 0,
@@ -2411,16 +2582,27 @@ class ImagineOnline(object):
 			_jurnal("baza canalelor: %s" % e)
 		punct, tinta = self._punct, self._tinta
 
+		din_standby = self.din_standby
+
 		def copia_si_simularea():
+			# MBW0912A: la locul chkroot nucleul comun numai cand al imaginii noi e altul (LOCUL FARA SUBDOSAR)
+			tinta_scris, refuz = tinta_de_scris(tinta, dosar, din_standby)
+			if refuz:
+				return refuz, ""
+			self._tinta_scris = tinta_scris
+			if tinta_scris.get("nucleu_scris"):
+				_jurnal("nucleul comun se scrie si el: %s" % tinta_scris["kernel"])
 			dosar_copie, motiv = fa_copia_verificata(punct, text_setari, RADACINA)
 			if motiv:
 				_jurnal("copia: %s" % motiv)
 				return self._t_loc(T_FARA_COPIE, T_FARA_COPIE_INTERN), ""
 			self._copie = dosar_copie
 			self.pas = _t(P_INAINTE)
+			if tinta_scris.get("nucleu_scris"):
+				self.pas = "%s %s" % (self.pas, _t(P_NUCLEU_COMUN))
 			if self._opreste:
 				return _t(T_OPRIT), ""
-			return "", simuleaza(tinta, dosar)
+			return "", simuleaza(tinta_scris, dosar)
 
 		self._lucreaza(copia_si_simularea, self._dupa_copie)
 
@@ -2432,7 +2614,8 @@ class ImagineOnline(object):
 		text, iesire = rez
 		if text:
 			return self._gata(text)
-		if not simulare_buna(iesire, self._tinta, self._dosar, self._punct if e_intern(self._punct) else None):
+		if not simulare_buna(iesire, self._tinta_scris or self._tinta, self._dosar,
+				self._punct if e_intern(self._punct) else None):
 			_jurnal("simularea nu e buna:\n%s" % iesire[-2000:])
 			return self._gata(_t(T_SIMULARE))
 		self._poarta()
@@ -2554,7 +2737,7 @@ class ImagineOnline(object):
 			scrie_semnul_scrierii(self._punct, self._imagine, self._tinta, self.din_standby, self._copie)
 			if e_intern(self._punct):
 				_semn_fara_stick(True)
-			comanda = comanda_scriere(self._tinta, self._dosar)
+			comanda = comanda_scriere(self._tinta_scris or self._tinta, self._dosar)
 			_jurnal("scrierea: %s" % comanda)
 			lanseaza(comanda, os.path.join(self._punct, NUME_JURNAL_STICK), env_ofgwrite=env_ofgwrite)
 		except (IOError, OSError) as e:
@@ -2565,6 +2748,9 @@ class ImagineOnline(object):
 				pass
 			return self._gata(self._t_loc(T_STICK_STRICAT, T_INTERN_STRICAT))
 		self.faza, self.pas, self.progres, self.mesaj = "scriu", _t(P_SCRIU), (0, 0), ""
+		if (self._tinta_scris or {}).get("nucleu_scris"):
+			# MBW0912A: nucleul comun tuturor locurilor se scrie si el; se spune pe ecran
+			self.pas = "%s %s" % (self.pas, _t(P_NUCLEU_COMUN))
 
 	def _gata(self, text):
 		self.mesaj = text

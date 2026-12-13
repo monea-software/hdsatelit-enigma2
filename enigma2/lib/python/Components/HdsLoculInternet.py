@@ -7,8 +7,11 @@
 #
 # Pana la 0.7.9 locul gasit era numai o propunere: omul alegea "Afla locul dupa internet" si raspundea Da la o
 # intrebare (locul dupa adresa e aproximativ, uneori orasul furnizorului). Din 0.8.0 (LOC2: implicit cat timp e
-# internet, inactiv numai fara internet) e locul implicit. Cu motor configurat, rezultatul ramane o propunere
-# pana la confirmarea explicita pe ecran sau in pagina web; fara motor automatizarea ramane:
+# internet, inactiv numai fara internet) e locul implicit. Pana la ANT0712A, cu motor configurat rezultatul ramanea o
+# propunere pana la un "Da" pe ecran sau in pagina web; cererea ("Pe receptor nu mișcă nicio antenă
+# fără un 'Da'. Mișcă ce vrei"): cu motor locul se scrie la fel ca fara motor, iar locul ales de om (oras din tabel,
+# coordonate scrise, setarile tunerului de dinainte) ramane al lui, ca pana acum (HdsLocul.automat()). Pe motor randul
+# felului spune ca locul dupa internet e aproximativ (TEXT_MOTOR_AUTOMAT). Asa:
 #   - cat HdsLocul.automat() (omul nu a ales singur un oras sau coordonate), locul se afla singur la fiecare pornire
 #     (laPornire, din Components/SetupDevices.py: acelasi raspuns ca fusul orar, Components/HdsFusTara.py, deci nicio
 #     cerere in plus cand fusul a intrebat deja), dupa primul NTP reusit daca la pornire nu a mers (dupaNtp) si la
@@ -82,8 +85,11 @@ def _t(text):
 
 
 OPTIUNE = N_("Află locul după internet")
+# pana la ANT0712A: intrebarea si randul de pe motor (nimic nu le mai pune; raman marcate pentru cataloage)
 INTREBARE_MOTOR = N_("Loc aproximativ după internet: %(loc)s (%(coordonate)s). Pentru antena cu motor trebuie locul exact; orașul furnizorului poate fi departe de casă. Folosești aceste coordonate pentru antenă?")
 TEXT_MOTOR = N_("Pe antena cu motor, confirmă locul aproximativ după internet sau scrie coordonatele exacte ale antenei.")
+# ANT0712A: felul locului pe antena cu motor, cand se afla singur dupa internet (motivul vechii intrebari, ca informatie)
+TEXT_MOTOR_AUTOMAT = N_("Locul se află singur după internet și e aproximativ. Dacă antena cu motor nu nimerește sateliții, scrie coordonatele exacte ale casei.")
 CAUT = N_("Caut locul după adresa de internet a receptorului...")
 MESAJ_FARA_RETEA = N_("Receptorul nu are internet acum, deci locul nu se poate afla singur. Alege țara și orașul din listă.")
 MESAJ_NU_RASPUNDE = N_("Serverul HD Satelit nu a răspuns sau nu poate da locul acum. Alege țara și orașul din listă.")
@@ -569,11 +575,11 @@ def textSursa(rez):
 
 
 def textFel():
-	"""ce face locul de acum: se afla singur dupa internet sau l-a ales omul"""
+	"""ce face locul de acum: se afla singur dupa internet (pe motor, cu randul ca e aproximativ) sau l-a ales omul"""
 	try:
-		if _locul().areMotor():
-			return _t(TEXT_MOTOR)
-		return _t(TEXT_AUTOMAT) if _locul().automat() else _t(TEXT_ALES) % _t(OPTIUNE)
+		if _locul().automat():
+			return _t(TEXT_MOTOR_AUTOMAT) if _locul().areMotor() else _t(TEXT_AUTOMAT)
+		return _t(TEXT_ALES) % _t(OPTIUNE)
 	except Exception:
 		return ""
 
@@ -615,12 +621,11 @@ def laFel(rez, L=None):
 		st.get("tara") == rez["tara"] and st.get("oras") == rez["oras"]
 
 
-def aplica(rez, actualizeaza_sec=True, L=None, confirmat=False):
-	"""Locul gasit devine locul antenei; pe motor, numai dupa confirmare. Pe firul enigma2.
-	-> (True, "") (scris sau deja acelasi) sau (False, motivul pentru om: antena se roteste, o inregistrare...)"""
+def aplica(rez, actualizeaza_sec=True, L=None, confirmat=True):
+	"""Locul gasit devine locul antenei, si pe motor (ANT0712A: fara intrebare; `confirmat` nu mai schimba nimic). Pe
+	firul enigma2. -> (True, "") (scris sau deja acelasi) sau (False, motivul pentru om: antena se roteste, o
+	inregistrare...)"""
 	L = L or _locul()
-	if getattr(L, "areMotor", lambda: False)() and not confirmat:
-		return False, intrebareMotor(rez)
 	if laFel(rez, L):
 		jurnal("locul dupa internet ramane %s" % textLoc(rez))
 		return True, ""
@@ -632,6 +637,7 @@ def aplica(rez, actualizeaza_sec=True, L=None, confirmat=False):
 
 
 def intrebareMotor(rez):
+	"""textul vechi al intrebarii de pe motor (pana la ANT0712A); nimic nu il mai pune"""
 	return _t(INTREBARE_MOTOR) % {"loc": textLoc(rez), "coordonate": textCoordonate(rez)}
 
 
@@ -644,8 +650,8 @@ def _alegerea(L=None):
 
 
 class Cautare(object):
-	"""Cautarea comuna TV/web. Cu scrie=True, rezultatul ajunge pe firul principal:
-	pe motor propune coordonatele, fara motor le aplica. Confirmarea este legata de semn si de alegerea initiala."""
+	"""Cautarea comuna TV/web. Cu scrie=True, rezultatul ajunge pe firul principal si se aplica, cu sau fara motor
+	(ANT0712A), numai cat locul e tot cel dupa internet sau omul l-a cerut acum (la_cerere)."""
 
 	def __init__(self, cauta_=None, retea_=None, fir=None, ceas=None, pe_fir=None, aplica_=None):
 		self._cauta = cauta_ or cauta
@@ -677,7 +683,7 @@ class Cautare(object):
 
 	def porneste(self, scrie=False, actualizeaza_sec=True, la_cerere=False):
 		"""True: o cautare a pornit (sau era deja in curs). False: receptorul nu are ruta spre internet, deci nu pleaca
-		nicio cerere; stare() spune de ce. Cu `scrie`, locul se aplica automat numai fara motor."""
+		nicio cerere; stare() spune de ce. Cu `scrie`, locul gasit se aplica (si pe motor, ANT0712A)."""
 		with self._zavor:
 			if self._confirmare and self._alegere == _alegerea() and self._cand is not None and \
 					0 <= self._ceas() - self._cand <= VALABIL_S:
@@ -744,11 +750,6 @@ class Cautare(object):
 				if generatie == self._generatie:
 					self._pune(GASIT, rezultat=rez, scris=None)
 			return
-		if _locul().areMotor():
-			with self._zavor:
-				if generatie == self._generatie:
-					self._pune(GASIT, rezultat=rez, confirmare=True)
-			return
 		try:
 			ok, text = self._aplica(rez, actualizeaza_sec=actualizeaza_sec)
 		except Exception as e:
@@ -762,7 +763,8 @@ class Cautare(object):
 			self._pune(GASIT, rezultat=rez, scris=bool(ok), mesaj_scris=text or "")
 
 	def propune(self, rez):
-		"""Rezultatul comun de la pornire, fara scriere sau cerere noua de retea."""
+		"""Rezultatul comun de la pornire, fara scriere sau cerere noua de retea. Pana la ANT0712A il cerea pornirea pe
+		motor (propunerea cu intrebare); acum nimic nu il mai cheama."""
 		with self._zavor:
 			if self._stare == LUCREAZA or (self._confirmare and self._alegere == _alegerea()):
 				return
@@ -794,8 +796,10 @@ class Cautare(object):
 			confirmare = self._confirmare and self._alegere == _alegerea() and \
 				self._cand is not None and 0 <= self._ceas() - self._cand <= VALABIL_S
 		d = {"stare": st, "mesaj": mesaj, "semn": s, "gasit": None, "scris": scris, "mesaj_scris": mesaj_scris}
+		# ANT0712A: nicio intrebare (cheile raman, goale, pentru ecranele si paginile vechi); o propunere veche
+		# (propune) se mai poate folosi cu foloseste(semn)
 		d["confirmare"] = bool(confirmare)
-		d["intrebare"] = intrebareMotor(rez) if confirmare else ""
+		d["intrebare"] = ""
 		if st == GASIT and rez is not None:
 			# tara_lista si oras_lista: unde se deschide lista (orasul gasit poate lipsi din tabel)
 			d["gasit"] = {"oras": rez["oras"], "tara": rez["tara"], "tara_nume": numeTara(rez),
@@ -821,9 +825,7 @@ class Cautare(object):
 			return True, ""
 		ok, text = aplica(rez, actualizeaza_sec=actualizeaza_sec, confirmat=True)
 		if ok:
-			# Pe motor, numai coordonatele confirmate intra in configuratie.
-			if not _locul().areMotor():
-				_locul().alegeInternet()
+			_locul().alegeInternet()
 			with self._zavor:
 				self._confirmare = False
 				self._scris, self._mesajScris = True, ""
@@ -894,9 +896,7 @@ def _scrieLaPornire(rez, ramase, L=None, mai_tarziu=None, alegere=None):
 	if not L.automat() or (alegere is not None and alegere != _alegerea(L)):
 		jurnal("locul l-a ales omul intre timp: ramane")
 		return False
-	if getattr(L, "areMotor", lambda: False)():
-		CAUTARE.propune(rez)
-		return False
+	# ANT0712A: si pe motor locul se scrie (pana atunci era numai o propunere cu intrebare)
 	ok, text = aplica(rez, L=L)
 	if ok:
 		return True

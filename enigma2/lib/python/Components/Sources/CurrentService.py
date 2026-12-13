@@ -29,6 +29,10 @@ class CurrentService(PerServiceBase, Source):
 		ev_pmt = getattr(iPlayableService, "evNewProgramInfo", None)
 		if ev_pmt is not None and ev_pmt >= 0:
 			evenimente[ev_pmt] = self.serviceEvent
+		# Gama poate fi aflata dupa marimea video; bara trebuie sa reciteasca atunci sGamma.
+		ev_gamma = getattr(iPlayableService, "evVideoGammaChanged", None)
+		if ev_gamma is not None and ev_gamma >= 0:
+			evenimente[ev_gamma] = self.serviceEvent
 		PerServiceBase.__init__(self, navcore, evenimente, with_event=True)
 		self.navcore = navcore
 

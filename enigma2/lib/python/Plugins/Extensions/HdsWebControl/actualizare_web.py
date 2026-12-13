@@ -99,6 +99,12 @@ def pachete(U, H, discuri, candidati=None):
 			"nume": U.numeImagineStraina(c) if c.get("fel") == "straina" else (U.titluPachet(c) if getattr(
 				U, "esteCopieCompleta", lambda x: False)(c) else U._numePachet(c)),
 			"fel": c.get("fel") or "",
+			"categorie": U.categoriePachet(c),
+			"marime_arhiva": c.get("marime_arhiva") if c.get("tip") == "zip" else None,
+			"arhiva": U.marimeArhiva(c),
+			"rezumat": U.rezumatPachet(c),
+			"fisier": U._numePachet(c),
+			"detaliu": U.detaliuSelectie(c),
 			"stare": U.textFel(c["fel"]) if c.get("fel") else "",
 			"versiune": c.get("versiune") or "",
 			"mediu": "  ·  ".join(x for x in (c["disc"].description or c["disc"].mountpoint, c.get("usb")) if x),
@@ -515,7 +521,7 @@ PAGINA = u"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__T_TITLU__</title>
 <style>__STIL_COMUN__
-  main{max-width:860px;margin:0 auto;}
+  main{max-width:1100px;margin:0 auto;}
   h1{font-size:1.3rem;margin:0 0 12px;}
   .card{background:var(--panou);border:1px solid var(--bordura);border-radius:10px;padding:14px 16px;margin:0 0 10px;}
   .card.bun{border-color:var(--verde);}
@@ -523,7 +529,7 @@ PAGINA = u"""<!DOCTYPE html>
   .card.bun{border-color:#3b82f6;}
   .card.noua{border-color:#4fd18b;}
   .card.rau{border-color:#ff6b5e;}
-  .cap{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 6px;}
+  .cap{display:flex;align-items:center;gap:10px;margin:0 0 6px;}
   .semn{width:16px;height:16px;flex:none;background:#ff6b5e;}
   .card.bun .semn,.card.bun .eticheta{background:#3b82f6;}
   .card.straina{border-color:#f5b83d;}
@@ -533,7 +539,9 @@ PAGINA = u"""<!DOCTYPE html>
   .verdict{margin:0 0 4px;font-size:.9rem;}
   .card.bun .verdict{color:#a8e6b4;}
   .card.rau .verdict{color:#ffb4a8;}
-  .nume{margin:0;font-weight:bold;flex:1 1 200px;overflow-wrap:anywhere;}
+  .nume{margin:0;font-weight:bold;flex:1;min-width:0;overflow-wrap:anywhere;unicode-bidi:plaintext;}
+  .rezumat{margin:4px 0;font-weight:bold;overflow-wrap:anywhere;unicode-bidi:plaintext;}
+  .fisier{margin:4px 0 0;overflow-wrap:anywhere;unicode-bidi:plaintext;}
   .detalii{color:var(--text-slab);font-size:.86rem;margin:4px 0 0;overflow-wrap:anywhere;}
   .motiv{color:var(--text-slab);font-size:.86rem;line-height:1.45;margin:8px 0 0;white-space:pre-line;overflow-wrap:anywhere;}
   .nota{color:var(--text-slab);font-size:.85rem;margin:6px 0 10px;line-height:1.45;}
@@ -655,8 +663,9 @@ function arata(d){
     var cap = element("div", "cap");
     cap.appendChild(element("span", "semn"));
     cap.appendChild(element("p", "nume", x.nume));
-    if(x.stare){ cap.appendChild(element("span", "eticheta", x.stare)); }
     c.appendChild(cap);
+    c.appendChild(element("p", "rezumat", x.rezumat));
+    if(x.fisier && x.fisier !== x.nume){ c.appendChild(element("p", "fisier", x.fisier)); }
     c.appendChild(element("p", "verdict", x.verdict.charAt(0).toUpperCase() + x.verdict.slice(1)));
     c.appendChild(element("p", "detalii", [x.versiune && x.nume.indexOf(x.versiune) === -1 ? x.versiune : "", x.mediu].filter(Boolean).join("  ·  ")));
     if(x.text){ c.appendChild(element("p", "motiv", x.text)); }

@@ -134,5 +134,8 @@
   "/var/lib/hdsatelit/extensii": "registrul executabilelor aduse de extensii si copia de dinaintea stergerii (HdsExtensiiLucru): starea pachetelor pe aceasta imagine, nu o alegere",
   "/home/root/hds-asistenta-copii": "copiile fisierelor facute de asistenta inaintea unei scrieri (HdsAsistentaBroker), pentru punerea la loc; nu sunt setari",
   "/var/lib/hds-componente-tema": "copia temporara a componentelor folosite de teme, facuta la schimbarea pachetelor (HdsComponenteTema) si golita dupa; se reface la fiecare actualizare, nu se transfera pe alta instalare",
-  "/var/lib/hds-componente-tema/": "copia temporara a componentelor folosite de teme, facuta la schimbarea pachetelor (HdsComponenteTema) si golita dupa; se reface la fiecare actualizare, nu se transfera pe alta instalare"
+  "/var/lib/hds-componente-tema/": "copia temporara a componentelor folosite de teme, facuta la schimbarea pachetelor (HdsComponenteTema) si golita dupa; se reface la fiecare actualizare, nu se transfera pe alta instalare",
+  "/var/lib/hdsatelit/satbase/": "lista publica SatBase adusa de pe site (HdsSatbaseContributii) si istoricul unirii ei cu lista imaginii (HdsSatelitiImagine): se aduc din nou singure, nu sunt alegeri",
+  "/var/lib/hdsatelit/manifeste-opkg": "stare interna a instalarii rapide a pluginurilor (INS1112A): manifestele opkg se refac singure din feed, nu sunt setari ale omului",
+  "/var/lib/hdsatelit/registru-incomplet": "stare interna a instalarii rapide (INS1112A): registrul instalarilor intrerupte, refacut la urmatoarea instalare; nu e setare a omului"
 }

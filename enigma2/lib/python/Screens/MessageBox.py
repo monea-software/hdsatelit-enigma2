@@ -131,7 +131,7 @@ class MessageBox(Screen):
 	def __init__(self, session, text, type = TYPE_YESNO, timeout = -1, close_on_any_key = False, default = True, enable_input = True, msgBoxID = None,
 			picon = None, simple = False, list = None, timeout_default = None, title = None, *, randuri = None, titlu = None, fel = None, puncte = None,
 			wizard = False, skin_name = None, windowTitle = None, showYESNO = False, typeIcon = None, timeoutDefault = None, skinName = None,
-			closeOnAnyKey = None, enableInput = None, hdsMeniu = False):
+			closeOnAnyKey = None, enableInput = None, hdsMeniu = False, actiuneGalbena = None, textGalben = None):
 		# ordinea altor imagini: lista pe locul al cincilea
 		if isinstance(close_on_any_key, (type_list, tuple)):
 			list, close_on_any_key = close_on_any_key, False
@@ -171,6 +171,12 @@ class MessageBox(Screen):
 			self[nume] = Label("")
 		self["tastaOk"] = Label("OK")
 		self["indiciu"] = Label("")
+		self.actiuneGalbena = actiuneGalbena if callable(actiuneGalbena) and enable_input else None
+		self["tastaGalbena"] = Label("")
+		self["indiciuGalben"] = Label(textGalben or "")
+		if self.actiuneGalbena is None:
+			self["tastaGalbena"].hide()
+			self["indiciuGalben"].hide()
 		for i in range(PUNCTE_MAXIME):
 			self["semn%d" % i] = Label("")
 			self["punct%d" % i] = Label("")
@@ -263,6 +269,8 @@ class MessageBox(Screen):
 		self.onLayoutFinish.append(self._marimeDupaText)
 
 		if enable_input:
+			if self.actiuneGalbena is not None:
+				self["galbenActions"] = _HartaPagini(["ColorActions"], {"yellow": self.galben}, -2)
 			self["actions"] = ActionMap(["MsgBoxActions", "DirectionActions"],
 				{
 					"cancel": self.cancel,
@@ -285,6 +293,12 @@ class MessageBox(Screen):
 
 	def _nimic(self):
 		pass
+
+	def galben(self):
+		"""Numai apelantul care cere o actiune galbena o poate folosi."""
+		if self.actiuneGalbena is not None:
+			self.actiuneGalbena()
+			self.close(True)
 
 	def _puneSemnOea(self):
 		"""poza „icon” a temelor straine: indexul = felul ferestrei (0 intrebare ... 4 mesaj); fara fel, ascunsa"""
@@ -518,12 +532,20 @@ class MessageBox(Screen):
 			else:
 				tasta.move(ePoint(tasta.position().x(), y))
 				self["indiciu"].setText(_("Închide"))
+				galben, textGalben = self["tastaGalbena"].instance, self["indiciuGalben"].instance
+				if self.actiuneGalbena is not None and galben is not None and textGalben is not None:
+					indiciu.resize(eSize(max(1, galben.position().x() - px(16) - indiciu.position().x()), indiciu.size().height()))
+					galben.move(ePoint(galben.position().x(), y + (inaltimeTasta - galben.size().height()) // 2))
+					laMijloc(textGalben, y + inaltimeTasta // 2)
 			laMijloc(indiciu, y + inaltimeTasta // 2)
 			y += inaltimeTasta + px(14)
 		else:
 			for nume in ("tastaOk", "indiciu", "linieJos"):
 				self[nume].hide()
 			y += px(16)
+		if not cuBanda or cuLista:
+			self["tastaGalbena"].hide()
+			self["indiciuGalben"].hide()
 
 		if self["felBara"].instance is not None:
 			self["felBara"].instance.resize(eSize(self["felBara"].instance.size().width(), y))

@@ -50601,7 +50601,6 @@ msgstr "Numatytieji"
 #~ msgid "Discard changes and close screen"
 #~ msgstr "Atšaukti pakeitimus ir uždaryti ekraną"
 
-
 #
 #~ msgid ""
 #~ "Disconnected from\n"
@@ -82292,7 +82291,6 @@ msgstr ""
 "Įkrovos programos pakete nėra šiam modeliui patikrinto manifesto. Atnaujink "
 "modelio paketą."
 
-
 msgid ""
 "<a href=\"/settings-from-backup\">Setările importate</a>: starea lor și "
 "repornirea interfeței."
@@ -91839,3 +91837,415 @@ msgstr "Puikiai tinka paprastiems puslapiams, naujienoms, forumams ir mūsų sve
 #: lib/python/Components/HdsIPAudio.py:42
 msgid "Pachet proprietar, descărcat direct de la autor."
 msgstr "Nuosavybinis paketas, atsisiųstas tiesiai iš autoriaus."
+#: lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:2130
+msgid ". Cheie introdusă local, nesalvată (Salvează)"
+msgstr ". Vietoje įvestas raktas, neišsaugotas (Išsaugoti)"
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1658
+msgid "Ai schimbări noi nesalvate. VERDE le salvează; EXIT renunță la ele."
+msgstr "Turite naujų neišsaugotų pakeitimų. ŽALIAS juos išsaugo; EXIT juos atmeta."
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1655 lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:746
+msgid "Cheia și setările sunt salvate pe receptor."
+msgstr "Raktas ir nustatymai išsaugoti imtuve."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:2051
+msgid "Cheie introdusă local, nesalvată (Salvează)"
+msgstr "Vietoje įvestas raktas, neišsaugotas (Išsaugoti)"
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1222
+msgid "Cheie introdusă local, încă nesalvată. VERDE salvează pe receptor; EXIT renunță."
+msgstr "Vietoje įvestas raktas, dar neišsaugotas. ŽALIAS išsaugo imtuve; EXIT atmeta."
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1640
+msgid "Se verifică salvarea pe receptor..."
+msgstr "Tikrinamas išsaugojimas imtuve..."
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1655 lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:2119
+msgid "Setările sunt salvate pe receptor."
+msgstr "Nustatymai išsaugoti imtuve."
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:783
+msgid "introdusă local, nesalvată (VERDE salvează)"
+msgstr "įvestas vietoje, neišsaugotas (ŽALIAS išsaugo)"
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Semnalul se măsoară acum pe %s. Antena nu s-a mișcat."
+msgstr "Signalas dabar matuojamas ant %s. Antena nepasijudėjo."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Poziția se leagă de satelit numai cu tunerul în modul avansat (Setări tuner). Poziția din motor se poate memora oricum, din „Memorează aici poziția”."
+msgstr "Padėtis susiejama su palydovu tik su tiuneriu pažangaus režime (Tiunerio nustatymai). Variklio padėtį galima įsiminti bet kada, iš „Įsimink poziciją čia”."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "În Setări tuner, %s nu e pe un LNB cu motor (DiSEqC 1.2)."
+msgstr "Tiunerio nustatymuose, %s nėra LNB su varikliu (DiSEqC 1.2)."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Alege întâi satelitul pe care îl cauți („Măsoară semnalul pe” sau „Mergi la satelit”), apoi mută antena cu pașii până apare semnalul."
+msgstr "Pasirink pirmiausia palydovą, kurį ieški („Išmatuok signalą ant” arba „Sukti į palydovą“), tada perkėlk anteną žingsniais, kol atsiranda signalas."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Poziția %(n)d din memoria motorului se înlocuiește cu poziția de acum, iar %(sat)s merge de acum la poziția %(n)d (fără USALS). Continui?"
+msgstr "Variklio atminties padėtis %(n)d bus pakeista dabartine, ir %(sat)s nuo šiol nukreips į padėtį %(n)d (be USALS). Tesiam?"
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Poziția %(n)d e memorată în motor, iar %(sat)s merge de acum la ea."
+msgstr "Padėtis %(n)d įsiminta variklyje, ir %(sat)s nuo šiol nukreips į ją."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Poziția %d a fost memorată în motor, dar Setări tuner nu s-au putut schimba."
+msgstr "Padėtis %d įsiminta variklyje, bet Tiunerio nustatymai nepavyko pakeisti."
+
+#: lib/python/Screens/HdsDishMotor.py
+msgid "Măsoară semnalul pe (antena nu se mișcă)"
+msgstr "Išmatuok signalą ant (antena nejudasi)"
+
+#: lib/python/Screens/HdsDishMotor.py
+msgid "Păstrează aici poziția pentru %s..."
+msgstr "Įsimink poziciją čia %s..."
+
+#: lib/python/Screens/HdsDishMotor.py
+msgid "0: poziția 0 a motorului   2: măsoară semnalul pe alt satelit (antena nu se mișcă)"
+msgstr "0: variklio padėtis 0   2: išmatuok signalą ant kito palydovo (antena nejudasi)"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Măsoară semnalul pe"
+msgstr "Išmatuok signalą ant"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Antena nu se mișcă. După poziția 0 sau după pași vezi aici dacă antena a ajuns pe satelitul căutat."
+msgstr "Antena nejudasi. Po padėties 0 arba po žingsnių čia matai, ar antena pasiekė ieškomą palydovą."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Măsoară semnalul pe acest satelit"
+msgstr "Išmatuok signalą ant šio palydovo"
+
+#: lib/python/Screens/PositionerSetup.py
+msgid "Locul tău e locul antenei, același pentru motorul USALS: OK pe primul rând îl schimbă (țara și orașul sau coordonatele). Satelitul se alege cu Galben/Albastru, iar azimutul, elevația și skew-ul se calculează pe loc. Ecranul e doar calculator: antena se mișcă din Rotirea antenei, cu OK pe al doilea rând."
+msgstr "Tavo vieta yra antenos vieta, ta pati ir USALS varikliui: OK ant pirmos eilutės ją pakeičia (šalis ir miestas arba koordinatės). Palydovas renkamas su Geltona/Mėlyna, o azimutas, elevaция ir skew skaičiuojami tiesiog. Ekranas yra tik skaičiuoklė: antena juda iš Antenos sukimas, su OK ant antros eilutės."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "În Setări tuner, motorul e pus pe „Toți sateliții” (USALS). Ca poziția să fie a lui %s, pune satelitul pe un LNB al lui, cu DiSEqC 1.2; poziția din motor se poate memora oricum, din „Memorează aici poziția”."
+msgstr "Tiunerio nustatymuose variklis nustatytas „visi palydovai“ (USALS). Kad %s pozicija būtų teisinga, nustatyk palydovą į jo LNB su DiSEqC 1.2; variklio padėtį gali įsiminti taip pat, pasirinkus „įsimink poziciją čia”."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit din cauza unei erori în receptor."
+msgstr "Automatinis tikslus derinimas sustojo dėl klaidos imtuve."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin, spre vest %(n)d/%(max)d: %(v)s (cel mai bun %(b)s). OK oprește."
+msgstr "Tikslus derinimas, į vakarus %(n)d/%(max)d: %(v)s (geriausias %(b)s). OK sustabdo."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin, spre est %(n)d/%(max)d: %(v)s (cel mai bun %(b)s). OK oprește."
+msgstr "Tikslus derinimas, į rytus %(n)d/%(max)d: %(v)s (geriausias %(b)s). OK sustabdo."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin pe %s: măsor semnalul, apoi caut cu pași mici spre vest și spre est (1-5 minute). OK oprește."
+msgstr "Tikslus derinimas %s: matuojamas signalas, tada ieškoma mažais žingsneliais į vakarus ir rytus (1-5 min.). OK sustabdo."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Pe %s nu e semnal stabil. Adu întâi antena pe satelit (Mergi la satelit sau pași), apoi pornește din nou reglajul fin."
+msgstr "%s nėra stabilaus signalo. Pirmiausia nukreipk anteną į palydovą (Sukti į palydovą arba žingsniais), tada vėl paleisk tikslų derinimą."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Tunerul nu dă calitatea semnalului, deci reglajul fin automat nu are după ce se ghida."
+msgstr "Tiuneris nerodo signalo kokybės, todėl automatinis tikslus derinimas neturi kuo vadovautis."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Semnalul nu s-a mai putut citi; am dus antena înapoi la pornire și am oprit reglajul fin."
+msgstr "Nepavyko nuskaityti signalo; grąžinau anteną į pradinę padėtį ir sustabdžiau tikslų derinimą."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Semnalul s-a pierdut în timpul căutării; am dus antena înapoi la pornire."
+msgstr "Paieškos metu dingo signalas; grąžinau anteną į pradinę padėtį."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: duc antena pe locul cel mai bun."
+msgstr "Tikslus derinimas: suku anteną į geriausią vietą."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: duc antena înapoi la pornire."
+msgstr "Tikslus derinimas: grąžinu anteną į pradinę padėtį."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: nu am găsit un loc mai bun; antena e din nou la pornire (%s)."
+msgstr "Tikslus derinimas: geresnės vietos nerasta; antena vėl pradinėje padėtyje (%s)."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: antena s-a întors la pornire, dar semnalul e mai slab (%(acum)s, înainte %(inainte)s). Folosește Mergi la satelit."
+msgstr "Tikslus derinimas: antena grįžo į pradinę padėtį, bet signalas silpnesnis (%(acum)s, prieš tai %(inainte)s). Naudok „Sukti į palydovą“."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin gata: antena era deja pe locul cel mai bun (%s)."
+msgstr "Tikslus derinimas baigtas: antena jau buvo geriausioje vietoje (%s)."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin gata: de la %(inainte)s la %(acum)s."
+msgstr "Tikslus derinimas baigtas: nuo %(inainte)s iki %(acum)s."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Rămâne așa până schimbi satelitul."
+msgstr "Taip liks tol, kol pakeisi palydovą."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "La ieșire receptorul trimite din nou comanda motorului; ca să rămână, memorează poziția (Galben)."
+msgstr "Išeinant imtuvas vėl siunčia komandą varikliui; kad nustatymai išliktų, įsimink poziciją (Geltonas)."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Ca să rămână și după: Galben, Memorează aici poziția, numărul %d."
+msgstr "Kad išliktų ir vėliau: Geltonas, Įsimink poziciją čia, numeris %d."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Ca să rămână și după: Galben, Păstrează aici poziția."
+msgstr "Kad išliktų ir vėliau: Geltonas, Įsimink poziciją čia."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit."
+msgstr "Automatinis tikslus derinimas sustojo."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Tunerul nu a putut fi pregătit după un pas, deci reglajul fin s-a oprit."
+msgstr "Po žingsnio nepavyko paruošti tiunerio, todėl tikslus derinimas sustojo."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit; antena e la pornire."
+msgstr "Automatinis tikslus derinimas sustojo; antena yra pradinėje padėtyje."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit; antena e mutată spre est față de pornire (pași: %d)."
+msgstr "Automatinis tikslus derinimas sustojo; antena pasukta į rytus nuo pradinės padėties (žingsniai: %d)."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit; antena e mutată spre vest față de pornire (pași: %d)."
+msgstr "Automatinis tikslus derinimas sustojo; antena pasukta į vakarus nuo pradinės padėties (žingsniai: %d)."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Reglaj fin automat"
+msgstr "Automatinis tikslus derinimas"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Receptorul caută singur, cu pași mici spre vest și spre est, locul cu semnalul cel mai bun pe satelitul măsurat și oprește antena acolo. Durează 1-5 minute; orice comandă îl oprește."
+msgstr "Imtuvas pats ieško geriausio signalo vietos matuojamame palydove, mažais žingsneliais sukdamas į vakarus ir rytus, ir ten sustabdo anteną. Tai trunka 1-5 min.; bet kokia komanda jį sustabdo."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Oprește reglajul fin"
+msgstr "Sustabdyti tikslų derinimą"
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin gata: tunerul arată %s în toată zona cu semnal, deci am dus antena în mijlocul ei."
+msgstr "Tikslus derinimas baigtas: tiuneris rodo %s visoje signalo zonoje, todėl nukreipiau anteną į jos vidurį."
+
+#: lib/python/Screens/HdsDishMotor.py
+msgid "0: poziția 0 a motorului   2: semnalul pe alt satelit   5: reglaj fin automat"
+msgstr "0: variklio padėtis 0   2: kito palydovo signalas   5: aut. tikslus derinimas"
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: tunerul arată %s în toată zona căutată, deci nu se vede unde e mijlocul ei; antena e din nou la pornire."
+msgstr "Finas nustatymas: tiuneras rodo %s visame paieškos rentyje, taip kad nematoma, kur yra jo centras; antena vėl pradinėje padėtyje."
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Adresa de conectare YouTube nu este validă."
+msgstr "\"YouTube\" prisijungimo adresas neteisingas."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Cauți aici și pornești filmul pe receptor. Poți conecta contul Google cu un cod."
+msgstr "Čia ieškai ir paleidi filmą imtuve. Gali prijungti „Google“ paskyrą naudodamas kodą."
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Clientul Google configurat oferă abonamente și playlisturi. Pentru istoricul contului și Vizionez mai târziu folosește conectarea TV."
+msgstr "\"Google\" klientas suteikia prenumeratas ir grojaraščius. Paskyros istorijai ir žiūrėjimui vėliau naudok televizoriaus prisijungimą."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Cod QR pentru conectarea Google"
+msgstr "QR kodas \"Google\" prisijungimui"
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Conectarea TV folosește serviciul YouTube. Dacă acesta se schimbă, cere un cod nou."
+msgstr "Televizoriaus prisijungimui naudojama \"YouTube\" paslauga. Jei ji pasikeis, prašyk naujo kodo."
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Conectarea YouTube nu răspunde acum. Încearcă din nou."
+msgstr "\"YouTube\" prisijungimas dabar neatsako. Bandyk dar kartą."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Deconectează contul nativ"
+msgstr "Atsijungti nuo vietinės paskyros"
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Lista contului YouTube nu a putut fi citită. Încearcă din nou sau reconectează contul."
+msgstr "\"YouTube\" paskyros sąrašo nepavyko perskaityti. Bandyk dar kartą arba iš naujo prijunk paskyrą."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py lib/python/Screens/HdsYouTube.py
+msgid "Vizionez mai târziu"
+msgstr "Žiūrėti vėliau"
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "YouTube a refuzat conectarea. Cere un cod nou."
+msgstr "\"YouTube\" atmetė prisijungimą. Prašyk naujo kodo."
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "YouTube a schimbat conectarea cu cod. Încearcă din nou mai târziu."
+msgstr "\"YouTube\" pakeitė prisijungimą kodu. Bandyk dar kartą vėliau."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "YouTube pe ecranul HD Satelit: recomandate, căutare, în direct și cont Google cu un cod."
+msgstr "„YouTube“ HD Satelit ekrane: rekomendacijos, paieška, tiesioginės transliacijos ir „Google“ paskyra su kodu."
+
+#: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py lib/python/Plugins/Extensions/HdsWebControl/betatester_web.py
+msgid "Contul meu"
+msgstr "Mano paskyra"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Conectează contul Google"
+msgstr "Prijungti „Google“ paskyrą"
+
+#: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Playlisturile mele"
+msgstr "Mano grojaraščiai"
+
+#: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Pe telefon deschide google.com/device și scrie codul afișat."
+msgstr "Telefoni atverk google.com/device ir įrašyk rodomą kodą."
+
+#: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Alege contul Google și confirmă. Abonamentele apar automat pe receptor."
+msgstr "Pasirink „Google“ paskyrą ir patvirtink. Prenumeratos imtuve atsiras automatiškai."
+#: lib/python/Components/HdsBetaTester.py
+msgid "Receptoarele, mesajele și asistențele tale din contul de pe site."
+msgstr "Tavo imtuvai, žinutės ir pagalbos sesijos iš paskyros svetainėje."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Receptorul nu e legat de un cont de pe hdsatelit.com. Intră în contul tău pe site, deschide pagina Beta tester și apasă „E al meu” la receptorul tău, sau scrie acolo identificatorul de pe ecranul Beta tester."
+msgstr "Imtuvas nesusietas su hdsatelit.com paskyra. Prisijunk prie svetainės, atverk Beta tester puslapį ir prie savo imtuvo paspausk „Mano“, arba įvesk ten Beta tester ekrane matomą ID."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Serverul nu are încă această pagină. Mai încearcă peste câteva zile."
+msgstr "Serveryje šio puslapio dar nėra. Pabandyk vėl po kelių dienų."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Nu ai trimis încă niciun mesaj echipei de pe receptor (Beta tester > Trimite un mesaj)."
+msgstr "Dar neišsiuntei žinučių komandai iš imtuvo (Beta tester > Siųsti žinutę)."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Nu ai cerut încă asistență (Meniu > Setări > Asistență la distanță)."
+msgstr "Dar neprašei pagalbos (Meniu > Nustatymai > Nuotolinė pagalba)."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Problemă"
+msgstr "Problema"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "încheiată"
+msgstr "baigta"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "neînceput"
+msgstr "nepradėta"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Contul „%s” de pe hdsatelit.com"
+msgstr "Paskyra „%s“ hdsatelit.com"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Contul tău de pe hdsatelit.com"
+msgstr "Tavo paskyra hdsatelit.com"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Contul nu are încă niciun receptor."
+msgstr "Paskyroje dar nėra imtuvų."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "acesta"
+msgstr "šis"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Imaginea %s"
+msgstr "Įvaizdis %s"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "văzut ultima dată: %s"
+msgstr "paskutinį kartą matytas: %s"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Identificatorul începe cu %s"
+msgstr "Identifikatorius prasideda nuo %s"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "ieșit din program"
+msgstr "pasitraukęs iš programos"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Intră în contul tău de îndată ce receptorul își face profilul."
+msgstr "Prisijunk prie paskyros, kai tik imtuvas sukurs profilį."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Răspunsul echipei"
+msgstr "Komandos atsakymas"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Durată: %s"
+msgstr "Trukmė: %s"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Verificări și acțiuni făcute de echipă pe receptorul tău: %d"
+msgstr "Komandos atlikti patikrinimai ir veiksmai tavo imtuve: %d"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Ce ți-am scris pe ecran"
+msgstr "Ką parašėme tau ekrane"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Ai răspuns: %s"
+msgstr "Atsakei: %s"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Receptoarele mele"
+msgstr "Mano imtuvai"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Mesajele mele și răspunsurile echipei"
+msgstr "Mano žinutės ir komandos atsakymai"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Cererile mele de asistență la distanță"
+msgstr "Mano nuotolinės pagalbos užklausos"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/betatester_web.py
+msgid "Reîncarcă contul"
+msgstr "Atnaujinti paskyrą"
+
+#: lib/python/Screens/HdsBetaTester.py
+msgid "OK deschide, Roșu înapoi. Cele mai noi sunt sus."
+msgstr "OK atidaro, Raudonas atgal. Naujausi viršuje."
+
+#: lib/python/Screens/HdsBetaTester.py
+msgid "Se cer datele contului de la server."
+msgstr "Iš serverio užklausiami paskyros duomenys."
+
+#: lib/python/Screens/HdsBetaTester.py
+#, python-format
+msgid "Receptoarele mele (%d)"
+msgstr "Mano imtuvai (%d)"
+
+#: lib/python/Screens/HdsBetaTester.py
+#, python-format
+msgid "Mesajele mele și răspunsurile echipei (%d)"
+msgstr "Mano žinutės ir komandos atsakymai (%d)"
+
+#: lib/python/Screens/HdsBetaTester.py
+#, python-format
+msgid "Cererile mele de asistență la distanță (%d)"
+msgstr "Mano nuotolinės pagalbos užklausos (%d)"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Receptorul nu e legat de un cont. Intră în contul tău pe hdsatelit.com, la Beta tester, și apasă „E al meu” lângă acest receptor."
+msgstr "Imtuvas nesusietas su paskyra. Prisijunk prie savo paskyros hdsatelit.com, skiltyje \"Beta tester\", ir šalia šio imtuvo paspausk \"Tai mano\"."

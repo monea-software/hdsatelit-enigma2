@@ -104,20 +104,105 @@ def pregateste(servicii, selectate, dosar='/etc/epgimport', stare='/etc/enigma2/
 	return noi
 
 
-def completeaza(G):
-	"""Pe firul interfetei, dupa instalarea importatorului; fara descarcari sau acordare de tuner."""
+def _completari(G, servicii):
 	if not G.instalat():
-		return False
+		return None
 	selectate = G.citesteAlegerea()
 	if not selectate:
+		return None
+	noi = pregateste(servicii or [], selectate)
+	return (selectate, noi) if noi else None
+
+
+def _aplica(G, completari):
+	# Validarea si salvarea raman in acelasi apel UI: un alt dialog nu poate
+	# schimba selectia intre comparatie si scrierea alegerii.
+	if completari is None:
+		return None
+	selectate, noi = completari
+	if G.citesteAlegerea() != selectate:
+		return None
+	alese = list(dict.fromkeys(selectate + noi))
+	G.scrieAlegerea(alese)
+	return alese
+
+
+def completeaza(G, servicii=None):
+	"""Contract sincron pentru apelanti directi; pornirea foloseste completeazaInFundal."""
+	servicii = _servicii() if servicii is None else servicii
+	completari = _completari(G, servicii)
+	alese = _aplica(G, completari)
+	if alese is None:
 		return False
+	pregateste(servicii or [], alese)
+	print('[HdsGhidInternet] surse completate pentru canalele locale: %d' % len(completari[1]))
+	return True
+
+
+def _servicii():
 	from enigma import eServiceCenter, eServiceReference
 	lista = eServiceCenter.getInstance().list(eServiceReference('1:7:1:0:0:0:0:0:0:0:ORDER BY name'))
-	servicii = lista.getContent('SN', True) if lista is not None else []
-	noi = pregateste(servicii or [], selectate)
-	if not noi:
+	return lista.getContent('SN', True) if lista is not None else []
+
+
+_inCurs = False
+_asteptatori = []
+
+
+def completeazaInFundal(G, gata):
+	"""Un singur lucrator; continuarea importului se intoarce pe firul principal."""
+	global _inCurs
+	if _inCurs:
+		_asteptatori.append(gata)
 		return False
-	G.scrieAlegerea(list(dict.fromkeys(selectate + noi)))
-	pregateste(servicii or [], selectate + noi)
-	print('[HdsGhidInternet] surse completate pentru canalele locale: %d' % len(noi))
+	from twisted.internet import reactor
+	servicii = _servicii()
+	_inCurs = True
+	_asteptatori.append(gata)
+
+	def termina(rezultat):
+		global _inCurs
+		_inCurs = False
+		asteptatori = list(_asteptatori)
+		_asteptatori[:] = []
+		for functie in asteptatori:
+			try:
+				functie(rezultat)
+			except Exception as e:
+				print('[HdsGhidInternet] continuarea importului: %s' % type(e).__name__)
+
+	def confirma(alese):
+		try:
+			pregateste(servicii or [], alese)
+		except Exception as e:
+			print('[HdsGhidInternet] confirmarea surselor: %s' % type(e).__name__)
+		finally:
+			reactor.callFromThread(termina, True)
+
+	def publica(completari):
+		try:
+			alese = _aplica(G, completari)
+			if alese is None:
+				termina(False)
+				return
+			reactor.callInThread(confirma, alese)
+		except Exception as e:
+			print('[HdsGhidInternet] alegerea surselor: %s' % type(e).__name__)
+			termina(False)
+
+	def lucru():
+		rezultat = None
+		try:
+			rezultat = _completari(G, servicii)
+		except Exception as e:
+			print('[HdsGhidInternet] completarea surselor: %s' % type(e).__name__)
+		finally:
+			reactor.callFromThread(publica, rezultat)
+
+	try:
+		reactor.callInThread(lucru)
+	except Exception:
+		_inCurs = False
+		_asteptatori[:] = []
+		raise
 	return True

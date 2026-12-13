@@ -135,8 +135,8 @@ def skinEcran(latime, inaltime):
 		"ty": y(50), "th": y(80), "tf": y(56), "ly": y(140),
 		"my": y(170), "mh": y(120), "mf": y(42),
 		"ey": y(300), "eh": y(170), "ef": y(30),
-		"ay": y(490), "ah": y(3 * 72), "al": x(980), "ai": y(72),
-		"dy": y(730), "dh": y(150),
+		"ay": y(490), "ah": y(4 * 72), "al": x(980), "ai": y(72),
+		"dy": y(790), "dh": y(130),
 		"ny": y(930), "nh": y(110), "nf": y(26),
 	}
 
@@ -300,6 +300,16 @@ class HdsModSigur(Screen):
 		cheie, _titlu, _desc, se_poate = self.optiuni[i]
 		if cheie == "detalii":
 			self.session.open(HdsModSigurDetalii)
+			return
+		if cheie == "asistenta":
+			# HBC1112A: ecranul asistentei de la distanta (aceleasi conditii si aceeasi pornire ca din Meniu > Setari)
+			try:
+				from Screens.HdsAsistenta import HdsAsistenta
+				self.session.open(HdsAsistenta)
+			except Exception as e:
+				print("[HdsModSigur] asistenta: %s" % e)
+				self["descriere"].setText(_("Asistența de la distanță nu se poate deschide acum. Folosește adresa de la capătul "
+					"ecranului, în rețeaua de acasă."))
 			return
 		if not se_poate:
 			# alt text decat descrierea de sub cursor: apasarea se vede

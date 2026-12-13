@@ -13,11 +13,11 @@
   ],
   "packages": {
     "spark-bin-drivere": {
-      "version": "2.6.32.81-r0",
+      "version": "2.6.32.81-r0.1",
       "source_sha256": "a9d3bde048c9069fd76d8d9c9ce1dc2b6b3e56ab854a058eef77a4ad323ac2d7"
     },
     "spark-bin-firmware": {
-      "version": "2.6.32.81-r0",
+      "version": "2.6.32.81-r0.1",
       "source_sha256": "a9d3bde048c9069fd76d8d9c9ce1dc2b6b3e56ab854a058eef77a4ad323ac2d7"
     }
   },

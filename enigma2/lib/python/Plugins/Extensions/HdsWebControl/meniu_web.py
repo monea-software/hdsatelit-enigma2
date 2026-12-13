@@ -46,6 +46,39 @@ def _sw():
 	return scanare_web
 
 
+def _radacinaPreferinte():
+	radacina = _sw()._radacinaMeniu()
+	if not _preferinteGrupate():
+		return radacina
+	from Components.UsageConfig import hdsMeniuPreferinte
+	return hdsMeniuPreferinte(radacina)
+
+
+def _preferinteGrupate():
+	from Components.config import config
+	return bool(getattr(getattr(config.usage, "hds_preferinte_grupate", None), "value", False))
+
+
+def _idPreferinte(entry):
+	if _preferinteGrupate():
+		from Components.UsageConfig import hdsIdPreferinte
+		return hdsIdPreferinte(entry)
+	return entry
+
+
+def _suprascriereAliasPreferinte(entry):
+	if entry != "hds_sistem_montare_discuri" or not _preferinteGrupate():
+		return None
+	radacina = _sw()._radacinaMeniu()
+	if radacina is not None:
+		for nod in radacina.find("menu").iter("menu"):
+			if any(x.get("entryID") == entry for x in nod):
+				for extensie in _intrariExtensii(nod):
+					if len(extensie) > 2 and extensie[2] == entry:
+						return nod, extensie
+	return None
+
+
 def _t(text):
 	if not text:
 		return text or ""
@@ -318,7 +351,11 @@ def _grup(nod, nivel, adancime, setari=None):
 	if adancime < MAX_ADANCIME:
 		for x in W._copiiVizibili(nod, nivel):
 			if x.tag == "item":
-				copii.append((W._greutate(x), _intrare(x, setari)))
+				intrare = _intrare(x, setari)
+				cheie_grup = x.get("submeniuPrincipal")
+				if cheie_grup and _grupeazaPrincipal():
+					intrare = _grupPrincipal(intrare, cheie_grup)
+				copii.append((W._greutate(x), intrare))
 			elif x.tag == "menu":
 				copii.append((W._greutate(x), _grup(x, nivel, adancime + 1, setari)))
 		copii = _cuExtensii(nod, cheie, copii, setari)
@@ -331,6 +368,20 @@ def _grup(nod, nivel, adancime, setari=None):
 		rez["ordine_fabrica"] = [c.get("ordine_id") or "" for c in copii]
 		rez["baza_sortare"] = [O.ordine(cheie), sorted(O.ascunse(cheie))]
 	return rez
+
+
+def _grupeazaPrincipal():
+	from Components.config import config
+	return bool(getattr(getattr(config.usage, "hds_meniu_submeniuri", None), "value", False))
+
+
+def _grupPrincipal(intrare, cheie):
+	grup = dict(intrare, tip="grup", id=cheie, cheie=cheie, web="", copii=_ordineaOmului(cheie, [intrare]))
+	O = _ordine()
+	if O is not None and getattr(O, "sortareRapida", lambda: False)():
+		grup["ordine_fabrica"] = [intrare["ordine_id"]]
+		grup["baza_sortare"] = [O.ordine(cheie), sorted(O.ascunse(cheie))]
+	return grup
 
 
 # ---------------------------------------------------------------- extensiile agatate de meniu (WHERE_MENU)
@@ -359,7 +410,11 @@ def _intrariExtensii(nod):
 	try:
 		from Components.PluginComponent import plugins
 		from Components.HdsPluginuriImagine import meniuriUtilizator
-		return [x for x in (meniuriUtilizator(plugins, id_meniu) or []) if len(x) > 1]
+		intrari = [x for x in (meniuriUtilizator(plugins, id_meniu) or []) if len(x) > 1]
+		if nod.get("hdsExtensiiDoar") or nod.get("hdsExtensiiFara"):
+			from Components.UsageConfig import hdsExtensiiPreferinte
+			intrari = hdsExtensiiPreferinte(nod, intrari)
+		return intrari
 	except Exception as eroare:
 		# o singura data pe meniu si fel de eroare: arborele se face la multe pagini (bara de sus, setarile)
 		cheie = (id_meniu, type(eroare).__name__)
@@ -400,7 +455,7 @@ def _cuExtensii(nod, cheie, copii, setari=None):
 		id_ext = x[2] if len(x) > 2 else None
 		# ca pe televizor: o extensie cu id-ul unei intrari de-a noastre ii ia locul
 		for i, (_g, c) in enumerate(copii):
-			if id_ext and c.get("id") == id_ext:
+			if id_ext and (c.get("id") == id_ext or c.get("ordine_id") == id_ext):
 				del copii[i]
 				break
 		k = _cheieExtensie(x)
@@ -431,7 +486,7 @@ def deschideExtensie(meniu, id_intrare, sesiune=None):
 	"""POST /api/menu-tv?meniu=<cheie>&id=ext.<cheie>: extensia din meniul dat, gasita din nou prin extensiile
 	instalate (nimic din cerere nu se ruleaza), pornita pe televizor ca OK in meniu: functia ei cu sesiunea."""
 	W = _sw()
-	radacina = W._radacinaMeniu()
+	radacina = _radacinaPreferinte()
 	principal = radacina.find("menu") if radacina is not None else None
 	nod = _nodMeniuVizibil(principal, meniu, W._nivelUtilizator()) if principal is not None and meniu else None
 	if nod is None:
@@ -587,7 +642,7 @@ def schimbaOrdinea(arg):
 def arbore():
 	"""GET /api/menu: {"result", "meniu": grupul principal}."""
 	W = _sw()
-	radacina = W._radacinaMeniu()
+	radacina = _radacinaPreferinte()
 	if radacina is None:
 		return {"result": False, "message": _t("Meniul receptorului nu se poate citi.")}
 	principal = radacina.find("menu")
@@ -597,7 +652,13 @@ def arbore():
 	g["text"] = _t("Meniu principal")
 	O = _ordine()
 	az = bool(O is not None and getattr(O, "sortareAZ", None) and O.sortareAZ())
-	return {"result": True, "meniu": g, "sortare_az": az,
+	aliasuri = {}
+	if _preferinteGrupate():
+		vechi = "hds_sistem_montare_discuri"
+		extensie = _suprascriereAliasPreferinte(vechi)
+		aliasuri[vechi] = _idAncora(_cheieExtensie(extensie[1])) if extensie else _idPreferinte(vechi)
+		aliasuri["i-usage_setup"] = "g-usage_setup"
+	return {"result": True, "meniu": g, "sortare_az": az, "aliasuri": aliasuri,
 		"sortare_rapida": bool(O is not None and getattr(O, "sortareRapida", lambda: False)()),
 		"text_sortare_az": _t("Sortare automată A-Z: %s") % (_t("Da") if az else _t("Nu"))}
 
@@ -645,6 +706,13 @@ def _cautaDrum(nod, id_intrare, parinti, adancime=0):
 	if adancime > MAX_ADANCIME:
 		return None
 	for x in W._copiiVizibili(nod, _NIVEL_ORICARE):
+		cheie_grup = x.get("submeniuPrincipal")
+		if cheie_grup and _grupeazaPrincipal() and id_intrare in (x.get("entryID"), cheie_grup):
+			import xml.etree.ElementTree as ET
+			atribute = dict(x.attrib, key=cheie_grup, entryID=cheie_grup)
+			atribute.pop("web", None)
+			grup = ET.Element("menu", atribute)
+			return parinti + [grup] + ([x] if id_intrare != cheie_grup else [])
 		if x.get("entryID") == id_intrare or (x.tag == "menu" and x.get("key") == id_intrare):
 			return parinti + [x]
 		if x.tag == "menu":
@@ -657,13 +725,18 @@ def _cautaDrum(nod, id_intrare, parinti, adancime=0):
 def drum(id_intrare):
 	"""Numele de pe televizor, traduse ca acolo si fara semnele de stare, de la primul nivel al meniului pana la
 	intrare: ["Setări", "Sunet și subtitrări", "Limba sunetului și a subtitrărilor"]; [] daca nu e in meniu."""
+	suprascriere = _suprascriereAliasPreferinte(id_intrare)
+	id_intrare = suprascriere[0].get("entryID") if suprascriere else _idPreferinte(id_intrare)
 	W = _sw()
-	radacina = W._radacinaMeniu()
+	radacina = _radacinaPreferinte()
 	principal = radacina.find("menu") if radacina is not None else None
 	if principal is None or not id_intrare:
 		return []
 	noduri = _cautaDrum(principal, id_intrare, []) or []
-	return [_t(x.get("text") or "") for x in noduri]
+	rez = [_t(x.get("text") or "") for x in noduri]
+	if suprascriere:
+		rez.append(str(suprascriere[1][0] or ""))
+	return rez
 
 
 def drumText(id_intrare):
@@ -695,8 +768,14 @@ def drumHtml(id_intrare):
 	fiecarei trepte e legatura spre grupa, pagina sau setarile ei (aceleasi destinatii ca meniul de sus al paginilor).
 	Ca drumText, citeste numai arborele meniului din memorie (o verificare a fisierului, ca pe HEAD)."""
 	import html
+	suprascriere = _suprascriereAliasPreferinte(id_intrare)
+	if suprascriere:
+		nod, extensie = suprascriere
+		return drumHtml(nod.get("entryID")) + ', <a href="/menu#i-%s">%s</a>' % (
+			html.escape(_idAncora(_cheieExtensie(extensie)), quote=True), html.escape(str(extensie[0] or "")))
+	id_intrare = _idPreferinte(id_intrare)
 	W = _sw()
-	radacina = W._radacinaMeniu()
+	radacina = _radacinaPreferinte()
 	principal = radacina.find("menu") if radacina is not None else None
 	noduri = (_cautaDrum(principal, id_intrare, []) or []) if principal is not None and id_intrare else []
 	ghilimele = _t("„%s”")
@@ -755,12 +834,22 @@ def cheiSetup():
 def deschide(id_intrare, sesiune=None):
 	"""POST /api/menu-tv?id=: deschide pe televizor o intrare vizibila, dupa entryID. Modulul, ecranul si
 	argumentele vin din menu.xml, nu din cerere."""
+	suprascriere = _suprascriereAliasPreferinte(id_intrare)
+	if suprascriere:
+		nod, extensie = suprascriere
+		return deschideExtensie(_cheieMeniu(nod), _idAncora(_cheieExtensie(extensie)), sesiune)
+	id_intrare = _idPreferinte(id_intrare)
 	W = _sw()
-	radacina = W._radacinaMeniu()
+	radacina = _radacinaPreferinte()
 	principal = radacina.find("menu") if radacina is not None else None
 	if principal is None or not id_intrare:
 		return {"result": False, "message": _t("Intrarea nu e în meniu.")}
 	nod, parinti = _cauta(principal, id_intrare, W._nivelUtilizator(), [])
+	if nod is None and id_intrare == "usage_setup":
+		# Vechiul API deschide tot ecranul complet; grupul nou pastreaza ID-ul pentru navigare.
+		original = W._radacinaMeniu()
+		if original is not None:
+			nod, parinti = _cauta(original.find("menu"), id_intrare, W._nivelUtilizator(), [])
 	if nod is None:
 		return {"result": False, "message": _t("Intrarea „%s” nu e în meniu.") % id_intrare[:40]}
 	tinta = W._tinta(nod)
@@ -959,7 +1048,7 @@ PAGINA = """<!DOCTYPE html>
 <script>
 // 0.8.0 FX3: Sortare automata A-Z (as MENU on the TV); the label comes translated from /api/menu
 var SORTARE_AZ = false;
-var SORTARE_RAPIDA = false, ARBORE = null, SCHITA = null;
+var SORTARE_RAPIDA = false, ARBORE = null, SCHITA = null, ALIASURI = {};
 var CFG = __CONFIG__;
 function $(id){ return document.getElementById(id); }
 function adresa(cale){
@@ -1173,6 +1262,8 @@ function arataDinAdresa(){
   var vechi = document.querySelector(".intrare.ales"); if(vechi){ vechi.classList.remove("ales"); }
   var h = location.hash.slice(1);
   try{ h = decodeURIComponent(h); }catch(e){ return; }
+  if(ALIASURI[h]){ h = ALIASURI[h]; }
+  else if(h.slice(0,2) === "i-" && ALIASURI[h.slice(2)]){ h = "i-" + ALIASURI[h.slice(2)]; }
   if(!/^[ig]-[A-Za-z0-9_.-]{1,64}$/.test(h) && !/^[ig]-[^\\u0000-\\u001f\\u007f]{1,256}$/.test(h)){ return; }
   var x = $(h); if(!x){ return; }
   for(var p = x; p; p = p.parentNode){ if(p.tagName === "DETAILS"){ p.open = true; } }
@@ -1183,6 +1274,7 @@ function arataDinAdresa(){
 window.addEventListener("hashchange", arataDinAdresa);
 cerere("/api/menu").then(function(d){
   if(!d.result){ mesaj(d.message, true); return; }
+  ALIASURI = d.aliasuri || {};
   mesaj("");
   sortareAz(d);
   deseneaza(d.meniu);

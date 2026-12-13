@@ -24,6 +24,9 @@ IOC_SIZESHIFT = IOC_TYPESHIFT+IOC_TYPEBITS
 IOC_DIRSHIFT = IOC_SIZESHIFT+IOC_SIZEBITS
 
 IOC_READ = 2
+IOC_WRITE = 4 if IOC_SIZEBITS == 13 else 1
+EVIOCGREP = (IOC_READ << IOC_DIRSHIFT) | (8 << IOC_SIZESHIFT) | (0x45 << IOC_TYPESHIFT) | 0x03
+EVIOCSREP = (IOC_WRITE << IOC_DIRSHIFT) | (8 << IOC_SIZESHIFT) | (0x45 << IOC_TYPESHIFT) | 0x03
 
 def EVIOCGNAME(length):
 	return (IOC_READ<<IOC_DIRSHIFT)|(length<<IOC_SIZESHIFT)|(0x45<<IOC_TYPESHIFT)|(0x06<<IOC_NRSHIFT)
@@ -77,6 +80,10 @@ class inputDevices:
 				end = name.find(b"\0")
 				self.name = (name if end < 0 else name[:end]).decode("utf-8", "replace")
 				fel = felDupaTaste(self.fd)
+				try:
+					repetare = struct.unpack("=II", ioctl(self.fd, EVIOCGREP, bytes(8)))
+				except (IOError, OSError):
+					repetare = None
 				os_close(self.fd)
 			except (IOError,OSError) as err:
 				print('[iInputDevices] getInputDevices  <ERROR: ioctl(EVIOCGNAME): ' + str(err) + ' >')
@@ -86,19 +93,19 @@ class inputDevices:
 			if self.name:
 				if self.name == 'dreambox front panel':
 					continue
-				gasite.append((evdev, self.name, fel))
+				gasite.append((evdev, self.name, fel, repetare))
 
 		# alegerea intre cele doua telecomenzi native (config.misc.rcused) are rost numai cand exista amandoua; pe
 		# receptoarele cu una singura (ex. numai „advanced”), ea ramane in lista, altfel ecranul ar fi gol
-		nume = set(n for _e, n, _f in gasite)
+		nume = set(n for _e, n, _f, _r in gasite)
 		ambele = "dreambox advanced remote control (native)" in nume and "dreambox remote control (native)" in nume
-		for evdev, name, fel in gasite:
+		for evdev, name, fel, repetare in gasite:
 			if ambele and name == "dreambox advanced remote control (native)" and config.misc.rcused.value != 0:
 				continue
 			if ambele and name == "dreambox remote control (native)" and config.misc.rcused.value == 0:
 				continue
 			self.name = name
-			self.Devices[evdev] = {'name': name, 'type': self.getInputDeviceType(name, fel), 'enabled': False, 'configuredName': None}
+			self.Devices[evdev] = {'name': name, 'type': self.getInputDeviceType(name, fel), 'enabled': False, 'configuredName': None, 'repeatSettings': repetare}
 	
 
 	def getInputDeviceType(self,name, fel=None):
@@ -163,31 +170,40 @@ class inputDevices:
 	#	__s32 value;            -> DEFAULTS: 700(REP_DELAY) or 100(REP_PERIOD)
 	#}; -> size = 16
 
+	def _setRepetition(self, device, delay=None, period=None):
+		"""Perechea Linux este [intarziere, perioada], indiferent de marimea timeval."""
+		fd = os_open("/dev/input/" + device, O_RDWR | O_NONBLOCK)
+		try:
+			try:
+				old = struct.unpack("=II", ioctl(fd, EVIOCGREP, bytes(8)))
+				values = (old[0] if delay is None else int(delay), old[1] if period is None else int(period))
+				ioctl(fd, EVIOCSREP, struct.pack("=II", *values))
+				self.setDeviceAttribute(device, 'repeatSettings', values)
+			except OSError as err:
+				if err.errno not in (errno.ENOTTY, errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP):
+					raise
+				# Unele drivere vechi accepta numai EV_REP. timeval are marimea ABI-ului curent.
+				for code, value in ((0, delay), (1, period)):
+					if value is not None:
+						event = struct.pack("@llHHi", 0, 0, 0x14, code, int(value))
+						if os_write(fd, event) != len(event):
+							raise OSError(errno.EIO, "EV_REP incomplet")
+				old = self.getDeviceAttribute(device, 'repeatSettings') or (700, 100)
+				self.setDeviceAttribute(device, 'repeatSettings', (old[0] if delay is None else int(delay), old[1] if period is None else int(period)))
+		finally:
+			os_close(fd)
+
 	def setDefaults(self, device):
-		print("[iInputDevices] setDefaults for device %s" % (device))
+		self._setRepetition(device, delay=700, period=100)
 		self.setDeviceAttribute(device, 'configuredName', None)
-		event_repeat = struct.pack('iihhi', 0, 0, 0x14, 0x01, 100)
-		event_delay = struct.pack('iihhi', 0, 0, 0x14, 0x00, 700)
-		fd = os_open("/dev/input/" + device, O_RDWR)
-		os_write(fd, event_repeat)
-		os_write(fd, event_delay)
-		os_close(fd)
 
-	def setRepeat(self, device, value): #REP_PERIOD
-		if self.getDeviceAttribute(device, 'enabled') == True:
-			print("[iInputDevices] setRepeat for device %s to %d ms" % (device,value))
-			event = struct.pack('iihhi', 0, 0, 0x14, 0x01, int(value))
-			fd = os_open("/dev/input/" + device, O_RDWR)
-			os_write(fd, event)
-			os_close(fd)
+	def setRepeat(self, device, value):
+		if self.getDeviceAttribute(device, 'enabled') is True:
+			self._setRepetition(device, period=value)
 
-	def setDelay(self, device, value): #REP_DELAY
-		if self.getDeviceAttribute(device, 'enabled') == True:
-			print("[iInputDevices] setDelay for device %s to %d ms" % (device,value))
-			event = struct.pack('iihhi', 0, 0, 0x14, 0x00, int(value))
-			fd = os_open("/dev/input/" + device, O_RDWR)
-			os_write(fd, event)
-			os_close(fd)
+	def setDelay(self, device, value):
+		if self.getDeviceAttribute(device, 'enabled') is True:
+			self._setRepetition(device, delay=value)
 
 
 class InitInputDevices:

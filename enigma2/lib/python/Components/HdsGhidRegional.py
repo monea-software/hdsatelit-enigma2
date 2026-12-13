@@ -18,6 +18,8 @@ SOURCES = (
     ('TRIS', 'https://www.teletris.it/?teletris_epg=1', '1:0:19:66:A000:217C:EEEE0000:0:0:0:'),
     ('Video Mediterraneo', 'https://www.videomediterraneo.it/live/', '1:0:1:5D:A000:217C:EEEE0000:0:0:0:'),
     ('Video Regione', 'https://www.vrsicilia.it/live/', '1:0:1:5A:A000:217C:EEEE0000:0:0:0:'),
+    ('Tele One', 'https://www.teleone.it/chi-siamo/il-palinsesto-di-teleone/', '1:0:19:5F:A000:217C:EEEE0000:0:0:0:'),
+    ('6 Sestarete TV', 'https://gruppormb.it/', '1:0:19:65:A000:217C:EEEE0000:0:0:0:'),
 )
 DAYS = ('lunedi', 'martedi', 'mercoledi', 'giovedi', 'venerdi', 'sabato', 'domenica')
 ENGLISH_DAYS = ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')
@@ -98,14 +100,74 @@ def parse(html, now=None):
             parts.append(token)
     flush()
     entries = sorted(set(entries))
+    if not entries:
+        # grile fara date si fara marcaje: zile scrise ca titluri (Tele One) sau intervale "Dal lunedi al venerdi" (Sestarete)
+        entries = _weeklyText(parser.tokens, today, zone) or _weeklyRanges(parser.tokens, today, zone)
     result = []
     floor = int(datetime.datetime.combine(today, datetime.time(), zone).timestamp())
     for current, following in zip(entries, entries[1:]):
-        start, title, description = current
+        start, title, description = current[:3]
+        if len(current) > 3:
+            continue  # ultima emisiune a zilei: sfarsitul nu e publicat, nu se inventeaza
         duration = following[0] - start
         if start >= floor - 86400 and start < floor + 8 * 86400 and 0 < duration <= 12 * 3600:
             result.append((start, duration, title[:256], '', description[:4096], 0))
     return result
+
+
+def _fold(text):
+    import unicodedata
+    return ''.join(c for c in unicodedata.normalize('NFD', text.lower()) if unicodedata.category(c) != 'Mn').strip()
+
+
+def _dayDate(index, today):
+    return today + datetime.timedelta(days=(index - today.weekday()) % 7)
+
+
+def _weeklyText(tokens, today, zone):
+    """Zile ca titluri simple, apoi perechi 'HH.MM' + titlu; fiecare zi se ia o singura data, "24.00" = miezul noptii urmator."""
+    entries, day, seen = [], None, set()
+    for i, token in enumerate(tokens):
+        name = _fold(token)
+        if name in DAYS:
+            day = None if name in seen else _dayDate(DAYS.index(name), today)
+            seen.add(name)
+            continue
+        clock = re.fullmatch(r'(\d{1,2})[.:]([0-5]\d)', token)
+        if day is None or not clock or i + 1 >= len(tokens):
+            continue
+        hour, minute, title = int(clock[1]), int(clock[2]), tokens[i + 1]
+        if hour > 24 or hour == 24 and minute or re.fullmatch(r'\d{1,2}[.:]\d\d', title) or _fold(title) in DAYS:
+            continue
+        moment = datetime.datetime.combine(day, datetime.time(), zone) + datetime.timedelta(hours=hour, minutes=minute)
+        entries.append((int(moment.timestamp()), title, ''))
+    return sorted(set(entries))
+
+
+def _weeklyRanges(tokens, today, zone):
+    """'Dal lunedi al venerdi' (ori o zi singura), apoi blocuri titlu, prezentatori, 'Dalle ore HH.MM'."""
+    entries, days, parts = [], [], []
+    for token in tokens:
+        text = _fold(token)
+        span = re.fullmatch(r'dal (\w+) al (\w+)', text)
+        if span and span[1] in DAYS and span[2] in DAYS:
+            first, last = DAYS.index(span[1]), DAYS.index(span[2])
+            days = [d for d in range(7) if first <= d <= last] if first <= last else []
+            parts = []
+            continue
+        clock = re.fullmatch(r'dalle(?: ore)? (\d{1,2})[.:]([0-5]\d)', text)
+        if days and clock and parts and int(clock[1]) < 24:
+            for d in days:
+                moment = datetime.datetime.combine(_dayDate(d, today), datetime.time(int(clock[1]), int(clock[2])), zone)
+                entries.append((int(moment.timestamp()), parts[0], ' '.join(parts[1:])))
+            parts = []
+        elif days:
+            parts.append(token)
+    entries.sort()
+    last = {}
+    for entry in entries:
+        last[datetime.datetime.fromtimestamp(entry[0], zone).date()] = entry
+    return [entry + ('last',) if entry in last.values() else entry for entry in entries]
 
 
 def parseWeeklyXML(text, today, zone):

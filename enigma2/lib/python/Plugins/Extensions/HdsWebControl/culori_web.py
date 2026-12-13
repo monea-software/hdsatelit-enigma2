@@ -93,6 +93,7 @@ def stare(P=None, G=None, T=None, conf=None, skin_xml=None):
 			"modificat": rol in c["roluri"], "paleta": P.hexa(baza[rol])})
 	return {"result": True, "paleta": c["paleta"], "roluri": roluri, "alfe": list(G.ALFE), "fundal": _fundal(P, G, c, pal),
 		"aspect_complet": _aspectComplet(),
+		"culori_model": dict((r, P.hexa(v)) for r, v in pal.items()),
 		"proprii": getattr(P, "citeste_proprii", lambda: {})(),
 		"banda": [G.hex6(x).lower() for x in G.banda("", c, pal, pal.get("hdsBrand", 0))],
 		"previzualizare": dict((r, G.hex6(pal[r]).lower()) for r in G.ROLURI_BANDA + ("hdsPanel", "hdsSelText", "hdsDisabled") if r in pal)}
@@ -344,6 +345,7 @@ PAGINA = """<!DOCTYPE html>
   .mesaj{margin:10px 0 0;line-height:1.45;font-size:.92rem;min-height:1.3em;}
   .eroare{color:#ffb4a8;}
   .ascuns{display:none;}
+  #preview-actiuni[hidden]{display:none;}
   @media (max-width:700px){ .sus{grid-template-columns:1fr;} .rand{grid-template-columns:minmax(0,1fr) 52px 84px;} .rand button{grid-column:1 / span 3;justify-self:start;} }
 </style>
 </head>
@@ -364,6 +366,11 @@ PAGINA = """<!DOCTYPE html>
         <div id="pv_eticheta">Etichetă · <b id="pv_evid">Evidențiere</b></div>
         <div class="taste"><span><i id="k0"></i>OK</span><span><i id="k1"></i>OK</span><span><i id="k2"></i>OK</span><span><i id="k3"></i>OK</span></div>
       </div>
+      <div id="preview-actiuni" class="butoane" hidden>
+        <button type="button" id="preview-pastreaza">Păstrează culoarea</button>
+        <button type="button" id="preview-anuleaza">Anulează previzualizarea</button>
+      </div>
+      <p class="nota">Preview arată culoarea fără salvare. O poți păstra sau poți anula previzualizarea.</p>
     </section>
     <section class="card">
       <div class="butoane">
@@ -429,7 +436,67 @@ $("proprie-alege").addEventListener("click", function(){
   if(q.get("pid")){trimite("/api/colours-skin-custom",q);}
 });
 var ROL_ALES = "";
+var PREVIEW = null;
 function c(rol){ var i = $("c_" + rol); return i ? i.value : ((STARE.previzualizare || {})[rol] || "#888888"); }
+function valoare(rol){
+  var r = STARE.roluri.find(function(x){ return x.rol === rol; });
+  if(!r){ return parseInt(((STARE.culori_model || {})[rol] || "000c1220").replace("#", ""), 16); }
+  var original = parseInt(r.culoare.replace("#", ""), 16);
+  var a = $("a_" + rol), alfa = original >>> 24;
+  if(r.are_alfa && a && Number(a.value) !== r.alfa){ alfa = Math.round(Number(a.value)*255/100); }
+  return alfa*0x1000000 + parseInt(c(rol).replace("#", ""), 16);
+}
+function peste(culoare, sub){
+  var a = culoare >>> 24, rez = 0;
+  [16,8,0].forEach(function(b){
+    rez += Math.round((((culoare >>> b)&255)*(255-a) + ((sub >>> b)&255)*a)/255)*Math.pow(2,b);
+  });
+  return rez;
+}
+function hex(v){ return "#" + ("000000" + (v&0xffffff).toString(16)).slice(-6); }
+function ales(e){ return (e.roluri || []).indexOf(ROL_ALES) >= 0; }
+function alegeRol(rol, nume){
+  if(PREVIEW && PREVIEW.rol !== rol){
+    anuleazaPreview(); PREVIEW = {rol:rol}; $("preview-actiuni").hidden = false;
+  }
+  ROL_ALES = rol;
+  var locuri = [];
+  ((STARE.aspect_complet || {}).elemente || []).forEach(function(e){
+    if(ales(e) && e.eticheta && locuri.indexOf(e.eticheta)<0){ locuri.push(e.eticheta); }
+  });
+  $("selected-role").textContent = nume + (locuri.length ? ": " + locuri.join(" · ") : "");
+  aspectComplet();
+}
+function incepePreview(rol, nume){
+  if(PREVIEW && PREVIEW.rol !== rol){ anuleazaPreview(); }
+  PREVIEW = {rol:rol};
+  $("preview-actiuni").hidden = false;
+  $("aspect-complet-activ").checked = !!STARE.aspect_complet;
+  alegeRol(rol, nume); previzualizare();
+  $("aspect-complet").scrollIntoView({block:"center",behavior:"smooth"});
+}
+function anuleazaPreview(){
+  if(!PREVIEW){ return; }
+  var rol = PREVIEW.rol;
+  STARE.roluri.forEach(function(r){
+    if(r.rol === rol || rol === "fundal" && STARE.fundal.roluri.indexOf(r.rol)>=0){
+      $("c_"+r.rol).value = r.rgb; $("a_"+r.rol).value = String(r.alfa);
+    }
+  });
+  if(rol === "fundal"){ $("c_fundal").value = STARE.fundal.rgb || c("hdsPanelSolid"); }
+  PREVIEW = null; $("preview-actiuni").hidden = true; previzualizare();
+}
+$("preview-anuleaza").addEventListener("click", anuleazaPreview);
+document.addEventListener("keydown", function(e){
+  if(e.key === "Escape" && PREVIEW){ e.preventDefault(); anuleazaPreview(); }
+});
+$("preview-pastreaza").addEventListener("click", function(){
+  if(!PREVIEW){ return; }
+  var rol = PREVIEW.rol, q = new URLSearchParams();
+  q.set("rol",rol); q.set("culoare",$("c_"+rol).value);
+  if(rol !== "fundal"){ q.set("alfa",$("a_"+rol).value); }
+  trimite("/api/colours-skin-set",q);
+});
 function aspectComplet(){
   var host = $("aspect-complet"), activ = $("aspect-complet-activ").checked;
   $("aspect-complet-activ").disabled = !STARE.aspect_complet;
@@ -437,17 +504,27 @@ function aspectComplet(){
   host.textContent = "";
   if(!activ || !STARE.aspect_complet){ return; }
   var model = STARE.aspect_complet;
+  var culori = {}, contururi = [];
   model.elemente.forEach(function(e){
     var n = document.createElement("div"); n.textContent = e.text;
+    n.dataset.element = e.nume; n.title = e.eticheta;
     n.style.left = (100*e.x/model.latime)+"%"; n.style.top = (100*e.y/model.inaltime)+"%";
     n.style.width = (100*e.w/model.latime)+"%"; n.style.height = (100*e.h/model.inaltime)+"%";
     n.style.fontSize = (e.font*host.clientWidth/model.latime)+"px";
     n.style.justifyContent = e.aliniere === "center" ? "center" : "flex-start";
-    n.style.background = c(e.fund); n.style.color = c(e.culoare);
-    if(ROL_ALES === e.fund || ROL_ALES === e.culoare || ROL_ALES === "fundal" && ["hdsPanel","hdsPanelSolid","hdsPanelDialog"].indexOf(e.fund)>=0){
-      n.style.outline = "2px solid #ff3030"; n.style.outlineOffset = "-2px";
-    }
+    var baza = typeof model.fond === "number" ? model.fond : 0x000c1220;
+    var sub = e.suport ? culori[e.suport] : baza;
+    var fund = peste(e.fund ? valoare(e.fund) : baza, sub); culori[e.nume] = fund;
+    n.style.background = hex(fund); n.style.color = hex(peste(e.culoare ? valoare(e.culoare) : 0x00f2f4f8, fund));
+    if(ales(e)){ contururi.push(n); }
     host.appendChild(n);
+  });
+  contururi.forEach(function(element){
+    var n = element.cloneNode(false); n.textContent = "";
+    delete n.dataset.element; n.dataset.contur = element.dataset.element;
+    n.style.background = "transparent"; n.style.zIndex = "8"; n.style.pointerEvents = "none";
+    n.style.outline = "2px solid #ff3030"; n.style.outlineOffset = "2px";
+    n.setAttribute("aria-hidden","true"); host.appendChild(n);
   });
 }
 $("aspect-complet-activ").addEventListener("change", aspectComplet);
@@ -479,14 +556,15 @@ function randFundal(s, f){
   var a = document.createElement("span");
   var b = document.createElement("button"); b.type = "button"; b.textContent = "Din paletă"; b.disabled = !f.modificat;
   i.addEventListener("input", function(){ f.roluri.forEach(function(r){ var x = $("c_" + r); if(x){ x.value = i.value; } }); previzualizare(); });
-  i.addEventListener("change", function(){ var q = new URLSearchParams(); q.set("rol", f.rol); q.set("culoare", i.value); trimite("/api/colours-skin-set", q); });
+  i.addEventListener("change", function(){ if(PREVIEW && PREVIEW.rol === f.rol){ previzualizare(); return; } var q = new URLSearchParams(); q.set("rol", f.rol); q.set("culoare", i.value); trimite("/api/colours-skin-set", q); });
   b.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("rol", f.rol); trimite("/api/colours-skin-palette", q); });
   var pv = document.createElement("button"); pv.type = "button"; pv.textContent = "Preview";
-  i.addEventListener("focus", function(){ ROL_ALES = "fundal"; $("selected-role").textContent = f.nume; aspectComplet(); });
-  pv.addEventListener("click", function(){ $("selected-role").textContent = f.nume; previzualizare(); $("prev").scrollIntoView({block:"center",behavior:"smooth"}); });
+  i.addEventListener("focus", function(){ alegeRol(f.rol, f.nume); });
+  pv.addEventListener("click", function(){ incepePreview(f.rol, f.nume); });
   rd.appendChild(n); rd.appendChild(i); rd.appendChild(a); rd.appendChild(b); rd.appendChild(pv); s.appendChild(rd);
 }
 function arata(d){
+  PREVIEW = null; $("preview-actiuni").hidden = true;
   proprii(d);
   STARE = d;
   var s = $("roluri"); s.textContent = "";
@@ -503,15 +581,15 @@ function arata(d){
     }
     else { a.style.visibility = "hidden"; }
     var b = document.createElement("button"); b.type = "button"; b.textContent = "Din paletă"; b.disabled = !r.modificat;
-    function salveaza(){ var q = new URLSearchParams(); q.set("rol", r.rol); q.set("culoare", i.value); if(r.are_alfa){ q.set("alfa", a.value); } trimite("/api/colours-skin-set", q); }
+    function salveaza(){ if(PREVIEW && PREVIEW.rol === r.rol){ previzualizare(); return; } var q = new URLSearchParams(); q.set("rol", r.rol); q.set("culoare", i.value); if(r.are_alfa){ q.set("alfa", a.value); } trimite("/api/colours-skin-set", q); }
     i.addEventListener("input", previzualizare);
     i.addEventListener("change", salveaza);
     a.addEventListener("change", salveaza);
     b.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("rol", r.rol); trimite("/api/colours-skin-palette", q); });
     var pv = document.createElement("button"); pv.type = "button"; pv.textContent = "Preview";
-    function selected(){ ROL_ALES = r.rol; $("selected-role").textContent = r.nume; aspectComplet(); }
+    function selected(){ alegeRol(r.rol, r.nume); }
     i.addEventListener("focus", selected); a.addEventListener("focus", selected);
-    pv.addEventListener("click", function(){ selected(); previzualizare(); document.querySelectorAll(".selected-role").forEach(function(x){ x.classList.remove("selected-role"); }); rd.classList.add("selected-role"); $("prev").scrollIntoView({block:"center",behavior:"smooth"}); });
+    pv.addEventListener("click", function(){ incepePreview(r.rol, r.nume); document.querySelectorAll(".selected-role").forEach(function(x){ x.classList.remove("selected-role"); }); rd.classList.add("selected-role"); });
     rd.appendChild(n); rd.appendChild(i); rd.appendChild(a); rd.appendChild(b); rd.appendChild(pv); s.appendChild(rd);
   });
   previzualizare();
@@ -559,6 +637,8 @@ TEXTE_PAGINA = {
 	"html": (
 		N_("Paletă proprie"), N_("Palete proprii"), N_("Numele paletei"), N_("Salvează paleta"), N_("Alege"),
 		N_("Culori pe roluri"),
+		N_("Păstrează culoarea"), N_("Anulează previzualizarea"),
+		N_("Preview arată culoarea fără salvare. O poți păstra sau poți anula previzualizarea."),
 		N_("Previzualizare completă cu chenar roșu"), N_("Da"), N_("Nu"),
 		N_("Previzualizare completă cu chenar roșu"), N_("Da"), N_("Nu"),
 		N_("Se citesc culorile..."),

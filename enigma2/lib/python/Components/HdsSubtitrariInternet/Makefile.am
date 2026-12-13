@@ -10,6 +10,7 @@ hds_lib_python_Components_HdsSubtitrariInternet_installdir = $(pkglibdir)/python
 
 hds_lib_python_Components_HdsSubtitrariInternet_install_PYTHON = \
 	lib/python/Components/HdsSubtitrariInternet/__init__.py \
+	lib/python/Components/HdsSubtitrariInternet/automat.py \
 	lib/python/Components/HdsSubtitrariInternet/conturi.py \
 	lib/python/Components/HdsSubtitrariInternet/ecrane.py \
 	lib/python/Components/HdsSubtitrariInternet/film.py \
@@ -17,4 +18,5 @@ hds_lib_python_Components_HdsSubtitrariInternet_install_PYTHON = \
 	lib/python/Components/HdsSubtitrariInternet/limbi.py \
 	lib/python/Components/HdsSubtitrariInternet/lucru.py \
 	lib/python/Components/HdsSubtitrariInternet/retea.py \
-	lib/python/Components/HdsSubtitrariInternet/salvare.py lib/python/Components/HdsSubtitrariInternet/tv.py
+	lib/python/Components/HdsSubtitrariInternet/salvare.py lib/python/Components/HdsSubtitrariInternet/tv.py \
+	lib/python/Components/HdsSubtitrariInternet/punte_subssupport.py

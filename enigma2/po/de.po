@@ -52203,7 +52203,6 @@ msgstr "Erfassung Sender für Sender"
 #~ msgid "Dialing:"
 #~ msgstr "Wählen:"
 
-
 #
 #~ msgid "Password"
 #~ msgstr "Passwort"
@@ -85013,7 +85012,6 @@ msgstr ""
 "Das Laderpaket hat kein verifiziertes Manifest für dieses Modell. "
 "Aktualisiere das Modellpaket."
 
-
 #: lib/python/Plugins/Extensions/HdsWebControl/locuri_retea_web.py
 msgid ""
 "Locurile SMB și NFS se montează pe receptor: apar și în Player media, ca un "
@@ -94825,3 +94823,474 @@ msgstr "Ideal für einfache Seiten, News, Foren und unsere Website: startet schn
 #: lib/python/Components/HdsIPAudio.py:42
 msgid "Pachet proprietar, descărcat direct de la autor."
 msgstr "Proprietäres Paket, direkt vom Autor heruntergeladen."
+#: lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:2130
+msgid ". Cheie introdusă local, nesalvată (Salvează)"
+msgstr ". Lokal eingegebener Schlüssel, nicht gespeichert (Speichern)"
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1658
+msgid "Ai schimbări noi nesalvate. VERDE le salvează; EXIT renunță la ele."
+msgstr "Du hast neue, nicht gespeicherte Änderungen. GRÜN speichert sie; EXIT verwirft sie."
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1655 lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:746
+msgid "Cheia și setările sunt salvate pe receptor."
+msgstr "Schlüssel und Einstellungen sind auf dem Receiver gespeichert."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:2051
+msgid "Cheie introdusă local, nesalvată (Salvează)"
+msgstr "Lokal eingegebener Schlüssel, nicht gespeichert (Speichern)"
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1222
+msgid "Cheie introdusă local, încă nesalvată. VERDE salvează pe receptor; EXIT renunță."
+msgstr "Lokal eingegebener Schlüssel, noch nicht gespeichert. GRÜN speichert auf dem Receiver; EXIT verwirft."
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1640
+msgid "Se verifică salvarea pe receptor..."
+msgstr "Speicherung auf dem Receiver wird überprüft..."
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:1655 lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:2119
+msgid "Setările sunt salvate pe receptor."
+msgstr "Die Einstellungen sind auf dem Receiver gespeichert."
+
+#: lib/python/Screens/HdsTraducereSubtitrari.py:783
+msgid "introdusă local, nesalvată (VERDE salvează)"
+msgstr "lokal eingegeben, nicht gespeichert (GRÜN speichert)"
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Semnalul se măsoară acum pe %s. Antena nu s-a mișcat."
+msgstr "Das Signal wird jetzt auf %s gemessen. Die Antenne hat sich nicht bewegt."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Poziția se leagă de satelit numai cu tunerul în modul avansat (Setări tuner). Poziția din motor se poate memora oricum, din „Memorează aici poziția”."
+msgstr "Die Position wird nur in den Tuner-Einstellungen im erweiterten Modus mit dem Satelliten verknüpft. Die Motorposition kann jederzeit über „Position hier speichern“ gespeichert werden."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "În Setări tuner, %s nu e pe un LNB cu motor (DiSEqC 1.2)."
+msgstr "In den Tuner-Einstellungen ist %s nicht auf einem LNB mit Motor (DiSEqC 1.2) eingestellt."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Alege întâi satelitul pe care îl cauți („Măsoară semnalul pe” sau „Mergi la satelit”), apoi mută antena cu pașii până apare semnalul."
+msgstr "Wähle zuerst den gesuchten Satelliten („Signal messen auf“ oder „Zum Satelliten fahren“), dann bewege die Antenne schrittweise, bis das Signal erscheint."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Poziția %(n)d din memoria motorului se înlocuiește cu poziția de acum, iar %(sat)s merge de acum la poziția %(n)d (fără USALS). Continui?"
+msgstr "Die Position %(n)d im Motorspeicher wird durch die aktuelle Position ersetzt, und %(sat)s fährt ab jetzt zur Position %(n)d (ohne USALS). Fortfahren?"
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Poziția %(n)d e memorată în motor, iar %(sat)s merge de acum la ea."
+msgstr "Position %(n)d wurde im Motor gespeichert, und %(sat)s fährt ab jetzt dorthin."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "Poziția %d a fost memorată în motor, dar Setări tuner nu s-au putut schimba."
+msgstr "Position %d wurde im Motor gespeichert, aber die Tuner-Einstellungen konnten nicht geändert werden."
+
+#: lib/python/Screens/HdsDishMotor.py
+msgid "Măsoară semnalul pe (antena nu se mișcă)"
+msgstr "Signal messen auf (Antenne bewegt sich nicht)"
+
+#: lib/python/Screens/HdsDishMotor.py
+msgid "Păstrează aici poziția pentru %s..."
+msgstr "Position hier für %s speichern..."
+
+#: lib/python/Screens/HdsDishMotor.py
+msgid "0: poziția 0 a motorului   2: măsoară semnalul pe alt satelit (antena nu se mișcă)"
+msgstr "0: Position 0 des Motors   2: Signal messen auf anderen Satelliten (Antenne bewegt sich nicht)"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Măsoară semnalul pe"
+msgstr "Signal messen auf"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Antena nu se mișcă. După poziția 0 sau după pași vezi aici dacă antena a ajuns pe satelitul căutat."
+msgstr "Die Antenne bewegt sich nicht. Nach Position 0 oder nach den Schritten siehst du hier, ob die Antenne den gesuchten Satelliten erreicht hat."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Măsoară semnalul pe acest satelit"
+msgstr "Signal auf diesem Satelliten messen"
+
+#: lib/python/Screens/PositionerSetup.py
+msgid "Locul tău e locul antenei, același pentru motorul USALS: OK pe primul rând îl schimbă (țara și orașul sau coordonatele). Satelitul se alege cu Galben/Albastru, iar azimutul, elevația și skew-ul se calculează pe loc. Ecranul e doar calculator: antena se mișcă din Rotirea antenei, cu OK pe al doilea rând."
+msgstr "Dein Standort ist der Standort der Antenne, derselbe für den USALS-Motor: OK in der ersten Zeile ändert ihn (Land und Stadt oder Koordinaten). Der Satellit wird mit Gelb/Blau gewählt, und Azimut, Elevation und Skew werden sofort berechnet. Der Bildschirm ist nur ein Rechner: die Antenne bewegt sich über Antennendrehung, mit OK in der zweiten Zeile."
+
+#: lib/python/Components/HdsMotorComenzi.py
+msgid "În Setări tuner, motorul e pus pe „Toți sateliții” (USALS). Ca poziția să fie a lui %s, pune satelitul pe un LNB al lui, cu DiSEqC 1.2; poziția din motor se poate memora oricum, din „Memorează aici poziția”."
+msgstr "In den Tuner-Einstellungen ist der Motor auf „alle Satelliten“ (USALS) eingestellt. Damit die Position für %s gilt, weise den Satelliten einem seiner LNBs zu, mit DiSEqC 1.2; die Motorposition kann trotzdem über „Position hier speichern“ gespeichert werden."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit din cauza unei erori în receptor."
+msgstr "Die automatische Feinabstimmung wurde wegen eines Fehlers im Receiver gestoppt."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin, spre vest %(n)d/%(max)d: %(v)s (cel mai bun %(b)s). OK oprește."
+msgstr "Feinabstimmung nach Westen %(n)d/%(max)d: %(v)s (bester %(b)s). OK zum Stoppen."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin, spre est %(n)d/%(max)d: %(v)s (cel mai bun %(b)s). OK oprește."
+msgstr "Feinabstimmung nach Osten %(n)d/%(max)d: %(v)s (bester %(b)s). OK zum Stoppen."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin pe %s: măsor semnalul, apoi caut cu pași mici spre vest și spre est (1-5 minute). OK oprește."
+msgstr "Feinabstimmung auf %s: Signal wird gemessen, dann wird in kleinen Schritten nach Westen und Osten gesucht (1-5 Minuten). OK zum Stoppen."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Pe %s nu e semnal stabil. Adu întâi antena pe satelit (Mergi la satelit sau pași), apoi pornește din nou reglajul fin."
+msgstr "Auf %s gibt es kein stabiles Signal. Richte die Antenne zuerst auf den Satelliten aus (Zum Satelliten fahren oder Schritte), dann starte die Feinabstimmung erneut."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Tunerul nu dă calitatea semnalului, deci reglajul fin automat nu are după ce se ghida."
+msgstr "Der Tuner liefert keine Signalqualität, daher hat die automatische Feinabstimmung keinen Anhaltspunkt."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Semnalul nu s-a mai putut citi; am dus antena înapoi la pornire și am oprit reglajul fin."
+msgstr "Das Signal konnte nicht mehr gelesen werden; die Antenne wurde zur Startposition zurückgefahren und die Feinabstimmung gestoppt."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Semnalul s-a pierdut în timpul căutării; am dus antena înapoi la pornire."
+msgstr "Das Signal ging während der Suche verloren; die Antenne wurde zur Startposition zurückgefahren."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: duc antena pe locul cel mai bun."
+msgstr "Feinabstimmung: Die Antenne fährt zur besten Position."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: duc antena înapoi la pornire."
+msgstr "Feinabstimmung: Die Antenne fährt zur Startposition zurück."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: nu am găsit un loc mai bun; antena e din nou la pornire (%s)."
+msgstr "Feinabstimmung: Keine bessere Position gefunden; die Antenne ist wieder auf der Startposition (%s)."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: antena s-a întors la pornire, dar semnalul e mai slab (%(acum)s, înainte %(inainte)s). Folosește Mergi la satelit."
+msgstr "Feinabstimmung: Die Antenne ist zur Startposition zurückgekehrt, aber das Signal ist schwächer (%(acum)s, vorher %(inainte)s). Nutze Zum Satelliten fahren."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin gata: antena era deja pe locul cel mai bun (%s)."
+msgstr "Feinabstimmung abgeschlossen: Die Antenne war bereits auf der besten Position (%s)."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin gata: de la %(inainte)s la %(acum)s."
+msgstr "Feinabstimmung abgeschlossen: von %(inainte)s auf %(acum)s."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Rămâne așa până schimbi satelitul."
+msgstr "Es bleibt so, bis du den Satelliten wechselst."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "La ieșire receptorul trimite din nou comanda motorului; ca să rămână, memorează poziția (Galben)."
+msgstr "Beim Verlassen sendet der Receiver den Motorbefehl erneut; damit es so bleibt, speichere die Position (Gelb)."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Ca să rămână și după: Galben, Memorează aici poziția, numărul %d."
+msgstr "Damit es dauerhaft so bleibt: Gelb, Position hier speichern, Nummer %d."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Ca să rămână și după: Galben, Păstrează aici poziția."
+msgstr "Damit es dauerhaft so bleibt: Gelb, Position hier speichern."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit."
+msgstr "Die automatische Feinabstimmung wurde gestoppt."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Tunerul nu a putut fi pregătit după un pas, deci reglajul fin s-a oprit."
+msgstr "Der Tuner konnte nach einem Schritt nicht vorbereitet werden, daher wurde die Feinabstimmung gestoppt."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit; antena e la pornire."
+msgstr "Die automatische Feinabstimmung wurde gestoppt; die Antenne ist auf der Startposition."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit; antena e mutată spre est față de pornire (pași: %d)."
+msgstr "Die automatische Feinabstimmung wurde gestoppt; die Antenne ist gegenüber der Startposition nach Osten verschoben (Schritte: %d)."
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglajul fin automat s-a oprit; antena e mutată spre vest față de pornire (pași: %d)."
+msgstr "Die automatische Feinabstimmung wurde gestoppt; die Antenne ist gegenüber der Startposition nach Westen verschoben (Schritte: %d)."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Reglaj fin automat"
+msgstr "Automatische Feinabstimmung"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Receptorul caută singur, cu pași mici spre vest și spre est, locul cu semnalul cel mai bun pe satelitul măsurat și oprește antena acolo. Durează 1-5 minute; orice comandă îl oprește."
+msgstr "Der Receiver sucht selbstständig in kleinen Schritten nach Westen und Osten die Stelle mit dem besten Signal auf dem gemessenen Satelliten und hält die Antenne dort an. Es dauert 1-5 Minuten; jeder Befehl stoppt den Vorgang."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Oprește reglajul fin"
+msgstr "Feinabstimmung stoppen"
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin gata: tunerul arată %s în toată zona cu semnal, deci am dus antena în mijlocul ei."
+msgstr "Feinabstimmung abgeschlossen: Der Tuner zeigt überall im Signalbereich %s an, daher wurde die Antenne in dessen Mitte gefahren."
+
+#: lib/python/Screens/HdsDishMotor.py
+msgid "0: poziția 0 a motorului   2: semnalul pe alt satelit   5: reglaj fin automat"
+msgstr "0: Position 0 des Motors   2: Signal auf anderem Satelliten   5: automatische Feinabstimmung"
+
+#: lib/python/Components/HdsMotorReglajFin.py
+msgid "Reglaj fin: tunerul arată %s în toată zona căutată, deci nu se vede unde e mijlocul ei; antena e din nou la pornire."
+msgstr "Feinabstimmung: Der Tuner zeigt %s im gesamten Suchbereich an, man sieht also nicht, wo die Mitte ist; die Antenne ist wieder am Start."
+#: lib/python/Components/HdsTraducereLocala.py
+msgid "Traducerea pe receptor nu merge încă pe acest model; o aducem când măsurăm receptoare mai puternice."
+msgstr "Die Übersetzung auf dem Receiver funktioniert auf diesem Modell noch nicht; wir bringen sie, sobald wir stärkere Receiver getestet haben."
+
+#: lib/python/Components/HdsTraducereLocala.py
+msgid "Se instalează traducerea pe receptor (câteva minute); până atunci lucrează celelalte servicii."
+msgstr "Die Übersetzung auf dem Receiver wird installiert (einige Minuten); bis dahin laufen die anderen Dienste."
+
+#: lib/python/Components/HdsTraducereLocala.py
+msgid "Se instalează modelul de traducere pentru limba ta (~80 MB); până atunci lucrează celelalte servicii."
+msgstr "Das Sprachmodell für deine Sprache wird installiert (~80 MB); bis dahin laufen die anderen Dienste."
+
+#: lib/python/Components/HdsTraducereLocala.py
+msgid "Pe acest receptor traducerea locală merge prea încet pentru subtitrări; lucrează celelalte servicii."
+msgstr "Auf diesem Receiver läuft die lokale Übersetzung zu langsam für Untertitel; es laufen die anderen Dienste."
+
+#: lib/python/Components/HdsTraducereLocala.py
+msgid "Se măsoară o dată cât de repede traduce receptorul (câteva secunde)."
+msgstr "Es wird einmalig gemessen, wie schnell der Receiver übersetzt (einige Sekunden)."
+
+#: lib/python/Components/HdsTraducereLocala.py
+msgid "Traducerea pe receptor are acum subtitrări în engleză traduse în română, franceză, italiană și arabă; pentru limba ta lucrează celelalte servicii."
+msgstr "Die Übersetzung auf dem Receiver unterstützt derzeit englische Untertitel übersetzt ins Rumänische, Französische, Italienische und Arabische; für deine Sprache laufen die anderen Dienste."
+
+#: lib/python/Components/HdsTraducereSubtitrari.py
+msgid "Fără internet și fără cheie; acum pentru subtitrări în engleză"
+msgstr "Ohne Internet und ohne Schlüssel; jetzt für englische Untertitel"
+
+#: lib/python/Components/HdsTraducereSubtitrari.py
+msgid "Fără limită și fără cost: textul nu iese din receptor. Un rând se traduce în ~2 secunde, deci subtitrarea poate apărea puțin mai târziu decât pe internet."
+msgstr "Ohne Limit und kostenlos: Der Text verlässt den Receiver nicht. Eine Zeile wird in ~2 Sekunden übersetzt, daher kann der Untertitel etwas später erscheinen als über das Internet."
+
+#: lib/python/Components/HdsTraducereSubtitrari.py
+msgid "Nu are limită. Pe receptoarele unde ar merge prea încet, opțiunea nu apare."
+msgstr "Kein Limit. Auf Receivern, auf denen es zu langsam laufen würde, erscheint die Option nicht."
+
+#: lib/python/Components/HdsTraducereSubtitrari.py
+msgid "Traducerea pe receptor lucrează numai pentru subtitrări."
+msgstr "Die Übersetzung auf dem Receiver funktioniert nur für Untertitel."
+
+#: lib/python/Components/HdsTraducereSubtitrari.py
+msgid "Alege „Pe receptor” ca serviciu principal sau ca rezervă. Nu ai nimic de scris și nicio cheie de pus."
+msgstr "Wähle „Auf dem Receiver“ als Hauptdienst oder als Reserve. Du musst nichts eintippen und keinen Schlüssel eingeben."
+
+#: lib/python/Components/HdsTraducereSubtitrari.py
+msgid "Receptorul aduce singur din feed modelul de traducere pentru limba ta (~80 MB, pe stick dacă nu încape) și măsoară o dată cât de repede traduce. Până atunci lucrează celelalte servicii."
+msgstr "Der Receiver lädt das Sprachmodell für deine Sprache automatisch vom Feed (~80 MB, auf USB-Stick, falls der Platz nicht reicht) und misst einmalig, wie schnell er übersetzt. Bis dahin laufen die anderen Dienste."
+
+#: lib/python/Components/HdsTraducereSubtitrari.py
+msgid "Merge pentru subtitrările în engleză (teletext, DVB și fișiere), traduse în română, franceză, italiană și arabă. Pentru alte limbi lucrează serviciul următor din listă."
+msgstr "Funktioniert für englische Untertitel (Teletext, DVB und Dateien), übersetzt ins Rumänische, Französische, Italienische und Arabische. Für andere Sprachen läuft der nächste Dienst in der Liste."
+
+#: lib/python/Components/HdsTraducereSubtitrari.py
+msgid "Traducerea pe receptor nu a reușit (%s)."
+msgstr "Die Übersetzung auf dem Receiver ist fehlgeschlagen (%s)."
+
+#: lib/python/Components/HdsTraducereSubtitrari.py
+msgid "Cum folosești traducerea pe receptor"
+msgstr "So nutzt du die Übersetzung auf dem Receiver"
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Adresa de conectare YouTube nu este validă."
+msgstr "Die YouTube-Anmeldeadresse ist ungültig."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Cauți aici și pornești filmul pe receptor. Poți conecta contul Google cu un cod."
+msgstr "Suche hier und starte das Video auf dem Receiver. Du kannst dein Google-Konto mit einem Code verbinden."
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Clientul Google configurat oferă abonamente și playlisturi. Pentru istoricul contului și Vizionez mai târziu folosește conectarea TV."
+msgstr "Der konfigurierte Google-Client bietet Abos und Playlists. Für den Kontoverlauf und Später ansehen nutze die TV-Anmeldung."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Cod QR pentru conectarea Google"
+msgstr "QR-Code für die Google-Anmeldung"
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Conectarea TV folosește serviciul YouTube. Dacă acesta se schimbă, cere un cod nou."
+msgstr "Die TV-Anmeldung nutzt den YouTube-Dienst. Wenn dieser sich ändert, fordere einen neuen Code an."
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Conectarea YouTube nu răspunde acum. Încearcă din nou."
+msgstr "Die YouTube-Anmeldung antwortet gerade nicht. Versuche es noch einmal."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Deconectează contul nativ"
+msgstr "Natives Konto abmelden"
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "Lista contului YouTube nu a putut fi citită. Încearcă din nou sau reconectează contul."
+msgstr "Die YouTube-Kontoliste konnte nicht gelesen werden. Versuche es noch einmal oder verbinde das Konto neu."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py lib/python/Screens/HdsYouTube.py
+msgid "Vizionez mai târziu"
+msgstr "Später ansehen"
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "YouTube a refuzat conectarea. Cere un cod nou."
+msgstr "YouTube hat die Anmeldung abgelehnt. Fordere einen neuen Code an."
+
+#: lib/python/Components/HdsYouTubeCont.py
+msgid "YouTube a schimbat conectarea cu cod. Încearcă din nou mai târziu."
+msgstr "YouTube hat die Anmeldung mit Code geändert. Versuche es später noch einmal."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "YouTube pe ecranul HD Satelit: recomandate, căutare, în direct și cont Google cu un cod."
+msgstr "YouTube auf dem HD Satelit Bildschirm: Empfehlungen, Suche, Live-Sendungen und Google-Konto mit einem Code."
+
+#: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py lib/python/Plugins/Extensions/HdsWebControl/betatester_web.py
+msgid "Contul meu"
+msgstr "Mein Konto"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Conectează contul Google"
+msgstr "Google-Konto verbinden"
+
+#: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Playlisturile mele"
+msgstr "Meine Playlists"
+
+#: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Pe telefon deschide google.com/device și scrie codul afișat."
+msgstr "Öffne auf dem Handy google.com/device und gib den angezeigten Code ein."
+
+#: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
+msgid "Alege contul Google și confirmă. Abonamentele apar automat pe receptor."
+msgstr "Wähle dein Google-Konto aus und bestätige. Die Abos erscheinen automatisch auf dem Receiver."
+#: lib/python/Components/HdsBetaTester.py
+msgid "Receptoarele, mesajele și asistențele tale din contul de pe site."
+msgstr "Deine Receiver, Nachrichten und Fernwartungen aus deinem Website-Konto."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Receptorul nu e legat de un cont de pe hdsatelit.com. Intră în contul tău pe site, deschide pagina Beta tester și apasă „E al meu” la receptorul tău, sau scrie acolo identificatorul de pe ecranul Beta tester."
+msgstr "Der Receiver ist mit keinem Konto auf hdsatelit.com verknüpft. Melde dich auf der Website in deinem Konto an, öffne die Beta-Tester-Seite und klicke bei deinem Receiver auf „Das ist meiner“ oder gib dort die Kennung vom Beta-Tester-Bildschirm ein."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Serverul nu are încă această pagină. Mai încearcă peste câteva zile."
+msgstr "Der Server hat diese Seite noch nicht. Versuche es in einigen Tagen erneut."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Nu ai trimis încă niciun mesaj echipei de pe receptor (Beta tester > Trimite un mesaj)."
+msgstr "Du hast noch keine Nachricht vom Receiver an das Team gesendet (Beta-Tester > Nachricht senden)."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Nu ai cerut încă asistență (Meniu > Setări > Asistență la distanță)."
+msgstr "Du hast noch keine Unterstützung angefordert (Menü > Einstellungen > Remote-Unterstützung)."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Problemă"
+msgstr "Problem"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "încheiată"
+msgstr "beendet"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "neînceput"
+msgstr "nicht begonnen"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Contul „%s” de pe hdsatelit.com"
+msgstr "Konto „%s“ auf hdsatelit.com"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Contul tău de pe hdsatelit.com"
+msgstr "Dein Konto auf hdsatelit.com"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Contul nu are încă niciun receptor."
+msgstr "Das Konto hat noch keine Receiver."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "acesta"
+msgstr "dieser"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Imaginea %s"
+msgstr "Image %s"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "văzut ultima dată: %s"
+msgstr "zuletzt gesehen: %s"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Identificatorul începe cu %s"
+msgstr "Die Kennung beginnt mit %s"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "ieșit din program"
+msgstr "Aus dem Programm ausgetreten"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Intră în contul tău de îndată ce receptorul își face profilul."
+msgstr "Melde dich in deinem Konto an, sobald der Receiver sein Profil erstellt."
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Răspunsul echipei"
+msgstr "Antwort des Teams"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Durată: %s"
+msgstr "Dauer: %s"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Verificări și acțiuni făcute de echipă pe receptorul tău: %d"
+msgstr "Vom Team auf deinem Receiver durchgeführte Prüfungen und Aktionen: %d"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Ce ți-am scris pe ecran"
+msgstr "Was wir dir auf den Bildschirm geschrieben haben"
+
+#: lib/python/Components/HdsContReceptor.py
+#, python-format
+msgid "Ai răspuns: %s"
+msgstr "Du hast geantwortet: %s"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Receptoarele mele"
+msgstr "Meine Receiver"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Mesajele mele și răspunsurile echipei"
+msgstr "Meine Nachrichten und Antworten des Teams"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Cererile mele de asistență la distanță"
+msgstr "Meine Remote-Unterstützungsanfragen"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/betatester_web.py
+msgid "Reîncarcă contul"
+msgstr "Konto neu laden"
+
+#: lib/python/Screens/HdsBetaTester.py
+msgid "OK deschide, Roșu înapoi. Cele mai noi sunt sus."
+msgstr "OK öffnet, Rot zurück. Die neuesten stehen oben."
+
+#: lib/python/Screens/HdsBetaTester.py
+msgid "Se cer datele contului de la server."
+msgstr "Kontodaten werden vom Server angefordert."
+
+#: lib/python/Screens/HdsBetaTester.py
+#, python-format
+msgid "Receptoarele mele (%d)"
+msgstr "Meine Receiver (%d)"
+
+#: lib/python/Screens/HdsBetaTester.py
+#, python-format
+msgid "Mesajele mele și răspunsurile echipei (%d)"
+msgstr "Meine Nachrichten und Antworten des Teams (%d)"
+
+#: lib/python/Screens/HdsBetaTester.py
+#, python-format
+msgid "Cererile mele de asistență la distanță (%d)"
+msgstr "Meine Remote-Unterstützungsanfragen (%d)"
+
+#: lib/python/Components/HdsContReceptor.py
+msgid "Receptorul nu e legat de un cont. Intră în contul tău pe hdsatelit.com, la Beta tester, și apasă „E al meu” lângă acest receptor."
+msgstr "Der Receiver ist mit keinem Konto verknüpft. Melde dich auf hdsatelit.com in deinem Konto an, gehe zu „Beta tester“ und klicke neben diesem Receiver auf „Gehört mir“."

@@ -13,7 +13,8 @@
 #   GET /api/information?pagina=despre|receptor|tunere|memorie|stocare|retea|hdmi
 #   GET /information/<pagina>                 pagina (adresa din menu.xml; fara <pagina>, „Despre imagine”)
 #
-# FIRUL: render_GET ruleaza pe firul enigma2, ca ecranele de pe televizor (care citesc la fel, la deschidere).
+# FIRUL: render_GET ruleaza pe firul enigma2. Temperaturile folosesc numai cache-ul citireFundal comun cu TV;
+# primul raspuns poate spune ca se citesc, iar urmatoarea improspatare primeste masuratoarea lucratorului.
 
 
 def N_(text):
@@ -138,6 +139,7 @@ def _hdmi(D=None, O=None):
 
 def informatii(pagina, Information=None, D=None, O=None):
 	"""GET /api/information?pagina=..."""
+	pagina = _PAGE_IDS.get(pagina, pagina)
 	lista = paginiMeniu()
 	if pagina == "hdmi":
 		rez = _hdmi(D, O)
@@ -329,7 +331,7 @@ function citeste(){
 }
 citeste();
 setInterval(function(){ if(ALES === "hdmi" || ALES === "memorie" || ALES === "stocare"){ citeste(); } }, 5000);
-setInterval(function(){ if(ALES === "receptor" && document.visibilityState === "visible"){ citeste(); } }, 2000);
+setInterval(function(){ if((ALES === "receptor" || ALES === "despre") && document.visibilityState === "visible"){ citeste(); } }, 2000);
 </script>
 </body>
 </html>

@@ -22,9 +22,9 @@ SECTION = "extra"
 LICENSE = "GPL-2.0-only"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171dd6425610833a22dbe6"
 PV = "0.1.0"
-PR = "r2"
+PR = "r3.kod1112a"
 
-SRC_URI = "file://plugin.py file://__init__.py"
+SRC_URI = "file://plugin.py file://__init__.py file://hds-kodi-sesiune file://hds-kodi-asteptare.py"
 S = "${UNPACKDIR}"
 
 INHIBIT_DEFAULT_DEPS = "1"
@@ -37,15 +37,22 @@ PLUGINDIR = "${libdir}/enigma2/python/Plugins/Extensions/HdsMediaCenter"
 do_install() {
     install -d ${D}${PLUGINDIR}
     install -m 0644 ${S}/__init__.py ${S}/plugin.py ${D}${PLUGINDIR}/
+    install -d ${D}${libdir}/kodi
+    sed 's/\r$//' ${S}/hds-kodi-sesiune > ${D}${libdir}/kodi/hds-kodi-sesiune
+    chmod 0755 ${D}${libdir}/kodi/hds-kodi-sesiune
+    install -m 0644 ${S}/hds-kodi-asteptare.py ${D}${libdir}/kodi/
 }
 
-RDEPENDS:${PN} = "virtual-kodi"
+# Lansatorul privat foloseste ctypes/prctl, resource/rlimit si fcntl. Nu depindem accidental
+# de un addon ori de sigla animata pentru extensiile Python ale sesiunii.
+# misc include modulele .pyc de nivelul intai in impachetarea imaginii noastre.
+RDEPENDS:${PN} = "virtual-kodi python3-core python3-misc python3-ctypes python3-resource python3-fcntl python3-json python3-xml"
 
 # gzip, ca celelalte retete ale noastre din feed: opkg-urile vechi nu despacheteaza zstd
 OPKGBUILDCMD = 'opkg-build -Z gzip -a "-9n"'
 
 PACKAGES = "${PN}"
-FILES:${PN} = "${PLUGINDIR}"
+FILES:${PN} = "${PLUGINDIR} ${libdir}/kodi/hds-kodi-sesiune ${libdir}/kodi/hds-kodi-asteptare.py"
 
 pkg_postrm:${PN}() {
 #!/bin/sh

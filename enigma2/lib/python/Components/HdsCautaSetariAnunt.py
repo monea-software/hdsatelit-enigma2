@@ -93,9 +93,9 @@ def marcheaza(rezultat=None, setare=None):
 	try:
 		setare.value = True
 		setare.save()
-		# fara configfile.save(), o scoatere din priza ar arata mesajul a doua oara
+		# Scriitorul existent pastreaza marcajul fara a astepta flashul in dialog.
 		from Components.config import configfile
-		configfile.save()
+		configfile.saveInBackground()
 		return True
 	except Exception as e:
 		_jurnal('nu s-a putut tine minte: %s' % e)

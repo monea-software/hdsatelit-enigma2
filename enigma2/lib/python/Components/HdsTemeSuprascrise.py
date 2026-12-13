@@ -30,7 +30,8 @@ except ImportError:          # probele de pe PC
 	import HdsPachete as P
 
 PREFIX = 'enigma2-plugin-skins-'
-OPTIUNI_INSTALARE = ('--force-overwrite', '--force-reinstall')   # reinstall: resturile „half-installed” ale unei incercari vechi
+OPTIUNI_INSTALARE = ('--force-overwrite',)
+OPTIUNI_REINSTALARE = ('--force-reinstall',)  # numai pentru o tema deja inregistrata
 OPTIUNI_ACTUALIZARE = ('--force-overwrite',)
 DOSAR = '/var/lib/hds-teme-suprascrise'   # pe flash (/var/lib ramane la repornire; /var/volatile e in RAM)
 NUME_LISTA = 'lista.json'

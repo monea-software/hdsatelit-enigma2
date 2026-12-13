@@ -11,6 +11,9 @@
 #
 # Setarea: config.av.hds_zap_poza (Setari > Video, randul „Poza canalului la schimbare”, si pagina web /video), oprita din
 # fabrica. Oprita: nu se face nicio poza si nu se arata nimic (modulul doar asculta evenimentele, fara lucru).
+# Exceptie 3716mv430: cu hold/holdtilllock si poza optionala oprita se pastreaza
+# automat un cadru reconstruit software din fluxul canalului care pleaca.
+# Aceeasi fereastra, fara capturi VO/TDE sau citiri din dispozitivele video.
 #
 # Pozele:
 # - se fac cu grab (numai imaginea canalului, -v, latimea LATIME, JPEG CALITATE) pe un fir, la DUPA_IMAGINE_S dupa ce
@@ -241,6 +244,7 @@ class _Stare(object):
 		# zap-ului, deci acolo poza se ascunde la primul eveniment video, ca pe celelalte platforme (fara sonda)
 		self.hisi = os.path.exists(SYNC) and not os.path.exists("/usr/bin/libreader")
 		self.sondaRez = None    # (zap, nume/""/None) pus de firul sondei; firul enigma2 il vede pe ceasul lui
+		self.hold = None        # numai platformele pe care driverul pierde cadrul
 
 
 _S = _Stare()
@@ -359,6 +363,8 @@ def _ascunde(motiv):
 	if not _S.aratat:
 		return
 	_S.aratat = False
+	if _S.hold is not None:
+		_S.hold.aratat = False
 	if _S.ecran is not None:
 		_S.ecran.hide()
 	_S.t["ascuns"] = _ms()
@@ -633,6 +639,9 @@ def _laStart():
 def _eveniment(ev):
 	try:
 		from enigma import iPlayableService as I
+		if _S.hold is not None and _holdAuto():
+			_S.hold.eveniment(ev, I)
+			return
 		if ev == I.evStart:
 			_laStart()
 		elif ev in (I.evVideoSizeChanged, getattr(I, "evVideoFramerateChanged", -100),
@@ -657,6 +666,8 @@ def _pregateste():
 
 
 def _schimbat(element):
+	if _S.hold is not None:
+		_S.hold.opreste()
 	if not element.value:
 		_ascunde("oprit")
 		_opreste(_S.ceasPoza)
@@ -687,6 +698,479 @@ def porneste(session):
 	if _S.nav is not None:
 		_S.nav.event.append(_eveniment)
 	e.addNotifier(_schimbat, initial_call=False)
+	model_propriu = _modelCadruPropriu()
+	api_proprie = model_propriu and _apiCadruPropriu()
+	if model_propriu and not api_proprie:
+		_jurnal("cadrul propriu asteapta suportul nativ hdsReleaseForZap; fara flux auxiliar")
+	if api_proprie:
+		try:
+			hold = _CadruPregatit()
+			hold.porneste()
+			_S.hold = hold
+		except Exception as err:
+			_jurnal("pregatirea cadrului propriu: %s" % err)
 	if e.value:
 		_pregateste()
 	return e
+
+
+# Driverul 3716mv430 goleste fereastra chiar si in hold. Restul modelelor
+# raman pe mecanismul driverului. Setarea pozei canalului nou ramane distincta.
+def cadruPropriuPe(model):
+	return (model or "").strip().lower() in ("h8", "zgemmah82h", "zgemmah82hplus")
+
+
+def _modelCadruPropriu():
+	try:
+		with open("/proc/stb/info/model") as f:
+			return cadruPropriuPe(f.read())
+	except OSError:
+		return False
+
+
+def _alegereHold():
+	try:
+		from Components.config import config as c
+		return c.av.hds_zapmode.value in ("hold", "holdtilllock")
+	except Exception:
+		return False
+
+
+def _apiCadruPropriu():
+	# stop() singur lasa PMT/EIT si tunerul in viata pana la distrugerea
+	# inregistrarii. Nu pornim un cititor pe un binar fara eliberare explicita.
+	try:
+		from enigma import iRecordableServicePtr
+		return callable(getattr(iRecordableServicePtr, "hdsReleaseForZap", None))
+	except ImportError:
+		return False
+
+
+def _tv(ref):
+	return bool(ref and cheie(ref) and ref.startswith("1:") and not eRadio(ref)
+		and not any(ref.split(":")[10:]))
+
+
+def _holdAuto():
+	# Poza optionala a canalului nou isi pastreaza alegerea si mecanismul.
+	return _alegereHold() and not pornit()
+
+
+class _CadruPregatit:
+	"""Acelasi ecran, cu un pixmap deja decodat al canalului care pleaca.
+
+	Firul auxiliar nu atinge obiecte enigma. Calea zap-ului muta doar referinte
+	si arata pixmap-ul gata; captura, fisierele si decodarea sunt in repaus.
+	"""
+	def __init__(self):
+		import json  # incalzite inainte de orice publicare pe calea zap-ului
+		self.generatie = 0
+		self.faza = 0
+		self.ultim = None
+		self.vazut = None
+		self.gata = None
+		self.decodare = None
+		self.pic = None
+		self.proces = None
+		self.ceas = None
+		self.inZap = False
+		self.ref = None
+		self.termen = 0.0
+		self.eroare = None
+		self.aratat = False
+		self.inceput = 0.0
+		self.ultimaVez = 0.0
+		self.control = None
+		self.comanda = None
+		self.serverFlux = None
+		self.portFlux = None
+		self.raportCadru = None
+		self.raportDecodat = None
+		self.capaceOSD = []
+		self.radaciniOSD = []
+		self.transparente = []
+		self.initializarePana = 0.0
+		self.apiGresita = False
+		self.rezervaFlux = None
+		self.auxiliarTerminat = False
+
+	def cautaOSD(self):
+		# Ferestrele InfoBar/subtitrari au un fond cu alpha zero, dar in
+		# compozitia imediata pot decupa tot dreptunghiul de sub ele.
+		# Doar cat aratam cadrul, lasa zona fara widgeturi spre fereastra lui.
+		if self.aratat:
+			return
+		import sys
+		mod = sys.modules.get("Screens.InfoBar")
+		bar = getattr(getattr(mod, "InfoBar", None), "instance", None)
+		roots = []
+		for screen in (bar, getattr(bar, "subtitle_window", None)):
+			w = getattr(screen, "instance", None)
+			if w is not None:
+				roots.append(w)
+		if len(roots) == len(self.radaciniOSD) and all(a is b for a, b in zip(roots, self.radaciniOSD)):
+			return
+		self.inchideOSD()
+		self.radaciniOSD = roots
+		self.capaceOSD = [w for root in roots for w in (root, root.child())]
+
+	def deschideOSD(self):
+		if self.transparente:
+			return
+		self.transparente = [(w, w.isTransparent()) for w in self.capaceOSD]
+		for w, _old in self.transparente:
+			w.setTransparent(1)
+
+	def inchideOSD(self):
+		old, self.transparente = self.transparente, []
+		for w, transparent in old:
+			try:
+				w.setTransparent(transparent)
+			except RuntimeError:
+				pass  # ecran inchis intre timp; celelalte isi primesc starea inapoi
+
+	def fluxPropriu(self, ses):
+		return self.portFlux is not None and ses.adresa == ("127.0.0.1", self.portFlux)
+
+	def leagaFlux(self):
+		"""Paza doar pentru cititorul nostru, pe instanta serverului existent.
+
+		Crearea inregistrarii ruleaza pe GUI. O cerere ramasa in coada dupa zap
+		nu are voie sa ia din nou tunerul canalului vechi.
+		"""
+		import sys
+		mod = sys.modules.get("Hds.DabT2.server8001")
+		s = mod.obtine() if mod is not None else None
+		if s is None:
+			self.serverFlux = None
+			return
+		if s is self.serverFlux:
+			return
+		porneste = s._porneste_inregistrarea
+		opreste = s._opreste_inregistrarea
+		def oprit(ses):
+			rec = getattr(ses, "rec", None) if self.fluxPropriu(ses) else None
+			rez = opreste(ses)
+			if rec is not None:
+				try:
+					if rec.hdsReleaseForZap() != 0:
+						raise RuntimeError("eliberarea nativa a refuzat cititorul oprit")
+				except Exception as err:
+					self.apiGresita = True
+					self.eroare = str(err)
+			return rez
+		def pazit(ses):
+			if self.fluxPropriu(ses):
+				if not (not self.apiGresita and _holdAuto() and self.faza in (1, 3) and cheie(ses.ref) == cheie(self.ref)):
+					ses.eroare = "cititorul cadrului a plecat"
+					s._opreste_inregistrarea(ses)
+					return
+			return porneste(ses)
+		s._porneste_inregistrarea = pazit
+		s._opreste_inregistrarea = oprit
+		self.serverFlux = s
+
+	def lasaFlux(self):
+		# Nu inchidem sesiuni ale VLC/releelor/inregistrarilor utilizatorului.
+		self.leagaFlux()  # serverul se poate recrea la schimbarea accesului din retea
+		s = self.serverFlux
+		if s is not None:
+			for ses in list(s.sesiuni):
+				if self.fluxPropriu(ses) and not ses.oprita.is_set():
+					s._opreste_inregistrarea(ses)
+					s._porneste_ceasul()
+
+	def publica(self):
+		"""Datagrama UNIX neblocanta, fara captura sau asteptare pe calea zap-ului."""
+		mem = self.control
+		faza = 0 if self.apiGresita else self.faza
+		cmd = (self.generatie, faza, self.inceput, self.ref)
+		if faza in (1, 3) and self.serverFlux is None:
+			return  # nu deschidem fluxul pana cand paza sesiunii e instalata
+		if mem is None or self.comanda == cmd:
+			return
+		import json
+		data = json.dumps(cmd, ensure_ascii=True).encode("ascii")
+		if len(data) > 2048:
+			return
+		try:
+			if mem.send(data) == len(data):
+				self.comanda = cmd
+		except (ValueError, OSError):
+			pass
+
+	def porneste(self):
+		from enigma import ePicLoad
+		_ecran()
+		self.pic = ePicLoad()
+		self.pic.setPara((LATIME, LATIME * 9 // 16, 1, 1, False, 0, "#00000000"))
+		self.pic.PictureData.get().append(self.decodat)
+		self.ceas = _ceas(self.verifica)
+		self.ceas.start(100, False)
+		# Legatura ramane pe instanta noastra, dupa controalele de acces ale nav.
+		nav = _S.nav
+		reda = nav._redaChannelZap
+		stop = nav.stopService
+
+		def inainte(ref, playref, *args, **kw):
+			try:
+				if _S.hold is self:
+					self.inainte(playref.toString() if playref is not None else None)
+			except Exception as err:
+				self.eroare = str(err)
+				try:
+					self.opreste()
+				except Exception:
+					pass
+			self.inZap = True
+			try:
+				return reda(ref, playref, *args, **kw)
+			finally:
+				self.inZap = False
+
+		def opreste(*args, **kw):
+			try:
+				self.opreste()
+			except Exception as err:
+				self.eroare = str(err)
+			return stop(*args, **kw)
+
+		nav._redaChannelZap = inainte
+		nav.stopService = opreste
+		threading.Thread(target=self.lucru, name="HdsCadruPregatit", daemon=True).start()
+
+	def lucru(self):
+		import json
+		import subprocess
+		import tempfile
+		import shutil
+		import socket
+		dosar = tempfile.mkdtemp(prefix="hds-cadru-")
+		mem = copil = rezerva = None
+		try:
+			# Rezervam identitatea conexiunii inainte de orice comanda GUI.
+			# Soclul nu asculta si nu transmite; copilul foloseste acelasi port.
+			rezerva = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+			self.rezervaFlux = rezerva
+			rezerva.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+			rezerva.bind(("127.0.0.1", 0))
+			self.portFlux = rezerva.getsockname()[1]
+			mem, copil = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+			mem.setblocking(False)
+			self.comanda = None
+			self.control = mem
+			cale = os.path.join(os.path.dirname(__file__), "HdsCadruHiSilicon.py")
+			# sys.executable poate fi enigma2 intr-un interpretor incorporat.
+			self.proces = subprocess.Popen(["/usr/bin/python3", "-u", cale, dosar, str(copil.fileno()), str(self.portFlux)],
+				stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+				universal_newlines=True, bufsize=1, pass_fds=(copil.fileno(),),
+				env=dict(os.environ, MALLOC_ARENA_MAX="1"))
+			copil.close()
+			self.ultimaVez = _T0()
+			threading.Thread(target=self.pazeste, args=(self.proces,), name="HdsCadruPaza", daemon=True).start()
+			while True:
+				while True:
+					line = self.proces.stdout.readline()
+					if not line:
+						raise RuntimeError("auxiliarul capturii s-a oprit (cod %s)" % self.proces.wait(timeout=1))
+					try:
+						self.raspuns(json.loads(line))
+						break
+					except ValueError:
+						pass  # unele SDK-uri scriu diagnostice pe stdout
+		except Exception as e:
+			self.eroare = str(e)
+		finally:
+			self.control = None
+			if mem is not None:
+				mem.close()
+			if copil is not None:
+				copil.close()
+			if self.proces is not None:
+				try:
+					self.proces.stdin.close()
+				except (OSError, ValueError):
+					pass
+				try:
+					self.proces.wait(timeout=4)
+				except subprocess.TimeoutExpired:
+					self.proces.kill()
+					self.proces.wait()
+			shutil.rmtree(dosar, ignore_errors=True)
+			# Identitatea ramane rezervata pana cand GUI opreste/eliberereaza
+			# inclusiv sesiunea al carei EOF HTTP este inca in coada.
+			self.auxiliarTerminat = True
+
+	def incheieAuxiliar(self):
+		if not self.auxiliarTerminat:
+			return
+		self.apiGresita = True
+		self.opreste()
+		if self.rezervaFlux is not None:
+			self.rezervaFlux.close()
+			self.rezervaFlux = None
+		self.portFlux = None
+		self.auxiliarTerminat = False
+
+	def raspuns(self, r):
+		if r.get("fatal"):
+			raise RuntimeError(r["fatal"])
+		self.ultimaVez = _T0()
+		self.initializarePana = self.ultimaVez + 20 if r.get("initializare") else 0.0
+		# Bataile pot ajunge de cateva ori intre doua ceasuri GUI ocupate.
+		# Ele confirma viata procesului, nu inlocuiesc cadrul neluat inca.
+		if r.get("cale") or r.get("eroare"):
+			self.ultim = r
+			if r.get("cale") and self.raportCadru != r.get("generatie"):
+				self.raportCadru = r.get("generatie")
+				_jurnal("cadru software primit: generatie %s" % self.raportCadru)
+
+	def pazeste(self, proces):
+		# SDK-ul nu poate tine un proces orfan sau o conducta blocata la nesfarsit.
+		ultim = _T0()
+		self.ultimaVez = ultim  # si prima planificare a paznicului poate veni tarziu
+		while proces.poll() is None:
+			acum = _T0()
+			if acum - ultim > 1.5:
+				# Si paznicul foloseste GIL. Dupa un apel nativ lung al GUI,
+				# cititorul primeste intai timp sa dreneze raspunsurile copilului.
+				self.ultimaVez = acum
+			ultim = acum
+			if acum - self.ultimaVez > 4.0 and acum > self.initializarePana:
+				_jurnal("paznicul auxiliarului: fara bataie %.1f s" % (acum - self.ultimaVez))
+				proces.kill()
+				return
+			time.sleep(0.5)
+
+	def decodat(self, *args):
+		d = self.decodare
+		self.decodare = None
+		if d is not None and d[0] == self.generatie and self.faza == 1:
+			ptr = self.pic.getData()
+			if ptr is not None:
+				self.gata = (ptr, d[1], self.ref)
+				if self.raportDecodat != self.generatie:
+					self.raportDecodat = self.generatie
+					_jurnal("cadru software pregatit: generatie %s" % self.generatie)
+			else:
+				_jurnal("cadru software: ePicLoad fara imagine")
+
+	def verifica(self):
+		self.incheieAuxiliar()
+		if self.eroare is not None:
+			_jurnal("cadrul propriu: %s" % self.eroare)
+			self.eroare = None
+		if not _holdAuto() or self.apiGresita:
+			self.opreste()
+			self.publica()
+			return
+		self.cautaOSD()
+		try:
+			self.leagaFlux()
+		except Exception as err:
+			self.eroare = "paza fluxului: %s" % err
+			self.opreste()
+			return
+		if self.aratat and _T0() >= self.termen:
+			self.ascunde("hold-timp")
+			self.gata = None
+		if self.faza == 0:
+			# Si dupa schimbarea mute -> hold in timpul unui canal viu.
+			try:
+				r = _S.nav.getCurrentlyPlayingServiceReference()
+				ref = r.toString() if r is not None else None
+				if _tv(ref):
+					self.ref, self.faza = ref, 1
+			except Exception:
+				pass
+		if not self.aratat:
+			if self.faza == 1 and self.gata is not None and _T0() - self.gata[1] <= 3.0:
+				self.deschideOSD()  # pregatire in repaus, nu la apasarea tastei
+			else:
+				self.inchideOSD()
+		self.publica()
+		r = self.ultim
+		if r is None or r is self.vazut or r.get("generatie") != self.generatie:
+			return
+		self.vazut = r
+		if r.get("eroare"):
+			_jurnal("cadrul software: %s" % r["eroare"])
+		if not r.get("cale"):
+			return
+		if self.faza in (2, 3) and r.get("viu"):
+			_S.viu = True
+			self.ascunde("hold-viu")
+			self.faza = 1
+			self.publica()
+		if self.faza == 1 and self.decodare is None:
+			self.decodare = (self.generatie, r["t"])
+			if self.pic.startDecode(r["cale"]):
+				self.decodare = None
+
+	def inainte(self, ref):
+		t = _T0()
+		self.lasaFlux()  # inca exista playerul vechi; nu asteptam EOF-ul HTTP
+		stop_ms = (_T0() - t) * 1000
+		gata = self.gata
+		poate = (_holdAuto() and _tv(ref) and ref != self.ref and gata is not None
+			and gata[2] == self.ref and t - gata[1] <= 3.0)
+		if not poate and _holdAuto() and _tv(ref) and ref != self.ref:
+			self.eroare = "cadru negata: faza %s, cache %s, varsta %s" % (self.faza,
+				bool(gata), round(t - gata[1], 3) if gata else None)
+		self.generatie += 1
+		self.inceput = t
+		self.gata = None
+		self.ref = ref
+		self.faza = 2 if _holdAuto() and _tv(ref) else 0
+		self.publica()
+		if not poate:
+			if not (self.aratat and self.faza == 2):
+				self.ascunde("hold-zap")
+			return
+		_S.zap += 1
+		_S.tStart, self.termen = t, t + 6.0
+		_S.viu = False
+		_S.t = {"copie_primita_ms": round((t - gata[1]) * 1000, 3), "tip_cadru": "cheie-software",
+			"flux_oprit_ms": round(stop_ms, 3)}
+		_S.k = cheie(ref)
+		if not self.aratat:
+			self.deschideOSD()
+		_S.ecran["poza"].instance.setPixmap(gata[0])
+		_S.ecran.show()
+		_S.aratat = True
+		self.aratat = True
+		# Publica desenul inainte de apelul nativ, care poate tine firul ocupat.
+		from enigma import getDesktop
+		desen = _T0()
+		getDesktop(0).paint()
+		_S.t["desen_ms"] = round((_T0() - desen) * 1000, 3)
+		_S.t["hold_pregatit_ms"] = round((_T0() - t) * 1000, 3)
+
+	def opreste(self):
+		self.lasaFlux()
+		if self.faza == 0 and self.ref is None and not self.aratat:
+			return
+		self.generatie += 1
+		self.faza = 0
+		self.gata = None
+		self.ref = None
+		self.publica()
+		self.ascunde("hold-oprit")
+
+	def ascunde(self, motiv):
+		self.inchideOSD()
+		if self.aratat:
+			self.aratat = False
+			_ascunde(motiv)
+
+	def eveniment(self, ev, I):
+		if ev == I.evStart:
+			# _redaChannelZap a inceput tranzitia inaintea opririi vechiului canal.
+			self.gata = None
+		elif ev in (I.evVideoSizeChanged, getattr(I, "evVideoFramerateChanged", -100),
+				getattr(I, "evVideoProgressiveChanged", -101)):
+			if self.faza == 2:
+				self.faza = 3  # eveniment + cadru software nou, nu marimea ramasa
+				self.publica()
+		elif ev == I.evTuneFailed or (ev in (I.evEnd, I.evStopped) and not self.inZap):
+			self.opreste()

@@ -600,7 +600,7 @@ int eDVBFrontend::openFrontend()
 
 	m_state=stateIdle;
 	m_tuning=0;
-	m_hds_citiri.goleste(); /* tuner deschis din nou: nimic tinut de dinainte (hdscitirifrontend.h) */
+	m_hds_citiri.goleste(); m_hds_citiri_fundal.goleste(); /* tuner deschis din nou: nimic tinut de dinainte (hdscitirifrontend.h) */
 	m_hds_stat.goleste();
 	/* nucleul poate fi pe alt sistem dupa redeschidere: prima acordare il pune din nou, iar setVoltage de mai jos scrie
 	   din nou alimentarea antenei */
@@ -834,7 +834,7 @@ int eDVBFrontend::closeFrontend(bool force, bool no_delayed)
 
 		if (m_sec && !m_simulate)
 			m_sec->setRotorMoving(m_slotid, false);
-		m_hds_citiri.goleste(); /* tuner inchis: nimic tinut (hdscitirifrontend.h) */
+		m_hds_citiri.goleste(); m_hds_citiri_fundal.goleste(); /* tuner inchis: nimic tinut (hdscitirifrontend.h) */
 		if (!::close(m_fd))
 			m_fd=-1;
 		else
@@ -1047,7 +1047,7 @@ void eDVBFrontend::feEvent(int w)
 				hdsjtuner::prins(m_hds_jurnal, m_slotid, -1);
 			else if (state == stateLostLock)
 				hdsjtuner::pierdut(m_hds_jurnal, m_slotid);
-			m_hds_citiri.goleste(); /* starea s-a schimbat: valorile tinute nu mai sunt ale ei (hdscitirifrontend.h) */
+			m_hds_citiri.goleste(); m_hds_citiri_fundal.goleste(); /* starea s-a schimbat: valorile tinute nu mai sunt ale ei (hdscitirifrontend.h) */
 			m_state = state;
 			m_stateChanged(this);
 		}
@@ -1065,7 +1065,7 @@ void eDVBFrontend::timeout()
 			/* comanda refuzata sau prindere departe: motivul e deja in jurnal; starea driverului poate fi a transponderului
 			   de dinainte, deci nu se mai citeste */
 			m_hds_jurnal.pornit_ms = 0;
-			m_hds_citiri.goleste();
+			m_hds_citiri.goleste(); m_hds_citiri_fundal.goleste();
 			m_state = stateFailed;
 			m_stateChanged(this);
 			return;
@@ -1080,7 +1080,7 @@ void eDVBFrontend::timeout()
 				m_hds_timpi_zap.lock_ms = hdsjurnal::monotonMs();
 			if (m_hds_jurnal.pornit_ms)
 				hdsjtuner::prins(m_hds_jurnal, m_slotid, -1);
-			m_hds_citiri.goleste();
+			m_hds_citiri.goleste(); m_hds_citiri_fundal.goleste();
 			m_state = stateLock;
 			m_stateChanged(this);
 			return;
@@ -1127,8 +1127,9 @@ static inline uint32_t fe_udiv(uint32_t a, uint32_t b)
 	return (a + b / 2) / b;
 }
 
-/* HDSatelit (lib/dvb/hdscitirifrontend.h): toti cititorii (Python, scanarea, convertoarele) trec prin memoria tunerului:
-   o citire a fiecarei valori pe secunda, impartita. Bucla SEC si timeout() citesc direct (hdsCiteste(..., true)).
+/* HDSatelit (lib/dvb/hdscitirifrontend.h): cititorii Python si convertoarele primesc ultima masura, iar citirile
+   expirate se cer pe lucratorul nativ. Niciun ioctl de statistici pe GUI, inclusiv la prima cerere.
+   Bucla SEC si timeout() citesc direct (hdsCiteste(..., true)).
    HDSatelit (0.7.5, 13.11.2026, SEM): fara semnal prins (fara FE_HAS_LOCK) nivelul si calitatea sunt 0 pentru toti
    cititorii (bara de informatii, a doua bara, lista, ecranul de semnal, web). Pe receptorul de probe (Amiko, tunerul DVB-C/T2 fara
    cablu) driverul dadea 90% nivel si 2% calitate (zgomotul vazut de AGC), iar ecranul spunea "nu e semnal". Nivelul
@@ -1153,16 +1154,15 @@ static int hdsIoctlStat(int fd, unsigned long cerere, struct dtv_properties *p)
 	return ::ioctl(fd, cerere, p);
 }
 
-/* o citire bruta prin memoria tunerului; 0 sau errno (ERANGE nu e eroare, ca inainte) */
-unsigned int eDVBFrontend::hdsCitesteBrut(int fel, bool direct, int &err)
+/* Raw device work has no reference to an Enigma object. The background
+   reader opens its own readonly descriptor and owns private DVBv5 counters. */
+static int hdsCitesteBrutFd(int fd, int fel, bool mn88472, hdsstat::Stare &stat, unsigned int &v)
 {
-	hdscitiri::CeasMonoton ceas;
-	int fd = m_fd;
 	switch (fel)
 	{
 		case hdscitiri::BER:
-			return hdscitiri::cere(m_hds_citiri, hdscitiri::BER, direct, ceas, [fd, this](unsigned int &v) {
-				if (m_hds_mn88472 && !hdsstat::erori(hdsIoctlStat, fd, m_hds_stat, v))
+			{
+				if (mn88472 && !hdsstat::erori(hdsIoctlStat, fd, stat, v))
 					return 0;
 				uint32_t x = 0;
 				int r = ::ioctl(fd, FE_READ_BER, &x);
@@ -1171,33 +1171,33 @@ unsigned int eDVBFrontend::hdsCitesteBrut(int fel, bool direct, int &err)
 				{
 					int e = errno ? errno : EIO;
 					/* XBS8: driverele numai DVBv5 (mn88472): erorile din DTV_STAT_* (lib/dvb/hdsstatdvb5.h) */
-					return hdsstat::erori(hdsIoctlStat, fd, m_hds_stat, v) ? e : 0;
+					return hdsstat::erori(hdsIoctlStat, fd, stat, v) ? e : 0;
 				}
-				return 0; }, err);
+				return 0; }
 		case hdscitiri::SNR:
-			return hdscitiri::cere(m_hds_citiri, hdscitiri::SNR, direct, ceas, [fd, this](unsigned int &v) {
-				m_hds_stat.snr_dvb5 = false;
-				if (m_hds_mn88472 && !hdsstat::calitate(hdsIoctlStat, fd, v))
+			{
+				stat.snr_dvb5 = false;
+				if (mn88472 && !hdsstat::calitate(hdsIoctlStat, fd, v))
 				{
-					m_hds_stat.snr_dvb5 = true;
+					stat.snr_dvb5 = true;
 					return 0;
 				}
 				uint16_t x = 0;
 				int r = ::ioctl(fd, FE_READ_SNR, &x);
 				v = x;
-				m_hds_stat.snr_dvb5 = false;
+				stat.snr_dvb5 = false;
 				if (r < 0 && errno != ERANGE)
 				{
 					int e = errno ? errno : EIO;
 					/* XBS8: driverele numai DVBv5 (mn88472): DTV_STAT_CNR, deja in sutimi de dB */
 					if (hdsstat::calitate(hdsIoctlStat, fd, v))
 						return e;
-					m_hds_stat.snr_dvb5 = true;
+					stat.snr_dvb5 = true;
 				}
-				return 0; }, err);
+				return 0; }
 		case hdscitiri::NIVEL:
-			return hdscitiri::cere(m_hds_citiri, hdscitiri::NIVEL, direct, ceas, [fd, this](unsigned int &v) {
-				if (m_hds_mn88472 && !hdsstat::nivel(hdsIoctlStat, fd, v))
+			{
+				if (mn88472 && !hdsstat::nivel(hdsIoctlStat, fd, v))
 					return 0;
 				uint16_t x = 0;
 				int r = ::ioctl(fd, FE_READ_SIGNAL_STRENGTH, &x);
@@ -1208,9 +1208,9 @@ unsigned int eDVBFrontend::hdsCitesteBrut(int fel, bool direct, int &err)
 					/* XBS8: driverele numai DVBv5 (mn88472): DTV_STAT_SIGNAL_STRENGTH relativ, 0..65535 */
 					return hdsstat::nivel(hdsIoctlStat, fd, v) ? e : 0;
 				}
-				return 0; }, err);
+				return 0; }
 		default:
-			return hdscitiri::cere(m_hds_citiri, hdscitiri::STARE, direct, ceas, [fd](unsigned int &v) {
+			{
 #if HAVE_DVB_API_VERSION < 3
 				FrontendStatus x = 0;
 #else
@@ -1218,8 +1218,31 @@ unsigned int eDVBFrontend::hdsCitesteBrut(int fel, bool direct, int &err)
 #endif
 				int r = ::ioctl(fd, FE_READ_STATUS, &x);
 				v = (unsigned int)x;
-				return (r < 0 && errno != ERANGE) ? (errno ? errno : EIO) : 0; }, err);
+				return (r < 0 && errno != ERANGE) ? (errno ? errno : EIO) : 0; }
 	}
+}
+
+
+unsigned int eDVBFrontend::hdsCitesteBrut(int fel, bool direct, int &err)
+{
+	const bool mn88472 = m_hds_mn88472;
+	if (!direct)
+	{
+		auto r = m_hds_citiri_fundal.cere(m_fd >= 0 ? m_filename : "", hdscitiri::Fel(fel), m_hds_citiri.ttlMs(),
+			[fel, mn88472](int fd, hdsstat::Stare &stat, unsigned int &v) {
+				return hdsCitesteBrutFd(fd, fel, mn88472, stat, v);
+			});
+		err = r.err;
+		if (fel == hdscitiri::SNR) m_hds_stat.snr_dvb5 = r.context.snr_dvb5;
+		return r.val;
+	}
+	// SEC and tune timeout keep their explicit synchronous reads.
+	hdscitiri::CeasMonoton ceas;
+	const int fd = m_fd;
+	return hdscitiri::cere(m_hds_citiri, hdscitiri::Fel(fel), true, ceas,
+		[fd, fel, mn88472, this](unsigned int &v) {
+			return hdsCitesteBrutFd(fd, fel, mn88472, m_hds_stat, v);
+		}, err);
 }
 
 int eDVBFrontend::hdsCiteste(int type, bool direct)
@@ -3570,7 +3593,7 @@ RESULT eDVBFrontend::prepare_terrestrial(const eDVBFrontendParametersTerrestrial
 RESULT eDVBFrontend::tune(const iDVBFrontendParameters &where)
 {
 	m_hds_stat.goleste();
-	m_hds_citiri.goleste();
+	m_hds_citiri.goleste(); m_hds_citiri_fundal.goleste();
 	m_hds_timpi_zap = TimpiZap();
 	if (!m_simulate)
 		m_hds_timpi_zap.pornire_ms = hdsjurnal::monotonMs();
@@ -3768,7 +3791,7 @@ RESULT eDVBFrontend::tune(const iDVBFrontendParameters &where)
 		   feEvent, prin eDVBChannel) sau dupa un esec (cautarea trece la transponderul urmator din timeout()) secventa
 		   ramane pe ceas, ca pana acum */
 		bool hds_pe_loc = m_state != stateLostLock && m_state != stateFailed && hdsZapRapid();
-		m_hds_citiri.goleste(); /* acordare noua: nimic tinut din acordarea de dinainte (hdscitirifrontend.h) */
+		m_hds_citiri.goleste(); m_hds_citiri_fundal.goleste(); /* acordare noua: nimic tinut din acordarea de dinainte (hdscitirifrontend.h) */
 		m_tuneTimer->start(0,true);
 		m_tuning = 1;
 		if (m_state != stateTuning)

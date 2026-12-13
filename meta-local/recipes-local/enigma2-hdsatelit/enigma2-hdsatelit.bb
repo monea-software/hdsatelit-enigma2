@@ -46,7 +46,7 @@ inherit autotools-brokensep pkgconfig python3native python3targetconfig
 # git; vezi README.md). Pentru o constructie fixata, SRCREV poate primi comiterea acelui depozit in locul lui ${AUTOREV}.
 SRC_URI = "git:///hds/hdsatelit-image;protocol=file;branch=main"
 SRCREV = "${AUTOREV}"
-PV = "0.8.0+git${SRCPV}"
+PV = "0.8.1+git${SRCPV}"
 
 # Compilatele cu hash verificat cer citirea sursei la fiecare import. Data
 # comuna din staging pastreaza constructia reproductibila si permite Python
@@ -201,9 +201,9 @@ CXXFLAGS:append:h8se = " -DHDS_FARA_MEMORIE_ES=1"
 # bazei 0.8.0 din varful de dupa lant: PR r1 (r2 pe ZGEMMA) face pachetul nou sa treaca peste cel din imagine oricum ar iesi
 # prefixul hash-ului git (opkg compara hash-ul ca text si cifre: 3f... ar fi mai vechi decat 4d...).
 # UPD2 (28.11.2026): Actualizarea 2 de 0.8.0 (varful de dupa HBL3): PR r2 (r3 pe ZGEMMA) trece peste r1 din feed si r2 din imaginile ZGEMMA.
-PR = "r6"
-PR:h8 = "r6"
-PR:h8se = "r6"
+PR = "r7"
+PR:h8 = "r7"
+PR:h8se = "r7"
 # UPD2 (28.11.2026): PR-ul NU ajunge: opkg compara intai versiunea (PV), iar acolo hash-ul git e text: 0.8.0+git0+a1cb8819c8 iese
 # MAI VECHI decat 0.8.0+git0+c5710f67b5 (a < c), deci actualizarea n-ar fi luat pachetul. Versiunea din pachet (PKGV) primeste
 # numaratoarea git 1 in loc de 0: 0.8.0+git1+a1cb8819c8-r2 > 0.8.0+git0+c5710f67b5-r1. In 6.0 PV e 0.8.0+git, iar hash-ul il lipeste
@@ -216,13 +216,18 @@ PR:h8se = "r6"
 # r10 (Actualizarea 6, 04.12.2026): git60, fiindca git59+9d90dde593 (varful r10) iese MAI VECHI decat git59+94b15ae0fd al
 # Actualizarii 5, care se publica (9 < 94 ca numar), iar receptoarele cu A5 n-ar mai fi primit enigma2-hdsatelit din A6.
 # Cu git60, A6 trece peste A5 (si peste A3) oricum ar incepe hash-ul.
-# La 0.8.1 blocul se scoate (0.8.1+git0 > 0.8.0+git60).
+# Actualizarea 7 (UNI0912A, 09.12.2026): git61, fiindca varful unire-a7 (git60+<hash>) ar fi iesit MAI VECHI decat
+# git60+ffd8ef9fdc al Actualizarii 6 pentru aproape orice inceput de hash; si peste git59+pf2 al Novaler (a24).
+# Actualizarea 8 (UNI1012A, 10.12.2026; pus de FNC1012A): git62, din acelasi motiv fata de git61+77b839e110 al A7.
+# Numerotarea veche ramane numai pentru 0.8.0; 0.8.1+git0 > 0.8.0+git62.
 python package_setup_pkgv:append() {
     v = d.getVar('PKGV', False)
+    if not v.startswith('0.8.0+git'):
+        return
     if '+git${PRSERV_PV_AUTOINC}+' in v:
-        d.setVar('PKGV', v.replace('+git${PRSERV_PV_AUTOINC}+', '+git60+', 1))
+        d.setVar('PKGV', v.replace('+git${PRSERV_PV_AUTOINC}+', '+git62+', 1))
     elif '+gitAUTOINC+' in v:
-        d.setVar('PKGV', v.replace('+gitAUTOINC+', '+git60+', 1))
+        d.setVar('PKGV', v.replace('+gitAUTOINC+', '+git62+', 1))
     else:
         bb.fatal('UPD2: PKGV fara +git<numar>+: %s' % v)
 }
@@ -357,15 +362,20 @@ python populate_packages:prepend () {
                 continue
             d.setVar('RREPLACES:' + p, d.expand('${PN} (< ${EXTENDPKGV})'))
 }
-RDEPENDS:${PN}:append = " ${PN}-po-ro ${PN}-po-en"
+# LRS0912A (09.12.2026, unit in A7 de UNI0912A): romana si engleza NU mai sunt dependinte ale pachetului principal, pe
+# niciun model (opkg refuza sa stearga un pachet de care depinde altul, iar o actualizare le-ar fi adus inapoi). Ele intra
+# in imagine din hdsatelit-image.bb: pe modelele mari cu HDS_LIMBI_NATIVE, pe hdsflashmic cu IMAGE_INSTALL:append:hdsflashmic.
+# Limba salvata si limba activa raman protejate in imagine (HdsLimbiFeed.protejat), deci se pot sterge numai cand meniul e in
+# alta limba. Pe receptoarele de acum cataloagele sunt deja pachete separate instalate: scoaterea dependintei nu le sterge.
 
 # Marcaj comun retetei si codului Python, fara tabele de modele divergente.
 HDS_LMB1_FLASH_MIC = "${@'1' if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') else '0'}"
 do_install:append() {
     install -d ${D}${sysconfdir}
     printf '%s\n' '${HDS_LMB1_FLASH_MIC}' > ${D}${sysconfdir}/hds-limbi-feed
+    printf '%s\n' '${HDS_COMPLETARI_AUTOMATE_STICK}' > ${D}${sysconfdir}/hds-completari-automate
 }
-FILES:${PN}:append = " ${sysconfdir}/hds-limbi-feed"
+FILES:${PN}:append = " ${sysconfdir}/hds-limbi-feed ${sysconfdir}/hds-completari-automate"
 
 # Afisajul color (hotararea A, 10.11.2026; PROIECT-IMAGINE-MICA.md 1c si 4e): /usr/share/enigma2/HDSatelit/afisaj-color
 # (13,8 MB: pozele 480x320 si 400x240, orbita, fonturile) il folosesc numai receptoarele cu LCD color (HDS_AFISAJ_COLOR,
@@ -413,6 +423,13 @@ DEPENDS += "libdvbcsa"
 HDS_CALIBRARE_PACHET = "hds-calibration-assets (>= 1.0-r1)"
 HDS_CALIBRARE_PACHET:hdsflashmic = ""
 RDEPENDS:${PN}:append = " libdvbcsa ${HDS_CALIBRARE_PACHET} alsa-lib"
+# Actualizarea 7 (UNI0912A, AS822): reparatia cron ajunge si pe receptoarele cu 0.8.0 prin hdsatelit-cron (busybox nu trece
+# prin actualizarea din meniu); vezi recipes-local/hdsatelit-cron.
+RDEPENDS:${PN}:append = " hdsatelit-cron"
+# LST0912A (09.12.2026, unit in A7 de UNI0912A): curl din fabrica si pe receptoarele cu 0.8.0; pluginurile de liste (Levi45,
+# SimpleZOOMPanel) il cer si, fara el, isi pornesc singure "opkg install curl" sau se opresc. E deja in feed.
+# RRECOMMENDS, nu RDEPENDS: curl nu e inca in feedul 0.8.0 (numai libcurl4); daca lipseste dintr-un dosar, actualizarea trece.
+RRECOMMENDS:${PN}:append = " curl"
 FILES:${PN} += "${datadir}/hdsatelit/softcsa"
 
 # Dreambox One si Two (meson64: masinile dreamone, dreamtwo; MES0412A, 04.12.2026): configure.ac le pune in

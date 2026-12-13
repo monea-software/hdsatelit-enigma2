@@ -156,6 +156,15 @@ class SablonListaCanale(object):
 		return p
 
 	def _sigla(self, ref):
+		try:
+			from Tools.PiconResolver import generatie_sigle, revizie_fundal
+			from Components import HdsIptvSigle
+			stare = (generatie_sigle(), revizie_fundal(), HdsIptvSigle.generatie())
+			if stare != getattr(self, "_sigleStare", None):
+				self.sigle.clear()
+				self._sigleStare = stare
+		except ImportError:
+			pass
 		s = ref.toString()
 		p = self.sigle.get(s, False)
 		if p is False:

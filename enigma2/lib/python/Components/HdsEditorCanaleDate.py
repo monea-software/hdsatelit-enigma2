@@ -676,12 +676,39 @@ def _s3_in_4(rand):
 	return "\ts " + ":".join(c)
 
 
+def _camp_date5_valid(camp):
+	"""O coada5 se accepta intreaga; un numar stricat nu devine parte din nume."""
+	if len(camp) < 2 or camp[1] != ":" or not camp[0].isascii() or not camp[0].isalpha():
+		return False
+	lit, val = camp[0], camp[2:]
+	if lit == "c":
+		return re.fullmatch(r"[0-9]{2}[0-9a-fA-F]+", val) is not None
+	if lit in ("C", "f"):
+		return re.fullmatch(r"[0-9a-fA-F]+", val) is not None
+	return True       # p: este brut; extensiile necunoscute se pastreaza
+
+
+def _nume_date5(rand, inceput):
+	"""Nume brut si coada, numai cand delimitarea este unica (fara escapare CSV/JSON)."""
+	sfarsit, limita, coada_valida = None, len(rand), True
+	# De la dreapta se valideaza fiecare camp o singura data, inclusiv la nume lungi cu multe ghilimele.
+	for camp in reversed(rand[inceput:].split(",")):
+		if camp.endswith('"') and coada_valida:
+			if sfarsit is not None:
+				return None       # doua interpretari valide: nu mutam fragmente intre nume si provider
+			sfarsit = limita - 1
+		coada_valida = coada_valida and _camp_date5_valid(camp)
+		limita -= len(camp) + 1
+	if sfarsit is None:
+		return None
+	return rand[inceput:sfarsit], rand[sfarsit + 2:]
+
+
 def _citeste5(randuri):
 	"""lamedb /5/: t:ns:tsid:onid,<fel>:<parametri>[,MIS/PLS:...][,T2MI:...] si s:sid:ns:tsid:onid:tip:nr[:sursa],"nume",..."""
 	db = Lamedb()
 	db.versiune = 5
 	for rand in randuri[1:]:
-		rand = text_lista(rand)
 		if rand.startswith("t:"):
 			bucati = rand[2:].split(",")
 			parti = bucati[0].split(":")
@@ -712,13 +739,14 @@ def _citeste5(randuri):
 			if poz < 0:
 				continue
 			parti = rand[2:poz].split(":")
-			sfarsit = rand.find('"', poz + 2)
-			if sfarsit < 0:
+			if len(parti) not in (6, 7) or any(re.fullmatch(r"[0-9]+", p) is None for p in parti[4:]):
 				continue
-			nume = rand[poz + 2:sfarsit]
-			rest_date = rand[sfarsit + 1:]
-			if rest_date.startswith(","):
-				rest_date = rest_date[1:]
+			if any(re.fullmatch(r"[0-9a-fA-F]+", p) is None for p in parti[:4]):
+				continue
+			nume_date = _nume_date5(rand, poz + 2)
+			if nume_date is None:
+				continue
+			nume, rest_date = nume_date
 			try:
 				sid, ns, tsid, onid = _int16(parti[0]), _int16(parti[1]), _int16(parti[2]), _int16(parti[3])
 				tip = int(parti[4])
@@ -742,7 +770,7 @@ def _citeste5(randuri):
 						alte.append(camp)
 				except ValueError:
 					continue
-			s = Serviciu(sid, ns, tsid, onid, tip, nume, scrie_date(furnizor, cache, caids, steaguri, alte), "0")
+			s = Serviciu(sid, ns, tsid, onid, tip, nume, scrie_date(furnizor, cache, caids, steaguri, alte), ":".join(parti[5:]))
 			if s.k5 not in db.servicii:
 				db.servicii[s.k5] = s
 	return db

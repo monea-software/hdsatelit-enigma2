@@ -98,7 +98,7 @@
    "source_sha256": "c7c9fba8894685d307e7d987c8050f4a41605f4095296123027ea8a47ba60207",
    "source": "hisi3798mv200-hihalt-20200601.tar.gz",
    "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/octagon-hihalt-hisi3798mv200.bb",
-   "version": "20200601-r1"
+   "version": "20200601-r1.hdsdiag1"
   },
   "octagon-libs-sf8008m": {
    "source_sha256": "3297a2b2af18d69a8d0997ea12ca9859fec5f1c88accaddb1df26ef4c5740c2b",
@@ -587,9 +587,9 @@
   {
    "path": "/etc/init.d/suspend",
    "package": "octagon-hihalt-hisi3798mv200",
-   "source": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/files/suspend.sh",
+   "source": "meta-local/recipes-local/octagon-hihalt/files/hds-sf8008-suspend",
    "algorithm": "sha256",
-   "hash": "7858ef1af840850fc0a7d176d8be3ed23d4273bba40f964cc6f4dc8c670bad9a"
+   "hash": "73c50cd57563f51f44b54f86f5306ffae8b127b43dd1ceb919ee7eb950cc61d1"
   },
   {
    "path": "/usr/bin/hihalt",

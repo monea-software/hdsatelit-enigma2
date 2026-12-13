@@ -317,6 +317,7 @@ class SecConfigure:
 		sec.setLNBLOFL(9750000)
 		sec.setLNBLOFH(10600000)
 		sec.setLNBThreshold(11700000)
+		sec.setLNBLofByPolarisation(False)
 		sec.setLNBIncreasedVoltage(lnbParam.OFF)
 		sec.setRepeats(0)
 		sec.setFastDiSEqC(fastDiSEqC)
@@ -715,6 +716,7 @@ class SecConfigure:
 
 				if currLnb.lof.value != "unicable":
 					sec.setLNBSatCR(-1)
+				sec.setLNBLofByPolarisation(currLnb.lof.value == "c_band_bandstacked")
 
 				if currLnb.lof.value == "universal_lnb":
 					sec.setLNBLOFL(9750000)
@@ -730,6 +732,10 @@ class SecConfigure:
 					sec.setLNBLOFL(5750000)
 					sec.setLNBLOFH(5750000)
 					sec.setLNBThreshold(5750000)
+				elif currLnb.lof.value == "c_band_bandstacked":
+					sec.setLNBLOFL(5150000)
+					sec.setLNBLOFH(5750000)
+					sec.setLNBThreshold(0)
 				elif currLnb.lof.value == "user_defined":
 					sec.setLNBLOFL(currLnb.lofl.value * 1000)
 					sec.setLNBLOFH(currLnb.lofh.value * 1000)
@@ -2302,6 +2308,7 @@ def InitNimManager(nimmgr):
 		"unicable": _("Unicable"),
 		"c_band": _("C-Band"),
 		"c_band_5750": _("Banda C (5750)"),
+		"c_band_bandstacked": _("Banda C bandstacked (V=5150, H=5750)"),
 		"user_defined": _("User defined")}
 
 	lnb_choices_default = "universal_lnb"

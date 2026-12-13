@@ -32,6 +32,7 @@
 
 import errno
 import os
+import platform
 import struct
 import threading
 import time
@@ -1262,13 +1263,28 @@ def _monoton():
 
 # ---------------------------------------------------------------- sursa: Linux DVB (linux/dvb/dmx.h)
 
-DMX_STOP = 0x6F2A                  # _IO('o', 42)
-DMX_START = 0x6F29
-DMX_ADD_PID = 0x40026F33           # _IOW('o', 51, __u16), HiSilicon ARM
-DMX_REMOVE_PID = 0x40026F34
-DMX_SET_FILTER = 0x403C6F2B        # _IOW('o', 43, struct dmx_sct_filter_params), 60 de octeti
-DMX_SET_PES_FILTER = 0x40146F2C    # _IOW('o', 44, struct dmx_pes_filter_params), 20 de octeti
-DMX_SET_BUFFER_SIZE = 0x6F2D       # _IO('o', 45)
+def _abi_ioctl():
+	"""Familia procesului ELF, care poate fi diferita de arhitectura nucleului."""
+	try:
+		with open("/proc/self/exe", "rb") as f:
+			h = f.read(20)
+		if len(h) == 20 and h[:4] == b"\x7fELF" and h[4] in (1, 2) and h[5] in (1, 2):
+			masina = struct.unpack(("<" if h[5] == 1 else ">") + "H", h[18:20])[0]
+			# e_machine Linux: SPARC, MIPS, SPARC32PLUS, PPC, PPC64, SPARCV9, Alpha.
+			return masina in (2, 8, 18, 20, 21, 43, 0x9026)
+	except (IOError, OSError):
+		pass
+	return platform.machine().lower().startswith(("mips", "ppc", "powerpc", "sparc", "alpha"))
+
+
+# Linux UAPI: asm-generic sau familiile cu NONE=1, WRITE=4, DIRSHIFT=29.
+_DMX_DIRSHIFT, _DMX_NONE, _DMX_WRITE = (29, 1, 4) if _abi_ioctl() else (30, 0, 1)
+
+
+def _dmx_ioctl(directie, numar, marime=0):
+	return (directie << _DMX_DIRSHIFT) | (marime << 16) | (ord("o") << 8) | numar
+
+
 DMX_CHECK_CRC = 1
 DMX_IMMEDIATE_START = 4
 DMX_IN_FRONTEND = 0
@@ -1276,6 +1292,13 @@ DMX_OUT_TAP = 1
 DMX_PES_OTHER = 20
 FILTRU_SECTIUNE = struct.Struct("@H16s16s16sII")
 FILTRU_PES = struct.Struct("=H2xIIII")
+DMX_START = _dmx_ioctl(_DMX_NONE, 41)
+DMX_STOP = _dmx_ioctl(_DMX_NONE, 42)
+DMX_SET_FILTER = _dmx_ioctl(_DMX_WRITE, 43, FILTRU_SECTIUNE.size)
+DMX_SET_PES_FILTER = _dmx_ioctl(_DMX_WRITE, 44, FILTRU_PES.size)
+DMX_SET_BUFFER_SIZE = _dmx_ioctl(_DMX_NONE, 45)
+DMX_ADD_PID = _dmx_ioctl(_DMX_WRITE, 51, struct.calcsize("H"))
+DMX_REMOVE_PID = _dmx_ioctl(_DMX_WRITE, 52, struct.calcsize("H"))
 
 
 def numara_ts(buf, rez):
@@ -1320,7 +1343,8 @@ def diagnostic_pid(d, p):
 		stare, text = 'video_lipsa', T_VIDEO_LIPSA
 	elif valid and any(pachete[pid] > 0 for pid in video):
 		stare, text = 'video_prezent', T_PID_PREZENT
-	return {'stare': stare, 'text': _t(text), 'durata': g.get('durata'),
+	# Rezultatul masuratorii ramane independent de limba meniului la momentul citirii.
+	return {'stare': stare, 'text': text, 'durata': g.get('durata'),
 		'pachete': [{'pid': pid, 'numar': n} for pid, n in sorted(pachete.items())]}
 
 
@@ -2187,7 +2211,7 @@ def sectiuni_text(rez):
 	sect = []
 	scurt = []
 	if (rez.get('diagnostic_pid') or {}).get('text'):
-		scurt.append(rez['diagnostic_pid']['text'])
+		scurt.append(_t(rez['diagnostic_pid']['text']))
 	if rez.get("feluri"):
 		scurt.append(_t(T_CE_TRIMITE) % text_feluri(rez, 8))
 	sv = rez.get("serviciu") or {}
@@ -2460,5 +2484,9 @@ def pentru_verdict(sref):
 	for v in rez.get("video_necunoscut") or []:
 		codec = _t(T_PISTA_VIDEO) % (text_pid(v["pid"]), u"%s (stream_type 0x%02X)" % (v["codec"], v["stream_type"]))
 		break
+	pid = rez.get('diagnostic_pid')
+	if pid:
+		# Mesajul TV/web ia textul de aici; traducem o copie, fara sa schimbam masuratoarea comuna.
+		pid = dict(pid, text=_t(pid.get('text')))
 	return {"stare": s["stare"], "feluri": text_feluri(rez, 2) if rez else u"", "codec": codec,
-		"diagnostic_pid": rez.get('diagnostic_pid')}
+		"diagnostic_pid": pid}

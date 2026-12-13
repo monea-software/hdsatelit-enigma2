@@ -107,6 +107,25 @@ class Observator(object):
 
 
 _OBSERVATOR = Observator()
+_ABSENTE = {}  # bounded, runtime evidence only; a newly received page removes the mark
+
+
+def noteazaAbsenta(tuplu, cheie):
+	if cheie:
+		_ABSENTE[(cheie, tuple(tuplu[:4]))] = True
+		while len(_ABSENTE) > 128:
+			_ABSENTE.pop(next(iter(_ABSENTE)))
+
+
+def disponibilaAutomat(tuplu, cheie):
+	"""Unknown pages may be tried; a page proven absent is not selected again."""
+	vine, pagina = verifica(tuplu, cheie=cheie)
+	semn = (cheie, tuple(tuplu[:4]))
+	if vine is True:
+		_ABSENTE.pop(semn, None)
+	elif vine is False:
+		noteazaAbsenta(tuplu, cheie)
+	return semn not in _ABSENTE
 
 
 def _nucleu():
@@ -145,21 +164,36 @@ def verifica(tuplu, nucleu_dat=None, observator=None, cheie=""):
 
 def text_pentru_web(tuplu, cheie="", nucleu_dat=None, observator=None):
 	"""Textul de aratat langa subtitrare in pagina web, sau "" cand pagina vine sau nu se stie."""
+	if not _mesajPornit():
+		return ""
 	vine, pagina = verifica(tuplu, nucleu_dat, observator, cheie)
 	return text_nu_vine(pagina) if vine is False else ""
 
 
 def _arataMesaj(text):
+	if not _mesajPornit():
+		return
 	try:
 		from Tools import Notifications
 		from Screens.MessageBox import MessageBox
-		Notifications.AddPopup(text, MessageBox.TYPE_INFO, SECUNDE_MESAJ, ID_MESAJ)
+		Notifications.AddPopup(text, MessageBox.TYPE_INFO, SECUNDE_MESAJ, ID_MESAJ,
+			actiuneGalbena=_nuMaiArata, textGalben=_t("Nu mai arăta"))
 	except Exception as e:
 		print("[HdsSubtitrareLipsa] mesajul nu s-a putut arata: %s" % e)
 
 
+def _nuMaiArata():
+	"""Galbenul salveaza aceeasi alegere ca meniul subtitrarilor si pagina web."""
+	from Components import HdsPisteLimbi
+	from Components.config import configfile
+	element = HdsPisteLimbi.initConfig().mesaj_lipsa
+	element.value = False
+	HdsPisteLimbi.salveazaAlegerea(element)
+	configfile.save()
+
+
 def _mesajPornit():
-	"""The setting "Mesaj când canalul nu trimite subtitrarea" (config.hds_piste.mesaj_lipsa,
+	"""The setting "Anunță când canalul nu trimite subtitrări" (config.hds_piste.mesaj_lipsa,
 	Components/HdsPisteLimbi.py); on when it cannot be read, as before the setting existed."""
 	try:
 		from Components import HdsPisteLimbi
@@ -222,9 +256,17 @@ class Paza(object):
 			else:
 				self._tuplu = None
 			return
+		tuplu, cheie = self._tuplu, self._cheie
 		self._tuplu = None
 		if vine is False:
-			semn = (self._cheie, pagina)
+			if tuplu:
+				noteazaAbsenta(tuplu, cheie)
+				try:
+					from Components import HdsPisteLimbi
+					HdsPisteLimbi.subtitrareAbsenta(cheie, tuplu)
+				except Exception as e:
+					print("[HdsSubtitrareLipsa] alegerea urmatoare: %s" % e)
+			semn = (cheie, pagina)
 			if semn in self.aratate:
 				return
 			self.aratate.add(semn)
@@ -234,6 +276,19 @@ class Paza(object):
 
 
 _PAZA = None
+
+
+def setareSchimbata(pornit):
+	"""La Nu retrage mesajele in asteptare; Da permite din nou anuntul pe canalele vazute."""
+	if pornit:
+		if _PAZA is not None:
+			_PAZA.aratate.clear()
+	else:
+		try:
+			from Tools import Notifications
+		except ImportError:
+			return
+		Notifications.notifications[:] = [n for n in Notifications.notifications if n[4] != ID_MESAJ]
 
 
 def pazeste(tuplu, cheie=""):

@@ -601,7 +601,7 @@ class HdsVpn(Screen):
 		if r is None or s is None:
 			return
 		a = r[1]
-		if a in CU_LUCRARE and self._lucreaza():
+		if a in CU_LUCRARE and self._lucreaza() and not (a == COMUTA and s.get("poate_opri")):
 			self._mesaj(_("Așteaptă să se termine ce ai pornit înainte."))
 			return
 		if a == INCHIDE:
@@ -858,7 +858,7 @@ class HdsVpn(Screen):
 		s = self._stare
 		if s is None:
 			return
-		if self._lucreaza():
+		if self._lucreaza() and not s.get("poate_opri"):
 			self._mesaj(_("Așteaptă să se termine ce ai pornit înainte."))
 			return
 		pornit = s["pornit"] or s["legatura"] in ("conectat", "se_conecteaza", "blocat")

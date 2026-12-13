@@ -259,7 +259,7 @@ _ocupat_anuntat = None       # (pid, motiv) pentru care s-a scris deja „astept
 # interfata nu mai porneste. Cat exista un proces opkg (de oriunde: meniul, web, SSH, reparatia de la pornire), bataia
 # se socoteste „ocupat” cu motivul OPKG_MOTIV: nivelul 3 nu trimite SIGTERM, nivelul 5 nu reporneste receptorul, iar
 # nivelul 2 are pragul lung (~5 min); un blocaj adevarat de nucleu tot se prinde si watchdogul HW ramane. Procesul se
-# cauta dupa nume (/proc/PID/comm, gaseste_opkg), nu dupa lacatul lui opkg: o proba de lacat l-ar putea lua chiar cand
+# cauta dupa nume (/proc/PID/stat, gaseste_opkg), nu dupa lacatul lui opkg: o proba de lacat l-ar putea lua chiar cand
 # porneste un opkg, care ar cadea atunci cu „Could not lock”. Cel mult OPKG_MAX_S pe proces: un opkg agatat (un
 # postinst care nu mai iese) nu tine paznicul departe pe veci.
 OPKG_NUME = os.environ.get("HDS_WATCHDOG_OPKG", "opkg")
@@ -626,23 +626,42 @@ def fir_care_lucreaza(pid, tid, inainte, acum):
     return tid != pid and inainte is not None and acum is not None and acum != inainte
 
 
+def _nume_proces(baza, stat=None):
+    """Numele dintre prima '(' si ultima ')' din stat; status pe un nucleu fara stat citibil."""
+    try:
+        text = _citeste_proc(os.path.join(baza, "stat"), 4096) if stat is None else stat
+        return text[text.index("(") + 1:text.rindex(")")]
+    except (OSError, ValueError):
+        try:
+            for rand in _citeste_proc(os.path.join(baza, "status"), 4096).splitlines():
+                if rand.startswith("Name:"):
+                    return rand.split(":", 1)[1].strip()
+        except OSError:
+            pass
+        # Compatibilitate cu radacini /proc partiale; nucleele vechi nu au nevoie de aceasta rezerva.
+        try:
+            return _citeste_proc(os.path.join(baza, "comm"), 256).strip()
+        except OSError:
+            pass
+    return ""
+
+
 def find_target_pids(name):
     """Cauta procesele cu Name: == name, fara sa depinda de binarul `pidof` (parsare proprie /proc).
-    r29 (PRF0212A): numele din /proc/PID/comm (acelasi cu „Name:” din status), cu os.read; in verificarea de acum
-    (_TABEL, facut din /proc) din tabelul ei, fara alta trecere."""
-    tabel = _tabel_pas("/proc")
+    Numele din stat functioneaza si inainte de Linux 2.6.33; in verificarea de acum foloseste tabelul ei."""
+    tabel = _tabel_pas(PROC_DIR)
     if tabel is not None:
         return [pid for pid, p in tabel.items() if p[0] == name]
     pids = []
     try:
-        entries = os.listdir("/proc")
+        entries = os.listdir(PROC_DIR)
     except OSError:
         return pids
     for entry in entries:
         if not entry.isdigit():
             continue
         try:
-            if _citeste_proc("/proc/%s/comm" % entry, 256).strip() == name:
+            if _nume_proces(os.path.join(PROC_DIR, entry)) == name:
                 pids.append(int(entry))
         except OSError:
             continue
@@ -787,7 +806,7 @@ def ocupat_valabil(bataie, acum):
 
 
 def gaseste_opkg(proc=None):
-    """Pid-urile proceselor vii cu numele OPKG_NUME (PROC_DIR/PID/comm, fara zombie: _procese_cu_numele), fara pidof si
+    """Pid-urile proceselor vii cu numele OPKG_NUME (PROC_DIR/PID/stat, fara zombie: _procese_cu_numele), fara pidof si
     fara lacatul lui opkg. Separat de find_target_pids (care cauta enigma2), ca o cautare sa nu se ia drept cealalta."""
     return _procese_cu_numele(OPKG_NUME, proc)
 
@@ -1513,8 +1532,8 @@ def fire_in_nucleu(pid, radacina="/proc"):
         return "", ""
     for tid in firele[:64]:
         baza = "%s/%d/task/%d/" % (radacina, pid, tid)
-        nume = _citeste_scurt(baza + "comm", 64)
         stat = _citeste_scurt(baza + "stat", 512)
+        nume = _nume_proces(baza, stat)
         stare = stat.rsplit(")", 1)[1].split()[0] if ")" in stat and stat.rsplit(")", 1)[1].split() else "?"
         wchan = _citeste_scurt(baza + "wchan", 128) or "0"
         apel = apel_din_syscall(_citeste_scurt(baza + "syscall", 256), pid)
@@ -1832,11 +1851,10 @@ def citeste_semn_iesire():
 
 
 def proces_enigma2_viu(pid, proc=None):
-    """True cat procesul pid exista si e tot TARGET_PROCESS (PROC_DIR/<pid>/comm; pid-urile se refolosesc). Un proces cu
+    """True cat procesul pid exista si e tot TARGET_PROCESS (numele din stat; pid-urile se refolosesc). Un proces cu
     firul principal terminat ("Z") si alte fire inca vii se socoteste viu: exact cel care nu mai iese."""
     try:
-        with open(os.path.join(proc or PROC_DIR, str(pid), "comm")) as f:
-            return f.read().strip() == TARGET_PROCESS
+        return _nume_proces(os.path.join(proc or PROC_DIR, str(pid))) == TARGET_PROCESS
     except OSError:
         return False
 
@@ -2666,13 +2684,16 @@ def retine_oops(t, text):
     """Keeps the oops seen (and whether a dvb module shows in its report, within 10 s). Never raises."""
     global _oops_nucleu
     try:
+        # Unele module ale producatorului au alt nume; stiva numeste functia originala DVB din nucleu.
+        dvb = "[dvb" in text.lower() or any(c.lstrip("([").startswith(("dvb_dmxdev_", "dvb_demux_", "dvb_dvr_"))
+                                            for c in text.split())
         # a new fatal report more than 10 s after the kept one replaces it (an early non-dvb or aged oops must not
         # hide a later dvb one)
         if este_oops(text) and (_oops_nucleu is None or t - _oops_nucleu[0] > 10):
-            _oops_nucleu = (t, text.strip()[:200], "[dvb" in text.lower())
+            _oops_nucleu = (t, text.strip()[:200], dvb)
             log("jurnalul nucleului: oops: %s" % _oops_nucleu[1])
         elif _oops_nucleu is not None and not _oops_nucleu[2] and 0 <= t - _oops_nucleu[0] <= 10 and \
-                "[dvb" in text.lower():
+                dvb:
             _oops_nucleu = (_oops_nucleu[0], _oops_nucleu[1], True)
             log("jurnalul nucleului: oopsul de mai sus e in driverul dvb: %s" % text.strip()[:200])
     except Exception:
@@ -2906,7 +2927,7 @@ def pas_memorie_es(acum, canal=True):
 
 
 def _procese_cu_numele(nume, proc=None):
-    """pid-urile proceselor vii cu numele dat (/proc/<pid>/comm; un proces terminat, "Z", nu se socoteste)"""
+    """pid-urile proceselor vii cu numele din stat; un proces terminat, "Z", nu se socoteste."""
     proc = proc or PROC_DIR
     rez = []
     try:
@@ -2918,9 +2939,10 @@ def _procese_cu_numele(nume, proc=None):
             continue
         try:
             # r29 (PRF0212A): cu os.read (_citeste_proc), nu cu open()
-            if _citeste_proc(os.path.join(proc, x, "comm"), 256).strip() != nume:
+            stat = _citeste_proc(os.path.join(proc, x, "stat"), 4096)
+            if _nume_proces(os.path.join(proc, x), stat) != nume:
                 continue
-            stare = _citeste_proc(os.path.join(proc, x, "stat"), 4096).rsplit(")", 1)[-1].split()
+            stare = stat.rsplit(")", 1)[-1].split()
             if stare and stare[0] == "Z":
                 continue
         except (OSError, IndexError):
@@ -3268,8 +3290,7 @@ def motiv_lipsa(cheie, uptime=None):
                 continue
             if continut.isdigit():
                 try:
-                    with open(os.path.join(PROC_DIR, continut, "comm")) as f:
-                        nume = f.read(64).strip()
+                    nume = _nume_proces(os.path.join(PROC_DIR, continut)) or None
                 except OSError:
                     nume = None
                 if nume is None:

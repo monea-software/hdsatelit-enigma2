@@ -11,6 +11,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <time.h>
+#include <cstring>
 
 DEFINE_REF(eDVBSoftDecoder);
 
@@ -44,9 +45,7 @@ eDVBSoftDecoder::eDVBSoftDecoder(eDVBServicePMTHandler& source_handler)
 	, m_dvr_switch_time(0)
 {
 	m_health_timer = eTimer::create(eApp);
-	CONNECT(m_health_timer->timeout, eDVBSoftDecoder::streamHealthCheck);
 	m_writer_restart_timer = eTimer::create(eApp);
-	CONNECT(m_writer_restart_timer->timeout, eDVBSoftDecoder::restartWriter);
 	eDebug("[eDVBSoftDecoder] Created");
 }
 
@@ -58,6 +57,8 @@ eDVBSoftDecoder::~eDVBSoftDecoder()
 
 void eDVBSoftDecoder::setDescrambler(ePtr<iServiceScrambled> descrambler)
 {
+	if ((iServiceScrambled*)m_descrambler != (iServiceScrambled*)descrambler)
+		armHealthTimer(true);
 	m_descrambler = descrambler;
 	if (m_record)
 		m_record->setDescrambler(m_descrambler);
@@ -68,6 +69,9 @@ void eDVBSoftDecoder::setPaused(bool paused)
 	if (paused == m_paused)
 		return;
 	m_paused = paused;
+	armHealthTimer(false);
+	if (paused)
+		healthReason("paused");
 	if (!m_running || m_stopping)
 		return;
 	if (paused)
@@ -87,15 +91,15 @@ void eDVBSoftDecoder::setPaused(bool paused)
 	{
 		eDebug("[eDVBSoftDecoder] decoder playing again: a new writer");
 		m_stall_count = 0;
-		m_last_pts = 0;
 		m_stream_stalled = false;
 		if (startRecorder() < 0)
-			m_writer_restart_timer->start(WRITER_RESTART_DELAY, true);
+			scheduleWriterRestart("resume-start-failed");
 	}
 }
 
 void eDVBSoftDecoder::setDecoder(ePtr<iTSMPEGDecoder> decoder)
 {
+	const bool changed = (iTSMPEGDecoder*)m_decoder != (iTSMPEGDecoder*)decoder;
 	/* the decoder of the loop goes (its owner drops it now, or dropped it already and this is the last reference): its
 	   filters are closed without DMX_STOP while the loop may still write (iTSMPEGDecoder::freeDecoder: needed on
 	   Broadcom, nothing on HiSilicon) */
@@ -103,14 +107,9 @@ void eDVBSoftDecoder::setDecoder(ePtr<iTSMPEGDecoder> decoder)
 		m_decoder->freeDecoder();
 	m_decoder = decoder;
 	m_decoder_since = m_decoder ? softNowMs() : 0;
-	m_last_pts = 0;
-	m_stall_count = 0;
-	m_stream_stalled = false;
-	m_last_health_check = 0;
-	if (m_decoder && m_running)
-		m_health_timer->start(500, false);
-	else
-		m_health_timer->stop();
+	if (changed)
+		m_last_pts = 0;
+	armHealthTimer(changed);
 }
 
 int eDVBSoftDecoder::start()
@@ -175,6 +174,7 @@ int eDVBSoftDecoder::start()
 
 	m_running = true;
 	m_stopping = false;
+	armHealthTimer(true);
 	int ret = startRecorder();
 	if (ret < 0)
 	{
@@ -188,6 +188,11 @@ int eDVBSoftDecoder::start()
 
 int eDVBSoftDecoder::startRecorder()
 {
+	++m_record_generation;
+	++m_writer_generation;
+	m_writer_connection.disconnect();
+	m_writer_restart_timer->stop();
+	m_stall_since = -1;
 	if (m_record)
 	{
 		m_record->stop();
@@ -217,7 +222,8 @@ int eDVBSoftDecoder::startRecorder()
 	for (int slot = 0; slot < 2; ++slot)
 		if (m_count_pid[slot] > 0)
 			m_record->setCountPID(slot, m_count_pid[slot]);
-	m_record->connectEvent(sigc::mem_fun(*this, &eDVBSoftDecoder::recordEvent), m_record_event_conn);
+	m_record->connectEvent(sigc::bind(sigc::mem_fun(*this, &eDVBSoftDecoder::recordEventFor),
+		m_service_generation, m_record_generation), m_record_event_conn);
 	m_pids_active.clear();
 	updatePids();
 	if (m_pids_active.empty())
@@ -240,6 +246,15 @@ int eDVBSoftDecoder::startRecorder()
 
 void eDVBSoftDecoder::stop()
 {
+	// Invalidate first, including callbacks already copied by signal dispatch.
+	++m_service_generation;
+	++m_health_generation;
+	++m_writer_generation;
+	++m_record_generation;
+	m_health_connection.disconnect();
+	m_writer_connection.disconnect();
+	m_health_timer->stop();
+	m_writer_restart_timer->stop();
 	if (!m_running)
 		return;
 
@@ -295,7 +310,7 @@ void eDVBSoftDecoder::recordEvent(int event)
 		if (m_writer_restarts < MAX_WRITER_RESTARTS)
 		{
 			eWarning("[eDVBSoftDecoder] TS write error - restarting writer in %dms", WRITER_RESTART_DELAY);
-			m_writer_restart_timer->start(WRITER_RESTART_DELAY, true);
+			scheduleWriterRestart("ts-write-error");
 		}
 		else
 			eWarning("[eDVBSoftDecoder] TS write error - giving up after %d writer restarts", m_writer_restarts);
@@ -314,120 +329,228 @@ void eDVBSoftDecoder::recordEvent(int event)
 
 void eDVBSoftDecoder::restartWriter()
 {
-	if (!m_running || m_stopping || m_paused)
+	if (!m_running || m_stopping || m_paused || m_writer_restarts >= MAX_WRITER_RESTARTS)
 		return;
 
 	m_writer_restarts++;
-	eWarning("[eDVBSoftDecoder] Restarting writer (%d/%d)", m_writer_restarts, MAX_WRITER_RESTARTS);
+	eWarning("[eDVBSoftDecoder] Restarting writer (%d/%d) reason=%s service=%llu recorder=%llu",
+		m_writer_restarts, MAX_WRITER_RESTARTS, m_writer_reason,
+		(unsigned long long)m_service_generation, (unsigned long long)m_record_generation);
 	if (int ret = startRecorder(); ret < 0)
 	{
 		eWarning("[eDVBSoftDecoder] Writer restart failed (%d)", ret);
 		if (m_writer_restarts < MAX_WRITER_RESTARTS)
-			m_writer_restart_timer->start(WRITER_RESTART_DELAY, true);
+			scheduleWriterRestart("writer-start-failed");
 		return;
 	}
 	m_stall_count = 0;
-	m_recovery_attempts = 0;
 	m_stream_stalled = false;
+}
+
+void eDVBSoftDecoder::healthReason(const char *reason)
+{
+	if (!strcmp(m_health_reason, reason))
+		return;
+	m_health_reason = reason;
+	eDebug("[eDVBSoftDecoder] monitor reason=%s service=%llu callback=%llu recorder=%llu attempts=%d writers=%d",
+		reason, (unsigned long long)m_service_generation, (unsigned long long)m_health_generation,
+		(unsigned long long)m_record_generation, m_recovery_attempts, m_writer_restarts);
+}
+
+void eDVBSoftDecoder::armHealthTimer(bool new_service)
+{
+	const bool retry_writer = new_service && m_writer_restart_timer->isActive();
+	const char *retry_reason = m_writer_reason;
+	m_health_timer->stop();
+	m_health_connection.disconnect();
+	++m_health_generation;
+	if (new_service)
+	{
+		++m_service_generation;
+		m_recovery_attempts = 0;
+		m_writer_restarts = 0;
+		m_have_pts = false;
+		++m_writer_generation;
+		m_writer_connection.disconnect();
+		m_writer_restart_timer->stop();
+		if (m_record)
+		{
+			m_record_event_conn = 0;
+			m_record->connectEvent(sigc::bind(sigc::mem_fun(*this, &eDVBSoftDecoder::recordEventFor),
+				m_service_generation, m_record_generation), m_record_event_conn);
+		}
+	}
+	m_last_health_check = -1;
+	m_stall_since = -1;
+	m_stall_count = 0;
+	m_stream_stalled = false;
+	if (m_decoder && m_running && !m_stopping && !m_paused)
+	{
+		m_health_connection = m_health_timer->timeout.connect(sigc::bind(
+			sigc::mem_fun(*this, &eDVBSoftDecoder::healthTimeout), m_service_generation, m_health_generation));
+		m_health_timer->start(500, false);
+	}
+	// Retire the old callback without losing an already scheduled write-error retry.
+	if (retry_writer)
+		scheduleWriterRestart(retry_reason);
+}
+
+void eDVBSoftDecoder::healthTimeout(uint64_t service, uint64_t callback)
+{
+	if (service == m_service_generation && callback == m_health_generation)
+		streamHealthCheck();
+}
+
+void eDVBSoftDecoder::scheduleWriterRestart(const char *reason)
+{
+	if (!m_running || m_stopping || m_paused || m_writer_restarts >= MAX_WRITER_RESTARTS ||
+		m_writer_restart_timer->isActive())
+		return;
+	m_writer_reason = reason;
+	++m_writer_generation;
+	m_writer_connection.disconnect();
+	m_writer_connection = m_writer_restart_timer->timeout.connect(sigc::bind(
+		sigc::mem_fun(*this, &eDVBSoftDecoder::writerTimeout),
+		m_service_generation, m_record_generation, m_writer_generation));
+	m_writer_restart_timer->start(WRITER_RESTART_DELAY, true);
+}
+
+void eDVBSoftDecoder::writerTimeout(uint64_t service, uint64_t recorder, uint64_t callback)
+{
+	if (service != m_service_generation || recorder != m_record_generation || callback != m_writer_generation)
+		return;
+	++m_writer_generation; // a copied one-shot callback can run only once
+	restartWriter();
+}
+
+void eDVBSoftDecoder::recordEventFor(int event, uint64_t service, uint64_t recorder)
+{
+	if (m_running && !m_stopping && !m_paused && service == m_service_generation && recorder == m_record_generation)
+		recordEvent(event);
 }
 
 void eDVBSoftDecoder::streamHealthCheck()
 {
 	if (!m_decoder || !m_running || m_stopping)
 		return;
-
-	// Don't check for stalls while paused - PTS naturally stops
 	if (m_paused)
-		return;
-
-	// Detect MainLoop hangs: if this timer callback comes much later than
-	// expected (>2s instead of 500ms), the MainLoop was blocked.
-	// In that case, skip the stall check - the stream kept running fine
-	// via the record thread, only our monitoring was paused.
-	struct timespec ts;
-	clock_gettime(CLOCK_MONOTONIC, &ts);
-	int64_t now = (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-	if (m_last_health_check > 0)
 	{
-		int64_t elapsed = now - m_last_health_check;
+		healthReason("paused");
+		return;
+	}
+	const int64_t now = softNowMs();
+	if (m_last_health_check >= 0)
+	{
+		const int64_t elapsed = now - m_last_health_check;
+		if (elapsed < 500)
+			return;
 		if (elapsed > 2000)
 		{
-			eDebug("[eDVBSoftDecoder] MainLoop was blocked for %lldms, skipping stall check", (long long)elapsed);
-			m_stall_count = 0;
-			m_stream_stalled = false;
-			m_last_pts = 0;
+			eDebug("[eDVBSoftDecoder] MainLoop was blocked for %lldms reason=gui-gap service=%llu callback=%llu",
+				(long long)elapsed, (unsigned long long)m_service_generation, (unsigned long long)m_health_generation);
+			healthReason("gui-gap");
+			// The gap is unobserved, not proof of a stalled decoder or progress.
+			armHealthTimer(false);
 			m_last_health_check = now;
-			// Restart timer to discard all queued callbacks from the freeze
-			m_health_timer->start(500, false);
 			return;
 		}
 	}
 	m_last_health_check = now;
 
-	pts_t current_pts = 0;
-	if (m_decoder->getPTS(0, current_pts) != 0)
-		return;
-	/* HDSatelit 0.7.4: the engine holds the packets for a late key (eDVBCSAEngine::waitForKey) or did so in the last
-	   HOLD_GRACE_MS: the picture waits for the key, the decoder is not hung; a pause/play here would drop what the
-	   decoder holds and jump forward (Octagon SF8008, 11.11.2026: „attempting recovery” and +5 s after a wait) */
-	if (g_csa_counters.waiting_now.load(std::memory_order_relaxed) > 0 ||
-		now - g_csa_counters.wait_end_ms.load(std::memory_order_relaxed) < HOLD_GRACE_MS)
+	pts_t pts = 0;
+	const bool valid_pts = m_decoder->getPTS(0, pts) == 0 && pts >= 0;
+	// 33-bit PTS: a small forward distance across wrap is real progress;
+	// a backwards discontinuity cannot refill the recovery budget.
+	const uint64_t mask = (uint64_t(1) << 33) - 1;
+	const uint64_t delta = (uint64_t(pts) - uint64_t(m_last_pts)) & mask;
+	const bool progressed = valid_pts && m_have_pts && delta && delta < (uint64_t(1) << 32);
+	const bool discontinuity = valid_pts && m_have_pts && delta >= (uint64_t(1) << 32);
+	const bool first = !m_have_pts;
+	if (progressed)
 	{
-		m_stall_count = 0;
-		m_stream_stalled = false;
-		m_last_pts = current_pts < 0 ? 0 : current_pts;
-		return;
-	}
-	// no picture decoded yet (-1 on HiSilicon, e.g. no control word yet or a wrong one): nothing to recover
-	if (current_pts < 0)
-		current_pts = 0;
-
-	// During startup, PTS=0 is normal (waiting for CW/data)
-	// Only monitor for stalls once stream has actually started (PTS > 0)
-	if (current_pts == 0 && m_last_pts == 0)
-		return;
-
-	if (current_pts == m_last_pts)
-	{
-		m_stall_count++;
-		if (m_stall_count == 3)
-		{
-			eWarning("[eDVBSoftDecoder] Stream stalled (PTS=%lld)", (long long)current_pts);
-			m_stream_stalled = true;
-		}
-		else if (m_stall_count == 6)
-		{
-			m_recovery_attempts++;
-			if (m_recovery_attempts >= 5)
-			{
-				// the decoder did not come back: the writer starts again too (its buffers are dropped)
-				eWarning("[eDVBSoftDecoder] Recovery failed %d times - a new writer, decoder paused and played", m_recovery_attempts);
-				m_decoder->pause();
-				startRecorder();
-				m_decoder->play();
-				m_recovery_attempts = 0;
-			}
-			else
-			{
-				eWarning("[eDVBSoftDecoder] Stream stalled too long - attempting recovery (%d/5)", m_recovery_attempts);
-				m_decoder->pause();
-				m_decoder->play();
-			}
-			m_stall_count = 0;
-			m_stream_stalled = false;
-		}
-	}
-	else
-	{
-		if (m_stream_stalled)
-			eDebug("[eDVBSoftDecoder] Stream recovered (PTS: %lld -> %lld)", (long long)m_last_pts, (long long)current_pts);
-		m_stall_count = 0;
+		m_recovery_attempts = 0;
 		m_writer_restarts = 0;
 		m_stream_stalled = false;
-		m_recovery_attempts = 0;
+		m_stall_since = -1;
+	}
+	if (valid_pts)
+	{
+		m_last_pts = pts;
+		if (pts != 0 || m_have_pts)
+			m_have_pts = true;
 	}
 
-	m_last_pts = current_pts;
+	eDVBStreamHealth health;
+	if (!m_record || !hdsRecorderStreamHealth(m_record, health))
+	{
+		m_stall_since = -1;
+		healthReason("input-unavailable");
+		return;
+	}
+	if (health.waiting || (health.wait_end_ms > 0 && now - health.wait_end_ms < HOLD_GRACE_MS))
+	{
+		m_stall_since = -1;
+		const char *reason = health.waiting ? (health.decoder_wait ? "decoder-wait" : "cw-wait") :
+			(health.decoder_wait ? "decoder-grace" : "cw-grace");
+		if (strcmp(m_health_reason, reason))
+			eDebug("[eDVBSoftDecoder] wait reason=%s engine=%llu duration_ms=%lld total_ms=%lld service=%llu recorder=%llu",
+				reason, (unsigned long long)health.engine,
+				(long long)((health.waiting ? now : health.wait_end_ms) - health.wait_start_ms),
+				(long long)health.wait_total_ms, (unsigned long long)m_service_generation,
+				(unsigned long long)m_record_generation);
+		healthReason(reason);
+		return;
+	}
+	if (!health.input_bytes || now - health.input_ms >= 1500)
+	{
+		m_stall_since = -1;
+		healthReason("ts-absent");
+		return;
+	}
+	if (!valid_pts)
+	{
+		m_stall_since = -1;
+		healthReason("pts-unavailable");
+		return;
+	}
+	if (!m_have_pts || first || discontinuity || progressed)
+	{
+		m_stall_since = -1;
+		healthReason(progressed ? "pts-progress" : (discontinuity ? "pts-discontinuity" : "pts-startup"));
+		return;
+	}
+	if (m_stall_since < 0)
+		m_stall_since = now;
+	const int64_t stagnant = now - m_stall_since;
+	if (m_recovery_attempts >= 5)
+	{
+		healthReason("recovery-exhausted");
+		return;
+	}
+	if (stagnant < 1500)
+		return;
+	m_stream_stalled = true;
+	healthReason("pts-stagnant");
+	if (stagnant < 3000)
+		return;
+
+	++m_recovery_attempts;
+	eWarning("[eDVBSoftDecoder] recovery reason=pts-stagnant service=%llu callback=%llu recorder=%llu engine=%llu "
+		"ts_bytes=%llu ts_age_ms=%lld cw_wait_total_ms=%lld stagnant_ms=%lld attempt=%d/5",
+		(unsigned long long)m_service_generation, (unsigned long long)m_health_generation,
+		(unsigned long long)m_record_generation, (unsigned long long)health.engine,
+		(unsigned long long)health.input_bytes, (long long)(now - health.input_ms),
+		(long long)health.wait_total_ms, (long long)stagnant, m_recovery_attempts);
+	m_decoder->pause();
+	if (m_recovery_attempts == 5 && m_writer_restarts < MAX_WRITER_RESTARTS)
+	{
+		++m_writer_restarts;
+		if (startRecorder() < 0)
+			scheduleWriterRestart("stall-writer-start-failed");
+	}
+	m_decoder->play();
+	m_stall_since = now;
+	m_stream_stalled = false;
 }
 
 int eDVBSoftDecoder::setDvrSource(int source)

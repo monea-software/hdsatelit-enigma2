@@ -2342,4 +2342,5 @@ def toate():
 def dinCautare(g):
 	"""Datele unui loc nou din ce a gasit cautarea in casa (pentru ecranul de adaugare)."""
 	return {"fel": g.get("fel"), "nume": g.get("nume") or u"", "gazda": g.get("gazda") or u"",
-		"port": g.get("port") or 0, "dosar": u"0" if g.get("fel") == "dlna" else u"", "control": g.get("control") or u""}
+		"port": g.get("port") or 0, "dosar": u"0" if g.get("fel") == "dlna" else u"", "control": g.get("control") or u"",
+		"pornire": False}

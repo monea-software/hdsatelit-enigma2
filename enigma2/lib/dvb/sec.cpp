@@ -139,6 +139,8 @@ int eDVBSatelliteEquipmentControl::canTune(const eDVBFrontendParametersSatellite
 	{
 		bool rotor=false;
 		eDVBSatelliteLNBParameters &lnb_param = m_lnbs[idx];
+		if (lnb_param.m_lof_by_polarisation && lnb_param.hdsLof(sat.frequency, sat.polarisation) < 0)
+			continue;
 		bool is_unicable = lnb_param.SatCR_idx != -1;
 		bool is_unicable_position_switch = lnb_param.SatCR_positions > 1;
 
@@ -168,7 +170,7 @@ int eDVBSatelliteEquipmentControl::canTune(const eDVBFrontendParametersSatellite
 
 				eSecDebugNoSimulate("sat %d found", sat.orbital_position);
 
-				if ( sat.frequency > lnb_param.m_lof_threshold )
+				if (!lnb_param.m_lof_by_polarisation && sat.frequency > lnb_param.m_lof_threshold)
 					band |= 1;
 				if (!(sat.polarisation & eDVBFrontendParametersSatellite::Polarisation_Vertical))
 					band |= 2;
@@ -248,8 +250,7 @@ int eDVBSatelliteEquipmentControl::canTune(const eDVBFrontendParametersSatellite
 
 				if (ret && !is_unicable)
 				{
-					int lof = sat.frequency > lnb_param.m_lof_threshold ?
-						lnb_param.m_lof_hi : lnb_param.m_lof_lo;
+					int lof = lnb_param.hdsLof(sat.frequency, sat.polarisation);
 					int tuner_freq = abs((int)sat.frequency - lof);
 					if (tuner_freq < 900000 || tuner_freq > 2200000)
 						ret = 0;
@@ -465,12 +466,12 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 			if (lastcsw == lastucsw && lastToneburst == lastucsw && lastucsw == -1)
 				needDiSEqCReset = true;
 
-			if ( sat.frequency > lnb_param.m_lof_threshold )
+			if (!lnb_param.m_lof_by_polarisation && sat.frequency > lnb_param.m_lof_threshold)
 				band |= 1;
 			if (!(sat.polarisation & eDVBFrontendParametersSatellite::Polarisation_Vertical))
 				band |= 2;
 
-			int lof = (band&1)?lnb_param.m_lof_hi:lnb_param.m_lof_lo;
+			int lof = lnb_param.hdsLof(sat.frequency, sat.polarisation);
 
 			if(!is_unicable)
 			{
@@ -854,6 +855,13 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 				hds_a.rotor_de_la = (int)curRotorPos;
 				hds_a.rotor_cmd = RotorCmd;
 				hds_a.rotor_cmd_vechi = (int)lastRotorCmd;
+				if (RotorCmd != -1 && RotorCmd != lastRotorCmd)
+					hdsjurnal::scrief("motor-secventa", hdsjurnal::INFO, "asociere",
+						"acord_mono=%.3f tuner=%d radacina=%d lnb=%d masca=%d ruta=%d/%d/%d/%d sat=%d memorie=%d cmd=%d usals=%d; plan, nu confirmare de trimitere sau receptie",
+						hds_a.mono_s, ((eDVBFrontend*)&frontend)->getSlotID(), ((eDVBFrontend*)sec_fe)->getSlotID(),
+						lnb_idx, lnb_param.m_slot_mask, di_param.m_committed_cmd, di_param.m_uncommitted_cmd,
+						di_param.m_toneburst_param, lnb_param.m_12V_relais_state, sat.orbital_position,
+						sw_param.m_rotorPosNum, RotorCmd, useGotoXX ? 1 : 0);
 				if (RotorCmd != -1 && RotorCmd == lastRotorCmd)
 					hdsurma::gotoOmis(((eDVBFrontend*)&frontend)->getSlotID(), hds_a, lastRotorCmd);
 			}
@@ -1160,6 +1168,7 @@ RESULT eDVBSatelliteEquipmentControl::clear()
 	{
 		m_lnbs[i].m_satellites.clear();
 		m_lnbs[i].m_slot_mask = 0;
+		m_lnbs[i].m_lof_by_polarisation = false;
 		m_lnbs[i].m_prio = -1; // auto
 		m_lnbs[i].SatCR_format = hdsunicable::EN50494;
 		m_lnbs[i].SatCR_pin = -1;
@@ -1215,6 +1224,7 @@ RESULT eDVBSatelliteEquipmentControl::addLNB()
 		return -ENOSPC;
 	}
 	eSecDebug("eDVBSatelliteEquipmentControl::addLNB(%d)", m_lnbidx);
+	m_lnbs[m_lnbidx].m_lof_by_polarisation = false;
 	return 0;
 }
 
@@ -1255,6 +1265,14 @@ RESULT eDVBSatelliteEquipmentControl::setLNBThreshold(int threshold)
 		m_lnbs[m_lnbidx].m_lof_threshold = threshold;
 	else
 		return -ENOENT;
+	return 0;
+}
+
+RESULT eDVBSatelliteEquipmentControl::setLNBLofByPolarisation(bool enabled)
+{
+	if (!currentLNBValid())
+		return -ENOENT;
+	m_lnbs[m_lnbidx].m_lof_by_polarisation = enabled;
 	return 0;
 }
 
@@ -1597,6 +1615,9 @@ RESULT eDVBSatelliteEquipmentControl::setToneMode(int mode)
 RESULT eDVBSatelliteEquipmentControl::setRotorPosNum(int rotor_pos_num)
 {
 	eSecDebug("eDVBSatelliteEquipmentControl::setRotorPosNum(%d)", rotor_pos_num);
+	// Zero este marcajul calculului angular; memoriile au un singur octet.
+	if (rotor_pos_num < 0 || rotor_pos_num > 255)
+		return -EINVAL;
 	if ( currentLNBValid() )
 	{
 		if ( m_curSat != m_lnbs[m_lnbidx].m_satellites.end() )

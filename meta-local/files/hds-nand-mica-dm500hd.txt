@@ -35,6 +35,15 @@ scot openvpn wireguard-tools openresolv openssl3-compat
 #    a doua parte (completarile pe disc), fonturile emoji; Vu+ numai pentru proba de pe PC pe sistemul Solo SE
 scot shared-mime-info ofgwrite hdsatelit-partea-doua hdsatelit-fonturi-emoji vuplus-*
 
+# NFV1112A (11.12.2026): poarta de 52 MiB cadea la dm800se-nand de patru ori (54,04 MiB masurat, STADIU-DSE0612A: +2,04) si la
+# dm500hd-nand de doua ori (53,86). Masurat cu acelasi cod (hds-nand-mica.py root, blocul squashfs 1024 KiB) pe radacinile
+# esuate: hwdb.bin (11,8 MB, facut de eudev la constructie) si hwdb.d (pachetul eudev-hwdb) dau impreuna -2,65 MiB; typelib-urile
+# glib (nefolosite: fara PyGObject), alsa ucm si pydoc_data (textele lui help()) inca -0,5 MiB: dm800se 50,88, dm500hd 50,71
+# MiB din 52, cu rezerva de ~1,1 MiB. Pierdut: numele producatorilor din udev (lsusb) si tastele suplimentare ale tastaturilor USB.
+# eudev fara hwdb.bin scrie un avertisment la pornire si merge mai departe; eudev-hwdb ramane scos.
+scot eudev-hwdb
+fisier etc/udev/hwdb.bin usr/lib/girepository-1.0 usr/share/alsa/ucm usr/share/alsa/ucm2 usr/lib/python3.14/pydoc_data
+
 # pachetele care pot ramane cu dependinte taiate mai sus (paza din `scoate` opreste constructia la oricare altul):
 # meta-pachetele imaginii si enigma2-hdsatelit (bibliotecile lui Python le pazeste `importuri` la fiecare constructie)
 taiere-permisa hdsatelit-base packagegroup-* enigma2-hdsatelit

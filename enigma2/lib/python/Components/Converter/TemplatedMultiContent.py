@@ -15,7 +15,8 @@ class TemplatedMultiContent(StringList):
 		del l["args"]
 
 		self.active_style = None
-		self.template = eval(args, {}, l)
+		# Functiile din sablon cauta constantele in globals, nu in locals al expresiei exterioare.
+		self.template = eval(args, l, l)
 		assert "fonts" in self.template
 		assert "itemHeight" in self.template
 		assert "template" in self.template or "templates" in self.template

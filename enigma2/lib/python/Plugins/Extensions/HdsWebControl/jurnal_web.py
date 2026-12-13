@@ -40,10 +40,21 @@ def _J():
 	return HdsJurnalVersiuni
 
 
-def date(J=None):
+def date(J=None, lista=None):
 	"""Corpul lui GET /api/log. Un fisier lipsa sau stricat inseamna liste goale, nu eroare."""
+	pasi = date_pasi(J, lista)
+	while True:
+		try:
+			next(pasi)
+		except StopIteration as gata:
+			return gata.value
+
+
+def date_pasi(J=None, lista=None):
+	"""Transformarea se cedeaza dupa fiecare intrare, fara copierea tuturor limbilor."""
 	J = J or _J()
-	lista = J.versiuni()
+	if lista is None:
+		lista = J.versiuni()
 	curent = J.build_curent()
 	vazut = J.ultima_vazuta()
 	ruleaza = J.versiunea_care_ruleaza(lista, curent)
@@ -53,21 +64,29 @@ def date(J=None):
 	def intrare(x):
 		return {"fel": x["fel"], "eticheta": J.eticheta_tradusa(x["fel"]), "text": J.text(x, limba)}
 
-	def versiune(v):
-		return {
+	reprezentari = {}
+	for v in sus + jos:
+		xs = []
+		for x in v['intrari']:
+			xs.append(intrare(x))
+			yield
+		reprezentari[id(v)] = {
 			"versiune": v["versiune"],
 			"build": v["build"],
 			"data": v["data"],
 			"instalata": ruleaza is not None and v["build"] == ruleaza["build"],
-			"intrari": [intrare(x) for x in v["intrari"]],
+			"intrari": xs,
 		}
+		yield
 
 	noutati = []
-	for v, x in J.intrari_noi(lista, vazut, curent):
-		rand = intrare(x)
-		rand["versiune"] = v["versiune"]
-		rand["data"] = v["data"]
-		noutati.append(rand)
+	for v in J.versiuni_noi(lista, vazut, curent):
+		for x in v['intrari']:
+			rand = intrare(x)
+			rand["versiune"] = v["versiune"]
+			rand["data"] = v["data"]
+			noutati.append(rand)
+			yield
 	if len(sus) == 1:
 		titlu = _t("Ce e nou în versiunea %s") % sus[0]["versiune"]
 	elif sus:
@@ -81,10 +100,10 @@ def date(J=None):
 		"data": ruleaza["data"] if ruleaza else "",
 		"vazut": vazut,
 		"titlu_sus": titlu,
-		"sus": [versiune(v) for v in sus],
-		"jos": [versiune(v) for v in jos],
+		"sus": [reprezentari[id(v)] for v in sus],
+		"jos": [reprezentari[id(v)] for v in jos],
 		"noutati": noutati,
-		"versiuni": [versiune(v) for v in sus + jos],
+		"versiuni": [reprezentari[id(v)] for v in sus + jos],
 	}
 
 
@@ -95,10 +114,132 @@ def rute(baza, resource, J=None):
 		"""GET /api/log: numai citire."""
 
 		def render_GET(self, request):
-			try:
-				return self._raspunde(request, date(J))
-			except Exception as eroare:
-				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
+			from twisted.web.server import NOT_DONE_YET
+			from enigma import eTimer
+			import json
+			import time
+			cititor = J or _J()
+			ceas = eTimer()
+			stare = {'inchis': False, 'cerere': None, 'pasi': None, 'limba': None,
+				'lista': None, 'trimite': False, 'scris': False}
+
+			def abandon(eroare):
+				stare['inchis'] = True
+				ceas.stop()
+				stare['pasi'] = None
+				if stare['cerere'] is not None:
+					stare['cerere'].inchide()
+
+			def codifica(obiect):
+				# JSONEncoder encodeaza un sir intreg inainte sa cedeze. Aici inclusiv
+				# sirurile mari se escapeaza in fragmente, cu acelasi JSON final.
+				if isinstance(obiect, str):
+					yield '"'
+					for i in range(0, len(obiect), 1024):
+						yield json.dumps(obiect[i:i + 1024], ensure_ascii=False)[1:-1]
+					yield '"'
+				elif isinstance(obiect, dict):
+					yield '{'
+					for i, (k, v) in enumerate(obiect.items()):
+						if i:
+							yield ', '
+						yield from codifica(k)
+						yield ': '
+						yield from codifica(v)
+					yield '}'
+				elif isinstance(obiect, (list, tuple)):
+					yield '['
+					for i, v in enumerate(obiect):
+						if i:
+							yield ', '
+						yield from codifica(v)
+					yield ']'
+				else:
+					yield json.dumps(obiect)
+
+			def trimite(corp):
+				request.setResponseCode(200)
+				request.setHeader(b'content-type', b'application/json; charset=utf-8')
+				request.setHeader(b'cache-control', b'no-store')
+				# Encoder incremental: nici dumps() integral, nici corp mare pe tic.
+				bucati, marime, pasi = [], 0, 0
+				for fragment in codifica(corp):
+					for i in range(0, len(fragment), 4096):
+						bucata = fragment[i:i + 4096].encode('utf-8', 'replace')
+						bucati.append(bucata)
+						marime += len(bucata)
+						pasi += 1
+						if marime >= 4096 or pasi >= 64:
+							stare['scris'] = True
+							request.write(b''.join(bucati))
+							bucati, marime, pasi = [], 0, 0
+							yield
+				if bucati:
+					stare['scris'] = True
+					request.write(b''.join(bucati))
+				request.finish()
+				stare['inchis'] = True
+
+			def pas():
+				if stare['inchis'] or stare['pasi'] is None:
+					return
+				if stare['trimite'] and not stare['scris']:
+					lista = stare['lista']
+					if hasattr(lista, 'actual') and not lista.actual():
+						stare['pasi'] = None
+						stare['cerere'].cere()
+						return
+					if stare['limba'] != _limba():
+						gata(lista, None)
+						return
+				try:
+					inceput = time.monotonic()
+					for _i in range(16):
+						next(stare['pasi'])
+						if time.monotonic() - inceput >= .004:
+							break
+				except StopIteration as sfarsit:
+					if sfarsit.value is not None:
+						lista = stare['lista']
+						if hasattr(lista, 'actual') and not lista.actual():
+							stare['pasi'] = None
+							stare['cerere'].cere()
+							return
+						if stare['limba'] != _limba():
+							gata(lista, None)
+							return
+						stare['pasi'] = trimite(sfarsit.value)
+						stare['trimite'] = True
+					else:
+						ceas.stop()
+						stare['pasi'] = None
+						return
+				except Exception as eroare:
+					abandon(eroare)
+					try:
+						request.finish()
+					except Exception:
+						pass
+					return
+				ceas.start(1, True)
+
+			def gata(lista, eroare):
+				if stare['inchis']:
+					return
+				if eroare:
+					request.write(self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500))
+					request.finish()
+					stare['inchis'] = True
+					return
+				stare['lista'], stare['limba'] = lista, _limba()
+				stare['trimite'] = False
+				stare['pasi'] = date_pasi(cititor, lista)
+				ceas.start(1, True)
+
+			ceas.callback.append(pas)
+			request.notifyFinish().addErrback(abandon)
+			stare['cerere'] = cititor.pregateste(gata)
+			return NOT_DONE_YET
 
 	class PaginaResource(resource.Resource):
 		"""GET /log: pagina „Ce e nou”."""

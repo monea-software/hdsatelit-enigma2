@@ -60,6 +60,7 @@ CAMPURI_MANUAL = ("frecventa", "sr", "pol", "sistem", "fec", "mod", "rolloff", "
 # GST7: frecventa terestra sau de cablu scrisa de mana (numele din cerere -> numele din transponder_din_campuri_tc)
 CAMPURI_MANUAL_TC = (("frecventa", "frecventa"), ("latime", "latime"), ("sistem_t", "sistem"), ("sr", "sr"),
 	("mod_c", "mod"))
+# pana la ANT0712A comenzile de aici cereau intai "Da" (confirmat=1); acum pleaca direct, numele ramane pentru probe
 ACTIUNI_CU_INTREBARE = {"memoreaza": "memoreaza", "limita_est": "limita_est", "limita_vest": "limita_vest",
 	"limite_oprite": "limite_oprite"}
 ECRAN_MOTOR = "HdsDishMotorEcran"
@@ -382,7 +383,9 @@ def _alegeriPort(L, lnb):
 
 def _ajutorLnb():
 	"""Aceleasi texte de ajutor ca pe televizor (Screens/ConfigLNB.py, _ajutor), deci aceleasi traduceri."""
+	L, _A = _lnb()
 	return {
+		"bandstacked": L.ajutorBandstacked(),
 		"tip": _t("Universal: aproape toate antenele Ku din România. Un oscilator: LNB vechi cu o singură frecvență. "
 			"Banda C: antenele mari de bandă C. Personalizat: scrie valorile de pe eticheta LNB-ului."),
 		"tip_simplu": _t("În modul simplu, receptorul lucrează numai cu LNB universal. Dacă alegi alt tip, tunerul "
@@ -839,21 +842,6 @@ def semnalProgram(cerere):
 	return {"result": bool(reusit), "message": text or "", "stare": semnalStare(), "alegere": alegere}
 
 
-def _intrebareDeparte(G, m, t, poz, cerere):
-	"""GSW2 D: textul intrebarii cand satelitul e in afara cursei motorului, prea jos sau sub orizont si cererea nu
-	are confirmat=1; "" cand se poate trimite (satelit bun, confirmat, sau masurarea e deja pe el)."""
-	if not t.get("motor") or (cerere.get("confirmat") or "") == "1":
-		return ""
-	if (m.tp is not None and G.fel_tp(m.tp) == "S" and m.tp.get("orbital_position") == poz and m.slot == t["slot"]
-			and m.faza not in ("oprita", "refuzat", "fara_tuner", "fara_sateliti")):
-		return ""
-	for x in G.tunere():
-		if x["slot"] == t["slot"]:
-			sat = G.satelit_din(x, poz)
-			return G.text_departe(sat) if sat else ""
-	return ""
-
-
 def _tunerSemnal(G, slot):
 	for t in _tuneriSemnal(G):
 		if t["slot"] == slot:
@@ -893,10 +881,8 @@ def semnalPorneste(cerere):
 	t = _tunerSemnal(G, slot)
 	if t is not None and t["fel"] != "S":
 		return _semnalPornesteTC(G, m, slot, t, cerere)
-	if t is not None:
-		intrebare = _intrebareDeparte(G, m, t, _int(cerere.get("poz")), cerere)
-		if intrebare:
-			return {"result": False, "message": "", "intrebare": intrebare, "stare": semnalStare(False)}
+	# GSW2 D fara intrebare (ANT0712A, cererea: "Mișcă ce vrei"): spre un satelit departat comanda pleaca
+	# direct, iar motivul vine in detaliile masurarii (Masurare.detalii), ca pe televizor
 	_anuntaMotor("web: gasire semnal")
 	if t is None:
 		return {"result": False, "message": _t("Tunerul ales nu mai este printre tunerele de satelit. Reîncarcă "
@@ -1030,18 +1016,32 @@ def motorDate(cerere=None):
 			rez["sub_orizont"] = T.refuzFaraLoc(slot, toti[0][0]) or ""
 	rez["locul"] = _locul().stare()
 	rez["unghi_manual"] = getattr(C, "unghiManualPermis", lambda: False)()
-	if c.referinta:
+	# unde e antena acum (randul ales din liste, ca pe televizor; MOT0612A)
+	curent = getattr(c, "orbitalCurent", None)
+	if curent is not None:
+		rez["curent"] = curent()
+	elif c.referinta:
 		rez["curent"] = c.referinta.get("orbital_position")
 	elif c.pozitie_stiuta is not None:
 		rez["curent"] = c.pozitie_stiuta
+	# „Păstrează aici poziția pentru satelit" (cererea AS535, 06.12.2026): satelitul ascultat, numarul propus sau motivul,
+	# ca pe televizor (Galben, primul rand)
+	pastrare = getattr(c, "pastrarePropusa", None)
+	if pastrare is not None:
+		try:
+			orbital, pozitie, motiv = pastrare()
+			rez["pastrare"] = {"orbital": orbital, "pozitie": pozitie, "motiv": motiv or "",
+				"text": (_t("Păstrează aici poziția pentru %s...") % C.satelitText(orbital)).rstrip(".") if orbital is not None else ""}
+		except Exception as e:
+			_jurnal("pastrarea pozitiei: %r" % (e,))
 	return rez
 
 
 def motorComanda(cerere):
 	"""POST /api/motor-command?actiune=...: o comanda a motorului, prin aceleasi functii ca tastele ecranului, cu
-	stapan="web". Cat se misca motorul, orice comanda doar il opreste (regula modulului). Comenzile care suprascriu
-	ceva (memorarea, limitele) intorc intai intrebarea (aceeasi ca pe televizor), iar pagina le trimite din nou cu
-	confirmat=1."""
+	stapan="web". Cat se misca motorul, orice comanda doar il opreste (regula modulului). ANT0712A (cererea:
+	"Mișcă ce vrei"): toate comenzile pleaca direct, ca pe televizor; `confirmat` nu mai trebuie, iar "intrebare"
+	ramane mereu goala (pentru paginile vechi din cache)."""
 	C, _T = _motor()
 	c = C.comenzi()
 	actiune = cerere.get("actiune", "")
@@ -1075,22 +1075,26 @@ def motorComanda(cerere):
 			ok, text = c.laSatelit(cerere.get("orbital"), "web")
 		elif actiune == "la_unghi":
 			ok, text = c.laUnghi(cerere.get("grade"), "web")
+		elif actiune == "asculta":
+			# satelitul pe care se masoara semnalul, antena nu se misca (televizorul: tasta 2)
+			ok, text = c.asculta(cerere.get("orbital"), "web")
+		elif actiune == "reglaj_fin":
+			# reglajul fin automat pe satelitul masurat (televizorul: tasta 5); oprirea e „opreste”, ca la orice miscare
+			ok, text = c.reglajFin("web")
+		elif actiune == "pastreaza":
+			# pozitia memorata in motor si legata de satelitul ascultat in Setari tuner (televizorul: Galben, primul rand)
+			ok, text = c.pastreaza(cerere.get("pozitie"), True, "web")
 		elif actiune == "limite_pornite":
 			ok, text = c.limitePornite("web")
-		elif actiune in ACTIUNI_CU_INTREBARE:
-			confirmat = cerere.get("confirmat") == "1"
-			if actiune == "memoreaza":
-				ok, text = c.memoreaza(cerere.get("pozitie"), confirmat, "web")
-			elif actiune == "limita_est":
-				ok, text = c.limitaEst(confirmat, "web")
-			elif actiune == "limita_vest":
-				ok, text = c.limitaVest(confirmat, "web")
-			else:
-				ok, text = c.limiteOprite(confirmat, "web")
-			if not ok and not confirmat and text and text == _intrebareMotor(c, actiune, cerere.get("pozitie")):
-				# modulul a intors intrebarea, nu un refuz: pagina o arata si trimite din nou cu confirmat=1
-				rez["intrebare"] = text
-				text = ""
+		elif actiune == "memoreaza":
+			ok, text = c.memoreaza(cerere.get("pozitie"), True, "web")
+		elif actiune == "limita_est":
+			ok, text = c.limitaEst(True, "web")
+		elif actiune == "limita_vest":
+			ok, text = c.limitaVest(True, "web")
+		elif actiune == "limite_oprite":
+			# avertismentul (opritorul, cablul) vine in mesajul de la sfarsit, ca pe televizor
+			ok, text = c.limiteOprite(True, "web")
 		else:
 			ok, text = False, _t("Comandă necunoscută.")
 	rez["result"] = bool(ok)
@@ -1441,8 +1445,8 @@ def loculDate(cerere=None):
 
 
 def loculInternetPorneste(cerere=None):
-	"""POST /api/location-internet: porneste cautarea; pe motor rezultatul cere confirmare, fara motor se scrie singur.
-	Fara ruta spre internet nu pleaca nicio cerere (starea spune de ce). Cu singur=1 (pagina
+	"""POST /api/location-internet: porneste cautarea; locul gasit se scrie singur, cu sau fara motor (ANT0712A, ca pe
+	televizor). Fara ruta spre internet nu pleaca nicio cerere (starea spune de ce). Cu singur=1 (pagina
 	abia deschisa) numai cat locul e cel dupa internet (cu VPN pe receptor cererea iese direct); fara el (butonul)
 	locul redevine cel dupa internet."""
 	I = _loculInternet()
@@ -1451,8 +1455,7 @@ def loculInternetPorneste(cerere=None):
 		if L.automat():
 			I.CAUTARE.porneste(scrie=True)
 	else:
-		if not L.areMotor():
-			L.alegeInternet()
+		L.alegeInternet()
 		I.CAUTARE.porneste(scrie=True, la_cerere=True)
 	return {"result": True, "internet": _stareInternet(), "locul": L.stare()}
 
@@ -1467,6 +1470,7 @@ def loculSeteaza(cerere):
 	(semnul locului gasit dupa internet; paginile de pana la 0.8.0). Acelasi HdsLocul.seteaza ca pe televizor: locul unic,
 	copiile din Setari tuner, settings, nucleul."""
 	L = _locul()
+	info = ""
 	if cerere.get("renunta_internet"):
 		ok = _loculInternet().CAUTARE.renunta(str(cerere["renunta_internet"]))
 		return {"result": ok, "message": "", "locul": L.stare()}
@@ -1484,17 +1488,18 @@ def loculSeteaza(cerere):
 		if lat is None or lon is None:
 			return {"result": False, "message": _t(MESAJ_COORDONATE), "locul": L.stare()}
 		lat_mii, lon_mii = int(round(lat * 1000)), int(round(lon * 1000))
-		# aceeasi intrebare ca pe televizor (Screens/HdsLocul.py): departe de tara receptorului, cu o varianta apropiata;
-		# pagina o arata si trimite din nou cu varianta=propus (scrie varianta) sau varianta=scris (scrie ce s-a scris)
-		varianta = cerere.get("varianta", "")
-		intrebare, propus = L.intrebareDeparte(lat_mii, lon_mii)
-		if intrebare and varianta not in ("propus", "scris"):
-			return {"result": False, "message": "", "intrebare": intrebare, "locul": L.stare()}
-		if intrebare and varianta == "propus":
-			lat_mii, lon_mii = propus
+		# ca pe televizor (Screens/HdsLocul.py, ANT0712A): departe de tara, cu o varianta apropiata, fara intrebare;
+		# varianta se salveaza singura numai cand e dovedita (HdsLocul.locScris), iar randul de informatie vine dupa
+		# "Locul antenei este acum". varianta=scris (paginile vechi din cache, dupa "Nu") scrie ce s-a scris, fara rand.
+		if cerere.get("varianta", "") == "scris":
+			info = ""
+		else:
+			lat_mii, lon_mii, info = L.locScris(lat_mii, lon_mii)
 		ok, text = L.seteaza(lat_mii, lon_mii, "", "", L.SURSA_MANA)
 	if ok:
 		text = _t("Locul antenei este acum: %s") % L.textLoc()
+		if info:
+			text = "%s %s" % (text, info)
 	return {"result": bool(ok), "message": text or "", "locul": L.stare()}
 
 
@@ -2077,14 +2082,7 @@ function incarcaOrase(tara, ales){
 function trimite(p){
   mesaj($("mesaj"), "Se salvează...");
   cerere("/api/location-set", "POST", p).then(function(d){
-    if (d.intrebare){
-      // coordonatele scrise departe de tara receptorului, cu emisferele (sau ordinea) probabil gresite: ca pe televizor
-      mesaj($("mesaj"), "");
-      intreaba($("intrebareMana"), d.intrebare, "Da", "Nu, păstrează ce am scris",
-        function(){ p.set("varianta", "propus"); trimite(p); },
-        function(){ p.set("varianta", "scris"); trimite(p); });
-      return;
-    }
+    // ANT0712A: coordonatele departe de tara nu mai intreaba; randul de informatie vine in d.message, ca pe televizor
     mesaj($("mesaj"), d.message, !d.result);
     if (d.locul) arataLocul(d.locul);
   }).catch(function(){ mesaj($("mesaj"), "Receptorul nu răspunde.", true); });
@@ -2111,19 +2109,8 @@ function urmaresteInternet(d){
   }
   $("cautaInternet").disabled = !CFG.csrf;
   arataInternet(i);
-  if (!i.confirmare){ arata($("intrebareInternet"), false); S.propunere = null; }
-  if (i.confirmare && i.gasit){
-    mesaj($("mesajInternet"), "");
-    if (S.propunere !== i.semn){
-      S.propunere = i.semn;
-      intreaba($("intrebareInternet"), i.intrebare, "Da", "Nu",
-        function(){ confirmaInternet(i.semn, true); },
-        function(){ confirmaInternet(i.semn, false); });
-    }
-    return;
-  }
   if (i.stare === "gasit" && i.gasit){
-    // Fara motor locul este deja scris; pe motor ajunge aici numai dupa confirmare.
+    // Locul gasit e deja scris, cu sau fara motor (ANT0712A: fara intrebare).
     // scris null: omul a ales intre timp singur locul, care ramane al lui (fara mesaj)
     mesaj($("mesajInternet"), i.scris ? (i.mesaj_scris || "") : (i.mesaj_scris || ""), i.scris === false);
     if (d.locul) locSchimbat(d.locul);
@@ -2141,16 +2128,6 @@ function cautaInternet(singur){
   const p = new URLSearchParams();
   if (singur) p.set("singur", "1");
   cerere("/api/location-internet", "POST", p).then(urmaresteInternet).catch(cautareCazuta);
-}
-function confirmaInternet(semn, foloseste){
-  const p = new URLSearchParams();
-  p.set(foloseste ? "internet" : "renunta_internet", semn);
-  arata($("intrebareInternet"), false);
-  S.propunere = null;
-  cerere("/api/location-set", "POST", p).then(function(d){
-    mesaj($("mesajInternet"), d.message || "", !d.result);
-    if (d.locul) locSchimbat(d.locul);
-  }).catch(cautareCazuta);
 }
 $("cautaInternet").addEventListener("click", function(){ cautaInternet(false); });
 $("tara").addEventListener("change", function(){ incarcaOrase(this.value, IMPLICIT[this.value] || ""); });
@@ -2450,6 +2427,7 @@ function deseneazaCampuri(){
     var tip = valoare(l, "tip");
     var ajutorTip = (S.date.model.simplu && tip !== S.date.tipuri.universal) ? a.tip_simplu : a.tip;
     alegere(c, "Tipul LNB-ului", l, "tip", l.alegeri.tip, ajutorTip);
+    if(tip === "banda_c_bandstacked"){ c.appendChild(el("p", "nota", a.bandstacked)); }
     if(tip === S.date.tipuri.personalizat){
       var d = el("div", "doua");
       var j = el("div"), s = el("div");
@@ -2984,12 +2962,7 @@ function parametri(){
 function trimite(cale, p){
   p = p || new URLSearchParams();
   return cerere(cale, "POST", p).then(function(d){
-    // GSW2 D: satelit in afara cursei motorului, prea jos sau sub orizont: comanda pleaca numai dupa „Da”
-    if(d.intrebare){
-      mesaj($("mesaj"), "");
-      intreaba($("intrebare"), d.intrebare, "Da, trimite comanda", "Nu", function(){ p.set("confirmat", "1"); trimite(cale, p); });
-      return d;
-    }
+    // GSW2 D (ANT0712A): spre un satelit departat comanda pleaca direct; motivul vine in detaliile masurarii
     mesaj($("mesaj"), d.message, !d.result);
     if(d.alegere){ puneAlegerea(d.alegere); }
     if(d.stare){ deseneazaStarea(d.stare); }
@@ -3245,12 +3218,11 @@ $("reacord").addEventListener("click", function(){ trimite("/api/find-signal-ret
 // Eduard 27.11 17:51: lista apare jos, neintuitiv; dupa apasare pagina coboara singura la ea
 $("canale").addEventListener("click", function(){ S.duLaCanale = true; trimite("/api/find-signal-retune", new URLSearchParams({ce: "canale"})); });
 $("opreste").addEventListener("click", function(){
-  if(S.stare && S.stare.iesirea_opreste_antena){
-    intreaba($("intrebare"), "Antena se rotește încă. Dacă oprești acum, motorul se oprește din drum, iar antena merge unde trebuie la următorul canal de satelit. Oprești măsurarea?",
-      "Da, opresc", "Nu", function(){ trimite("/api/find-signal-stop"); });
-    return;
-  }
-  trimite("/api/find-signal-stop");
+  // ANT0712A: oprirea pleaca direct; cu antena in drum, un rand spune ce se intampla cu ea (ca pe televizor)
+  var inDrum = !!(S.stare && S.stare.iesirea_opreste_antena);
+  trimite("/api/find-signal-stop").then(function(d){
+    if(inDrum && d && d.result !== false){ mesaj($("mesaj"), "Antena s-a oprit din drum; merge unde trebuie la următorul canal de satelit."); }
+  });
 });
 // la inchiderea paginii masurarea se opreste si programul porneste la loc (altfel ar ramane oprit pana la 30 s)
 window.addEventListener("pagehide", function(){
@@ -3383,6 +3355,8 @@ PAGINA_MOTOR = """<!DOCTYPE html>
       <button type="button" class="buton secundar" id="contEst">Mișcare spre est</button>
     </div>
     <p class="nota">Mișcarea fără oprire merge până la a doua apăsare, până la Oprește motorul sau până la oprirea singură. Cât se mișcă motorul, orice comandă doar îl oprește.</p>
+    <div class="butoane"><button type="button" class="buton secundar" id="reglajFin">Reglaj fin automat</button></div>
+    <p class="nota">Receptorul caută singur, cu pași mici spre vest și spre est, locul cu semnalul cel mai bun pe satelitul măsurat și oprește antena acolo. Durează 1-5 minute; orice comandă îl oprește.</p>
 
     <h3>Mergi la satelit</h3>
     <select id="satelitMotor" aria-label="Satelitul"></select>
@@ -3396,14 +3370,21 @@ PAGINA_MOTOR = """<!DOCTYPE html>
       <button type="button" class="buton" id="mergiUnghi">Move to motor angle</button>
     </div>
 
+    <h3>Măsoară semnalul pe</h3>
+    <select id="satelitAscultat" aria-label="Măsoară semnalul pe"></select>
+    <p class="nota">Antena nu se mișcă. După poziția 0 sau după pași vezi aici dacă antena a ajuns pe satelitul căutat.</p>
+    <div class="butoane"><button type="button" class="buton secundar" id="asculta">Măsoară semnalul pe acest satelit</button></div>
+
     <h3>Poziții memorate</h3>
     <label class="eticheta" for="pozitie">Numărul poziției (1-255)</label>
     <input class="text" id="pozitie" inputmode="numeric" value="1">
     <div class="butoane">
+      <button type="button" class="buton" id="pastreaza" hidden></button>
       <button type="button" class="buton secundar" id="laPozitie">Mergi la poziția memorată</button>
       <button type="button" class="buton secundar" id="memoreaza">Memorează aici poziția</button>
       <button type="button" class="buton secundar" id="laZero">Mergi la poziția 0 (referința motorului)</button>
     </div>
+    <p class="nota" id="pastrareMotiv"></p>
 
     <h3>Limite</h3>
     <div class="limite-stare" id="limiteStare" role="status"></div>
@@ -3709,6 +3690,14 @@ function incarcaInfo(){
     optiuni($("satelitMotor"), d.sateliti.map(s => [s.orbital, s.text]), ales !== "" ? ales : (d.curent !== null ? d.curent : ""));
     S.pozitii = {};
     d.sateliti.forEach(s => { S.pozitii[s.orbital] = s.text; });
+    // satelitul pe care se masoara semnalul (antena nu se misca) si pozitia pastrata pentru el (cererea AS535)
+    const ascultat = $("satelitAscultat").value;
+    optiuni($("satelitAscultat"), d.sateliti.map(s => [s.orbital, s.text]), ascultat !== "" ? ascultat : (d.curent !== null ? d.curent : ""));
+    const p = d.pastrare || {};
+    $("pastreaza").hidden = !p.text || !!p.motiv;
+    $("pastreaza").textContent = p.text || "";
+    $("pastrareMotiv").textContent = p.motiv || "";
+    if (p.pozitie && !S.pozitieScrisa) $("pozitie").value = String(p.pozitie);
     // fara locul antenei „Mergi la satelit” nu porneste (motorul USALS calculeaza unghiul din el)
     $("usals").textContent = d.loc_nestabilit ? "Locul antenei nu e stabilit, deci „Mergi la satelit” nu pornește. Alege-l mai întâi." : (d.usals || "");
     $("unghiManual").hidden = !d.unghi_manual;
@@ -3759,12 +3748,17 @@ function deseneazaComenzile(c){
   // numai randul starii e rosu cand limitele sunt oprite; est, vest si nota raman obisnuite
   [lt.stare, lt.est, lt.vest].forEach(function(t, i){ if (t) ls.appendChild(el("p", i === 0 && oprite ? "limite-oprite" : "", t)); });
   if (lt.nota) ls.appendChild(el("p", "nota", lt.nota));
-  let text = c.motiv || "";
+  let text = c.motiv || "", greseala = !!c.eroare;
   if (text && !c.eroare && c.motiv_de_acum_s !== null && c.motiv_de_acum_s > 8 && c.stare !== "misca_nucleu") text = "";
+  // reglajul fin automat: progresul sau rezultatul, pana la comanda urmatoare (o eroare a motorului are intaietate)
+  if (c.reglaj_text && !(c.eroare && text)) { text = c.reglaj_text; greseala = !!c.reglaj_eroare; }
   if (c.lacat_proba) text = "Mod de probă: se pot trimite numai oprirea și pornirea limitelor.";
   const m = $("mesajMotor");
   m.textContent = text;
-  m.className = "mesaj " + (c.eroare ? "eroare" : "avert");
+  m.className = "mesaj " + (greseala ? "eroare" : "avert");
+  $("reglajFin").textContent = c.reglaj ? "Oprește reglajul fin" : "Reglaj fin automat";
+  $("reglajFin").classList.toggle("misca", !!c.reglaj);
+  // ANT0712A: dupa reglajul fin pozitia se memoreaza singura (nicio intrebare); memorarea se spune in c.reglaj_text
   $("semnalMotor").textContent = textSemnal(c);
   const misca = MISCARE.indexOf(c.stare) !== -1;
   $("oprire").classList.toggle("misca", misca);
@@ -3810,11 +3804,15 @@ function textSemnal(c){
   if(!MOTOR_AUDIO.enabled || !c.tuner_luat){ motorAudioStop(); }
   else if(!MOTOR_AUDIO.timer){ motorAudioTick(); }
   if (!c.tuner_luat) return "";
-  const s = c.semnal, loc = ((c.referinta_satelit || "") + "  " + (c.referinta || "")).trim();
+  // pe scurt („7,0°V 11680 H”) si cu SNR-ul si puterea (AGC) scrise de receptor, ca pe televizor (cererea AS535)
+  const s = c.semnal, loc = c.referinta_scurt || ((c.referinta_satelit || "") + "  " + (c.referinta || "")).trim();
   if (!s) return "";
   if (!s.citit) return "Semnalul nu se poate citi pe acest tuner.";
-  if (s.prins) return (s.calitate !== null && s.calitate !== undefined ? "Semnal pe " + loc + ": recepționat, calitate " + s.calitate + " %" : "Semnal pe " + loc + ": recepționat") + (s.istoric_text ? "\n" + s.istoric_text : "");
-  return "Semnal pe " + loc + ": fără semnal" + (s.istoric_text ? "\n" + s.istoric_text : "");
+  // in sursa Python backslash-ul e dublat: cu unul singur ajungea un rand nou in mijlocul sirului JS si tot scriptul
+  // paginii cadea la citire, deci nicio comanda din /motor nu mergea (gasit cu node --check, MOT0612A)
+  const coada = (s.detalii_text || "") + (s.istoric_text ? "\\n" + s.istoric_text : "");
+  if (s.prins) return (s.calitate !== null && s.calitate !== undefined ? "Semnal pe " + loc + ": recepționat, calitate " + s.calitate + " %" : "Semnal pe " + loc + ": recepționat") + coada;
+  return "Semnal pe " + loc + ": fără semnal" + coada;
 }
 function comanda(actiune, extra, laInchidere){
   const p = new URLSearchParams();
@@ -3824,14 +3822,11 @@ function comanda(actiune, extra, laInchidere){
   Object.keys(extra || {}).forEach(k => p.set(k, String(extra[k])));
   return cerere("/api/motor-command", "POST", p, laInchidere).then(function(d){
     if (laInchidere) return d;
-    if (d.intrebare){
-      intreaba($("intrebareMotor"), d.intrebare, "Da", "Nu", function(){
-        comanda(actiune, Object.assign({}, extra || {}, {confirmat: "1"}));
-      });
-      return d;
-    }
+    // ANT0712A: comenzile pleaca direct, fara intrebare (receptorul nu mai intoarce niciuna)
     if (d.message) { const m = $("mesajMotor"); m.textContent = d.message; m.className = "mesaj " + (d.result ? "avert" : "eroare"); }
     if (d.comenzi) deseneazaComenzile(d.comenzi);
+    // satelitul ascultat s-a schimbat: randul „Păstrează aici poziția pentru ...” se scrie din nou
+    if (["asculta", "la_satelit", "la_pozitie", "pastreaza"].indexOf(actiune) !== -1) incarcaInfo();
     return d;
   }).catch(function(){ if (!laInchidere) mesaj($("mesajMotor"), "Receptorul nu răspunde.", true); });
 }
@@ -3853,6 +3848,10 @@ $("mergiUnghi").addEventListener("click", () => comanda("la_unghi", {grade: $("u
 $("laPozitie").addEventListener("click", () => { const n = pozitieScrisa(); if (n) comanda("la_pozitie", {pozitie: n}); });
 $("memoreaza").addEventListener("click", () => { const n = pozitieScrisa(); if (n) comanda("memoreaza", {pozitie: n}); });
 $("laZero").addEventListener("click", () => comanda("la_referinta"));
+$("asculta").addEventListener("click", () => { if ($("satelitAscultat").value !== "") comanda("asculta", {orbital: $("satelitAscultat").value}); });
+$("reglajFin").addEventListener("click", () => comanda(S.comenzi.reglaj ? "opreste" : "reglaj_fin"));
+$("pastreaza").addEventListener("click", () => { const n = pozitieScrisa(); if (n) comanda("pastreaza", {pozitie: n}); });
+$("pozitie").addEventListener("input", () => { S.pozitieScrisa = true; });
 $("limitaEst").addEventListener("click", () => comanda("limita_est"));
 $("limitaVest").addEventListener("click", () => comanda("limita_vest"));
 $("limitePornite").addEventListener("click", () => comanda("limite_pornite"));
@@ -3987,6 +3986,10 @@ TEXTE_PAGINA = {
 		N_("Mișcare spre est"),
 		N_("Mișcarea fără oprire merge până la a doua apăsare, până la Oprește motorul sau până la oprirea "
 			"singură. Cât se mișcă motorul, orice comandă doar îl oprește."),
+		# reglajul fin automat (televizorul: tasta 5; cererea de pe forum 829)
+		N_("Reglaj fin automat"),
+		N_("Receptorul caută singur, cu pași mici spre vest și spre est, locul cu semnalul cel mai bun pe satelitul "
+			"măsurat și oprește antena acolo. Durează 1-5 minute; orice comandă îl oprește."),
 		N_("Mergi la satelit"),
 		N_("Manual motor angle"),
 		N_("Move to motor angle"),
@@ -3997,6 +4000,10 @@ TEXTE_PAGINA = {
 		N_("Mergi la poziția memorată"),
 		N_("Memorează aici poziția"),
 		N_("Mergi la poziția 0 (referința motorului)"),
+		# satelitul pe care se masoara semnalul, antena nu se misca (cererea AS535, 06.12.2026)
+		N_("Măsoară semnalul pe"),
+		N_("Antena nu se mișcă. După poziția 0 sau după pași vezi aici dacă antena a ajuns pe satelitul căutat."),
+		N_("Măsoară semnalul pe acest satelit"),
 		N_("Limite"),
 		N_("Comenzile de mai jos se trimit motorului; starea de deasupra se schimbă după ce pleacă."),
 		N_("Limita de est este aici"),
@@ -4018,7 +4025,6 @@ TEXTE_PAGINA = {
 	),
 	"js": (
 		# GSW2: Gasire semnal
-		N_("Da, trimite comanda"),
 		N_("Receptorul nu răspunde"),
 		N_("Pornește de la transponderul programului de acum."),
 		N_("Programul de acum nu e de pe satelit: pornește de la satelitul pe care stă antena."),
@@ -4026,7 +4032,6 @@ TEXTE_PAGINA = {
 		N_("Receptorul a răspuns neașteptat (HTTP"),
 		N_("Nu"),
 		N_("Da"),
-		N_("Nu, păstrează ce am scris"),
 		N_("Nestabilit. Până îl alegi, motorul USALS nu rotește antena spre niciun satelit; pașii, "
 			"pozițiile memorate și limitele merg."),
 		N_("Receptorul nu răspunde."),
@@ -4082,9 +4087,7 @@ TEXTE_PAGINA = {
 		N_("Măsoară acest transponder"),
 		N_("Pornește măsurarea"),
 		N_("Găsirea semnalului e deschisă pe televizor. De aici se vede măsurarea de acolo."),
-		N_("Antena se rotește încă. Dacă oprești acum, motorul se oprește din drum, iar antena merge unde "
-			"trebuie la următorul canal de satelit. Oprești măsurarea?"),
-		N_("Da, opresc"),
+		N_("Antena s-a oprit din drum; merge unde trebuie la următorul canal de satelit."),
 		N_("Tunerele nu se pot citi."),
 		N_("Receptorul nu are niciun tuner de satelit, deci aici nu se poate măsura semnalul."),
 		N_("Pornește de la transponderul programului de pe televizor."),
@@ -4149,6 +4152,9 @@ TEXTE_PAGINA = {
 		N_(": recepționat"),
 		N_(": fără semnal"),
 		N_("Poziția trebuie să fie un număr între 1 și 255."),
+		# butonul reglajului fin automat, dupa starea lui
+		N_("Oprește reglajul fin"),
+		N_("Reglaj fin automat"),
 		N_("Serviciul %d"),
 		N_("Se citesc canalele de pe transponder..."),
 		N_("Canalele nu s-au putut citi."),

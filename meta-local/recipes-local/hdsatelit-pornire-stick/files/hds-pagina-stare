@@ -7,12 +7,21 @@ R=${HDS_RAD:-}
 read -r cerere
 COD=$(sed -n 1p "$R/run/hds-pornire-stare" 2>/dev/null)
 TEXT=$(sed -n 2p "$R/run/hds-pornire-stare" 2>/dev/null | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')
-MASINA=$(cat "$R/etc/hds-pornire-masina" 2>/dev/null)
+MASINA=
+[ -r "$R/etc/hds-pornire-masina" ] && read -r MASINA < "$R/etc/hds-pornire-masina"
 # DHD0412A (04.12.2026): DM500HD nu are USB gazda; sistemul sta pe discul eSATA, cautat la fel ca stickul (volumele sd*)
 NOTA=""
 [ "$MASINA" = dm500hd ] && NOTA='<p class="s">Pe DM500HD: în loc de stick folosești discul eSATA (FAT32 sau ext4); restul pașilor e la fel. / On the DM500HD use the eSATA disk (FAT32 or ext4) instead of a USB stick; the rest is the same.</p>'
 # DSE0512A (05.12.2026): DM800SE are si locul pentru discul intern SATA; scriptul cauta pe toate volumele sd*
 [ "$MASINA" = dm800se ] && NOTA='<p class="s">Pe DM800SE poți folosi și discul intern SATA (FAT32 sau ext4) în loc de stick; restul pașilor e la fel. / On the DM800SE you can also use the internal SATA disk (FAT32 or ext4) instead of a USB stick; the rest is the same.</p>'
+# VSO0512A (05.12.2026): Vu+ Solo, pornirea mica scrisa de incarcator din vuplus/solo al aceluiasi stick (hds-pornire-stick o redenumeste)
+[ "$MASINA" = vusolo ] && NOTA='<p class="s">Pe Vu+ Solo poți folosi și un disc USB (FAT32 sau ext4). Dosarul vuplus/solo de pe stick (pornirea mică, scrisă de receptor) se redenumește singur în vuplus/solo-scris, ca receptorul să nu mai ceară scrierea la fiecare pornire. / On the Vu+ Solo you can also use a USB disk (FAT32 or ext4). The vuplus/solo folder on the stick is renamed to vuplus/solo-scris by itself once written, so the receiver stops asking to flash it at every start.</p>'
+# DMS1212A (12.12.2026): pe pornirea mica nu exista telnet, deci omul nu poate trimite dmesg si ls /dev/sd*; pagina le arata
+# ea, ca o captura sa fie de ajuns (forum 4530, DM800HD).
+esc() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
+DIAG_DMESG=$(dmesg 2>&1 | tail -n 40 | esc)
+DIAG_DISCURI=$( { echo "/proc/partitions:"; cat "$R/proc/partitions" 2>&1; echo; echo "/dev/sd*:"; ls -l "$R"/dev/sd* 2>&1; echo; echo "/sys/block:"; ls "$R/sys/block" 2>&1; } | esc)
+DIAG_JURNAL=$(tail -n 20 "$R/run/hds-pornire.log" 2>&1 | esc)
 printf 'HTTP/1.0 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n'
 cat <<PAGINA
 <!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><meta http-equiv="refresh" content="5">
@@ -30,6 +39,11 @@ $NOTA
 <li>Prima pornire durează mai mult (10-20 de minute): receptorul pregătește pe stick fișierul sistemului și fișierul de
 memorie. Nu scoate stickul și nu opri curentul.</li></ol>
 <p>Stickul rămâne în receptor: sistemul HD Satelit rulează de pe el. Ce aveai pe stick rămâne neatins.</p>
+<h2>Diagnostic (pentru asistență)</h2>
+<p>Dacă stickul nu e găsit, trimite o captură a acestei pagini întregi (cu textul de mai jos) pe forum.</p>
+<pre>$DIAG_DISCURI</pre>
+<pre>$DIAG_JURNAL</pre>
+<pre>$DIAG_DMESG</pre>
 <hr lang="en"><h2>English</h2>
 <ol><li>On a FAT32 USB stick (4 GB or more), unzip the HD Satelit archive for $MASINA: the stick must contain the folder
 <b>hdsatelit-$MASINA</b> with rootfs.tar.bz2.</li>
@@ -37,5 +51,6 @@ memorie. Nu scoate stickul și nu opri curentul.</li></ol>
 <li>The first start takes longer (10-20 minutes) while the receiver prepares the system file and the swap file on the
 stick. Do not unplug the stick or the power.</li></ol>
 <p>Keep the stick plugged in: HD Satelit runs from it. Your existing files on the stick are left untouched.</p>
+<p>English: if the stick is not found, send a screenshot of this whole page, including the diagnostic text above.</p>
 </body></html>
 PAGINA

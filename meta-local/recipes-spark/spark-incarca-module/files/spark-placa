@@ -6,7 +6,8 @@
 # S05modload.sh):
 # - nodurile pe care driverele ST nu le fac singure in devtmpfs (register_chrdev fara clasa): afisajul aotom /dev/vfd
 #   (147:0) si HDMI-CEC /dev/hdmi_cec (149:0);
-# - swap in RAM pe zram, 16 MiB cu prioritatea 100, ca imaginea de pe receptor (Linux vede numai 141 MiB);
+# - swap in RAM pe zram cu prioritatea 100 (SPK0912S: jumatate din RAM, 70 MiB din cei 141 MiB pe care ii vede Linux;
+#   inainte 16 MiB, ca imaginea de pe receptor, si nu pornea deloc, vezi mai jos);
 # - modulele placilor USB deja legate la pornire (Wi-Fi, telecomenzi USB), dupa modalias; cele legate mai tarziu le
 #   incarca mdev;
 # - daca U-Boot a pus o adresa pe eth0 prin ip= in linia de comanda a nucleului, o scoate, ca reteaua sa vina numai din
@@ -22,11 +23,42 @@ nod() {
 }
 
 grep -q "^aotom " /proc/modules 2>/dev/null && nod /dev/vfd 147 0
+# RST0812A (09.12.2026): afisajul din fata arata "boot" (scris de U-Boot) pana scrie cineva in /dev/vfd. In imaginea de pe
+# receptorul testerului modutils.sh scrie "LOAD" imediat dupa aotom, iar enigma2 lui (evfd) scrie apoi numele canalului;
+# enigma2 nostru nu scrie in /dev/vfd pe spark, deci afisajul ramanea pe "boot" si cand pornirea mergea (prima alfa, 09.12:
+# "ramane pe boot"). Ca la el: "LOAD" dupa ce modulele s-au incarcat; daca ramane "boot", pornirea s-a oprit inainte de aici.
+[ -c /dev/vfd ] && echo "LOAD" > /dev/vfd 2>/dev/null
 grep -q "^cec " /proc/modules 2>/dev/null && nod /dev/hdmi_cec 149 0
 
-if [ -w /sys/block/zram0/disksize ] && ! grep -q "^/dev/zram0 " /proc/swaps 2>/dev/null; then
-	if echo $((16 * 1024 * 1024)) > /sys/block/zram0/disksize && mkswap /dev/zram0 >/dev/null 2>&1; then
-		swapon -p 100 /dev/zram0 2>/dev/null || swapon /dev/zram0 2>/dev/null
+# SPK0912S (09.12.2026), proba 3 la Wlad: "S07spark-placa: line 33: echo: write error: Invalid argument", deci fara zram.
+# /bin/sh e bash pe musl: `echo N > disksize` pleaca ca writev in doua bucati, "N" si "\n" (vazut cu gdb sub qemu-sh4);
+# nucleul 2.6.32 da bucatile pe rand modulului (sysfs fara aio_write): prima pune marimea, a doua ("\n" singur) e refuzata
+# de strict_strtoull cu EINVAL, iar `&&` nu mai ajungea la mkswap si swapon. Modulul (zram din compcache: disksize_store =
+# strict_strtoull, apoi EBUSY dupa prima folosire) e bun. Acum: o singura scriere fara "\n" (printf %s), hotararea dupa
+# disksize citit inapoi (nu dupa codul scrierii), apoi mkswap si swapon -p 100; zram0 marimeat dar nefolosit
+# (initstate 0) se marimeaza din nou. Marimea: jumatate din MemTotal, intre 16 si 256 MiB (masuratorile in
+# R/STADIU-SPK0912S.md). Un rand pe consola cu rezultatul (se vede in jurnalul serial). Caile se pot schimba pentru probe.
+z=${HDS_ZRAM_SYS:-/sys/block/zram0}
+zdev=${HDS_ZRAM_DEV:-/dev/zram0}
+if [ -w "$z/disksize" ] && ! grep -q "^$zdev " "${HDS_SWAPS:-/proc/swaps}" 2>/dev/null; then
+	mt=$(sed -n 's/^MemTotal: *\([0-9]*\) kB.*/\1/p' "${HDS_MEMINFO:-/proc/meminfo}" 2>/dev/null)
+	zkb=$(( ${mt:-0} / 2 ))
+	[ "$zkb" -lt 16384 ] && zkb=16384
+	[ "$zkb" -gt 262144 ] && zkb=262144
+	zds=$(cat "$z/disksize" 2>/dev/null)
+	zinit=$(cat "$z/initstate" 2>/dev/null)
+	if [ "${zds:-0}" = 0 ] || [ "${zinit:-0}" = 0 ]; then
+		printf '%s' $((zkb * 1024)) > "$z/disksize" 2>/dev/null
+		zds=$(cat "$z/disksize" 2>/dev/null)
+		if [ "${zds:-0}" != 0 ] && mkswap "$zdev" >/dev/null 2>&1 &&
+			{ swapon -p 100 "$zdev" 2>/dev/null || swapon "$zdev" 2>/dev/null; }; then
+			echo "spark-placa: zram pornit, ${zds} octeti, prioritatea 100"
+		else
+			echo "spark-placa: zram NEPORNIT (disksize ${zds:-?})"
+		fi
+	else
+		# folosit deja altfel (initstate 1, marimeat de altcineva): nu e al nostru
+		echo "spark-placa: zram0 folosit deja (disksize ${zds}), neatins"
 	fi
 fi
 

@@ -29,6 +29,8 @@ def deinterlaceOffered(path=DEINTERLACE):
 
 
 def initConfig():
+	from Components import HdsModJoc
+	HdsModJoc.initConfig()
 	from Components import HdsHdmiBanda
 	HdsHdmiBanda.initConfig()
 	from Components import HdsHdmi4kStabil
@@ -50,8 +52,9 @@ def elements():
 			return []
 		from Components import HdsHdmiBanda
 		from Components import HdsHdmi4kStabil
+		from Components import HdsModJoc
 		return [(key, label, getattr(config.av, attr)) for key, attr, label in ROWS
-			if key == "auto_resolution" or deinterlaceOffered()] + HdsHdmiBanda.elements() + HdsHdmi4kStabil.elements(output)
+			if key == "auto_resolution" or deinterlaceOffered()] + HdsHdmiBanda.elements() + HdsHdmi4kStabil.elements(output) + HdsModJoc.elements()
 	except (ImportError, AttributeError):
 		return []
 
@@ -211,6 +214,8 @@ def porneste(session):
 	if VideoOutput.videoOutput is None or VideoOutput.videoOutput.simulation:
 		return None
 	initConfig()
+	from Components import HdsModJoc
+	HdsModJoc.start(session)
 	from Components import HdsHdmiBanda
 	HdsHdmiBanda.start(session, VideoOutput.videoOutput)
 	from Components import HdsHdmi4kStabil

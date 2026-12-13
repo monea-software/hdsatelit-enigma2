@@ -39,17 +39,23 @@ import time
 import sys
 import threading
 
-from enigma import eTimer
+# Un prim import dintr-un lucrator nu are voie sa execute module GUI. Un import
+# concurent, dupa cel de pe firul principal, foloseste modulul deja publicat de Python.
+if threading.current_thread() is not threading.main_thread():
+	raise ImportError("semnul asistentei se incarca pe firul principal")
 
+from enigma import eTimer
 from Screens.Screen import Screen
-from Components.Sources.StaticText import StaticText
-from Components import HdsAsistenta as A
 from Components import HdsAsistentaControl as Control
 
 # Instalat inaintea ferestrelor pluginurilor; registre slabe, fara valori de acces.
-_observatorCaptura = Control.ObservatorCaptura()
 import enigma as _enigmaCaptura
+_observatorCaptura = vars(_enigmaCaptura).get("_hdsObservatorCaptura") or Control.ObservatorCaptura()
 _observatorCaptura.instaleaza(_enigmaCaptura, Screen)
+
+# Observarea precede si importurile care pot crea ferestre sau aplica tema.
+from Components.Sources.StaticText import StaticText
+from Components import HdsAsistenta as A
 
 GRAB = "/usr/bin/grab"
 # grab ruleaza pe firul sesiunii asistentei, niciodata pe firul enigma2: pe receptorul nostru de probe (HiSilicon, ca Trio 4K
@@ -454,6 +460,12 @@ class Controler(object):
 			self._anunta(_(TEXT_CONECTAT), "anuntul conectarii")
 		self._stare_vazuta = ses.stare
 		if self.banda is not None:
+			q = A.intrebareDeschisa()
+			if q is not None and q["asteapta_afisarea"] and q["dialog_asteptat"] == "HdsAsistentaConcluzii":
+				# Banda nemodala lasa concluziile si tastele utilizatorului intacte.
+				self.banda.pune(q["motiv_asteptare"])
+				self.banda.show()
+				return
 			if self._ecranAsistenta():
 				self.banda.hide()
 				return
@@ -684,6 +696,7 @@ class Controler(object):
 		except Exception:
 			pass
 		if not self._poateDeschide():
+			A.amanaAfisarea(q, "interfata")
 			return
 		if self.fereastraIntrebare is not None:
 			# o intrebare veche ramasa pe ecran (inlocuita de aceasta) se inchide intai, ca omul sa vada numai intrebarea de
@@ -694,10 +707,13 @@ class Controler(object):
 		modul = sys.modules.get("Screens.HdsAsistenta")
 		concluzii = getattr(modul, "HdsAsistentaConcluzii", None)
 		if getattr(concluzii, "deschise", 0):
+			A.amanaAfisarea(q, "concluzii", "HdsAsistentaConcluzii")
 			return
 		if not self.navigator.gata(self._trezesteTic, sigur=True):
 			# 0.7.8 (ASV4): navigatorul se ascunde intai (sau aplicatia HbbTV inca se incarca); la tic-ul urmator
+			A.amanaAfisarea(q, "navigator")
 			return
+		A.amanaAfisarea(q, "deschidere", "MessageBox")
 		self._intrebari.pop(0)
 		if q.id in self._deScris:
 			self._deschideTastatura(q)
@@ -1026,11 +1042,11 @@ def _text(text):
 	return _peFir.cere(lucru, TERMEN_FIR_S)
 
 
-def _grab(termen_s, navigator=""):
+def _grab(termen_s, navigator="", cu_imagine=True):
 	from Components import HdsCapturi
 	cu = " (navigatorul deschis)" if navigator else ""
 	stare, cod, rez = HdsCapturi.ruleazaGrab(
-		[GRAB, "-q", "-s", "-p"],
+		[GRAB, "-q", "-s", "-p"] + ([] if cu_imagine else ["-o"]),
 		termen_s, CAPTURA_OPRIRE_S)
 	if stare == "termen":
 		_jurnal("captura nereusita%s: grab a depasit %d s" % (cu, termen_s))
@@ -1057,18 +1073,20 @@ def _refuzText():
 _lacatCapturaEchipa = threading.Lock()
 
 
-def _captura():
+def _captura(cu_imagine=True):
+	if type(cu_imagine) is not bool or _inStandby():
+		return _textRefuzCaptura()
 	if not _lacatCapturaEchipa.acquire(False):
 		return _textRefuzCaptura()
 	try:
 		_observatorCaptura.incepe()
-		return _capturaPeLucrator()
+		return _capturaPeLucrator(cu_imagine)
 	finally:
 		_observatorCaptura.termina()
 		_lacatCapturaEchipa.release()
 
 
-def _capturaPeLucrator():
+def _capturaPeLucrator(cu_imagine=True):
 	"""Geometrie pe GUI, grab si raster pe lucrator. Numai aceeasi generatie pleaca.
 	Un callback expirat culege cel mult un plan, nu atinge componentele ecranului.
 	"""
@@ -1085,7 +1103,11 @@ def _capturaPeLucrator():
 		ceas = eTimer()
 		def verifica():
 			try:
-				if desktop.captureReady():
+				if _inStandby():
+					ceas.stop()
+					ceas.callback[:] = []
+					gata(False)
+				elif desktop.captureReady():
 					ceas.stop()
 					ceas.callback[:] = []
 					gata(Control.planCapturaEchipa(_session(), _observatorCaptura))
@@ -1110,7 +1132,7 @@ def _capturaPeLucrator():
 		return None
 	if not inainte:
 		return _textRefuzCaptura()
-	brut = _grab(CAPTURA_TERMEN_NAVIGATOR_S if navigator else CAPTURA_TERMEN_S, navigator)
+	brut = _grab(CAPTURA_TERMEN_NAVIGATOR_S if navigator else CAPTURA_TERMEN_S, navigator, cu_imagine=cu_imagine)
 	if not brut:
 		return None
 
@@ -1848,7 +1870,7 @@ def randInceput():
 def _ecranCuInceput():
 	"""Op "ecran": textul ecranului, cu randul intrebarii de inceput deasupra (cand e)."""
 	text = _ecranText()
-	rand = randInceput()
+	rand = "\n".join(r for r in (randInceput(), A.randStareIntrebare()) if r)
 	if not rand:
 		return text
 	return rand + "\n\n" + (text if text is not None else "(ecranul nu a raspuns la timp)")

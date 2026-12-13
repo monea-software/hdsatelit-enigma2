@@ -19,6 +19,10 @@ import weakref
 N_ = lambda text: text
 
 TERMEN_S = 1.0
+# LST0912A (09.12.2026, dovedit pe Zgemma H8.2H Plus; unit in A7 de UNI0912A): curl/wget pornite de pluginuri pentru o
+# descarcare (listele Levi45, SimpleZOOMPanel) aveau tot 1 s si pierdeau sursele care raspund in 1,2-4,4 s (3 din 12).
+# Clientul de descarcare are termen propriu, mai mare; socket-urile si DNS-ul raman la TERMEN_S.
+TERMEN_CLIENT_S = 15.0
 DNS_MEMORARE_S = 60.0
 DNS_EROARE_S = 2.0
 MAX_DNS = 128
@@ -271,12 +275,12 @@ def _comunica(functie):
 		# Numai clientul de descarcare identificat fara shell compus. Nu limitam
 		# instalarea pachetelor, scripturile de acces sau alte operatii de sistem.
 		client = bool(plugin) and _clientCiteste(self.args)
-		if not plugin or not client or (timeout is not None and timeout <= TERMEN_S):
+		if not plugin or not client or (timeout is not None and timeout <= TERMEN_CLIENT_S):
 			return functie(self, input=input, timeout=timeout)
 		import subprocess
 		_anunta(plugin, 'clientul de descarcare')
 		try:
-			return functie(self, input=input, timeout=TERMEN_S)
+			return functie(self, input=input, timeout=TERMEN_CLIENT_S)
 		except subprocess.TimeoutExpired:
 			self.kill()
 			try:

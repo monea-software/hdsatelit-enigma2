@@ -31,6 +31,9 @@ MAX_CANDIDATI = 8
 FELURI_FILM = frozenset(("Q11424", "Q24869", "Q506240", "Q202866", "Q93204", "Q226730", "Q229390", "Q24862",
 	"Q17123180", "Q20650540"))
 
+# felurile de serial (P31): serial TV, miniserial, serial de animatie, serial anime
+FELURI_SERIAL = frozenset(("Q5398426", "Q1259759", "Q581714", "Q63952888"))
+
 _AN = r"(?:19[2-9]\d|20[0-4]\d)"
 # un an care nu e intr-o data (zi.luna.an, an-luna-zi) si nu e o ora
 _AN_LIBER = re.compile(r"(?<![\d.:/-])(" + _AN + r")(?![\d:.]\d|-\d)")
@@ -342,6 +345,79 @@ def identifica(info, limbi=None, wd=None):
 		return {"stare": "sigur", "candidati": gasiti, "mesaj": u""}
 	return {"stare": "mai_multe", "candidati": gasiti,
 		"mesaj": _t("Alege filmul din listă (nu e sigur care este).")}
+
+
+def candidatSerial(qid, entitate, limbi):
+	"""O entitate Wikidata -> serialul (cu ID IMDb), sau None daca nu e serial. Anii de inceput (P580 / P577) si numarul
+	de sezoane (P2437), pentru a deosebi serialele cu acelasi titlu."""
+	c = candidat(qid, entitate, limbi)
+	if c is None or not (set(c["feluri"]) & FELURI_SERIAL):
+		return None
+	cl = entitate.get("claims") or {}
+	ani = []
+	for prop in ("P580", "P577"):
+		for v in _valori(cl, prop):
+			t = (v or {}).get("time", "") if isinstance(v, dict) else ""
+			m = re.match(r"^[+-](\d{4})", t)
+			if m:
+				ani.append(int(m.group(1)))
+	sezoane = []
+	for v in _valori(cl, "P2437"):
+		try:
+			sezoane.append(int(float(v.get("amount") if isinstance(v, dict) else v)))
+		except (TypeError, ValueError):
+			pass
+	c.update({"serial": True, "ani": sorted(set(ani)) or c["ani"], "an": min(ani) if ani else c["an"],
+		"sezoane": max(sezoane) if sezoane else None, "etichete": [(e.get("value") or u"") for e in (entitate.get("labels") or {}).values()]})
+	return c
+
+
+def identificaSerial(info, limbi=None, wd=None):
+	"""Pe fir: serialul unui episod (info cu "titlu", "an" optional, "sezon"). Sigur numai cand un singur serial are exact
+	titlul cautat si se potriveste cu anul (+/- 1) si cu numarul de sezoane (cel putin sezonul cerut); altfel
+	"mai_multe" (nu se alege singur), "niciunul" sau "eroare". -> {"stare", "candidati", "mesaj"}."""
+	wd = wd or Wikidata()
+	limbi = limbi or limbiProbabile()
+	etichete = list(dict.fromkeys(list(limbi) + ["en"]))
+	titlu = info.get("titlu") or u""
+	potrivite = []
+	vazute = set()
+	try:
+		for limba in etichete:
+			ids = [i for i in wd.cauta(titlu, limba) if i not in vazute]
+			if not ids:
+				continue
+			vazute.update(ids)
+			ent = wd.entitati(ids, etichete)
+			for i in ids:
+				c = candidatSerial(i, ent.get(i) or {}, etichete)
+				if c is None:
+					continue
+				nume = [c.get("original"), c.get("titlu")] + list(c.get("etichete") or [])
+				if normalizeaza(titlu) not in [normalizeaza(n) for n in nume if n]:
+					continue
+				potrivite.append(c)
+			if potrivite:
+				break
+	except EroareIdentificare as e:
+		if not potrivite:
+			return {"stare": "eroare", "candidati": [], "mesaj": u"%s" % e}
+	except Exception as e:
+		if not potrivite:
+			return {"stare": "eroare", "candidati": [], "mesaj": _t("Identificarea nu a mers: %s") % e.__class__.__name__}
+	potrivite = potrivite[:MAX_CANDIDATI]
+	if not potrivite:
+		return {"stare": "niciunul", "candidati": [], "mesaj": _t("Serialul nu s-a găsit în Wikidata. Scrie titlul original sau caută după titlu.")}
+	ramase = potrivite
+	if info.get("an"):
+		ramase = [c for c in ramase if _anPotrivit(c, info["an"])]
+	sezon = info.get("sezon")
+	if sezon is not None:
+		ramase = [c for c in ramase if c.get("sezoane") is None or c["sezoane"] >= sezon]
+	if len(ramase) == 1:
+		return {"stare": "sigur", "candidati": ramase, "mesaj": u""}
+	return {"stare": "mai_multe", "candidati": ramase or potrivite,
+		"mesaj": _t("Alege serialul din listă (nu e sigur care este).")}
 
 
 def _regizori(wd, candidati, limbi):

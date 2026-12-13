@@ -336,6 +336,84 @@ def _inDosarImagine(cale, punct, radacina, realpath=None):
 	return bool(al_imaginii) and primul == al_imaginii or _DOSAR_IMAGINE_RX.match(primul) is not None
 
 
+def _montariCuRadacina(text):
+	"""Coordonatele montarii in partitie, inclusiv pentru bind si chroot."""
+	lista = []
+	for linie in (text or "").splitlines():
+		campuri = linie.split()
+		try:
+			sep = campuri.index("-")
+		except ValueError:
+			continue
+		if sep < 6 or len(campuri) <= sep + 3:
+			continue
+		def cale(camp):
+			return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), camp)
+		rad, punct = cale(campuri[3]), cale(campuri[4])
+		if any(not p.startswith("/") or any(c in (".", "..", "") for c in p[1:].split("/"))
+			for p in (rad, punct) if p != "/"):
+			continue
+		lista.append((punct, campuri[sep + 1], campuri[2], rad,
+			set(campuri[5].split(",")) | set(campuri[sep + 3].split(","))))
+	return lista
+
+
+def _datePersistenteLangaImagine(cale, montare, dev, realpath=None):
+	"""Verificare numai pentru inregistrari, fara a largi contractul de backup.
+
+	Un dispozitiv comun nu inseamna memorie interna. Cerem dovada sysfs a
+	discului extern si subdosarul real din mountinfo. Calea este tradusa prin
+	radacina montarii ei, astfel incat nici un bind nu ascunde alta imagine.
+	"""
+	realpath = realpath or os.path.realpath
+	try:
+		lista = _montariCuRadacina(_citesteSys(CALE_MOUNTINFO))
+		if not lista:
+			return None
+		mare, mic = os.major(dev), os.minor(dev)
+		if not mare:
+			return False, "intern"
+		real = _blocuri().physicalBlockPath(realpath("/sys/dev/block/%d:%d" % (mare, mic)), realpath)
+		parti = real.split("/")
+		if "block" not in parti or parti.index("block") + 1 >= len(parti):
+			return False, "intern"
+		if not _discExtern(parti[parti.index("block") + 1], real, _citesteSys):
+			return False, "intern"
+		rad = _potrivire("/", lista, lambda p: p)
+		tinta = _potrivire(cale, lista, realpath)
+		identitate = "%d:%d" % (mare, mic)
+		if (not rad or not tinta or rad[2] != identitate or tinta[2] != identitate
+			or rad[1] not in ("ext2", "ext3", "ext4") or tinta[1] != rad[1]
+			or not montare or tinta[:2] != montare[:2]):
+			return False, "intern"
+		if rad[3] == "/":
+			# Imaginea ocupa intreaga partitie, fara loc persistent langa ea.
+			return False, "imagine"
+		relativ = realpath(cale)[len(tinta[0].rstrip("/")):].lstrip("/")
+		pe_partitie = tinta[3].rstrip("/") + "/" + relativ
+		dosare = pe_partitie.lstrip("/").split("/")
+		if dosare[0] == rad[3].lstrip("/").split("/")[0] or any(_DOSAR_IMAGINE_RX.match(d) for d in dosare):
+			return False, "imagine"
+		# O alta imagine poate avea alt container. Privim numai metadatele
+		# directoarelor de sistem, printr-o montare vizibila a partitiei intregi.
+		varfuri = [p for p in lista if p[2] == identitate and p[1] == rad[1] and p[3] == "/"
+			and _potrivire(p[0], lista, realpath) == p]
+		if not varfuri:
+			return False, "intern"
+		varf = next((p[0] for p in varfuri if os.stat(p[0]).st_dev == dev), None)
+		if varf is None:
+			return False, "intern"
+		for i in range(1, len(dosare) + 1):
+			parinte = varf.rstrip("/") + "/" + "/".join(dosare[:i])
+			if os.path.isdir(parinte + "/etc/enigma2") and os.path.isdir(parinte + "/usr/lib/enigma2"):
+				return False, "imagine"
+		if "ro" in tinta[4] or "rw" not in tinta[4]:
+			return False, "numai_citire"
+		return True, ""
+	except (OSError, IOError, AttributeError, ValueError, TypeError):
+		return False, "intern"
+
+
 def verificaDisc(cale, montari=None, dev_radacina=None, statvfs=None, realpath=None, radacina=None, optiuni=None):
 	"""(bun, motiv): motiv e sir gol cand locul e un disc adevarat, altfel unul din lipsa, ram, intern, imagine, mic,
 	plin, numai_citire, scriere. `cale` e dosarul inregistrarilor (sau al timeshift-ului). Parametrii in plus sunt
@@ -361,15 +439,25 @@ def verificaDisc(cale, montari=None, dev_radacina=None, statvfs=None, realpath=N
 	except (OSError, IOError):
 		return False, "lipsa"
 	if pe_radacina:
+		if radacina is False:
+			return False, "intern"
 		if radacina is None:
 			radacina = discRadacina() or dateRadacina()
 		if not radacina:
-			return False, "intern"
-		if radacina.get("dosar_date"):
+			bun, motiv = _datePersistenteLangaImagine(cale, m, dev_radacina, realpath) or (False, "intern")
+			if not bun:
+				return False, motiv
+		elif radacina.get("dosar_date"):
 			return False, "imagine"
-		if m is None or m[0] == "/" or _inDosarImagine(cale, m[0], radacina, realpath):
+		elif m is None or m[0] == "/" or _inDosarImagine(cale, m[0], radacina, realpath):
 			# prin montarea radacinii, sau prin a doua montare in dosarul unei imagini: scrierea unei imagini il sterge
 			return False, "imagine"
+		else:
+			# Sloturile deja cunoscute pastreaza contractul vechi cand mountinfo
+			# lipseste; cand exista, verificam si bindurile ori alte containere.
+			rez = _datePersistenteLangaImagine(cale, m, dev_radacina, realpath)
+			if rez is not None and not rez[0]:
+				return rez
 	try:
 		s = statvfs(cale)
 		if s.f_blocks * s.f_frsize < MINIM_DISC:

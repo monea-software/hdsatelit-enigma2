@@ -683,6 +683,17 @@ class PozitieMotor(object):
 				self._fara_functii = True
 				return
 			pe_slot, semnal = T.programulCurentPeSlot(slot)
+			if semnal:
+				# LOCK poate ramane din acordarea precedenta cat driverul pregateste tinta.
+				# Nici istoricul, nici plasele nu considera acea citire receptie.
+				try:
+					serviciu = T._navigatie().getCurrentService()
+					info = serviciu.frontendInfo()
+					stare = T._stareServiciu(info)
+					semnal = (info.getFrontendData().get("tuner_number", -1) == slot
+						and stare.get("tuner_state") == "LOCKED" and bool(stare.get("tuner_locked")))
+				except Exception:
+					semnal = False
 			self._noteazaBlocarea(sec, slot, pereche, pe_slot, semnal)
 			self._plasa(sec, slot, pereche, pe_slot, semnal)
 			self._sosire(sec, slot, pe_slot, semnal)

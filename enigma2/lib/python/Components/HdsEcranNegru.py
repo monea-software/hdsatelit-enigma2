@@ -1836,8 +1836,8 @@ def _piste_video(info):
 
 
 def player_fara_marime(tip, serviceapp=None):
-	"""True cand fluxul merge prin gstplayer-ul lui ServiceApp: tipul 5001, sau 4097 cand ServiceApp inlocuieste servicemp3
-	si playerul lui e gstplayer (`serviceapp` = (inlocuieste, player), din config.plugins.serviceapp.servicemp3 cand
+	"""True pentru playerele ServiceApp fara marime video sigura: 5001, 5002 sau 4097 inlocuit de unul dintre ele
+	(`serviceapp` = (inlocuieste, player), din config.plugins.serviceapp.servicemp3 cand
 	lipseste). La un flux viu gstplayer nu trimite marimea imaginii (fara „v_c”, deci fara evVideoSizeChanged si cu
 	sVideoHeight 0), iar ServiceApp nu da numarul pistelor video (sUser+17 = -1), desi decodorul arata imaginea (masurat pe
 	receptor, 0.8.0, OZG1: /proc/stb/vmpeg/0 720x576, iar ServiceApp 0x0). Atunci „numai sunet” nu se poate afla."""
@@ -1845,7 +1845,7 @@ def player_fara_marime(tip, serviceapp=None):
 		tip = int(tip)
 	except (TypeError, ValueError):
 		return False
-	if tip == 5001:
+	if tip in (5001, 5002):
 		return True
 	if tip != 4097:
 		return False
@@ -1856,7 +1856,7 @@ def player_fara_marime(tip, serviceapp=None):
 			serviceapp = (bool(s.replace.value), s.player.value)
 		except Exception:
 			return False
-	return bool(serviceapp[0]) and serviceapp[1] == "gstplayer"
+	return bool(serviceapp[0]) and serviceapp[1] in ("gstplayer", "exteplayer3")
 
 
 def _piste_audio(service):

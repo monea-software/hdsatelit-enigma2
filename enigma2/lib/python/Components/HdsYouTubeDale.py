@@ -97,6 +97,17 @@ class Grila(object):
 		self.randuri = construieste(elemente, coloane)
 		self.r = self.c = 0                    # chosen row, chosen tile in it (index in the row's tiles)
 		self.sus = 0                           # first visible row
+		self._inceputuri = []
+		self._total = 0
+		self._indexeaza()
+
+	def _indexeaza(self, de_la=0):
+		inceput = self._inceputuri[de_la] if de_la < len(self._inceputuri) else self._total
+		del self._inceputuri[de_la:]
+		for rand in self.randuri[de_la:]:
+			self._inceputuri.append(inceput)
+			inceput += len(rand["dale"])
+		self._total = inceput
 
 	def __len__(self):
 		return len(self.randuri)
@@ -104,6 +115,7 @@ class Grila(object):
 	def adauga(self, elemente):
 		vechi = len(self.randuri)
 		adauga(self.randuri, elemente, self.coloane)
+		self._indexeaza(max(0, vechi - 1))
 		return vechi != len(self.randuri)
 
 	def ales(self):
@@ -201,12 +213,7 @@ class Grila(object):
 
 	def pozitie(self):
 		"""(index in the whole list of items, number of items) of the chosen tile"""
-		n = i = 0
-		for k, rand in enumerate(self.randuri):
-			if k == self.r:
-				i = n + self.c
-			n += len(rand["dale"])
-		return i, n
+		return (self._inceputuri[self.r] + self.c if self.randuri else 0), self._total
 
 
 # ------------------------------------------------------------------------------------------------------------- texts
@@ -218,8 +225,12 @@ class Latimi(object):
 	def __init__(self, masoara):
 		self.masoara = masoara
 		self.cache = {}
+		self.texte = {}
 
 	def __call__(self, text):
+		valoare = self.texte.get(text)
+		if valoare is not None:
+			return valoare
 		c = self.cache
 		w = 0
 		for ch in text:
@@ -233,6 +244,9 @@ class Latimi(object):
 					v = 12
 				c[ch] = v
 			w += v
+		if len(self.texte) >= 512:
+			self.texte.pop(next(iter(self.texte)))
+		self.texte[text] = w
 		return w
 
 

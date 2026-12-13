@@ -131,7 +131,12 @@ def oferit():
 def pornit():
 	e = config()
 	return (bool(e is not None and e.value) and not _S.oprit and not os.path.exists(ZAP_VECHI)
-		and not os.path.exists(PROBA_OPRITA))
+		and not os.path.exists(PROBA_OPRITA) and not _asteaptaStabil())
+
+
+def _asteaptaStabil():
+	from Components.VideoOutput import zapAsteaptaStabil
+	return zapAsteaptaStabil()
 
 
 def _citesteInstante():
@@ -178,8 +183,10 @@ def _lucreaza(zap):
 	erori = 0
 	reusite = 0
 	cai = list(_S.instante)
-	while _S.zap == zap and _S.activ and _T0() < _S.pana and cai:
+	while _S.zap == zap and _S.activ and _T0() < _S.pana and cai and not _asteaptaStabil():
 		for cale in list(cai):
+			if _asteaptaStabil():
+				break
 			r = _scrie(cale)
 			if r is None:
 				cai.remove(cale)

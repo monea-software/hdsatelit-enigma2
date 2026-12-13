@@ -24,6 +24,10 @@ ultima_vazuta() si retine_vazuta(), care il importa abia la apel."""
 import io
 import json
 import os
+import threading
+from collections import OrderedDict
+from collections.abc import Mapping
+from types import MappingProxyType
 
 FISIER = 'jurnal-versiuni.json'
 IMAGE_VERSION = '/etc/image-version'
@@ -121,7 +125,7 @@ def build_curent(cale=None):
 
 def _textele(x):
 	"""Felul si textele intrarii, in toate limbile pe care le are."""
-	return dict((k, t) for k, t in x.items() if isinstance(t, str))
+	return MappingProxyType(dict((k, t) for k, t in x.items() if isinstance(t, str)))
 
 
 def _intrare_buna(x):
@@ -148,10 +152,10 @@ def _versiune_buna(v):
 	return True
 
 
-def versiuni(cale=None):
-	"""Lista versiunilor, de la cea mai noua la cea mai veche. Lista goala daca fisierul lipseste sau e stricat.
+def _citeste(cale):
+	"""Martorul HDS sincron, pastrat pentru uneltele de comparatie.
+	Lista versiunilor, de la cea mai noua la cea mai veche. Lista goala daca fisierul lipseste sau e stricat.
 	Versiunile si intrarile carora le lipseste ceva sunt sarite, restul raman."""
-	cale = cale or _cale_implicita()
 	try:
 		with io.open(cale, 'r', encoding='utf-8') as f:
 			date = json.load(f)
@@ -166,17 +170,239 @@ def versiuni(cale=None):
 	for v in brute:
 		if not _versiune_buna(v):
 			continue
-		rez.append({
+		rez.append(MappingProxyType({
 			'versiune': v['versiune'],
 			'build': v['build'],
 			'data': v.get('data') if isinstance(v.get('data'), str) else '',
-			'intrari': [
+			'intrari': tuple(
 				_textele(x) for x in v['intrari'] if _intrare_buna(x)
-			],
-		})
+			),
+		}))
 	# ordinea din fisier e deja de la nou la vechi; o asiguram, ca lista sa nu depinda de cine scrie fisierul
 	rez.sort(key=lambda v: cheie_build(v['build']), reverse=True)
 	return rez
+
+
+TERMEN_PROCES = 60.0
+MESAJ_MAX = 32768
+TRANSFER_MAX = 1024 * 1024 * 1024
+_ultimul_proces = {}
+
+
+def _porneste_proces():
+	import subprocess
+	import sys
+	# sys.executable poate fi enigma2, fiind un interpret incorporat.
+	interpret = sys.executable if os.name == 'nt' else '/usr/bin/python3'
+	cale = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'HdsJurnalVersiuniProces.py')
+	optiuni = {'stdin': subprocess.PIPE, 'stdout': subprocess.PIPE, 'stderr': subprocess.DEVNULL}
+	if os.name == 'nt':
+		optiuni['creationflags'] = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
+	return subprocess.Popen([interpret, '-I', '-S', '-B', cale], **optiuni)
+
+
+def _citeste_proces(cale):
+	"""Transport limitat pe lucrator. Nu parseaza JSON-ul sursa in procesul GUI.
+
+	Un catalog partial nu este niciodata publicat. Watchdogul inchide copilul
+	chiar daca acesta nu mai scrie nimic; finally inchide descriptorii si il culege.
+	"""
+	import struct
+	import time
+	import uuid
+	ident = uuid.uuid4().hex
+	proces = _porneste_proces()
+	ceas = threading.Timer(TERMEN_PROCES, lambda: proces.kill() if proces.poll() is None else None)
+	ceas.daemon = True
+	ceas.start()
+	transfer = 0
+	mesaje = 0
+	maxim = 0
+	def exact(n):
+		brut = bytearray()
+		while len(brut) < n:
+			fragment = proces.stdout.read(n - len(brut))
+			if not fragment:
+				raise EOFError('catalog incomplet')
+			brut.extend(fragment)
+		return brut
+	def citeste():
+		nonlocal transfer, mesaje, maxim
+		n = struct.unpack('!I', exact(4))[0]
+		if not 0 < n <= MESAJ_MAX or transfer + n > TRANSFER_MAX:
+			raise ValueError('limita protocol')
+		transfer += n
+		mesaje += 1
+		maxim = max(maxim, n)
+		mesaj = json.loads(exact(n))
+		if not isinstance(mesaj, list) or not mesaj:
+			raise ValueError('protocol')
+		# Reasamblarea nu tine GIL pe durata intregului catalog.
+		if mesaje % 16 == 0:
+			time.sleep(0)
+		return mesaj
+	try:
+		cerere = json.dumps({'protocol': 1, 'id': ident, 'cale': cale}, ensure_ascii=True).encode('ascii')
+		if len(cerere) > 8192:
+			raise ValueError('cale prea lunga')
+		proces.stdin.write(struct.pack('!I', len(cerere)) + cerere)
+		proces.stdin.close()
+		prim = citeste()
+		if len(prim) != 5 or prim[:3] != ['inceput', 1, ident] or prim[3] != proces.pid:
+			raise ValueError('copil nepotrivit')
+		rez, v, intrari, x = [], None, None, None
+		numar_intrari = 0
+		chei = texte = None
+		while True:
+			m = citeste()
+			fel = m[0]
+			if fel == 'versiune' and v is None and len(m) == 1:
+				v, intrari = {}, []
+			elif fel == 'intrare' and v is not None and x is None and len(m) == 1:
+				x = {}
+			elif fel == 'camp' and v is not None and chei is None and len(m) == 1:
+				chei, texte = [], []
+			elif (fel == 'valoare' and v is not None and chei is None and len(m) == 3
+				and all(isinstance(t, str) and len(t) <= 2048 for t in m[1:])):
+				(x if x is not None else v)[m[1]] = m[2]
+			elif fel in ('cheie', 'text') and chei is not None and len(m) == 2 and isinstance(m[1], str) and len(m[1]) <= 2048:
+				(chei if fel == 'cheie' else texte).append(m[1])
+			elif fel == 'sfarsit_camp' and chei is not None and len(m) == 1:
+				(x if x is not None else v)[''.join(chei)] = ''.join(texte)
+				chei = texte = None
+			elif fel == 'sfarsit_intrare' and x is not None and chei is None and len(m) == 1:
+				if x.get('fel') not in FELURI or not all(isinstance(x.get(k), str) for k in ('ro', 'en')):
+					raise ValueError('intrare incompleta')
+				intrari.append(MappingProxyType(x))
+				numar_intrari += 1
+				x = None
+			elif fel == 'sfarsit_versiune' and v is not None and x is None and chei is None and len(m) == 1:
+				if set(v) != {'versiune', 'build', 'data'} or not build_bun(v.get('build')):
+					raise ValueError('metadate incomplete')
+				v['intrari'] = tuple(intrari)
+				rez.append(MappingProxyType(v))
+				v = intrari = None
+			elif (fel == 'gata' and len(m) == 5 and m[1] == ident and v is None
+				and m[2] == len(rez) and m[3] == numar_intrari and isinstance(m[4], (int, float))):
+				break
+			else:
+				raise ValueError('ordine protocol')
+		if proces.wait(timeout=2) != 0:
+			raise RuntimeError('copil cazut')
+		if proces.stdout.read(1):
+			raise ValueError('date dupa sfarsit')
+		semn = tuple(prim[4]) if prim[4] is not None else None
+		_ultimul_proces.clear()
+		_ultimul_proces.update(pid=proces.pid, mesaje=mesaje, mesaj_max=maxim,
+			octeti=transfer, versiuni=m[2], intrari=m[3], durata=m[4], parsari=1)
+		return rez, semn
+	finally:
+		ceas.cancel()
+		if proces.poll() is None:
+			proces.kill()
+		proces.wait()
+		for f in (proces.stdin, proces.stdout):
+			if not f.closed:
+				f.close()
+
+
+
+# Numai date Python aici. Lacatul nu se tine in timpul citirii/parsarii; cererile
+# pentru aceeasi cale asteapta aceeasi pregatire. Predarea UI este separata.
+_cache = OrderedDict()
+_in_lucru = {}
+_lacat = threading.Lock()
+
+
+def _amprenta(cale):
+	try:
+		s = os.stat(cale)
+		return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+	except OSError:
+		return None
+
+
+def _catalog(cale):
+	"""Citire sincrona pentru lucratori/unelte. UI foloseste pregateste().
+
+	Cache invalidat prin identitatea, marimea si timpii fisierului, inclusiv la
+	stergere sau reparare. Numai lista scurta a versiunilor este noua la apel;
+	intrarile si textele comune sunt nemodificabile, fara copie integrala pe UI.
+	"""
+	while True:
+		amprenta = _amprenta(cale)
+		with _lacat:
+			vechi = _cache.get(cale)
+			if vechi is not None and vechi[0] == amprenta:
+				_cache.move_to_end(cale)
+				return vechi
+			asteapta = _in_lucru.get(cale)
+			if asteapta is None:
+				asteapta = threading.Event()
+				_in_lucru[cale] = asteapta
+				break
+		asteapta.wait()
+	try:
+		# Fisierul poate fi inlocuit chiar in timpul citirii. Nu publicam rezultatul
+		# citirii vechi sub amprenta noua si nu pastram un istoric expirat la eroare.
+		esecuri = 0
+		for _incercare in range(3):
+			amprenta = _amprenta(cale)
+			try:
+				date, semn = _citeste_proces(cale) if amprenta is not None else ([], None)
+			except Exception:
+				esecuri += 1
+				if esecuri >= 2:
+					raise
+				continue
+			if semn == amprenta and _amprenta(cale) == amprenta:
+				with _lacat:
+					_cache[cale] = (amprenta, tuple(date))
+					_cache.move_to_end(cale)
+					while len(_cache) > 4:
+						_cache.popitem(last=False)
+				return amprenta, tuple(date)
+		raise RuntimeError('catalog inlocuit repetat')
+	finally:
+		with _lacat:
+			_in_lucru.pop(cale).set()
+
+
+def versiuni(cale=None):
+	"""API sincron pentru unelte/lucratori; UI foloseste pregateste()."""
+	cale = os.path.abspath(cale or _cale_implicita())
+	_semn, date = _catalog(cale)
+	return [dict(v) for v in date]
+
+
+class _Snapshot(list):
+	def actual(self):
+		return _amprenta(self.cale) == self.amprenta
+
+
+def pregateste(publica, cale=None, timer=None):
+	"""Pornita pe UI; I/O, parsare si filtrare pe lucrator, publica(lista, eroare)
+	numai din eTimer pe UI. Obiectul intors se pastreaza si se inchide la abandon.
+	Nicio cale sincrona de rezerva cand nu se poate porni lucratorul.
+	"""
+	from Components.HdsDateFundal import Citire
+	def citeste():
+		cale_reala = os.path.abspath(cale or _cale_implicita())
+		semn, date = _catalog(cale_reala)
+		lista = _Snapshot(dict(v) for v in date)
+		lista.cale, lista.amprenta = cale_reala, semn
+		return lista
+	def preda(rezultat, eroare):
+		if eroare:
+			publica(None, eroare)
+		elif not rezultat.actual():
+			# Inlocuit dupa citire, inaintea tic-ului UI: reluare fara date vechi.
+			cerere.cere()
+		else:
+			publica(rezultat, None)
+	cerere = Citire(citeste, preda, timer=timer)
+	cerere.cere()
+	return cerere
 
 
 def versiunea_care_ruleaza(lista=None, curent=None):
@@ -246,12 +472,12 @@ def sectiuni(lista=None, vazut=None, curent=None):
 
 def numar_intrari_noi(lista=None, vazut=None, curent=None):
 	"""Cate intrari noi are utilizatorul de vazut (0 daca e la zi)."""
-	return len(intrari_noi(lista, vazut, curent))
+	return sum(len(v['intrari']) for v in versiuni_noi(lista, vazut, curent))
 
 
 def text(intrare, limba='ro'):
 	"""Textul unei intrari in limba ceruta; daca lipseste, engleza, apoi romana."""
-	if not isinstance(intrare, dict):
+	if not isinstance(intrare, Mapping):
 		return ''
 	for cheie in (limba, 'en', 'ro'):
 		v = intrare.get(cheie)

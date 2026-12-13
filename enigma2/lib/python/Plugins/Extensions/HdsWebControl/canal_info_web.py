@@ -98,25 +98,23 @@ class Mediu(object):
 			return False
 
 
-def casete_semnal(feinfo, C=None):
+def casete_semnal(feinfo, C=None, diagnostic=None, H=None):
 	"""DSG2 (14.11.2026): casetele semnalului de deasupra paginilor, aceleasi ca pe televizor (Informatii canal: calitatea,
 	nivelul, SNR, BER, starea tunerului), din starea tunerului canalului de acum. Etichetele sunt cele ale televizorului
 	(HdsCommon.tr, deja traduse in limba receptorului), deci pagina nu are texte noi. [] fara tuner (fisier redat, IPTV,
 	standby, nimic redat): atunci pagina nu arata casete."""
-	try:
-		st = (feinfo.getFrontendStatus() if feinfo is not None else None) or {}
-	except Exception:
-		st = {}
+	H = _h(H)
+	if diagnostic is None:
+		diagnostic = H.diagnosticTuner(feinfo)
+	st = diagnostic["status"]
 	if not st:
 		return []
 	if C is None:
 		from Components.Converter import HdsCommon as C
 
 	def procent(cheie):
-		try:
-			return max(0, min(100, int(st.get(cheie)) * 100 // 65536))
-		except (TypeError, ValueError):
-			return None
+		brut = st.get(cheie)
+		return max(0, min(100, brut * 100 // 65536)) if isinstance(brut, int) and brut >= 0 else None
 
 	rez = []
 	calitate, nivel = procent("tuner_signal_quality"), procent("tuner_signal_power")
@@ -124,19 +122,17 @@ def casete_semnal(feinfo, C=None):
 		rez.append({"id": "calitate", "eticheta": C.tr("quality"), "valoare": "%d%%" % calitate, "procent": calitate})
 	if nivel is not None:
 		rez.append({"id": "nivel", "eticheta": C.tr("signal"), "valoare": "%d%%" % nivel, "procent": nivel})
-	try:
-		db = int(st.get("tuner_signal_quality_db"))
-	except (TypeError, ValueError):
-		db = None
-	if db is not None and db != 0x12345678:
+	db = st.get("tuner_signal_quality_db")
+	if isinstance(db, int) and db != 0x12345678:
 		rez.append({"id": "snr", "eticheta": C.tr("snr"), "valoare": ("%.1f dB" % (db / 100.0)).replace(".", ",")})
-	try:
-		rez.append({"id": "ber", "eticheta": C.tr("ber"), "valoare": "%d" % int(st.get("tuner_bit_error_rate"))})
-	except (TypeError, ValueError):
-		pass
-	cheie = C.TUNER_STATES.get(str(st.get("tuner_state") or ""))
-	if cheie:
-		rez.append({"id": "stare", "eticheta": C.tr("state"), "valoare": C.tr(cheie)})
+	ber = st.get("tuner_bit_error_rate")
+	if isinstance(ber, int) and ber >= 0:
+		rez.append({"id": "ber", "eticheta": C.tr("ber"), "valoare": "%d" % ber})
+	for caseta in rez:
+		caseta["valoare"] = H.masuratoareTuner(diagnostic, caseta["valoare"])
+		caseta["confirmat"] = diagnostic["confirmat"]
+	rez.append({"id": "stare", "eticheta": C.tr("state"), "valoare": diagnostic["stare"],
+		"confirmat": diagnostic["confirmat"]})
 	return rez
 
 
@@ -198,6 +194,7 @@ def stare(mediu=None, H=None):
 	nume, refstr = H.numeSiReferinta(ref, m.ServiceReference)
 	ref_text = ref.toString() if ref else ""
 	rec_info = m.recInfo()
+	diagnostic = H.diagnosticTuner(feinfo, ref, nav)
 
 	def serviciu():
 		return (list(H.randuriServiciu(info, m.I, nume, refstr)) + randuriDebit(info, m.I, H.TYPE_TEXT) +
@@ -211,7 +208,7 @@ def stare(mediu=None, H=None):
 
 	def tuner():
 		mod = "" if rec_info["is_pc_emu"] else _t("Direct pe receptorul %s") % m.numeReceptor()
-		return H.randuriTuner(rec_info, feinfo, ref, m.centru, m.I, m.nimmanager, mod)
+		return H.randuriTuner(rec_info, feinfo, ref, m.centru, m.I, m.nimmanager, mod, diagnostic)
 
 	pagini = []
 	for id_pagina, functie in zip(PAGINI, (serviciu, pid, multiplex, tuner)):
@@ -223,7 +220,7 @@ def stare(mediu=None, H=None):
 			pagini.append({"id": id_pagina, "randuri": [], "eroare": _t("Pagina aceasta nu s-a putut citi acum.")})
 	in_standby = m.standby()
 	try:
-		semnal = [] if in_standby else casete_semnal(feinfo)
+		semnal = [] if in_standby else casete_semnal(feinfo, diagnostic=diagnostic, H=H)
 	except Exception as eroare:
 		_jurnal("casetele semnalului: %r" % eroare)
 		semnal = []
@@ -277,6 +274,8 @@ __STIL_PAGINI__
   .caseta .bara{height:8px;border-radius:4px;background:#2a3350;overflow:hidden;}
   .caseta .bara i{display:block;height:100%;background:#5dde96;}
   .caseta#c_nivel .bara i{background:#9fb4ff;}
+  .caseta.neconfirmat .bara i,.caseta.neconfirmat#c_nivel .bara i{background:#e2af55;}
+  .caseta.neconfirmat .v{font-size:1.15rem;}
   .pagini h2{display:flex;align-items:center;gap:8px;}
   .pagini h2::before{content:"";flex:none;width:10px;height:10px;background:#9fb4ff;}
 </style>
@@ -305,6 +304,7 @@ function arataSemnal(lista){
   var c = $("semnal"); c.textContent = "";
   (lista || []).forEach(function(s){
     var d = document.createElement("div"); d.className = "caseta"; d.id = "c_" + s.id;
+    d.classList.toggle("neconfirmat", s.confirmat === false);
     var e = document.createElement("div"); e.className = "e"; e.textContent = s.eticheta; d.appendChild(e);
     var v = document.createElement("div"); v.className = "v"; v.textContent = s.valoare; d.appendChild(v);
     if(typeof s.procent === "number"){ var b = document.createElement("div"); b.className = "bara"; var i = document.createElement("i"); i.style.width = Math.max(0, Math.min(100, s.procent)) + "%"; b.appendChild(i); d.appendChild(b); }

@@ -21,6 +21,8 @@ unei versiuni împreună cu prima ei intrare: nicio pagină nu începe cu jumăt
 
 La închidere se ține minte versiunea care rulează, ca „ce e nou" să fie gol până la actualizarea următoare.
 """
+import time
+
 from enigma import eListboxPythonMultiContent, eSize, getDesktop, gFont, RT_HALIGN_LEFT, RT_HALIGN_RIGHT, RT_VALIGN_CENTER
 
 from Screens.Screen import Screen
@@ -177,28 +179,45 @@ def _rupeMasurat(text, latime_text, loc):
 	return randuri or ['']
 
 
+# Retine cererea si faptul ca notificarea a fost deja pusa, pentru fiecare sesiune.
+_pornire = {}
+
+
 def arata_la_pornire(session):
-	"""Pune ecranul in coada de notificari a enigma2, daca utilizatorul are ceva nou de vazut. Chemata din
-	mytest.py, imediat dupa ce se face sesiunea. Coada e golita de interfata (InfoBarNotifications), deci ecranul
-	apare abia dupa ce interfata a pornit si nu se aseaza peste asistentul de pornire.
-	Intoarce True daca a pus ceva in coada. Nu arunca niciodata: pornirea receptorului nu depinde de el."""
+	"""Programeaza verificarea fara citirea istoricului pe firul interfetei.
+	True inseamna verificare programata; notificarea se pune dupa pregatire.
+	"""
 	try:
 		curent = J.build_curent()
 		if not curent:
-			return False           # nu se stie ce build ruleaza: nu avem fata de ce sa aratam ce e nou
-		# PRF0312A (03.12.2026): la zi (build-ul vazut nu e mai vechi decat cel care ruleaza) nu poate fi nimic nou, deci
-		# jurnalul intreg nu se mai citeste la fiecare pornire (pe .129 ~0,8 s din pornirea interfetei)
+			return False
 		vazut = J.ultima_vazuta()
 		if vazut and J.cheie_build(vazut) >= J.cheie_build(curent):
 			return False
-		# Si la prima pornire dupa o scriere noua a receptorului (setari noi, firstrun): ecranul intra in coada,
-		# iar interfata il deschide dupa asistentul de pornire. Cu setari noi nu se stie ce versiune a vazut omul,
-		# deci „nou" e numai versiunea care ruleaza (HdsJurnalVersiuni.versiuni_noi).
-		# vazut= se da mereu: fara el s-ar numara ca nou tot jurnalul, la fiecare pornire.
-		if J.numar_intrari_noi(vazut=J.ultima_vazuta()) == 0:
+		cheie = (id(session), curent)
+		if cheie in _pornire:
 			return False
-		from Tools.Notifications import AddNotificationWithID
-		AddNotificationWithID(ID_NOTITA, HdsJurnalVersiuni)
+
+		def gata(lista, eroare):
+			if eroare:
+				_pornire.pop(cheie, None)
+				_jurnal('pregatirea la pornire: %s' % eroare)
+				return
+			try:
+				notifica = J.numar_intrari_noi(lista=lista, vazut=J.ultima_vazuta(), curent=curent) != 0
+				if notifica:
+					from Tools.Notifications import AddNotificationWithID
+					AddNotificationWithID(ID_NOTITA, HdsJurnalVersiuni)
+			except Exception as e:
+				_pornire.pop(cheie, None)
+				_jurnal('notificarea la pornire: %s' % e)
+			else:
+				if notifica:
+					_pornire[cheie] = True
+				else:
+					_pornire.pop(cheie, None)
+
+		_pornire[cheie] = J.pregateste(gata)
 		return True
 	except Exception as e:
 		_jurnal('aratarea la pornire: %s' % e)
@@ -212,6 +231,11 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		self.skin = self._skinImplicit()
 		self.setTitle(_('Ce e nou'))
 		self.limba = _limba()
+		self._citire = None
+		self._inchis = False
+		self._aratat = False
+		self._ceasDesen = None
+		self._desen = None
 		self.randuri = []
 		self.latime = 0
 		self.pePagina = 0
@@ -324,7 +348,8 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 			lista.onSelectionChanged.append(self._laSchimbareaCursorului)
 		except Exception as e:
 			_jurnal('urmarirea cursorului: %s' % e)
-		self._construieste()
+		self['stare'].setText(_('Se citește jurnalul versiunilor…'))
+		self._citire = J.pregateste(self._primeste)
 
 	def _randuriIntregi(self, lista):
 		"""Lista se scurteaza la un numar intreg de randuri: altfel eListbox deseneaza si randul care nu mai
@@ -347,31 +372,56 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 			return None
 
 	def _masuraSemnele(self, texte, font):
+		pasi = self._masuraSemnelePasi(texte, font)
+		while True:
+			try:
+				next(pasi)
+			except StopIteration as gata:
+				return gata.value
+
+	def _masuraSemnelePasi(self, texte, font):
 		"""Latimea fiecarui semn din texte (o data pe semn): latimea lui „x<semn>x” minus a lui „xx”, adica exact
 		cat inainteaza semnul, si pentru spatiu. Intoarce functia text -> pixeli, sau None daca eticheta nu poate
 		masura (atunci se rupe dupa numarul de semne)."""
 		baza = self._latimeText('xx', font)
 		if not baza:
 			return None
-		semne = self._semne
+		semne = self._semne.setdefault(id(font), {})
 		for text in texte:
-			for s in text:
+			for i, s in enumerate(text):
 				if s not in semne:
 					w = self._latimeText('x%sx' % s, font)
 					if w is None:
 						return None
 					semne[s] = max(0, w - baza)
+					yield
+				elif i % 256 == 0:
+					yield
 		medie = max(1, int(LATIME_SEMN * 26 * _factor()))
 
 		def latime_text(t):
 			return sum(semne.get(s, medie) for s in t)
 		return latime_text
 
+	def _primeste(self, lista, eroare):
+		if self._inchis:
+			return
+		self._snapshot = lista
+		self.limba = _limba()
+		self._construieste(lista if lista is not None else [], decalat=True)
+
 	def _laInchidere(self):
+		self._inchis = True
+		if self._citire is not None:
+			self._citire.inchide()
+		if self._ceasDesen is not None:
+			self._ceasDesen.stop()
+		self._desen = None
 		# si deschis din meniu, si aratat singur la pornire: dupa ce l-a vazut, „ce e nou" pleaca de la versiunea
 		# care ruleaza acum
 		try:
-			J.retine_vazuta()
+			if self._aratat:
+				J.retine_vazuta(self._buildAratat)
 		except Exception as e:
 			_jurnal('retinerea versiunii vazute: %s' % e)
 		try:
@@ -381,12 +431,25 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 
 	# ------------------------------------------------------------ randurile
 
-	def _construieste(self):
-		versiuni = J.versiuni()
+	def _construieste(self, versiuni=None, decalat=False):
+		if versiuni is None:
+			versiuni = J.versiuni()
+		self._desen = self._construiestePasi(versiuni)
+		if decalat:
+			from enigma import eTimer
+			self._ceasDesen = eTimer()
+			self._ceasDesen.callback.append(self._pasDesen)
+			self._ceasDesen.start(1, True)
+		else:
+			for _pas in self._desen:
+				pass
+			self._desen = None
+
+	def _construiestePasi(self, versiuni):
 		curent = J.build_curent()
 		vazut = J.ultima_vazuta()
 		ruleaza = J.versiunea_care_ruleaza(versiuni, curent)
-		noi = J.intrari_noi(versiuni, vazut, curent)
+		cateNoi = sum(len(v['intrari']) for v in J.versiuni_noi(versiuni, vazut, curent))
 		sus, jos = J.sectiuni(versiuni, vazut, curent)
 		r = []
 		if not sus:
@@ -398,12 +461,14 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 				r.append(('titlu', _('Ce e nou în versiunea %s') % sus[0]['versiune'], sus[0].get('data') or ''))
 				for x in sus[0]['intrari']:
 					r.append(('intrare', x))
+					yield
 			else:
 				r.append(('titlu', _('Ce e nou de la ultima actualizare')))
 				for v in sus:
 					r.append(('versiune', v))
 					for x in v['intrari']:
 						r.append(('intrare', x))
+						yield
 			if jos:
 				r.append(('gol',))
 				r.append(('titlu', _('Versiunile de dinainte')))
@@ -411,17 +476,57 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 					r.append(('versiune', v))
 					for x in v['intrari']:
 						r.append(('intrare', x))
+						yield
 		self.randuri = r
-		texte = [J.text(x[1], self.limba) for x in r if x[0] == 'intrare'] + [x[1] for x in r if x[0] == 'text']
-		self._latimeIntrare = self._masuraSemnele(texte, getattr(self, 'fontText', None))
+		self._buildAratat = curent
+		stare = self._textStare(ruleaza, curent, cateNoi)
+		yield from self._deseneazaPasi(r, stare, bool(versiuni))
+
+	def _deseneazaPasi(self, randuri, stare, disponibil):
+		# Masuratorile fontului si obiectele native raman pe UI, cate o intrare.
+		self._latimeIntrare = None
 		self._latimeTitlu = None
-		if self._latimeIntrare is not None:
-			self._latimeTitlu = self._masuraSemnele([x[1] for x in r if x[0] == 'titlu'], getattr(self, 'fontTitlu', None))
-		self._randuri = self._listaDesenata(r)
+		for r in randuri:
+			if r[0] in ('intrare', 'text'):
+				t = J.text(r[1], self.limba) if r[0] == 'intrare' else r[1]
+				self._latimeIntrare = yield from self._masuraSemnelePasi([t], getattr(self, 'fontText', None))
+			elif r[0] == 'titlu':
+				self._latimeTitlu = yield from self._masuraSemnelePasi([r[1]], getattr(self, 'fontTitlu', None))
+			yield
+		yield from self._listaDesenataPasi(randuri)
+		snapshot = getattr(self, '_snapshot', None)
+		if hasattr(snapshot, 'actual') and not snapshot.actual():
+			self._citire.cere()
+			return
 		self._luminata = None
 		self['lista'].setList(self._randuri)
 		self._laSchimbareaCursorului()
-		self['stare'].setText(self._textStare(ruleaza, curent, len(noi)))
+		self['stare'].setText(stare)
+		# Nu retinem versiunea daca EXIT inchide chiar in tic-ul care pune lista.
+		yield 'afisat'
+		self._aratat = disponibil
+
+	def _pasDesen(self):
+		if self._inchis or self._desen is None:
+			return
+		if self.limba != _limba() and getattr(self, '_snapshot', None) is not None:
+			self._aratat = False
+			self._primeste(self._snapshot, None)
+			return
+		inceput = time.monotonic()
+		try:
+			# Limita dubla: pe aparatele lente se cedeaza dupa cel mult 8 ms;
+			# pe cele rapide nu se parcurge tot istoricul intr-un singur apel.
+			for _pas in range(8):
+				if next(self._desen) == 'afisat':
+					break
+				if time.monotonic() - inceput >= 0.008:
+					break
+		except StopIteration:
+			self._desen = None
+			self._ceasDesen.stop()
+			return
+		self._ceasDesen.start(1, True)
 
 	def _textStare(self, ruleaza, curent, cateNoi):
 		if ruleaza is not None:
@@ -446,51 +551,122 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		return _rupe(text, self.semneTitlu * min(1.0, loc / float(tot)), getattr(self, '_latimeTitlu', None), loc)
 
 	def _blocuri(self, randuri):
+		for bloc in self._blocuriPasi(randuri):
+			if bloc is not None:
+				yield bloc
+
+	def _rupePasi(self, text, titlu=False, loc=None):
+		"""Acelasi calcul aditiv al fontului, fara cautare patratica pe cuvinte lungi."""
+		import re
+		latime = getattr(self, '_latimeTitlu' if titlu else '_latimeIntrare', None)
+		loc = loc if loc is not None else self.latime - self.xText
+		if latime is None or loc <= 0:
+			latime = len
+			semne = self.semneTitlu * min(1.0, loc / float(max(1, self.latime - self.xEticheta))) if titlu else self.semne
+			loc = max(8, int(semne))
+		randuri, rand, lat = [], '', 0
+		parcurse = 0
+		spatiu = latime(' ')
+		for match in re.finditer(r'\S+', text):
+			cuvant = match.group()
+			w = 0
+			for s in cuvant:
+				w += latime(s)
+				parcurse += 1
+				if parcurse % 128 == 0:
+					yield
+			inceput = 0
+			while w > loc:
+				if rand:
+					randuri.append(rand)
+					rand, lat = '', 0
+				sfarsit, latBucata = inceput, 0
+				while sfarsit < len(cuvant):
+					pas = latime(cuvant[sfarsit])
+					if sfarsit > inceput and latBucata + pas > loc:
+						break
+					latBucata += pas
+					sfarsit += 1
+					if (sfarsit - inceput) % 128 == 0:
+						yield
+				randuri.append(cuvant[inceput:sfarsit])
+				inceput, w = sfarsit, w - latBucata
+				yield
+			cuvant = cuvant[inceput:]
+			if not rand:
+				rand, lat = cuvant, w
+			elif lat + spatiu + w <= loc:
+				rand, lat = '%s %s' % (rand, cuvant), lat + spatiu + w
+			else:
+				randuri.append(rand)
+				rand, lat = cuvant, w
+		if rand:
+			randuri.append(rand)
+		return randuri or ['']
+
+	def _blocuriPasi(self, randuri):
 		"""Randurile grupate in blocuri care nu se rup intre pagini: [(fel, [randuri desenate], continuari)].
 		Antetul unei versiuni sta in acelasi bloc cu prima ei intrare; titlul mare, cu primul bloc de sub el."""
-		blocuri = []
 		lipit = []           # randuri care asteapta sa fie lipite de blocul urmator (titluri, antetul versiunii)
 		for r in randuri:
 			fel = r[0]
 			if fel == 'gol':
-				blocuri.append(('gol', [[None]], []))
+				yield 'gol', [[None]], []
 			elif fel == 'titlu':
 				data = r[2] if len(r) > 2 else ''
 				loc = self.latime - self.xEticheta
 				if data:
 					loc = int(loc * 0.78)
-				linii = self._rupeTitlu(r[1], loc)
+				linii = yield from self._rupePasi(r[1], True, loc)
 				for i, linie in enumerate(linii):
 					lipit.append(self._randTitlu(linie, i == len(linii) - 1, data if i == 0 else ''))
+					yield
 			elif fel == 'versiune':
 				lipit.append(self._randVersiune(r[1]))
 			elif fel == 'text':
-				desenate = [self._randText(linie) for linie in self._rupeText(r[1])]
-				blocuri.append(('text', lipit + desenate, []))
+				linii = yield from self._rupePasi(r[1])
+				desenate = []
+				for linie in linii:
+					desenate.append(self._randText(linie))
+					yield
+				yield 'text', lipit + desenate, []
 				lipit = []
 			else:
 				intrare = r[1]
-				linii = self._rupeText(J.text(intrare, self.limba))
-				desenate = [self._randIntrare(intrare['fel'], linie, i == 0) for i, linie in enumerate(linii)]
-				continuari = [(i, intrare['fel'], linie) for i, linie in enumerate(linii) if i > 0]
-				blocuri.append(('intrare', lipit + desenate, (len(lipit), continuari)))
+				linii = yield from self._rupePasi(J.text(intrare, self.limba))
+				desenate, continuari = [], []
+				for i, linie in enumerate(linii):
+					desenate.append(self._randIntrare(intrare['fel'], linie, i == 0))
+					if i > 0:
+						continuari.append((i, intrare['fel'], linie))
+					yield
+				yield 'intrare', lipit + desenate, (len(lipit), continuari)
 				lipit = []
 		if lipit:
-			blocuri.append(('titlu', lipit, []))
-		return blocuri
+			yield 'titlu', lipit, []
 
 	def _listaDesenata(self, randuri):
+		for _pas in self._listaDesenataPasi(randuri):
+			pass
+		return self._randuri
+
+	def _listaDesenataPasi(self, randuri):
 		"""Randurile listei; continuarile fiecarei intrari raman in self._continuari. Cu pagina cunoscuta, un bloc
 		care nu mai incape pe pagina incepe pe pagina urmatoare; randul gol dintre parti nu se pune la inceput de
 		pagina."""
 		rez = []
 		continuari = {}
 		n = getattr(self, 'pePagina', 0)
-		for fel, desenate, extra in self._blocuri(randuri):
+		for bloc in self._blocuriPasi(randuri):
+			if bloc is None:
+				yield
+				continue
+			fel, desenate, extra = bloc
 			if fel == 'gol':
 				if n and len(rez) % n == 0:
 					continue
 				rez.extend(desenate)
+				yield
 				continue
 			if n and len(desenate) <= n and (len(rez) % n) + len(desenate) > n:
 				rez.extend([[None]] * (n - len(rez) % n))
@@ -500,8 +676,9 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 				if cont:
 					continuari[prim] = [(prim + i, f, t) for i, f, t in cont]
 			rez.extend(desenate)
+			yield
 		self._continuari = continuari
-		return rez
+		self._randuri = rez
 
 	def _randTitlu(self, text, ultim, data=''):
 		c, h, w = self.c, self.inaltime, self.latime

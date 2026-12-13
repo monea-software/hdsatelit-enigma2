@@ -64,6 +64,8 @@ PERMISIVE = set([
 	"BitstreamVera",
 	# tiff din oe-core (adus de python3-pillow, 0.7.0): LICENSE = "BSD-4.3TAHOE AND libtiff", licenta proprie, permisiva
 	"libtiff",
+	# gcompat (dm800, musl): University of Illinois/NCSA Open Source License, permisiva
+	"NCSA",
 ])
 PREFIXE_PERMISIVE = ("MIT", "BSD-", "Apache-", "PSF-", "Python-", "ZPL-", "AFL-", "OFL-", "Artistic-", "Unicode-",
 	"CC-BY-", "OLDAP-", "Bitstream-", "MPL-2.0-no-copyleft", "HPND-")
@@ -92,7 +94,7 @@ def clasa_licenta(lic):
 		"LicenseRef-Fraunhofer-FDK-MPEG-H": "Fraunhofer-FDK-MPEG-H"}.get(lic, lic)
 	if lic in ("CLOSED", "Proprietary") or lic.startswith("Proprietary") or lic.startswith("Commercial"):
 		return "inchisa"
-	if lic.startswith("Firmware") or lic.startswith("LICENCE.") or lic.startswith("LicenseRef-Firmware"):
+	if lic.startswith("Firmware") or lic.startswith("LICENCE.") or lic.startswith("LicenseRef-Firmware") or lic.startswith("LicenseRef-ST-firmware"):
 		return "binar"
 	if lic in FARA:
 		return "fara"

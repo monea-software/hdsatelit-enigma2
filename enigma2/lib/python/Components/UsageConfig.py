@@ -4,6 +4,133 @@ from .config import ConfigSubsection, ConfigYesNo, config, ConfigSelection, Conf
 from Tools.Directories import resolveFilename, SCOPE_HDD
 from enigma import Misc_Options, setTunerTypePriorityOrder, eEnv;
 from .SystemInfo import SystemInfo
+
+
+def hdsPreferinteGrupate():
+	return bool(getattr(getattr(config.usage, "hds_preferinte_grupate", None), "value", False))
+
+
+def hdsMeniuPreferinte(radacina):
+	"""Proiectie proprie, numai in memorie; XML-ul sursa si configurarile nu se modifica."""
+	if radacina is None or not hdsPreferinteGrupate():
+		return radacina
+	import copy
+	import xml.etree.ElementTree as ET
+	plan = radacina.find("hdsPreferinte")
+	if plan is None:
+		return radacina
+	# Cate o proiectie pentru fiecare radacina citita de TV, cautare sau web.
+	from weakref import WeakKeyDictionary
+	cache = getattr(hdsMeniuPreferinte, "cache", None)
+	if cache is None:
+		cache = hdsMeniuPreferinte.cache = WeakKeyDictionary()
+	if radacina in cache:
+		return cache[radacina]
+	rez = copy.deepcopy(radacina)
+	plan = rez.find("hdsPreferinte")
+	principal = rez.find("menu")
+	noduri = {n.get("entryID"): n for n in principal.iter() if n.get("entryID")}
+	meniuri = {n.get("key"): n for n in principal.iter("menu")}
+	parinti = {c: p for p in principal.iter() for c in p}
+
+	def muta(entry, destinatie):
+		nod = noduri.get(entry)
+		if nod is None or destinatie is None:
+			return
+		sursa = parinti[nod]
+		id_sursa = sursa.find("id")
+		if id_sursa is not None:
+			# Suprascrierile extensiilor urmeaza intrarea; celelalte raman la locul lor.
+			if destinatie.find("id") is None:
+				ET.SubElement(destinatie, "id", val=id_sursa.get("val", ""))
+			destinatie.set("hdsExtensiiDoar", (destinatie.get("hdsExtensiiDoar", "") + " " + entry).strip())
+			sursa.set("hdsExtensiiFara", (sursa.get("hdsExtensiiFara", "") + " " + entry).strip())
+		sursa.remove(nod)
+		destinatie.append(nod)
+		parinti[nod] = destinatie
+
+	for model in plan.findall("menu"):
+		atribute = dict(model.attrib)
+		atribute["entryID"] = atribute.pop("idNou")
+		destinatie = meniuri.get(atribute.pop("parent"))
+		if destinatie is None:
+			continue
+		grup = ET.SubElement(destinatie, "menu", atribute)
+		meniuri[grup.get("key")] = grup
+		for copil in model:
+			if copil.tag == "muta":
+				muta(copil.get("ref"), grup)
+			else:
+				copie = copy.deepcopy(copil)
+				if copie.get("idNou"):
+					copie.set("entryID", copie.attrib.pop("idNou"))
+				grup.append(copie)
+	for operatie in plan:
+		entry = operatie.get("ref")
+		if operatie.tag == "muta":
+			muta(entry, meniuri.get(operatie.get("parent")))
+		elif operatie.tag == "adauga":
+			p = meniuri.get(operatie.get("parent"))
+			if p is not None:
+				for model in operatie:
+					copie = copy.deepcopy(model)
+					copie.set("entryID", copie.attrib.pop("idNou"))
+					p.append(copie)
+		elif operatie.tag == "eticheta" and entry in noduri:
+			noduri[entry].set("text", operatie.get("text", ""))
+		elif operatie.tag in ("alias", "compatibil") and entry in noduri:
+			if operatie.tag == "compatibil":
+				inlocuitor = next((x for x in principal.iter() if x is not noduri[entry] and x.get("entryID") == entry), None)
+				if inlocuitor is not None:
+					parinte_nou = next((p for p in principal.iter() if inlocuitor in list(p)), None)
+					sursa = parinti[noduri[entry]]
+					id_sursa = sursa.find("id")
+					if parinte_nou is not None and parinte_nou is not sursa and id_sursa is not None:
+						if parinte_nou.find("id") is None:
+							ET.SubElement(parinte_nou, "id", val=id_sursa.get("val", ""))
+						parinte_nou.set("hdsExtensiiDoar", (parinte_nou.get("hdsExtensiiDoar", "") + " " + entry).strip())
+						sursa.set("hdsExtensiiFara", (sursa.get("hdsExtensiiFara", "") + " " + entry).strip())
+			parinti[noduri[entry]].remove(noduri[entry])
+	rez.remove(plan)
+	cache[radacina] = rez
+	return rez
+
+
+def hdsExtensiiPreferinte(nod, intrari):
+	"""Pastreaza o singura suprascriere, in acelasi grup cu destinatia sa."""
+	doar = set(nod.get("hdsExtensiiDoar", "").split())
+	fara = set(nod.get("hdsExtensiiFara", "").split())
+	return [x for x in intrari if (not doar or (len(x) > 2 and x[2] in doar)) and
+		(len(x) <= 2 or x[2] not in fara)]
+
+
+def hdsSursaOrdinePreferinte(cheie):
+	# O alegere noua pentru grup are prioritate; pana atunci se mosteneste ordinea veche.
+	return {"hds_aspect_grup": "gui_menu", "hds_comenzi_grup": "system_menu",
+		"hds_disc_ram_grup": "harddisk", "hds_standby_grup": "system_menu",
+		"hds_osd_grup": "gui_menu"}.get(cheie, cheie)
+
+
+def hdsIdPreferinte(entry):
+	return "hds_montare_discuri" if hdsPreferinteGrupate() and entry == "hds_sistem_montare_discuri" else entry
+
+
+class HdsArborePreferinte:
+	"""Pastreaza obiectul importat de apelantii meniului, cu radacina aleasa la folosire."""
+	def __init__(self, arbore):
+		self.arbore = arbore
+
+	def getroot(self):
+		return hdsMeniuPreferinte(self.arbore.getroot())
+
+
+def hdsNodPreferinte(nod, radacina):
+	entry, cheie = nod.get("entryID"), nod.get("key")
+	entry = hdsIdPreferinte(entry)
+	for candidat in radacina.find("menu").iter():
+		if (entry and candidat.get("entryID") == entry) or (cheie and candidat.get("key") == cheie):
+			return candidat
+	return nod
 import os
 
 config.usage = ConfigSubsection()
@@ -300,6 +427,7 @@ def InitUsageConfig():
 	config.usage.hds_motor_pas_program_viu = ConfigYesNo(default=False)
 	config.usage.hds_tastatura_aspect_nou = ConfigYesNo(default=False)
 	config.usage.hds_standby_scurt = ConfigYesNo(default=False)
+	config.usage.hds_preferinte_grupate = ConfigYesNo(default=False)
 	def _standbyScurt(element):
 		from Components.SystemInfo import SystemInfo
 		SystemInfo['HdsStandbyTvScurt'] = bool(element.value)
@@ -343,6 +471,7 @@ def InitUsageConfig():
 		("volum", N_("Volumul (stânga mai încet, dreapta mai tare)"))])
 	# Navigarea circulara a listei; dalele isi pastreaza navigarea.
 	config.usage.hds_meniu_circular = ConfigYesNo(default=False)
+	config.usage.hds_meniu_submeniuri = ConfigYesNo(default=False)
 	config.usage.hds_pluginuri_meniu_principal = ConfigYesNo(default=True)
 	config.usage.hds_sortare_rapida = ConfigYesNo(default=False)
 	config.usage.hds_capturi_dosar_ales = ConfigYesNo(default=False)
@@ -375,6 +504,7 @@ def InitUsageConfig():
 	# canalul) si debitul DVB pe pagina intai a celei de-a doua bare (HdsSignal Debit); le citesc convertoarele temei prin
 	# HdsCommon.optiune_usage, la fiecare tic; in web: /settings?id=usage
 	config.usage.hds_bara_ecm = ConfigYesNo(default = False)
+	config.usage.hds_bara_bitrate = ConfigYesNo(default = False)
 	config.usage.hds_bara_numar = ConfigYesNo(default = True)
 	config.usage.hds_bara_ci = ConfigYesNo(default = False)
 	# 0.8.0 DBB0: SNR-ul in dB si BER-ul la inceputul randului ECM din bara canalului (Converter/HdsSignal._semnal_bara)
@@ -441,6 +571,12 @@ def InitUsageConfig():
 	config.usage.hds_postere = ConfigYesNo(default=False)
 	config.usage.hds_bara_sus = ConfigYesNo(default=False)
 	config.usage.hds_extensii_incluse = ConfigYesNo(default=False)
+	# DAL0912A (AS681, AS829; Eduard 09.12.2026 21:47-21:48): Extensiile (fila Instalate) ca lista sau ca dale, separat de
+	# meniul principal; „Ca meniul principal” din fabrica = ca pana acum pentru cine are meniul lista. Tasta 0 din Extensii
+	# si butonul din /extensions scriu Lista sau Dale (Components/HdsExtensiiDale.py); in web: /settings?id=usage. Descrierile
+	# cu N_ (traduse la afisare de ConfigSelection.getText): cu _() aici „Listă” ieșea „List” in romana (limba nu era aleasa)
+	config.usage.hds_extensii_aspect = ConfigSelection(default="meniu", choices=[
+		("meniu", N_("Ca meniul principal")), ("lista", N_("Listă")), ("dale", N_("Dale"))])
 	config.usage.hds_ci_alocari_meniu = ConfigYesNo(default=True)
 	config.usage.hds_debit_bara = ConfigSelection(default = "da", choices = [
 		("nu", _("Nu")), ("da", _("Da")), ("statistici", _("Da, cu minim, maxim și medie"))])
@@ -768,6 +904,14 @@ def InitUsageConfig():
 	# in web /settings?id=hds_acces_ordine.
 	config.misc.hds_acces_panou_port_liber = ConfigYesNo(default=True)
 	config.misc.hds_acces_cititor_intern = ConfigYesNo(default=True)
+	# CIT0912A (Eduard 09.12.2026 20:42, asistentele AS801, AS811, AS814, AS830): cititoarele din toate locurile. Da din
+	# fabrica: la pornirea OSCam, OSCam-emu, OSCam Retuned, OSCam-SMOD sau NCam, scriptul softcam.init al pachetului din
+	# feed pune in <x>.server-ul citit si cititoarele din celelalte locuri (oscam.server si ncam.server din
+	# /etc/tuxbox/config si dosarele modulelor, liniile C: din /etc/CCcam.cfg), fara dubluri; cele scoase din liste ies
+	# singure. Nu: la pornirea urmatoare ies cititoarele puse de imagine, modulul citeste numai dosarul lui. Ca si
+	# celelalte, se salveaza pe loc (scriptul citeste settings; lipsa = Da). Ecranul: Acces conditionat > Ordinea
+	# sistemelor de acces; in web /settings?id=hds_acces_ordine.
+	config.misc.hds_acces_cititoare_toate = ConfigYesNo(default=True)
 
 	def _softCsaOm(el):
 		try:
@@ -780,6 +924,7 @@ def InitUsageConfig():
 	config.misc.hds_acces_local_automat.addNotifier(_softCsaOm, initial_call=False)
 	config.misc.hds_acces_panou_port_liber.addNotifier(_softCsaOm, initial_call=False)
 	config.misc.hds_acces_cititor_intern.addNotifier(_softCsaOm, initial_call=False)
+	config.misc.hds_acces_cititoare_toate.addNotifier(_softCsaOm, initial_call=False)
 	# CWC0112B (Eduard 01.12.2026, dupa CWC0112A): verificarea ciclului cheii in [cache] din <x>.conf (cwcycle_check_enable,
 	# cwcycle_check_caid, cwcycle_onbad; Components/HdsAccesLocal.py). Nu din fabrica: fisierul ramane neatins. Da: la
 	# pornirea modulului se pun numai cheile lipsa, pentru sistemele din text (gol sau gresit = 183E, singurul masurat);

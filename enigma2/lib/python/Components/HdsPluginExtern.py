@@ -1576,8 +1576,15 @@ class Lucru(object):
 		self.cale_jurnal = None
 		self.text = ""
 		self.ciclu = _cicluCoada[0]
-		self.fir = threading.Thread(target=self.run, name="hds-plugin-extern")
-		self.fir.daemon = True
+		from Tools.HdsFirFundal import FirFundal
+		tinta = self.run
+		def lucreaza():
+			try:
+				os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+			except (AttributeError, OSError):
+				pass
+			tinta()
+		self.fir = FirFundal(target=lucreaza, name="hds-plugin-extern")
 
 	def start(self):
 		self.fir.start()
@@ -1841,8 +1848,14 @@ def _ticCoada():
 		_ceasCoada[0].stop()
 		_ceasCoada[0] = None
 		return
-	fir = threading.Thread(target=_lucruCoada, args=(_cicluCoada[0],), name="hds-plugin-coada")
-	fir.daemon = True
+	from Tools.HdsFirFundal import FirFundal
+	def lucreaza(ciclu=_cicluCoada[0]):
+		try:
+			os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+		except (AttributeError, OSError):
+			pass
+		_lucruCoada(ciclu)
+	fir = FirFundal(target=lucreaza, name="hds-plugin-coada")
 	_firCoada[0] = fir
 	fir.start()
 

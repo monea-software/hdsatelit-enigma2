@@ -17,6 +17,9 @@ private:
 	bool muted;
 	bool pistaPlaciiTacuta;   /* egalizatorul la canalele TV (HiSilicon): vezi setPistaPlaciiTacuta */
 	int leftVol, rightVol;
+#ifdef HAVE_DREAMBOX_MESON
+	bool alsaInAsteptare;     /* Dreambox One/Two: volumul nu a ajuns inca in ALSA "Master" (volume.cpp) */
+#endif
 	
 	int checkVolume(int vol);
 	
@@ -35,6 +38,10 @@ public:
 	   decodorului placii tace (AUDIO_SET_MUTE), iar decodorul ramane pe PID-ul adevarat. Tacerea omului ramane a lui:
 	   volumeUnMute nu reda pista placii cat e tacuta aici, iar isMuted spune numai tacerea omului. */
 	void setPistaPlaciiTacuta(bool tacuta);
+#if defined(HAVE_DREAMBOX_MESON) && !defined(SWIG)
+	/* Dreambox One/Two: pune din nou volumul in ALSA "Master" daca n-a ajuns (lib/dvb/decoder.cpp, la pornirea sunetului) */
+	void reaplicaAlsa();
+#endif
 			
 	int getVolume();
 	bool isMuted();

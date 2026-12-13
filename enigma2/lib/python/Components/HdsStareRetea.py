@@ -190,9 +190,52 @@ def _fizic(radacina, nume):
 	return None
 
 
-def _local_ipv4(radacina):
-	"""Adresele IPv4 ale receptorului, din /proc/net/fib_trie (randurile "/32 host LOCAL"), fara bucla locala."""
-	text = _citeste(radacina + CALE_FIB, 131072)
+def ipv4_interfete():
+	"""Perechi (placa, IPv4) prin SIOCGIFCONF, disponibil si pe nucleele cu FIB_HASH.
+	ifconf contine un pointer nativ; ifreq are 32 octeti pe 32 biti si 40 pe 64 biti pe Linux."""
+	try:
+		import array
+		import fcntl
+		import socket
+	except ImportError:
+		return []
+	s = None
+	try:
+		s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+		pas = 40 if struct.calcsize("P") == 8 else 32
+		marime = 4096
+		while marime <= 1048576:
+			buf = array.array("B", [0]) * marime
+			cerere = struct.pack("iP", marime, buf.buffer_info()[0])
+			raspuns = fcntl.ioctl(s.fileno(), 0x8912, cerere)
+			folosit = struct.unpack_from("i", raspuns)[0]
+			if folosit < 0 or folosit > marime:
+				return []
+			if folosit + pas <= marime:
+				break
+			marime *= 2
+		else:
+			return []
+		date = buf.tobytes()
+		rez = []
+		for i in range(0, folosit - pas + 1, pas):
+			if struct.unpack_from("H", date, i + 16)[0] != socket.AF_INET:
+				continue
+			nume = date[i:i + 16].split(b"\0", 1)[0].decode("ascii", "replace")
+			ip = socket.inet_ntoa(date[i + 20:i + 24])
+			if not ip.startswith(("0.", "127.")) and (nume, ip) not in rez:
+				rez.append((nume, ip))
+		return rez
+	except (OSError, ValueError, struct.error):
+		return []
+	finally:
+		if s is not None:
+			s.close()
+
+
+def _local_ipv4(radacina="", fisier_fib=None):
+	"""Adresele IPv4, fara bucla locala; ioctl cand tabela FIB lipseste. Radacinile de proba raman izolate."""
+	text = _citeste(fisier_fib or radacina + CALE_FIB, 131072)
 	ultima = None
 	rez = []
 	for rand in text.splitlines():
@@ -202,6 +245,10 @@ def _local_ipv4(radacina):
 			ultima = rest.split("/")[0].split()[0] if rest else None
 		elif "/32 host LOCAL" in t and ultima and not ultima.startswith("127.") and ultima not in rez:
 			rez.append(ultima)
+	if not rez and not radacina:
+		for _nume, ip in ipv4_interfete():
+			if ip not in rez:
+				rez.append(ip)
 	return rez
 
 

@@ -5,7 +5,7 @@
 
 Nu pastreaza documentul XML sau programele unei surse in RAM. SAX tine doar canalul/programul curent;
 textele, dictionarele, grupurile si cache-ul C++ au limite. Nu scrie fisiere si nu jurnalizeaza URL-uri.
-Canalele pastreaza cele patru coloane istorice, urmate optional de {'tvg_id', 'logo', 'antete'}.
+Canalele pastreaza cele patru coloane istorice, urmate optional de {'tvg_id', 'logo', 'antete', 'epg_ref'}.
 
 Firul nu tine GIL-ul interfetei minute in sir. Pe un Viper 4K (0.7.6, Python 3.14) ghidul unui abonament mare (64 MB, 178.000
 de emisiuni) tinea un nucleu 130 s dupa fiecare pornire a interfetei (125 s de procesor), iar ecranele si paginile web care cer
@@ -429,7 +429,8 @@ class _Ritm:
 				_verificaOprire()
 				return True
 			self.pauze += cedeaza(continua, dormi=self.dormi)
-		if self.lucru < PAS_LUCRU_S:
+		from Tools.HdsRaspunsTaste import limita_s
+		if self.lucru < limita_s(.002, .006):
 			return
 		p = min(PAUZA_MAX_S, self.lucru * PAUZA_RAPORT)
 		self.lucru = 0.0
@@ -573,8 +574,8 @@ class _Xmltv:
 				t = time.monotonic()
 			if not isinstance(c, (list, tuple)) or len(c) < 4 or not I.cheieBuna(c[0]):
 				continue
-			ref = I.refCanal(self.sid, c[0])
 			meta = c[4] if len(c) > 4 and isinstance(c[4], dict) else {}
+			ref = I.refCanal(self.sid, c[0], meta=meta)
 			tvg = meta.get("tvg_id")
 			if isinstance(tvg, str) and tvg.strip():
 				chei = self.iduri.setdefault(tvg.strip()[:256], [])
@@ -1301,7 +1302,11 @@ def cere(s, canale=None, din_copie=False):
 				if not isinstance(c, (list, tuple)) or len(c) < 4:
 					continue
 				tvg = c[4].get("tvg_id", "") if len(c) > 4 and isinstance(c[4], dict) else ""
-				meta.append((c[0], c[1], "", "", {"tvg_id": tvg[:256] if isinstance(tvg, str) else ""}))
+				date = {"tvg_id": tvg[:256] if isinstance(tvg, str) else ""}
+				ident = I.identitateEpg(c[4].get("epg_ref")) if len(c) > 4 and isinstance(c[4], dict) else None
+				if ident:
+					date["epg_ref"] = ident
+				meta.append((c[0], c[1], "", "", date))
 		din_copie = din_copie or bool(s.get("_din_copie"))
 		copie = dict(s)
 		copie.pop("_din_copie", None)

@@ -29,7 +29,8 @@ actualizare prin pachete, fara flash (stratul imaginii nu se schimba printr-o ac
 reporneste oricum), si in orice imagine urmatoare. Arhitectura nu e scrisa in cod: e cea a pachetelor de baza instalate
 (python3-core, libc6, busybox, opkg; in OE = TUNE_PKGARCH, aceeasi pe Amiko Viper 4K V10, V20, V30 si V40:
 cortexa15hf-neon-vfpv4), verificata in lista `arch` a lui opkg. Un receptor cu alt procesor primeste dosarul lui, numai daca
-dosarul exista pe server (ARHITECTURI_FEED, 0.7.9); altfel sursa nu se scrie.
+arhitectura este in ARHITECTURI_FEED; altfel sursa nu se scrie. Lista este declarata in imagine, nu verificata prin retea
+la pornire. Extinderea ei se livreaza impreuna cu dosarele feedului, dupa verificarea pachetelor si a dependentelor.
 
 Fara surse dublate (opkg da eroare la doua surse cu acelasi nume): nu se scrie cand acelasi nume sau aceeasi adresa e deja
 in alt fisier din /etc/opkg (adaugat de om din Extensii > Surse sau cu o comanda); atunci un fisier al nostru ramas se
@@ -66,11 +67,12 @@ ANTET = '# HD Satelit: feedul pluginurilor externe (Monea Software, moneasoftwar
 # arhitectura procesorului; primul gasit hotaraste
 PACHETE_PROCESOR = ('python3-core', 'libc6', 'busybox', 'opkg')
 FARA_PROCESOR = ('all', 'any', 'noarch')
-# 0.7.9 (EXA7): dosarele de procesor care exista in feedul de pe server. Pe un procesor din afara listei sursa nu se scrie (iar un
+# 0.7.9 (EXA7): dosarele de procesor acceptate pentru feed. Pe un procesor din afara listei sursa nu se scrie (iar un
 # fisier al nostru ramas se sterge): o sursa spre un dosar care nu exista facea opkg update sa iasa cu eroare la fiecare
 # descarcare (ZGEMMA H8.2H Plus, cortexa7hf-vfp, in 0.7.8: 404), iar omul citea „Verifică legătura la internet”. Un dosar
-# nou pe server intra aici, si ajunge pe receptoare cu actualizarea imaginii.
-ARHITECTURI_FEED = ('cortexa15hf-neon-vfpv4', 'mips32el', 'cortexa7hf-vfp')
+# nou pe server intra aici, si ajunge pe receptoare cu actualizarea imaginii. Adaugarea unui ABI aici nu dovedeste ca
+# dosarul este deja publicat sau complet. Fiecare ABI are dosarul lui, fara alias intre mips32el si mips32el-nf.
+ARHITECTURI_FEED = ('cortexa15hf-neon-vfpv4', 'mips32el', 'cortexa7hf-vfp', 'aarch64', 'mips32el-nf', 'sh4')
 _ARH = re.compile(r'^[a-z0-9][a-z0-9_\-]{0,63}\Z')
 # calea unui dosar al feedului: DOSAR/<arh> (public) sau DOSAR-proba/<arh>; la fel pe GAZDA_MONEA, cu DOSAR_MONEA
 _CALE = re.compile(r'^' + re.escape(DOSAR) + r'(-proba)?/([a-z0-9][a-z0-9_\-]{0,63})/?\Z')

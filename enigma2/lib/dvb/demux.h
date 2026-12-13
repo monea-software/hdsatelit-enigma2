@@ -8,6 +8,10 @@
 #include <lib/dvb/idvb.h>
 #include <lib/dvb/idemux.h>
 
+struct eDVBStreamHealth;
+// Nonvirtual observation: existing recorder interfaces and vtable slots stay intact.
+bool hdsRecorderStreamHealth(iDVBTSRecorder *recorder, eDVBStreamHealth &health);
+
 class eDVBDemux: public iDVBDemux
 {
 	DECLARE_REF(eDVBDemux);
@@ -20,6 +24,7 @@ public:
 	
 	RESULT setSourceFrontend(int fenum);
 	int getSource() { return source; }
+	int getAdapterNumber() const { return adapter; }
 	RESULT setSourcePVR(int pvrnum);
 	
 	RESULT createSectionReader(eMainloop *context, ePtr<iDVBSectionReader> &reader);
@@ -30,9 +35,14 @@ public:
 	RESULT getMPEGDecoder(ePtr<iTSMPEGDecoder> &reader, int primary);
 	RESULT getSTC(pts_t &pts, int num);
 	RESULT getCADemuxID(uint8_t &id) { id = demux; return 0; }
+	/* Passive device identity, without opening a filter or changing a source. */
+	int hdsAdapter() const { return adapter; }
 	RESULT flush();
 	RESULT connectEvent(const sigc::slot<void(int)> &event, ePtr<eConnection> &conn);
 	int openDVR(int flags);
+#if defined(__sh__)
+	int openDVRLast(int flags, int count);
+#endif
 
 	int getRefCount() { return ref; }
 private:
@@ -211,6 +221,7 @@ public:
 	RESULT setCountPID(int slot, int pid);
 	int getCountPID(int slot);
 	uint64_t getCountedBytes(int slot);
+	std::shared_ptr<HdsVorbireTs> speechAudio();
 private:
 	RESULT startPID(int pid);
 	void stopPID(int pid);

@@ -247,7 +247,8 @@ class PluginDescriptor:
 			HdsAdresa.laDeschidere(self.path)
 		except Exception:
 			print_exc()
-		if getattr(self.fnc, '__module__', '').startswith('Plugins.Extensions.IPTVPlayer.'):
+		modul = getattr(self.fnc, '__module__', None)
+		if modul is not None and modul.startswith('Plugins.Extensions.IPTVPlayer.'):
 			from Components.HdsPregatireExtensii import deschide
 			return deschide(self, session, servicelist, lambda: self(*args, **kw))
 		return self(*args, **kw)

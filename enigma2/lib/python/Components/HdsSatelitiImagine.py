@@ -93,6 +93,7 @@ LAMEDB5 = "/etc/enigma2/lamedb5"
 SETARI = "/etc/enigma2/settings"
 STARE_NUME = "sateliti-imagine-cunoscute.txt"   # in dosarul copiilor (HdsEditorSateliti.dosar_copii)
 _ANTET_STARE = "hds-sateliti-imagine 1"
+ISTORIC_LISTA_PUBLICA = "/var/lib/hdsatelit/satbase/satellites.xml.unire.json"
 
 _NIMS = re.compile(br"^config\.Nims\.(\d+)\.([A-Za-z0-9_.]+)=(.*?)\s*$")
 # porturile DiSEqC folosite de fiecare fel al modului simplu (motorul nu are porturi: foloseste toata lista)
@@ -849,6 +850,17 @@ def _uneste(cale, copie, lamedb, setari, stare=None, la_baza_schimbata=None):
 	puse = adauga_din(sateliti, imagine, sat_lipsa) if sat_lipsa else []
 	# Calea calda repara numai satelitii goi; lista partiala isi pastreaza identitatile sterse.
 	cunoscute = ((vechi or {}).get("ids") or set()) if tp_de_vazut else identitati(imagine)
+	if tp_de_vazut:
+		# Un pachet ulterior nu readuce transponderele publice sterse intre timp.
+		import json
+		try:
+			with open(ISTORIC_LISTA_PUBLICA, "rb") as stream:
+				public_state = json.load(stream)
+			if public_state.get("v") != 1:
+				raise ValueError("istoric public")
+			cunoscute |= set(tuple(int(v) for v in x) for x in public_state["ids"])
+		except FileNotFoundError:
+			pass
 	tp = adauga_transpondere_noi(sateliti, imagine, cunoscute, goi) if tp_de_vazut or goi else []
 	copia = None
 	if puse or tp:
@@ -980,3 +992,66 @@ def pune_la_loc_si_scrie(copie=None):
 		S.scrie(sateliti)
 		_jurnal("pusi la loc din lista imaginii, la cerere: %d sateliti" % len(puse))
 	return len(puse)
+
+
+def uneste_lista_publica(imagine, istoric, cale=None, baza=None, sterse=None, publica=None, anulat=None):
+	"""Lista publica descarcata: numai noutati, fara tunere, lamedb sau migrari.
+	Istoricul cumulativ apara si stergerile cand un TP dispare/reapare la sursa.
+	O tranzactie intrerupta se reia numai peste exact aceeasi lista a utilizatorului.
+	"""
+	import hashlib
+	import json
+	S = _S()
+	cale = cale or D.cale_sateliti()
+	user = S.citeste(cale)
+	def sigiliu(date):
+		return hashlib.sha256(date).hexdigest()
+	def salveaza(stare):
+		if anulat is not None and anulat():
+			raise RuntimeError("actualizare oprita")
+		os.makedirs(os.path.dirname(os.path.abspath(istoric)), exist_ok=True)
+		S._scrie_sigur(istoric, json.dumps(stare, separators=(",", ":")).encode("ascii"))
+	try:
+		with open(istoric, "rb") as stream:
+			state = json.load(stream)
+		if state.get("v") != 1:
+			raise ValueError("istoric")
+		known = set(tuple(int(v) for v in x) for x in state["ids"])
+		positions = set(int(p) for p in state["pozitii"])
+	except FileNotFoundError:
+		# Prima descarcare: lista instalata si STARE cunosc deja stergerile vechi.
+		initial = _citeste_imagine(cale, baza)
+		if initial is None:
+			raise ValueError("lista de referinta lipseste")
+		known = identitati(initial)
+		known |= (_citeste_stare(cale_stare(cale)) or {}).get("ids") or set()
+		positions = set(s.poz for s in initial.lista)
+		state = {"v": 1}
+	# Un istoric stricat nu se reseteaza: altfel ar readuce stergerile utilizatorului.
+	current = sigiliu(user._original)
+	st = os.stat(cale)
+	file_sign = [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns]
+	public = sigiliu(imagine._original)
+	pending = state.get("in_curs") or {}
+	new_ids = identitati(imagine) - known
+	new_positions = set(s.poz for s in imagine.lista) - positions
+	if pending.get("inainte") == current and pending.get("inainte_semn") == file_sign:
+		new_ids |= set(tuple(x) for x in pending["ids"]) & identitati(imagine)
+		new_positions |= set(pending["pozitii"]) & set(s.poz for s in imagine.lista)
+	deleted = citeste_sterse(sterse or STERSE) or set()
+	new_positions -= deleted
+	added = adauga_din(user, imagine, new_positions)
+	# API-ul existent pastreaza dublurile/rata/FEC ale utilizatorului.
+	tps = adauga_transpondere_noi(user, imagine, identitati(imagine) - new_ids)
+	state.update(ids=[list(x) for x in sorted(known | identitati(imagine))],
+		pozitii=sorted(positions | set(s.poz for s in imagine.lista)))
+	state["in_curs"] = {"sursa": public, "inainte": current, "inainte_semn": file_sign,
+		"ids": [list(x) for x in sorted(new_ids)], "pozitii": sorted(new_positions)}
+	# Intentia se scrie inaintea listei: o stergere facuta dupa intrerupere ramane.
+	salveaza(state)
+	if anulat is not None and anulat():
+		raise RuntimeError("actualizare oprita")
+	backup = (publica or S.scrie)(user, cale) if added or tps else None
+	state.pop("in_curs", None)
+	salveaza(state)
+	return {"sateliti": len(added), "transpondere": len(tps), "copie": backup}

@@ -464,7 +464,7 @@ def _crc_icam(continut):
     return continut, continut != original
 
 
-def _scrie(cale, vechi, nou):
+def _scrie(cale, vechi, nou, valideaza=None):
     if vechi == nou:
         return False
     exista = os.path.lexists(cale)
@@ -499,8 +499,12 @@ def _scrie(cale, vechi, nou):
             os.chmod(temporar, mod)
             if s and hasattr(os, 'fchown'):
                 os.fchown(f.fileno(), s.st_uid, s.st_gid)
+        if _citeste(temporar) != nou:
+            raise ValueError('copia noua nu corespunde')
         if _citeste(cale, lipsa=True) != vechi:
             raise ValueError('fisier schimbat intre timp')
+        if valideaza is not None and not valideaza():
+            raise ValueError('alegere schimbata intre timp')
         os.replace(temporar, cale)
     finally:
         if os.path.exists(temporar):
@@ -750,6 +754,76 @@ def _panou_si_cititor(dosar, nume, radacina, port_da, cititor_da, verifica=False
             return False
         rez['panou_cititor_eroare'] = True
     return False if verifica else rez
+def _profil_dvbapi(continut, radacina, nativ=True):
+    """Numai cheile tehnice. Nu deduce cititorii dintr-un format de acces necunoscut."""
+    rez = {'softcsa': False, 'legatura_potrivita': []}
+    if not nativ or not activata(radacina) or not activata(radacina, 'config.misc.hds_acces_softcsa_om') or \
+            not os.path.isfile(radacina + '/usr/share/hdsatelit/softcsa'):
+        return continut, rez
+    # O pagina de eroare, un format binar sau un antet ambiguu nu este INI.
+    if b'\x00' in continut or any(x < 32 and x not in (9, 10, 13) or x > 126 for x in continut):
+        # Comentariile UTF-8 sunt permise; numai liniile active trebuie sa fie ASCII.
+        active = b'\n'.join(r for r in continut.splitlines() if not r.lstrip().startswith((b'#', b';')))
+        if any(x < 32 and x not in (9, 10, 13) or x > 126 for x in active):
+            return continut, rez
+    randuri, sectiuni = _sectiuni(continut)
+    for r in randuri:
+        t = r.strip()
+        if not t or t.startswith((b'#', b';')):
+            continue
+        t = t.split(b'#', 1)[0].split(b';', 1)[0].strip()
+        if t.startswith(b'[') and t.endswith(b']'):
+            if not re.fullmatch(rb'\[[a-z0-9_]+\]', t):
+                return continut, rez
+        elif b'=' not in t or not re.fullmatch(rb'[A-Za-z0-9_]+', t.split(b'=', 1)[0].strip()):
+            return continut, rez
+    dvb = [s for s in sectiuni if s['nume'] == b'dvbapi']
+    if not dvb or dvb[-1]['valori'].get(b'enabled', b'0') != b'1':
+        return continut, rez
+    # Nicio sectiune duplicata nu poate ascunde un port cerut explicit.
+    if any(kv and kv[0] == b'listen_port' and kv[1] not in (b'', b'0')
+           for s in dvb for kv in (_rand_modul(r.split(b'#', 1)[0].split(b';', 1)[0])
+                                  for r in randuri[s['inceput'] + 1:s['sfarsit']])):
+        rez['port_pastrat'] = True
+        return continut, rez
+    nou = continut
+    chei = []
+    for k, v in ((b'pmt_mode', b'6'), (b'extended_cw_api', b'1'), (b'boxtype', b'dreambox')):
+        for s in reversed([s for s in _sectiuni(nou)[1] if s['nume'] == b'dvbapi']):
+            # Toate aparitiile cheii, inclusiv duplicate in aceeasi sectiune.
+            schimbat = _pune(nou, s, k, v)
+            if schimbat != nou:
+                chei.append(k.decode('ascii'))
+                nou = schimbat
+    rez.update(softcsa=True, legatura_potrivita=sorted(set(chei)))
+    return nou, rez
+
+
+def potriveste_profil(dosar, nume, radacina='', nativ=True, valideaza=None):
+    """Revalidare la actualizare/start. Nu deschide .user/.server si nu schimba conturi.
+
+    Apelantul confirma alegerea chiar inaintea scrierii. Copia si inlocuirea sunt
+    atomice; _scrie reciteste originalul si temporarul inainte de os.replace.
+    """
+    if nume not in ('oscam', 'ncam') or not os.path.isabs(dosar):
+        return {}
+    try:
+        with _lacat(dosar):
+            if valideaza is not None and not valideaza():
+                return {'anulat': True}
+            cale = os.path.join(dosar, nume + '.conf')
+            original = _citeste(cale)
+            nou, rez = _profil_dvbapi(original, radacina, nativ)
+            if valideaza is not None and not valideaza():
+                return {'anulat': True}
+            def inca_admis():
+                return (valideaza is None or valideaza()) and activata(radacina) and \
+                    activata(radacina, 'config.misc.hds_acces_softcsa_om') and \
+                    os.path.isfile(radacina + '/usr/share/hdsatelit/softcsa')
+            _scrie(cale, original, nou, valideaza=inca_admis)
+            return rez
+    except (OSError, ValueError):
+        return {'eroare': True}
 
 
 def potriveste(dosar, nume, radacina='', nativ=True):

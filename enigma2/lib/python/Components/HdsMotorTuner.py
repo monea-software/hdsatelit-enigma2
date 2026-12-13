@@ -23,8 +23,11 @@ import hashlib
 import tempfile
 import threading
 
-# peste cat timp o citire a semnalului e socotita prea lunga pentru bucla principala (atunci nu mai citim)
+# peste cat timp o citire a semnalului e socotita prea lunga pentru bucla principala; atunci citirile stau 5 s, apoi se
+# reiau. Inainte se opreau pentru tot restul sesiunii (proba MOT0612A pe .110, hi3716: dupa o citire lunga omul care isi
+# cauta satelitul ramanea fara semnal)
 CITIRE_SEMNAL_MAX_S = 0.05
+PAUZA_CITIRE_LENTA_S = 5
 FISIER_LACAT_PROBA = "/etc/enigma2/hds-fara-motor"
 
 
@@ -849,15 +852,32 @@ class TunerMotor(object):
 
 	def __init__(self, slot, la_cedare):
 		self.slot = slot
-		self.luare = _gasire().LuareTuner("Rotirea antenei", la_cedare=la_cedare)
 		self.frontend = None
+		self._cerere = 0
+		def cedat(motiv):
+			self._cerere += 1
+			cerere = self._cerere
+			try:
+				# Cedarea opreste sincron motorul prin frontendul imprumutat, apoi lasa si acest alias.
+				if la_cedare is not None:
+					la_cedare(motiv)
+			finally:
+				if cerere == self._cerere:
+					self.frontend = None
+		self.luare = _gasire().LuareTuner("Rotirea antenei", la_cedare=cedat)
 		self._citire_lenta = False
+		self._ultimul_semnal = None
 
 	def ia(self, la_gata):
 		"""la_gata(True, "") cu frontendul luat, sau la_gata(False, "ocupat" | "inregistrare"); poate veni pe loc"""
+		self._cerere += 1
+		cerere = self._cerere
 		def gata(ok, motiv):
+			if cerere != self._cerere:
+				return
 			if ok:
 				self.frontend = self.luare.frontend
+				self._citire_lenta = False
 			la_gata(ok, motiv)
 		self.luare.ia(self.slot, gata, sesiuneInfoBar())
 
@@ -880,6 +900,8 @@ class TunerMotor(object):
 		starea TUNING pe loc (frontend.cpp:2529-2533); pe eroare intoarce un cod si starea ramane cea de dinainte."""
 		if self.frontend is None or not tp:
 			return False
+		# ultima valoare a semnalului e a acordului de dinainte: nu se mai arata in pauza citirii lente
+		self._ultimul_semnal = None
 		try:
 			g = _gasire()
 			if not fara_motor:
@@ -909,18 +931,25 @@ class TunerMotor(object):
 		"""{"prins": bool, "calitate": procent sau None, "citit": bool}. „Prins" = blocat si iesit din TUNING (pana
 		la SET_FRONTEND, FE_READ_STATUS poate arata inca blocarea de dinainte; aflat de firul Gasire semnal). Calitatea
 		vine pe scara 0..65535 si se scaleaza (revizia m5b) cu HdsGasireSemnal.la_suta. O citire mai lunga de 50 ms
-		opreste citirile (bucla principala nu are voie sa stea)."""
-		if self.frontend is None or self._citire_lenta:
-			return {"prins": False, "calitate": None, "citit": False}
+		pune citirile pe pauza (PAUZA_CITIRE_LENTA_S; bucla principala nu are voie sa stea)."""
+		gol = {"prins": False, "calitate": None, "citit": False}
+		if self.frontend is None:
+			return gol
+		# _citire_lenta: False sau ora pana la care citirile stau, dupa o citire lunga. In pauza: ultima valoare a
+		# aceluiasi acord fara miscare intre timp (acorda() si pornirea unei miscari o sterg), altfel „pauza”: randul
+		# semnalului ramane gol cateva secunde, nu arata o valoare veche si nici „nu se poate citi”
+		if self._citire_lenta and acum() < self._citire_lenta:
+			ultimul = getattr(self, "_ultimul_semnal", None)
+			return dict(ultimul) if ultimul else dict(gol, pauza=True)
 		inceput = acum()
 		try:
 			d = {}
 			self.frontend.getFrontendStatus(d)
 		except Exception:
-			return {"prins": False, "calitate": None, "citit": False}
+			return gol
 		if acum() - inceput > CITIRE_SEMNAL_MAX_S:
-			self._citire_lenta = True
-			jurnal("citirea semnalului a tinut peste 50 ms; nu mai citim pe tunerul %s" % numeTuner(self.slot))
+			self._citire_lenta = acum() + PAUZA_CITIRE_LENTA_S
+			jurnal("citirea semnalului a tinut peste 50 ms pe tunerul %s; urmatoarea peste %d s" % (numeTuner(self.slot), PAUZA_CITIRE_LENTA_S))
 		if "tuner_locked" not in d:
 			return {"prins": False, "calitate": None, "citit": False}
 		prins = bool(d.get("tuner_locked")) and d.get("tuner_state") != "TUNING"
@@ -932,7 +961,47 @@ class TunerMotor(object):
 			putere = _gasire().la_suta(d.get("tuner_signal_power"))
 		except Exception:
 			putere = None
-		return {"prins": prins, "calitate": calitate if prins else None, "putere": putere, "citit": True}
+		# SNR in dB (frontend.cpp: sutimi de dB; 0 sau 0x12345678 = nu se stie), numai cu semnal: pe ecranul motorului
+		# omul vede calitatea, SNR-ul si puterea (AGC) pe acelasi rand (cererea AS535, 06.12.2026)
+		rez = {"prins": prins, "calitate": calitate if prins else None, "putere": putere, "citit": True}
+		try:
+			v = int(d.get("tuner_signal_quality_db"))
+			if prins and 0 < v < 0x12345:
+				rez["snr_db"] = v / 100.0
+		except (TypeError, ValueError):
+			pass
+		self._ultimul_semnal = rez
+		return rez
+
+	def semnalProaspat(self):
+		"""(semnal, secunde): o citire noua, fara pauza citirii lente a afisajului, cu aceleasi chei ca semnal(). O
+		foloseste numai reglajul fin automat (Components/HdsMotorReglajFin.py), care isi rareste singur citirile dupa cat
+		tine una; `secunde` = cat a tinut. semnal() ramane intreg (proba PRM2 il ruleaza singur)."""
+		gol = {"prins": False, "calitate": None, "citit": False}
+		if self.frontend is None:
+			return gol, 0.0
+		inceput = acum()
+		try:
+			d = {}
+			self.frontend.getFrontendStatus(d)
+		except Exception:
+			return gol, acum() - inceput
+		durata = acum() - inceput
+		if "tuner_locked" not in d:
+			return gol, durata
+		prins = bool(d.get("tuner_locked")) and d.get("tuner_state") != "TUNING"
+		try:
+			calitate = _gasire().la_suta(d.get("tuner_signal_quality"))
+		except Exception:
+			calitate = None
+		rez = {"prins": prins, "calitate": calitate if prins else None, "citit": True}
+		try:
+			v = int(d.get("tuner_signal_quality_db"))
+			if prins and 0 < v < 0x12345:
+				rez["snr_db"] = v / 100.0
+		except (TypeError, ValueError):
+			pass
+		return rez, durata
 
 	def elibereaza(self, reda_canalul=True, la_standby=False):
 		"""Tunerul dat inapoi (nucleul inchide frontendul dupa 3 s, dvb.h:41-47). Cat e deschis ecranul Standby programul
@@ -944,19 +1013,25 @@ class TunerMotor(object):
 		prev_running_service, care era None (programul il oprisem noi, Standby.py:53-56), deci nu a pornit nimic:
 		programul il pune aici LuareTuner, ca la o iesire obisnuita."""
 		l = self.luare
+		self._cerere += 1
+		# Aliasul motorului se lasa inainte de orice callback sau reluare a programului.
+		self.frontend = None
 		standby = ecranStandby()
 		if reda_canalul and standby is not None:
 			if l.am_oprit_canalul and standby is not None:
 				nav = _navigatie()
 				try:
 					curent = nav.getCurrentlyPlayingServiceReference()
+					if curent is None:
+						curent = getattr(nav, "originalPlayingServiceReference", None)
 				except Exception:
 					curent = None
-				ref = curent if curent is not None else l.oldref
+				ref = curent if curent is not None else getattr(standby, "prev_running_service", None)
+				if ref is None:
+					ref = l.oldref
 				if ref is not None:
 					standby.prev_running_service = ref
 			l.am_oprit_canalul, l.oldref = False, None
 			l.elibereaza(reda_canalul=False)
 		else:
 			l.elibereaza(reda_canalul=reda_canalul)
-		self.frontend = None

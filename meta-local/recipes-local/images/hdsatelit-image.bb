@@ -2,10 +2,12 @@ SUMMARY = "Imaginea HDSatelit"
 DESCRIPTION = "enigma2 HDSatelit pe baza OE-Alliance. Monea Software pentru HD Satelit."
 LICENSE = "MIT"
 # versiunea se tine dupa configure.ac din depozitul imaginii (AC_INIT) si dupa DISTRO_VERSION din hdsatelit.conf
-PV = "0.8.0"
+PV = "0.8.1"
 
 # hdsatelit-nume-local: numele hdsatelit.local in reteaua de acasa (avahi-publish), pe langa numele receptorului
 IMAGE_INSTALL = "hdsatelit-base hdsatelit-ssh hdsatelit-nume-local"
+# LRS0912A: catalogurile ro si en ale receptoarelor cu memorie mica (inainte erau RDEPENDS ale enigma2-hdsatelit)
+IMAGE_INSTALL:append:hdsflashmic = " enigma2-hdsatelit-po-ro enigma2-hdsatelit-po-en"
 
 # Tunerul Xbox trebuie sa porneasca fara o instalare manuala dupa prima pornire.
 # Pachetul gol sau o recomandare pierduta nu sunt dovada ca driverul e in rootfs.
@@ -220,6 +222,8 @@ HDS_VENDOR_PACHETE_INCHISE[dm920] = "dreambox-dvb-modules-dm920 dreambox-dvb-mod
 # sursele aduse de bitbake -c fetch in coada CNS0412A), --acoperire la prima constructie
 HDS_VENDOR_PACHETE_INCHISE[dreamtwo] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core flash-scripts meson-mali tpmd"
 HDS_VENDOR_PACHETE_INCHISE[dreamone] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core flash-scripts meson-mali tpmd"
+# Dreambox DM520 (DMB0312A/DRB0412A 04.12.2026): referinta din surse (pregateste-vendor-dreambox.py), --acoperire la prima constructie
+HDS_VENDOR_PACHETE_INCHISE[dm520] = "dreambox-dvb-modules-dm520 dreambox-dvb-modules-dm520-stb-core dreambox-secondstage-dm520 firmware-rtl8192cu flash-scripts libvc5dream tpmd"
 HDS_VENDOR_PACHETE_INCHISE[gbquad4kpro] = "firmware-aic8800d80 firmware-mn8847x gb-v3ddriver-gb7252pro gigablue-platform-util-gb7252pro"
 HDS_VENDOR_PACHETE_INCHISE[vusolo4k] = "firmware-mn8847x vuplus-dvb-proxy-vusolo4k vuplus-libgles-vusolo4k vuplus-platform-util-vusolo4k vuplus-tuner-turbo vuplus-tuner-turbo2"
 HDS_VENDOR_PACHETE_INCHISE[vuultimo4k] = "firmware-mn8847x vuplus-dvb-proxy-vuultimo4k vuplus-hdmi-in-helper vuplus-libgles-vuultimo4k vuplus-platform-util-vuultimo4k vuplus-tuner-turbo vuplus-tuner-turbo2 vuplus-wifi-util-vuultimo4k"
@@ -248,6 +252,10 @@ HDS_VENDOR_PACHETE_INCHISE[pulse4kmini] = "abcom-bootargs-pulse4kmini abcom-dvb-
 # GigaBlue UHD X3 4K (QVG0412A, 04.12.2026): referinta din surse (pregateste-vendor-surse.py, hds-vendor-spec/gigablue-x3.py), fara imagine construita; prima constructie o verifica cu poarta si --acoperire
 HDS_VENDOR_PACHETE_INCHISE[gbx34k] = "firmware-mn8847x gb-v3ddriver-gb72604 gigablue-platform-util-gb72604"
 HDS_VENDOR_PACHETE_INCHISE[dm800sev2] = "dreambox-dvb-modules-dm800sev2 tpmd wdog"
+# Vu+ Solo2, Vu+ Zero si Vu+ Solo (QVG0412A, 04.12.2026): referinte din surse (pregateste-vendor-surse.py, hds-vendor-spec/vuplus-mips.py), fara imagine construita; prima constructie le verifica cu poarta si --acoperire
+HDS_VENDOR_PACHETE_INCHISE[vusolo2] = "vuplus-dvb-proxy-vusolo2 vuplus-libgles-vusolo2 vuplus-platform-util-vusolo2"
+HDS_VENDOR_PACHETE_INCHISE[vuzero] = "vuplus-dvb-modules-vuzero vuplus-pau"
+HDS_VENDOR_PACHETE_INCHISE[vusolo] = "vuplus-dvb-modules-vusolo"
 HDS_VENDOR_REQUIRED_PACKAGES = "${@d.getVarFlag('HDS_VENDOR_PACHETE_INCHISE', d.getVar('MACHINEBUILD') or '') or ''}"
 HDS_VENDOR_CATALOG = "${@'%s/%s.json' % (d.getVar('HDS_VENDOR_DIR'), d.getVar('MACHINEBUILD')) if d.getVar('HDS_VENDOR_REQUIRED_PACKAGES') else ''}"
 
@@ -550,6 +558,9 @@ python () {
     identitati['gbquad4kpro'] = 'gbquad4kpro'  # GigaBlue UHD Quad 4K Pro (ALFA, 12.11.2026): gbmodel scris de gigablue-ddbootup
     identitati['gbx34k'] = 'gbx34k'  # GigaBlue UHD X3 4K (MGX, 12.11.2026): gbmodel scris de driver si de gigablue-ddbootup
     identitati.update({model: model for model in ('gbquad4k', 'gbue4k')})
+    identitati.update({model: model for model in ('gtcombo', 'gtxcombo')})
+    if mb in ('gtcombo', 'gtxcombo') and reguli.get('familie') != 'amlogic-sm1':
+        bb.fatal('paza de model: GT Media necesita familia amlogic-sm1')
     if mb in identitati and reguli.get('model_id') != identitati[mb]:
         bb.fatal('paza de model: %s cere model_id=%s' % (mb, identitati[mb]))
     nume = [k for k in ('kernel_name', 'rootfs_name') if k in reguli]
@@ -562,8 +573,8 @@ python () {
         bb.fatal('paza de model: hdsatelit-modele/%s: confirmat= poate fi numai nu (sau lipsa = confirmat)' % mb)
     # familie=broadcom (Vu+ 4K, lotul vuplus4k): garda citeste cipul, tipul placii si locul sistemului din alte noduri
     # (Components/HdsPazaModel.py si tools/enigma2.sh.in); fara cheie = HiSilicon, ca pana acum
-    if reguli.get('familie', 'hisilicon') not in ('broadcom', 'hisilicon', 'meson64'):
-        bb.fatal('paza de model: hdsatelit-modele/%s: familie= poate fi broadcom, hisilicon sau meson64 (lipsa = HiSilicon)' % mb)
+    if reguli.get('familie', 'hisilicon') not in ('broadcom', 'hisilicon', 'meson64', 'amlogic-sm1'):
+        bb.fatal('paza de model: hdsatelit-modele/%s: familie= poate fi broadcom, hisilicon, meson64 sau amlogic-sm1 (lipsa = HiSilicon)' % mb)
     # stocare=nand (Vu+ Solo SE, lotul mips-solose 06.11.2026): memoria interna e NAND (partitii mtdN in /proc/mtd), nu
     # eMMC; garda citeste atunci cipul, tipul placii si partitiile din alta parte (capul lui hdsatelit-modele/vusolose).
     # Lipsa = eMMC, ca pana acum. Nucleul si sistemul trebuie sa fie partitii mtd, iar masina sa fie una cu memorie mica.
@@ -1542,6 +1553,11 @@ IMAGE_CMD:tar:append:dm920 = " hds_marcaj_model_zip; "
 IMAGEDIR:dm820 = "dm820"
 HDS_MARCAJ_ZIP:dm820 = "${IMAGE_NAME}_flash.zip"
 CONVERSION_CMD:bz2:append:dm820 = " hds_marcaj_model_zip; "
+# Galaxy Innovations ET11000 (ETX0412A, 04.12.2026; masina et1x000 din meta-xtrend): ce tine numai de masina (pachetele inchise ale
+# portii vendor, WireGuard, dosarul arhivei si marcajul) sta in recipes-local/images/hds-xtrend-<masina>.inc; pe celelalte
+# masini fisierul nu exista si include nu face nimic. Randul sta langa marcajele arhivelor, departe de locurile in care adauga
+# ramurile celorlalte modele (langa HDS_VENDOR_PACHETE_INCHISE si la coada fisierului), ca unirile sa nu dea conflict.
+include recipes-local/images/hds-xtrend-${MACHINE}.inc
 IMAGE_CMD:hdemmc:append = " hds_marcaj_model_zip; "
 # Zgemma H17 COMBO (MH7): IMAGE_CMD:airdigitalemmc:append din airdigital-arm.inc (meta-airdigital) face
 # ${IMAGE_NAME}_recovery_emmc.zip (disk.img, nu-l atingem) si ${IMAGE_NAME}_multi.zip cu ${IMAGEDIR}/{imageversion,
@@ -1723,6 +1739,31 @@ python hds_poarta_marime_radacina () {
     for r in randuri:
         bb.note('poarta de marime: ' + r)
 }
+# INS1112A: cache factory pentru parserul propriu, numai H8. Pereche cu imaginea
+# d2f5779d6 (cache1900cd48e); hashul refuza folosirea accidentala cu sursa veche.
+HDS_REFERINTE_FACTORY_TOOL := "${THISDIR}/../../files/hds-referinte-precalculeaza.py"
+HDS_REFERINTE_FACTORY_SHA256 = "13a3d3a39722632b9dfe112b81e9638ef39b28364b78f6b100956fd4d8df34e4"
+do_rootfs[depends] += "${@'python3-native:do_populate_sysroot' if d.getVar('MACHINE') == 'h8' else ''}"
+do_rootfs[file-checksums] += "${HDS_REFERINTE_FACTORY_TOOL}:True"
+do_rootfs[vardeps] += "HDS_REFERINTE_FACTORY_SHA256 SOURCE_DATE_EPOCH "
+python hds_precalculeaza_referinte_tema() {
+    import subprocess
+    if d.getVar('MACHINE') != 'h8':
+        return
+    epoch = d.getVar('SOURCE_DATE_EPOCH') or ''
+    if not epoch.isascii() or not epoch.isdecimal() or len(epoch) > 10 or int(epoch) > 9223372036:
+        bb.fatal('Cache factory: SOURCE_DATE_EPOCH invalid')
+    program = d.getVar('STAGING_BINDIR_NATIVE') + '/python3-native/python3'
+    args = [program, d.getVar('HDS_REFERINTE_FACTORY_TOOL'), d.getVar('IMAGE_ROOTFS'),
+            '--source-sha256', d.getVar('HDS_REFERINTE_FACTORY_SHA256'),
+            '--source-date-epoch', epoch, '--root-owner']
+    rezultat = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if rezultat.returncode:
+        bb.fatal('Cache factory referinte refuzat: ' + rezultat.stdout)
+    bb.note('Cache factory referinte verificat: ' + rezultat.stdout.strip())
+}
+# Cache-ul intra in calculul de marime, dupa instalarile/curatenia rootfs.
+ROOTFS_POSTPROCESS_COMMAND:append = " hds_precalculeaza_referinte_tema"
 ROOTFS_POSTPROCESS_COMMAND:append = " hds_poarta_marime_radacina"
 
 # Qviart DUAL 4K UHD (V11, 13.11.2026; masina dagsmv200, MACHINEBUILD dual, meta-dags): HiSilicon Hi3798MV200 cu asezarea
@@ -1855,3 +1896,16 @@ IMAGE_CMD:tar:prepend:gbquad4k = "install -m 0644 ${HDS_SPLASH_GIGABLUE} ${DEPLO
 IMAGE_CMD:tar:prepend:gbue4k = "install -m 0644 ${HDS_SPLASH_GIGABLUE} ${DEPLOY_DIR_IMAGE}/splash.bin; "
 IMAGE_CMD:tar:append:gbquad4k = "; hds_marcaj_model_zip; "
 IMAGE_CMD:tar:append:gbue4k = "; hds_marcaj_model_zip; "
+
+# Pachete pentru feed; nu intra in radacina imaginii. Alegerea vorbirii locale le cere.
+EXTRA_IMAGEDEPENDS:append = " ${@'hds-vorbire hds-vorbire-model-en' if d.getVar('TARGET_ARCH') == 'aarch64' or 'neon' in (d.getVar('TUNE_FEATURES') or '').split() else ''}"
+# Vu+ Solo: incarcatorul cere extensia jffs2, dar continutul este UBI.
+# Nu exista initrd separat in arhiva acestei masini.
+IMAGEDIR:vusolo = "vuplus/${UPDATE_DIR}"
+HDS_MARCAJ_ZIP:vusolo = "${IMAGE_NAME}_usb.zip"
+IMAGE_CMD:ubi:prepend:vusolo = "install -m 0644 ${HDS_SPLASH_VUPLUS} ${DEPLOY_DIR_IMAGE}/splash_cfe_auto.bin; "
+# 128 MB NAND: plafon conservator, de masurat la prima constructie.
+# Daca baza il depaseste, constructia se opreste; limita nu se relaxeaza.
+HDS_FLASH_MIC_MAXIM_MIB:vusolo = "80"
+# Compresia favor_lzo si geometria raman cele ale masinii OE-Alliance.
+MKFS_EXTRA:vusolo:hdsflashmic = "-F"

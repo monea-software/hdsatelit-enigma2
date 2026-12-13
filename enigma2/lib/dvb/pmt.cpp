@@ -133,6 +133,14 @@ namespace
 {
 	/* PID-uri de pornit decodorul tinute minte: orice intrare din cache, in afara de PID-ul PMT (cPMTPID). Un serviciu
 	   care tine minte numai PID-ul PMT (privit pana la PAT, fara decodor) nu porneste din memorie un program gol. */
+	bool purtatorDateCuPmt(eDVBService *s, uint32_t usage)
+	{
+		if (!s || !s->usePMT() || !(usage & (1u << 7)))
+			return false;
+		int pid = s->getCacheEntry(eDVBService::cDATAPID);
+		return pid > 0 && pid < 0x1fff;
+	}
+
 	bool arePidTinute(eDVBService *s)
 	{
 		if (!s || s->cacheEmpty())
@@ -217,7 +225,9 @@ void eDVBServicePMTHandler::channelStateChanged(iDVBChannel *channel)
 			if ( m_service && !m_service->cacheEmpty() )
 			{
 				/* numai PID-ul PMT tinut minte (cPMTPID) nu e un program de pornit: decodorul asteapta PMT-ul */
-				if (arePidTinute(m_service))
+				/* PID-ul privat si PCR-ul din cache nu dovedesc PMT/CA PMT.
+				   Recorderul purtatorului asteapta PMTready, inclusiv dupa un zap cald. */
+				if (arePidTinute(m_service) && !purtatorDateCuPmt(m_service, m_access_usage))
 				{
 					serviceEvent(eventNewProgramInfo);
 					/* decodorul a pornit din PID-urile tinute minte (si demuxul lui e stiut): la un canal criptat cu PMT-ul
@@ -263,11 +273,21 @@ void eDVBServicePMTHandler::PMTready(int error)
 			etapaZap(zapPmtPrimit, hdsjurnal::monotonMs());
 		m_have_cached_program = false;
 		std::shared_ptr<eFilePushStartup> startup = m_pvr_init;
-		serviceEvent(eventNewProgramInfo);
-		/* The decoder has its PID filters now. Replay the probe from its original
-		   offset so the first useful picture/audio is still available. */
-		if (startup)
-			startup->advance(eFilePushStartup::ready);
+		/* Un flux de date transmis de recorder nu aloca un decodor TV din aceasta
+		   notificare. Pregatim CA PMT inainte ca PID-ul privat sa ajunga la releu.
+		   TV/PiP isi afla demuxul decodorului prin eveniment si pastreaza ordinea. */
+		int pid_date = m_service ? m_service->getCacheEntry(eDVBService::cDATAPID) : -1;
+		bool ca_inainte_de_date = !m_pvr_channel && !m_decodare_mai_tarziu &&
+			purtatorDateCuPmt(m_service, m_access_usage);
+		bool ca_pmt_pregatit = false;
+		if (!ca_inainte_de_date)
+		{
+			serviceEvent(eventNewProgramInfo);
+			/* The decoder has its PID filters now. Replay the probe from its original
+			   offset so the first useful picture/audio is still available. */
+			if (startup)
+				startup->advance(eFilePushStartup::ready);
+		}
 		bool ca_inscris = true;
 		if (m_decodare_mai_tarziu && !m_pvr_channel)
 		{
@@ -321,11 +341,20 @@ void eDVBServicePMTHandler::PMTready(int error)
 				if (!m_PMT.getCurrent(ptr))
 				{
 					m_ca_servicePtr->buildCAPMT(ptr);
+					ca_pmt_pregatit = true;
 					tinePmtMinte(ptr);
 				}
 				else
 					eDebug("eDVBServicePMTHandler cannot call buildCAPMT");
 			}
+		}
+		if (ca_inainte_de_date)
+		{
+			eDebug("[HDS purtator] ref=%s PID=%04x CA=%s", m_reference.toString().c_str(), pid_date,
+				ca_pmt_pregatit ? "CA-PMT-pregatit" : m_ca_prin_ci ? "cale-CI" : "nepregatit");
+			serviceEvent(eventNewProgramInfo);
+			if (startup)
+				startup->advance(eFilePushStartup::ready);
 		}
 		/* Ghidul poate porni alte filtre sau notificari; nu tine CA PMT-ul in asteptare. Inregistrarea cu
 		   decodare mai tarziu a notificat deja ghidul pe ramura ei, fara inscriere la modulul de acces. */
@@ -1254,6 +1283,10 @@ int eDVBServicePMTHandler::getProgramInfo(program &program)
 		}
 	} else if ( m_service && !m_service->cacheEmpty() )
 	{
+		/* start() poate cere programul dupa un acord deja sincron, fara alt
+		   eveniment. Nici aceasta cale nu porneste PID-ul privat doar din cache. */
+		if (purtatorDateCuPmt(m_service, m_access_usage))
+			return ret;
 		int cached_pcrpid = m_service->getCacheEntry(eDVBService::cPCRPID),
 			vpidtype = m_service->getCacheEntry(eDVBService::cVTYPE),
 			cnt=0;
@@ -1659,7 +1692,19 @@ void eDVBServicePMTHandler::free()
 
 void eDVBServicePMTHandler::updateAIT()
 {
-	if (!m_ait_wanted || !m_demux)
+	if (!m_ait_wanted)
+	{
+		/* HBC1112A: HbbTV oprit (sau modul sigur): un filtru AIT deja pornit se opreste, nu ramane in lucru */
+		if (m_ait_pid > 0 || m_ait_version >= 0)
+		{
+			m_AIT.stop();
+			m_ait_retry->stop();
+			m_ait_apps.clear();
+			m_ait_pid = m_ait_version = -1;
+		}
+		return;
+	}
+	if (!m_demux)
 		return;
 	program p;
 	int pid = 0;

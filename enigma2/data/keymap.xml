@@ -124,7 +124,7 @@
 	     Components/HdsCapturi.py (pe orice ecran, in afara de standby) le ia inaintea oricarei harti; legatura de aici
 	     ramane pentru bara cand legarea globala lipseste. -->
 	<map context="HdsZgemmaActions">
-		<key id="KEY_SLEEP" mapto="oprireProgramata" flags="b" />
+		<key id="KEY_SLEEP" mapto="oprireProgramata" flags="m" />
 	</map>
 	<map context="HdsInfobarActions">
 		<key id="KEY_INFO" mapto="ghidProgram" flags="l" />
@@ -361,7 +361,7 @@
 	</map>
 	
 	<map context="SatlistShortcutAction">
-		<key id="KEY_BLUE" mapto="nothingconnected" flags="b" />
+		<key id="KEY_BLUE" mapto="nothingconnected" flags="m" />
 	</map>
 	
 	<map context="InfobarChannelSelection">
@@ -512,6 +512,7 @@
 
 	<map context="InfobarActions">
 		<key id="KEY_VIDEO" mapto="showMovies" flags="m" />
+		<key id="KEY_PVR" mapto="showMovies" flags="m" />
 		<key id="KEY_RADIO" mapto="showRadio" flags="m" />
 		<key id="KEY_TV" mapto="showTv" flags="m" />
 	</map>
@@ -533,8 +534,9 @@
 		</device>
 	</map>
 
-	<!-- SUBTITLE: scurt comuta ultima pista, lung deschide lista.
-	     Eliberarea dupa lung nu mai comuta pista. TEXT ramane teletext in vizionare. -->
+	<!-- SUBTITLE: scurt deschide lista, lung comuta ultima pista din fabrica.
+	     Alegerile salvate raman valabile; eliberarea dupa lung nu executa actiunea scurta.
+	     TEXT ramane teletext in vizionare. -->
 	<map context="InfobarSubtitleSelectionActions">
 		<key id="KEY_SUBTITLE" mapto="subtitlesPressed" flags="m" />
 		<key id="KEY_SUBTITLE" mapto="subtitlesLong" flags="l" />
@@ -616,8 +618,8 @@
 
 	<map context="InfobarSeekActions">
 		<device name="dreambox remote control (native)">
-			<key id="KEY_YELLOW" mapto="pauseService" flags="b" />
-			<key id="KEY_GREEN" mapto="unPauseService" flags="b" />
+			<key id="KEY_YELLOW" mapto="pauseService" flags="m" />
+			<key id="KEY_GREEN" mapto="unPauseService" flags="m" />
 			<key id="KEY_RED" mapto="seekBack" flags="b" />
 			<key id="KEY_BLUE" mapto="seekFwd" flags="b" />
 			<key id="KEY_RED" mapto="seekBackManual" flags="l" />
@@ -703,7 +705,7 @@
 
 	<map context="InfobarTimeshiftActions">
 		<device name="dreambox remote control (native)">
-			<key id="KEY_YELLOW" mapto="timeshiftStart" flags="b" />
+			<key id="KEY_YELLOW" mapto="timeshiftStart" flags="m" />
 			<key id="KEY_TV" mapto="timeshiftStop" flags="m" />
 		</device>
 		<device name="dreambox advanced remote control (native)">
@@ -729,8 +731,8 @@
 
 	<map context="InfobarTimeshiftActivateActions">
 		<device name="dreambox remote control (native)">
-			<key id="KEY_RED" mapto="timeshiftActivateEnd" flags="b" />
-			<key id="KEY_YELLOW" mapto="timeshiftActivateEndAndPause" flags="b" />
+			<key id="KEY_RED" mapto="timeshiftActivateEnd" flags="m" />
+			<key id="KEY_YELLOW" mapto="timeshiftActivateEndAndPause" flags="m" />
 		</device>
 		<device name="dreambox advanced remote control (native)">
 			<key id="KEY_PREVIOUSSONG" mapto="timeshiftActivateEnd" flags="m" />
@@ -762,6 +764,7 @@
 		<key id="KEY_UP" mapto="up" flags="m" />
 		<key id="KEY_DOWN" mapto="down" flags="m" />
 		<key id="KEY_VIDEO" mapto="movieList" flags="m" />
+		<key id="KEY_PVR" mapto="movieList" flags="m" />
 	</map>
 
 	<map context="MoviePlayerActions">
@@ -1251,8 +1254,8 @@
 		<key id="KEY_F3" mapto="f3" flags="m" />
 	</map>
 	<map context="HelpAction">
-		<key id="KEY_HELP" mapto="displayHelp" flags="b" />
-		<key id="KEY_F1" mapto="displayHelp" flags="b" />
+		<key id="KEY_HELP" mapto="displayHelp" flags="m" />
+		<key id="KEY_F1" mapto="displayHelp" flags="m" />
 	</map>
 	<map context="HelpMenuListboxActions">
 		<key id="KEY_UP" mapto="ignore" flags="b" />
@@ -1446,14 +1449,14 @@
 		<key id="KEY_RECORD" mapto="rec_long" flags="l" />
 		<key id="KEY_RADIO" mapto="radio" flags="b" />
 		<key id="KEY_RADIO" mapto="radio_long" flags="l" />
-		<key id="KEY_TV" mapto="showTv" flags="b" />
+		<key id="KEY_TV" mapto="showTv" flags="m" />
 		<key id="KEY_TEXT" mapto="text" flags="b" />
 		<key id="KEY_TEXT" mapto="text_long" flags="l" />
 		<key id="KEY_HELP" mapto="displayHelp" flags="b" />
 		<key id="KEY_HELP" mapto="displayHelp_long" flags="l" />
 		<key id="KEY_SUBTITLE" mapto="subtitle" flags="b" />
 		<key id="KEY_SUBTITLE" mapto="subtitle_long" flags="l" />
-		<key id="KEY_MENU" mapto="mainMenu" flags="b" />
+		<key id="KEY_MENU" mapto="mainMenu" flags="m" />
 		<key id="KEY_INFO" mapto="info" flags="b" />
 		<key id="KEY_INFO" mapto="info_long" flags="l" />
 		<key id="KEY_OK" mapto="ok_long" flags="l" />
@@ -1463,7 +1466,7 @@
 		<key id="KEY_BACK" mapto="back_long" flags="l" />
 		<key id="KEY_LAST" mapto="back" flags="b" />
 		<key id="KEY_LAST" mapto="back_long" flags="l" />
-		<key id="KEY_END" mapto="end" flags="b" />
+		<key id="KEY_END" mapto="end" flags="m" />
 		<key id="KEY_EPG" mapto="epg" flags="b" />
 		<key id="KEY_EPG" mapto="epg_long" flags="l" />
 		<key id="KEY_LEFT" mapto="cross_left" flags="b" />
@@ -1476,22 +1479,22 @@
 		<key id="KEY_PAGEUP" mapto="pageup_long" flags="l" />
 		<key id="KEY_PAGEDOWN" mapto="pagedown" flags="b" />
 		<key id="KEY_PAGEDOWN" mapto="pagedown_long" flags="l" />
-		<key id="KEY_CHANNELUP" mapto="channelup" flags="b" />
-		<key id="KEY_CHANNELDOWN" mapto="channeldown" flags="b" />
+		<key id="KEY_CHANNELUP" mapto="channelup" flags="m" />
+		<key id="KEY_CHANNELDOWN" mapto="channeldown" flags="m" />
 		<key id="KEY_NEXT" mapto="next" flags="mr" />
 		<key id="KEY_PREVIOUS" mapto="previous" flags="mr" />
 		<key id="KEY_AUDIO" mapto="audio" flags="b" />
 		<key id="KEY_AUDIO" mapto="audio_long" flags="l" />
 		<key id="KEY_PLAY" mapto="play" flags="m" />
-		<key id="KEY_STOP" mapto="stop" flags="b" />
+		<key id="KEY_STOP" mapto="stop" flags="m" />
 		<key id="KEY_PAUSE" mapto="pause" flags="m" />
-		<key id="KEY_REWIND" mapto="rewind" flags="b" />
-		<key id="KEY_FASTFORWARD" mapto="fastforward" flags="b" />
+		<key id="KEY_REWIND" mapto="rewind" flags="m" />
+		<key id="KEY_FASTFORWARD" mapto="fastforward" flags="m" />
 		<key id="KEY_PREVIOUSSONG" mapto="prevsong" flags="b" />
 		<key id="KEY_NEXTSONG" mapto="nextsong" flags="b" />
 		<key id="KEY_PREVIOUSSONG" mapto="prevsong_long" flags="l" />
 		<key id="KEY_NEXTSONG" mapto="nextsong_long" flags="l" />
-		<key id="KEY_SCREEN" mapto="activatePiP" flags="b" />
+		<key id="KEY_SCREEN" mapto="activatePiP" flags="m" />
 		<key id="KEY_PROGRAM" mapto="prog" flags="b" />
 		<key id="KEY_PROGRAM" mapto="prog_long" flags="l" />
 		<key id="KEY_PLAYPAUSE" mapto="playpause" flags="m" />
@@ -1523,7 +1526,7 @@
 		<key id="KEY_TIME" mapto="time_long" flags="l" />
 		<key id="KEY_SEARCH" mapto="search" flags="b" />
 		<key id="KEY_SEARCH" mapto="search_long" flags="l" />
-		<key id="KEY_RESTART" mapto="slow" flags="b" />
+		<key id="KEY_RESTART" mapto="slow" flags="m" />
 		<key id="KEY_BOOKMARKS" mapto="mark" flags="b" />
 		<key id="KEY_BOOKMARKS" mapto="mark_long" flags="l" />
 		<key id="KEY_POWER" mapto="power" flags="b" />
@@ -1625,35 +1628,35 @@
 		<key id="KEY_CONTEXT_MENU" mapto="HDMIinLong" flags="l" />
 	</map>
 	<map context="InfobarPiPActions">
-		<key id="KEY_SCREEN" mapto="activatePiP" flags="b" />
-		<key id="KEY_F6" mapto="activatePiP" flags="b" />
+		<key id="KEY_SCREEN" mapto="activatePiP" flags="m" />
+		<key id="KEY_F6" mapto="activatePiP" flags="m" />
 	</map>
 	<map context="InfobarRedButtonActions">
 		<key id="KEY_RED" mapto="activateRedButton" flags="b" />
 	</map>
 	<map context="InfobarArrowSeekActions">
-		<key id="KEY_LEFT" mapto="left" flags="b" />
-		<key id="KEY_RIGHT" mapto="right" flags="b" />
-		<key id="KEY_UP" mapto="up" flags="b" />
-		<key id="KEY_DOWN" mapto="down" flags="b" />
+		<key id="KEY_LEFT" mapto="left" flags="m" />
+		<key id="KEY_RIGHT" mapto="right" flags="m" />
+		<key id="KEY_UP" mapto="up" flags="m" />
+		<key id="KEY_DOWN" mapto="down" flags="m" />
 	</map>
 	<map context="InfobarSeekActionsPTS">
-		<key id="KEY_YELLOW" mapto="pauseServiceYellow" flags="b" />
+		<key id="KEY_YELLOW" mapto="pauseServiceYellow" flags="m" />
 		<key id="KEY_PLAYPAUSE" mapto="playpauseService" flags="m" />
 		<key id="KEY_PAUSE" mapto="pauseService" flags="m" />
 		<key id="KEY_PLAY" mapto="playpauseService" flags="m" />
-		<key id="KEY_REWIND" mapto="seekBack" flags="b" />
-		<key id="KEY_FASTFORWARD" mapto="seekFwd" flags="b" />
-		<key id="KEY_LEFT" mapto="left" flags="b" />
-		<key id="KEY_RIGHT" mapto="right" flags="b" />
+		<key id="KEY_REWIND" mapto="seekBack" flags="m" />
+		<key id="KEY_FASTFORWARD" mapto="seekFwd" flags="m" />
+		<key id="KEY_LEFT" mapto="left" flags="m" />
+		<key id="KEY_RIGHT" mapto="right" flags="m" />
 		<key id="KEY_1" mapto="seekdef:1" flags="m" />
 		<key id="KEY_3" mapto="seekdef:3" flags="m" />
 		<key id="KEY_4" mapto="seekdef:4" flags="m" />
 		<key id="KEY_6" mapto="seekdef:6" flags="m" />
 		<key id="KEY_7" mapto="seekdef:7" flags="m" />
 		<key id="KEY_9" mapto="seekdef:9" flags="m" />
-		<key id="KEY_PREVIOUSSONG" mapto="seekBack" flags="b" />
-		<key id="KEY_NEXTSONG" mapto="seekFwd" flags="b" />
+		<key id="KEY_PREVIOUSSONG" mapto="seekBack" flags="m" />
+		<key id="KEY_NEXTSONG" mapto="seekFwd" flags="m" />
 		<key id="KEY_OK" mapto="unPauseService" flags="m" />
 	</map>
 	<map context="InfobarTimeshiftSeekPointerActions">
@@ -1840,6 +1843,6 @@
 	</map>
 	<!-- OEA-COMPAT sfarsit -->
 	<map context="HdsRestartModuleActions">
-		<key id="KEY_HELP" mapto="restartModule" flags="b" />
+		<key id="KEY_HELP" mapto="restartModule" flags="m" />
 	</map>
 </keymap>

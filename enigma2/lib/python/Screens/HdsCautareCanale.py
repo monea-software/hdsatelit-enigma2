@@ -60,7 +60,7 @@ TITLU = 'Căutare canale'
 MAX_TITLU = 74
 # pregatirea indexului in fundal (vezi mai jos); False: pe loc, ca inainte (probele de pe PC, fara bucla enigma2)
 IN_FUNDAL = True
-FELIE_S = 0.012            # cat lucreaza o chemare a ceasului pe firul enigma2 (masuratorile si pistele)
+FELIE_S = 0.002            # lasa loc citirii tastelor si desenarii in acelasi cadru
 # 0.7.7 (UIF): cate canale face un pas al feliilor (Index.aplica_treptat; o felie are cel putin un pas). Cu pasul obisnuit
 # (HdsIndexCanale.PAS_TREPTAT, 250) o felie tinea firul enigma2 pana la 170-280 ms pe un SF8008 cu 23.920 de servicii
 # (canalele cu randuri in baza desfac fiecare doua randuri); cu 25, 32-135 ms, la aceeasi suma
@@ -70,7 +70,7 @@ PAS_FELIE = 25
 # de canale) firul enigma2 se invartea 12 ms din 16 si tinea lacatul Python de care avea nevoie lucratorul; pregatirea
 # lua 250-690 s dupa pornire, cu rotita si API-ul web fara raspuns. Acum o singura privire, apoi bucla doarme.
 ASTEPTARE_MS = 50
-INCALZIRE_MS = 45000       # dupa pornirea interfetei: indexul gata inainte de prima cautare
+INCALZIRE_MS = 1000       # dupa pornirea interfetei: indexul gata inainte de prima cautare
 AMANARE_TEXT_MS = 180      # cautarea dupa text, cel mult o data in atat; 0 = pe loc
 MAX_RANDURI_GATA = 600     # randurile rezultatelor tinute gata construite (vezi HdsCautareCanale._randRezultat)
 # cifrele: litere mici si cifra (numele se compara fara spatii si semne, deci nu e nevoie de spatiu); 0 si 1 scriu
@@ -204,17 +204,35 @@ class _Pregatire(object):
 	fisiere si obiecte noi); apoi, pe firul enigma2, masuratorile si pistele (priviri peste baza unica, care se citesc
 	numai de aici) in felii de cel mult FELIE_S (Index.aplica_treptat). La sfarsit indexul intra in memorie si merge la
 	ascultatori. Indexul vechi din memorie nu se atinge cat timp se pregateste cel nou. Firul face pauze (HdsIndexCanale.Ritm)
-	numai cat nu-l asteapta nimeni: nici un ascultator, nici o cerere din pagina /search (grabita)."""
+	inclusiv cand il asteapta un ascultator sau pagina /search."""
 
 	def __init__(self, fir=None, ceas=None):
 		self.ascultatori = []
 		# 0.7.7 (EPG3): o cerere din pagina /search (index_pentru_web) care a gasit pregatirea in lucru; ca un ecran care
-		# asteapta, opreste pauzele firului (HdsIndexCanale.Ritm)
+		# asteapta; pauzele firului raman active (HdsIndexCanale.Ritm)
 		self.grabita = False
 		self.gata = False
 		self._rez = {}
 		self._lucru = None
 		self._pozitii = _pozitii_feed()
+		self._separat = fir is None and __import__('os').name == 'posix'
+		self._limba = P.limba_receptor()
+		try:
+			from Components.Language import language
+			self._locale = language.getLanguage()
+		except ImportError:
+			self._locale = None
+		self._fotografie = None
+		self._marcaje = None
+		if self._separat:
+			B = X._modul_baza()
+			baza = B.baza_existenta() if B is not None else None
+			if baza is not None and baza._incarcat:
+				t_captura = _timp()
+				self._fotografie = baza._c.copy()
+				self._rez['captura_ms'] = (_timp() - t_captura) * 1000
+				m, b = masurari_curente(), P.baza()
+				self._marcaje = (m, m.versiune, b.versiune, P.limba_receptor())
 		self._ceas = (ceas or eTimer)()
 		self._ceas.callback.append(self._tic)
 		t0 = _timp()
@@ -239,8 +257,13 @@ class _Pregatire(object):
 
 	def _construiesteComplet(self):
 		# pe fir: nimic din enigma2, nimic comun. 0.7.7 (EPG3): cu pauze (HdsIndexCanale.Ritm), ca firul enigma2 sa nu
-		# astepte lacatul Python cat se face indexul dupa pornire (INCALZIRE_MS); fara pauze cat cineva il asteapta
+		# astepte lacatul Python cat se face indexul dupa pornire (INCALZIRE_MS)
 		try:
+			if self._separat:
+				self._rez['index'] = X.index_din_proces(X.DIRECTOR, self._pozitii,
+					self._limba, self._fotografie, self._locale)
+				self._rez.update(disc=True, gata=True)
+				return
 			ritm = X.Ritm(cu_pauze=self._cu_pauze, dormi=_dormi)
 			self._rez["index"] = X.construieste(X.DIRECTOR, self._pozitii, complet=False, ritm=ritm)
 			self._rez["pauze"] = ritm.pauze
@@ -249,13 +272,17 @@ class _Pregatire(object):
 		self._rez["gata"] = True
 
 	def _cu_pauze(self):
-		"""Citit de pe firul indexului: pauze numai cat nimeni nu asteapta indexul (niciun ecran, nicio cerere web)."""
-		return not (self.ascultatori or self.grabita)
+		"""Firul cedeaza si cand lista sau pagina web asteapta rezultatul."""
+		return True
 
 	def _tic(self):
+		from Tools.HdsRaspunsTaste import cedeaza_interfata, limita_s
+		if cedeaza_interfata(self._ceas, fundal=True):
+			return
 		try:
 			if self._lucru is None:
 				if not self._rez.get("gata"):
+					self._ceas.start(ASTEPTARE_MS, True)
 					return
 				if "eroare" in self._rez:
 					raise self._rez["eroare"]
@@ -271,6 +298,14 @@ class _Pregatire(object):
 					self._fir(self._construiesteComplet)
 					return
 				self.sem, self.index = self._rez["index"]
+				if self._rez.get('disc'):
+					self.index.nume_limba = P.nume_limba
+					if self._marcaje is not None:
+						m, v, p, limba = self._marcaje
+						self.index.masurari_marcaj = (m, v)
+						self.index.piste_aplicate = (p, None, limba)
+					self._sfarsit(self.index)
+					return
 				b = P.baza()
 				self._lucru = self.index.aplica_treptat(masurari_curente(), b.trasaturi(), b.versiune,
 					P.limba_receptor(), P.nume_limba, pas=min(PAS_FELIE, X.PAS_TREPTAT))
@@ -282,7 +317,7 @@ class _Pregatire(object):
 				self._ceas.stop()
 			# cel putin o bucata pe bataie, apoi cat mai incape in FELIE_S; cat lucratorul inca lucreaza (ASTEPTARE_INDEX),
 			# bucla doarme ASTEPTARE_MS in loc sa se invarta (PRF0112C)
-			capat = _timp() + FELIE_S
+			capat = _timp() + limita_s(FELIE_S, .006)
 			while True:
 				if next(self._lucru) is X.ASTEPTARE_INDEX:
 					self._ceas.start(ASTEPTARE_MS, True)
@@ -301,11 +336,16 @@ class _Pregatire(object):
 		self.gata = True
 		if _pregatire[0] is self:
 			_pregatire[0] = None
+		if index is not None and not X.pune_in_memorie(self.sem, index):
+			index = self.index = None
 		if index is not None:
-			X.pune_in_memorie(self.sem, index)
+			if self._rez.get('disc'):
+				_jurnal('disc: captura GUI %.2f ms; bloc incarcat maxim %.2f ms' % (
+					self._rez.get('captura_ms', 0), getattr(index, '_disc_bloc_max_ms', 0)))
 			if not self._rez.get("reutilizat"):
 				_jurnal('index: %d canale pregatite in %.0f ms (piste stiute la %d; pauzele firului %.0f ms)' % (
-					len(index.canale), (_timp() - self._inceput) * 1000, index.canale_cu_piste(),
+					len(index.canale), (_timp() - self._inceput) * 1000,
+					index._disc_piste if hasattr(index, "_disc_piste") else index.canale_cu_piste(),
 					self._rez.get("pauze", 0.0) * 1000))
 		ascultatori, self.ascultatori = self.ascultatori, []
 		for f in ascultatori:
@@ -886,6 +926,8 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		self.modTastatura = None
 		self.peButon = False       # pe randul „Nume”, focusul pe butonul „Actualizează pistele canalelor”
 		self.ceasText = None       # cautarea dupa text amanata (AMANARE_TEXT_MS)
+		self._ceasFiltrare = None
+		self._lucruFiltrare = None
 		self.inchis = False
 		self.reface = False        # dupa „Actualizeaza pistele”: indexul se pune din nou chiar daca e acelasi obiect
 		self.intrariFiltre = []    # randurile de pe ecran (vezi _puneFiltre)
@@ -1004,9 +1046,13 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		"""Cursorul listei pe primul canal gasit dintre chei, in ordinea lor. -> True daca l-a gasit."""
 		if not self.rezultate:
 			return False
-		pozitii = {}
-		for i, c in enumerate(self.rezultate):
-			pozitii.setdefault(_cheie(c), i)
+		memo = getattr(self, '_pozitiiRezultate', None)
+		if memo is not None and memo[0] is self.rezultate:
+			pozitii = memo[1]
+		else:
+			pozitii = {}
+			for i, c in enumerate(self.rezultate):
+				pozitii.setdefault(_cheie(c), i)
 		for k in chei:
 			if k in pozitii:
 				self['rezultate'].moveToIndex(pozitii[k])
@@ -1103,13 +1149,16 @@ class HdsCautareCanale(Screen, HelpableScreen):
 			return
 		self.reface = False
 		aleasa = None
-		if self.inLista and self.rezultate:
+		if self.inLista:
 			cur = self['rezultate'].getCurrent()
 			aleasa = cur and _cheie(cur[0])
 		self.index = index
 		self._randuriDinIndex()
 		self.rezultate = None
 		self._filtreaza()
+		if IN_FUNDAL:
+			self._aleasaDupaFiltrare = aleasa
+			return
 		# canalul de acum sau cel din memorie, pana cand e gasit o data; apoi cel de sub cursor
 		if self.tinte and self._laTinta(self.tinte):
 			self.tinte = ()
@@ -1201,6 +1250,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 
 	def _laInchidere(self):
 		self.inchis = True
+		self._anuleazaFiltrare()
 		for m in (self.masuraNume, self.masuraTitlu):
 			if m is not None:
 				m.inchide()
@@ -1234,21 +1284,69 @@ class HdsCautareCanale(Screen, HelpableScreen):
 	def _filtreaza(self):
 		if self.index is None:
 			return
-		rezultate = self.index.filtreaza(self._textCautat(), self.selectie)
+		if IN_FUNDAL:
+			self._anuleazaFiltrare()
+			self._lucruFiltrare = self.index.cauta_treptat(self._textCautat(), self.selectie)
+			if self._ceasFiltrare is None:
+				self._ceasFiltrare = eTimer()
+				self._ceasFiltrare.callback.append(self._ticFiltrare)
+			self._ceasFiltrare.start(1, True)
+			self._titlu()
+			self._deseneazaFiltre()
+			return
+		self._aplicaFiltrare(self.index.filtreaza(self._textCautat(), self.selectie), self._fatete())
+
+	def _anuleazaFiltrare(self):
+		self._lucruFiltrare = None
+		self._aleasaDupaFiltrare = None
+		ceas = getattr(self, '_ceasFiltrare', None)
+		if ceas is not None:
+			ceas.stop()
+
+	def _ticFiltrare(self):
+		if self.inchis or self._lucruFiltrare is None:
+			return
+		capat = _timp() + .002
+		try:
+			while True:
+				next(self._lucruFiltrare)
+				if _timp() >= capat:
+					break
+			self._ceasFiltrare.start(4, True)
+		except StopIteration as gata:
+			self._lucruFiltrare = None
+			rez, fatete, randuri, pozitii = gata.value
+			aleasa = getattr(self, '_aleasaDupaFiltrare', None)
+			if aleasa is not None and self.inLista:
+				cur = self['rezultate'].getCurrent()
+				if cur:
+					aleasa = _cheie(cur[0])
+			self._aplicaFiltrare(rez, fatete, randuri)
+			self._pozitiiRezultate = (self.rezultate, pozitii)
+			if self.tinte and self._laTinta(self.tinte):
+				self.tinte = ()
+			elif aleasa:
+				self._laTinta((aleasa,))
+			self._aleasaDupaFiltrare = None
+		except Exception as e:
+			self._lucruFiltrare = None
+			_jurnal('cautarea in felii: %s' % e)
+
+	def _aplicaFiltrare(self, rezultate, fatete, randuri=None):
 		# aceleasi canale (de ex. o litera SMS inca in asteptare care nu schimba nimic): lista ramane pe ecran
 		# neatinsa, cu cursorul unde era; altfel setList o redeseneaza toata (vezi _puneFiltre)
 		if rezultate != self.rezultate:
 			self.rezultate = rezultate
 			# randurile primei pagini se construiesc acum, nu in timpul desenului (vezi _randRezultat)
 			self._pregatesteRanduri(0, self.randuriRez + 1)
-			self['rezultate'].setList([(c,) for c in rezultate])
+			self['rezultate'].setList(randuri if randuri is not None else [(c,) for c in rezultate])
 			if rezultate:
 				self['rezultate'].moveToIndex(0)
 		self._pune('numar', X.text_numar(len(self.rezultate)), self['numar'].setText)
 		self._arataGol(not self.rezultate)
 		if self.inLista and not self.rezultate:
 			self.inLista = False
-		self.fatete = self._fatete()
+		self.fatete = fatete
 		self._titlu()
 		self._deseneazaFiltre()
 		self._focusLista()
@@ -1282,6 +1380,8 @@ class HdsCautareCanale(Screen, HelpableScreen):
 	def _filtreazaText(self):
 		"""Textul cautat s-a schimbat: randul „Nume” se redeseneaza pe loc, cautarea cel mult o data in
 		AMANARE_TEXT_MS (o litera noua amana din nou cautarea care astepta)."""
+		if IN_FUNDAL:
+			self._anuleazaFiltrare()
 		if self.index is None:
 			self._deseneazaFiltre()
 			return
@@ -1824,6 +1924,20 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		self._confirma(grupuri, motor, facute, inainte)
 
 	def _confirma(self, grupuri, motor, facute=None, inainte=0, neprinse=None, lasate=None):
+		if motor:
+			# ANT0712A (cererea: "Pe receptor nu mișcă nicio antenă fără un «Da». Mișcă ce vrei"): pe antena cu
+			# motor trecerea porneste direct, iar planul (durata, pozitiile spre care pleaca motorul) e un rand de cateva
+			# secunde; alegerea pozitiilor neprinse (_intreaba) ramane, fiindca alege planul
+			info = P.text_confirmare(grupuri, motor, intrebare=False)
+			if self._porneste(grupuri, motor, facute, inainte, neprinse, lasate):
+				return    # n-a pornit: fereastra spune de ce, fara randul planului
+			try:
+				from Tools import Notifications
+				# peste ecranul trecerii, acum (AddPopup ar astepta intoarcerea la program)
+				Notifications.AddPopupAcum(self.session, info, MessageBox.TYPE_INFO, 8)
+			except Exception as e:
+				print("[HdsCautareCanale] randul planului: %r" % (e,))
+			return
 		self.session.openWithCallback(lambda da=None: da and self._porneste(grupuri, motor, facute, inainte, neprinse,
 			lasate), MessageBox, P.text_confirmare(grupuri, motor), MessageBox.TYPE_YESNO, default=not motor)
 
@@ -1832,6 +1946,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 			lasate)
 		if eroare:
 			self.session.open(MessageBox, eroare, MessageBox.TYPE_INFO, timeout=8)
+		return eroare
 
 	def _dupaActualizare(self, stare=None):
 		"""Pistele noi intra in filtre: indexul nou (pregatit in fundal) inlocuieste pe cel de acum, randurile se refac

@@ -1225,6 +1225,8 @@ class Sesiune(object):
 		self.ultim_seq = 0
 		self.cerere_inceputa = None       # seq si op, salvate inaintea oricarei executii
 		self.raspuns_netrimis = None      # raspunsul ramane pe disc pana il confirma serverul
+		self._raspuns_salvat = None       # acelasi obiect, numai dupa salvare completa sau citire la reluare
+		self._eroare_stare = None         # numai operatie/stadiu/errno/seq, nici continutul exceptiei
 		self.nonce = ""                    # numarul intamplator al sesiunii (_inregistreaza), semnat in fiecare cerere
 		self._refuzate = []                # amprentele cererilor refuzate fara semnatura buna (_face_cerere)
 		self.pana_la_ora = None            # ora peretelui la care se opreste singura (None la permanent)
@@ -1421,8 +1423,9 @@ class Sesiune(object):
 		try:
 			# sub lacat: semnul iesirii (laIesire) nu scrie fisierul inapoi dupa stergere (_scrie_stare cu numai_daca_exista)
 			with self._lacat:
-				if os.path.exists(STARE_FISIER):
-					os.remove(STARE_FISIER)
+				for cale in (STARE_FISIER, STARE_FISIER + ".nou"):
+					if os.path.exists(cale):
+						os.remove(cale)
 		except Exception:
 			pass
 
@@ -1433,15 +1436,31 @@ class Sesiune(object):
 		# nu numai firul sesiunii. numai_daca_exista (laIesire): o sesiune activa care tocmai s-a oprit (_curata a sters
 		# fisierul) nu se reinvie la pornirea urmatoare.
 		with self._lacat:
+			if self._stop.is_set() or not self.activa() or not self._firulMeu():
+				return False
+			operatie, inlocuit = "verificare", False
+			self._eroare_stare = None
 			try:
 				if numai_daca_exista and (not self.activa() or not os.path.exists(STARE_FISIER)):
 					return False
+				operatie = "mkdir"
 				os.makedirs(os.path.dirname(STARE_FISIER), mode=0o700, exist_ok=True)
 				nou = STARE_FISIER + ".nou"
+				operatie = "open-temporar"
 				fd = os.open(nou, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-				with os.fdopen(fd, "w", encoding="utf-8") as f:
+				operatie = "fdopen"
+				try:
+					f = os.fdopen(fd, "w", encoding="utf-8")
+				except Exception:
+					try:
+						os.close(fd)
+					except Exception:
+						pass
+					raise
+				try:
 					# semn_iesire (0.7.8, ASL): scriitorul pune semnul iesirii (laIesire), deci lipsa lui "iesire" la
 					# reluare inseamna cadere; un fisier fara cheie (scris de o versiune mai veche) da cauza necunoscuta
+					operatie = "write"
 					json.dump({"v": PROTOCOL, "id": self.id, "secret": self.secret, "server": self.server,
 						"nivel": self.nivel, "durata_min": self.durata_min, "pana_la_ora": self.pana_la_ora,
 						"ultim_seq": self.ultim_seq, "nonce": self.nonce, "limba": self.limba, "dosar": self.dosar,
@@ -1450,18 +1469,54 @@ class Sesiune(object):
 						"asteapta": self.stare == ASTEAPTA, "copie": self.copie_pentru,
 						"semn_iesire": 1, "iesire": self.iesire, "reluari": self.reluari[-RELUARI_MAX:],
 						"durata_netrimisa": bool(self.durata_netrimisa)}, f)
+					operatie = "flush"
 					f.flush()
+					operatie = "fsync-fisier"
 					os.fsync(f.fileno())
+				except BaseException:
+					# Inchiderea poate esua si ea; diagnosticul pastreaza eroarea initiala.
+					try:
+						f.close()
+					except Exception:
+						pass
+					raise
+				else:
+					operatie = "close-fisier"
+					f.close()
+				# Opreste nu asteapta I/O sub lacat. Verificam din nou dupa scriere si inaintea executiei.
+				if self._stop.is_set() or not self.activa() or not self._firulMeu():
+					return False
+				operatie = "replace"
 				os.replace(nou, STARE_FISIER)
+				inlocuit = True
+				self._raspuns_salvat = None
 				# Pe receptor trebuie sa ramana si schimbarea numelui dupa o repornire completa.
 				if os.name != "nt":
+					operatie = "open-director"
 					dosar_fd = os.open(os.path.dirname(STARE_FISIER), os.O_RDONLY | os.O_DIRECTORY)
 					try:
+						operatie = "fsync-director"
 						os.fsync(dosar_fd)
 					finally:
-						os.close(dosar_fd)
+						# Nu ascundem eroarea fsync cu o eventuala eroare secundara la close.
+						if sys.exc_info()[0] is None:
+							operatie = "close-director"
+							os.close(dosar_fd)
+						else:
+							try:
+								os.close(dosar_fd)
+							except Exception:
+								pass
+				self._raspuns_salvat = self.raspuns_netrimis
 				return True
-			except Exception:
+			except Exception as e:
+				# str(e), caile, id-ul sesiunii si starea pot contine date secrete. Numai valori finite, sigure.
+				err = getattr(e, "errno", None)
+				err = err if type(err) is int and 0 <= err <= 65535 else 0
+				seq = self.ultim_seq if type(self.ultim_seq) is int and 0 <= self.ultim_seq < 2 ** 63 else 0
+				stadiu = "dupa-inlocuire" if inlocuit else "inainte-inlocuire"
+				self._eroare_stare = {"operatie": operatie, "stadiu": stadiu, "errno": err, "seq": seq}
+				_jurnal("persistenta: operatie=%s stadiu=%s errno=%d seq=%d" % (operatie, stadiu, err, seq))
 				return False
 
 	# -------- firul
@@ -1873,8 +1928,14 @@ class Sesiune(object):
 			self.ultim_seq = seq
 			salvata = self._scrie_stare()
 		if salvata is False:
+			eroare = self._eroare_stare
+			text = _t("Cererea %d nu a fost executată: starea nu s-a putut salva. Trimite o cerere nouă pentru reîncercare.") % seq
+			if eroare is not None:
+				text += " (operatie=%s stadiu=%s errno=%d)" % (eroare["operatie"], eroare["stadiu"], eroare["errno"])
 			self._trimite_raspuns(seq, op, Broker.Rezultat(1,
-				text=_t("The request could not be saved before execution. Send a new request to try again.")))
+				text=text))
+			return
+		if self._stop.is_set() or not self.activa() or not self._firulMeu():
 			return
 		_anunta()
 		# stop: op "intrebare" asteapta raspunsul omului si iese indata ce asistenta se opreste (asteaptaRaspuns)
@@ -1949,6 +2010,27 @@ class Sesiune(object):
 			raise stare["eroare"]
 		return stare.get("rez")
 
+	def _contactInAsteptare(self):
+		"""Contact fara preluarea altei cereri. Numai firul sesiunii care asteapta dialogul.
+		Ruta existenta de stare atinge contactul serverului; nu confirma desenul GUI."""
+		def vie():
+			return _sesiune is self and not self._stop.is_set() and self.activa() \
+				and not self.expirata() and self._firulMeu()
+		if not vie():
+			return
+		try:
+			cod, raspuns = _ceruta(self.server + "stare?id=" + self.id, "GET", None, {"X-Secret": self.secret})
+		except Exception:
+			# Un contact auxiliar esuat nu inlocuieste raspunsul dialogului.
+			cod, raspuns = 0, {}
+		if not vie():
+			return
+		self.paza.poll(cod)
+		self._urmeazaServerul(cod)
+		stare = self._stareServer(cod, raspuns)
+		if stare in ("inchis", "expirat", "respins"):
+			self.opreste(stare)
+
 	def _trimite_raspuns(self, seq, op, rez):
 		if self._stop.is_set():
 			return
@@ -1981,11 +2063,18 @@ class Sesiune(object):
 		corp = self.raspuns_netrimis
 		if corp is None:
 			return True
-		if self._stop.is_set() or not self._scrie_stare():
+		# Un rezultat deja durabil poate pleca si cand o rescriere identica ar esua (de exemplu ENOSPC).
+		# Daca nu a fost salvat, ramane in RAM si nu pleaca pana la salvarea completa, ca pana acum.
+		if self._stop.is_set() or not self._firulMeu() or (self._raspuns_salvat is not corp and not self._scrie_stare()):
 			return False
 		if not self._ceruta_raspuns(corp):
 			return False
 		with self._lacat:
+			if self._stop.is_set() or not self._firulMeu():
+				return False
+			# Un ACK intarziat al aceluiasi rezultat nu sterge rezultatul cererii urmatoare.
+			if self.raspuns_netrimis is not corp:
+				return self.raspuns_netrimis is None
 			self.raspuns_netrimis = None
 			if not self._scrie_stare():
 				self.raspuns_netrimis = corp
@@ -2062,6 +2151,9 @@ def textActivitate(ses=None):
 	ses = ses if ses is not None else _sesiune
 	if ses is None or not ses.activa():
 		return ""
+	q = intrebareDeschisa()
+	if q is not None and _sesiune is ses:
+		return q["motiv_asteptare"] if q["asteapta_afisarea"] else _t(N_("Întrebarea așteaptă răspunsul tău."))
 	if terminatAcum(ses):
 		if ses.permanenta():
 			return _t(TEXT_TERMINAT_PERMANENT)
@@ -2107,6 +2199,7 @@ INTREBARE_MIN_S = 30
 INTREBARE_MAX_S = 300
 # Buget tehnic separat de timpul omului; include coada, deschiderea si predarea navigatorului.
 INTREBARE_AFISARE_S = 300
+INTREBARE_CONTACT_S = 20
 INTREBARE_VARIANTE_MAX = 4
 INTREBARE_VARIANTA_SEMNE = 40
 # fara variante: Nu (ales, primul) si Da, ca ferestrele Da/Nu ale imaginii cu "Nu" ales; echipa primeste "Nu" / "Da"
@@ -2152,6 +2245,8 @@ class Intrebare(object):
 		self.dupa_s = 0
 		self.fara = ""
 		self.aratata = False
+		self.motiv_afisare = "interfata" if asteapta_afisarea else ""
+		self.dialog_asteptat = ""
 		# tastatura raspunsului deschisa acum pe televizor (incepeScrisul / gataScrisul) si termenul mutat pentru ea
 		self.scria = False
 		self.ramas_scris = None
@@ -2176,7 +2271,12 @@ class Intrebare(object):
 	def public(self):
 		# eticheta_scris (AST8): randul scris al intrebarii de inceput ("Altceva, scriu eu"); "" = cea obisnuita
 		return {"id": self.id, "text": self.text, "variante": list(self.etichete), "ramas_s": self.ramasS(),
-			"scris": self.scris, "eticheta_scris": getattr(self, "eticheta_scris", "") or ""}
+			"scris": self.scris, "eticheta_scris": getattr(self, "eticheta_scris", "") or "",
+			"asteapta_afisarea": self.asteapta_afisarea,
+			"motiv_asteptare": textAsteptareIntrebare(self) if self.asteapta_afisarea else "",
+			"dialog_asteptat": self.dialog_asteptat if self.asteapta_afisarea else "",
+			"asteptare_s": max(0, int(_acum() - self.pornita)) if self.asteapta_afisarea else 0,
+			"termen_afisare_s": max(0, int(self.pana_afisare - _acum())) if self.asteapta_afisarea else 0}
 
 
 _intrebare = [None]
@@ -2188,6 +2288,7 @@ _cerereIntrebare = threading.local()
 def _asteaptaCerereaIntrebare(gata, cerere):
 	"""Buget privat pe executie. Numai asteaptaRaspuns poate comunica un termen nou,
 	finit; tastatura singura nu tine in viata un broker blocat in alta operatie."""
+	contact_la = _acum()
 	while not gata.is_set():
 		with _lacatIntrebare:
 			ses = cerere["sesiune"]
@@ -2203,6 +2304,11 @@ def _asteaptaCerereaIntrebare(gata, cerere):
 			ramas = cerere["pana"] - _acum()
 		if ramas <= 0:
 			return gata.is_set()
+		# Fara lacatul intrebarii pe durata retelei. Nu cerem operatii noi, nu atingem
+		# termenul omului si nu deducem o cadere din absenta sondajelor de cereri.
+		if not cerere["anulata"] and not gata.is_set() and _acum() >= contact_la:
+			ses._contactInAsteptare()
+			contact_la = _acum() + INTREBARE_CONTACT_S
 		gata.wait(min(0.5, ramas))
 	return True
 
@@ -2285,6 +2391,34 @@ def asteaptaAfisarea(q):
 		if q.afisata_la is None and not q.aratata and not q.scria:
 			q.asteapta_afisarea = True
 		return True
+
+
+def amanaAfisarea(q, motiv, dialog=""):
+	"""Motiv controlat, publicabil fara titlul sau continutul ecranului utilizatorului."""
+	with _lacatIntrebare:
+		if _intrebare[0] is not q or not _intrebareVie(q) or not q.asteapta_afisarea or q.ramasS() <= 0:
+			return False
+		q.motiv_afisare = motiv if motiv in ("concluzii", "interfata", "navigator", "deschidere") else "interfata"
+		q.dialog_asteptat = dialog if dialog in ("HdsAsistentaConcluzii", "MessageBox") else ""
+		return True
+
+
+def textAsteptareIntrebare(q):
+	return _t({
+		"concluzii": N_("Întrebarea așteaptă închiderea concluziilor. Timpul de răspuns nu a început."),
+		"navigator": N_("Întrebarea așteaptă predarea ecranului de către navigator. Timpul de răspuns nu a început."),
+		"deschidere": N_("Întrebarea așteaptă afișarea dialogului. Timpul de răspuns nu a început."),
+	}.get(q.motiv_afisare, N_("Întrebarea așteaptă interfața. Timpul de răspuns nu a început.")))
+
+
+def randStareIntrebare():
+	q = intrebareDeschisa()
+	if q is None:
+		return ""
+	if q["asteapta_afisarea"]:
+		return "intrebarea %d: %s [dialog=%s, asteptare=%d s, termen tehnic ramas=%d s]" % (
+			q["id"], q["motiv_asteptare"], q["dialog_asteptat"] or "-", q["asteptare_s"], q["termen_afisare_s"])
+	return "intrebarea %d: asteapta raspunsul, timp ramas=%d s" % (q["id"], q["ramas_s"])
 
 
 def _armeazaRaspuns(q):
@@ -2505,6 +2639,10 @@ def textRaspunsIntrebare(q):
 		"standby": "intrebarea nu s-a aratat: receptorul e in standby",
 		"nearatata": "intrebarea nu s-a aratat in timpul tehnic de asteptare; timpul de raspuns nu a inceput",
 	}
+	if q.fara == "nearatata" and q.motiv_afisare:
+		motive["nearatata"] += "; " + textAsteptareIntrebare(q)
+		if q.dialog_asteptat:
+			motive["nearatata"] += " [dialog=%s]" % q.dialog_asteptat
 	return 1, "(%s)" % motive.get(q.fara, "fara raspuns: %s%s" % (q.fara or "?", pe_tv))
 
 
@@ -3007,6 +3145,7 @@ def reia(ctx=None):
 	ses.ultim_seq = int(s.get("ultim_seq", 0))
 	ses.cerere_inceputa = s.get("cerere_inceputa")
 	ses.raspuns_netrimis = s.get("raspuns_netrimis")
+	ses._raspuns_salvat = ses.raspuns_netrimis
 	if ses.cerere_inceputa is not None:
 		cerere = ses.cerere_inceputa
 		ses.ultim_seq = max(ses.ultim_seq, cerere["seq"])

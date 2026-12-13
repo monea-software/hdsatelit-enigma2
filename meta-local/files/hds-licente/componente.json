@@ -2525,6 +2525,34 @@
    }
   },
   {
+   "nume": "HDS Emoji Color (Twemoji)",
+   "fisier": "/usr/share/fonts/emoji-color.font",
+   "cai": [
+    "/usr/share/fonts/emoji-color.font"
+   ],
+   "reteta": "hdsatelit-fonturi-emoji",
+   "licenta": "CC-BY-4.0",
+   "texte_in_imagine": [
+    "/usr/share/fonts/emoji-color-LICENTA.txt"
+   ],
+   "spdx": "CC-BY-4.0",
+   "ce": {
+    "ro": "Font colorat pentru aceleași emoji, subset din Twemoji (Twitter, Inc și colaboratorii).",
+    "en": "Colour font for the same emoji, a subset of Twemoji (Twitter, Inc and contributors).",
+    "cs": "Barevné písmo pro stejné emoji, podmnožina Twemoji (Twitter, Inc a přispěvatelé).",
+    "de": "Farbige Schrift für dieselben Emoji, eine Teilmenge von Twemoji (Twitter, Inc und Mitwirkende).",
+    "es": "Fuente en color para los mismos emoji, un subconjunto de Twemoji (Twitter, Inc y colaboradores).",
+    "fr": "Police couleur pour les mêmes emoji, un sous-ensemble de Twemoji (Twitter, Inc et contributeurs).",
+    "hu": "Színes betűtípus az ugyanazon emojikhoz, a Twemoji részkészlete (Twitter, Inc és közreműködők).",
+    "it": "Carattere a colori per gli stessi emoji, un sottoinsieme di Twemoji (Twitter, Inc e collaboratori).",
+    "nl": "Gekleurd lettertype voor dezelfde emoji, een deel van Twemoji (Twitter, Inc en bijdragers).",
+    "pl": "Kolorowa czcionka dla tych samych emoji, podzbiór Twemoji (Twitter, Inc i współpracownicy).",
+    "pt": "Tipo de letra colorido para os mesmos emoji, um subconjunto de Twemoji (Twitter, Inc e colaboradores).",
+    "ru": "Цветной шрифт для тех же эмодзи, подмножество Twemoji (Twitter, Inc и участники).",
+    "tr": "Aynı emojiler için renkli yazı tipi, Twemoji alt kümesi (Twitter, Inc ve katkıda bulunanlar)."
+   }
+  },
+  {
    "nume": "Open Sans (HdsRegular, HdsBold, HdsCond)",
    "fisier": "/usr/share/fonts/HdsRegular.ttf, HdsBold.ttf, HdsCond.ttf",
    "cai": [

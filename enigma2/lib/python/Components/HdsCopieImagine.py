@@ -85,6 +85,8 @@
 
 import bz2
 import hashlib
+import gzip
+import io
 import os
 import re
 import shutil
@@ -95,6 +97,7 @@ import tarfile
 import threading
 import time
 import zipfile
+import zlib
 
 from Components import HdsPazaModel as P
 
@@ -173,6 +176,36 @@ DOSARE_MODEL = {"ax51": "hd51", "gbquad4kpro": "gigablue/quad4kpro", "dm900": "d
 	# producatorului (boot, gpt, rescue, splash), care nu intra in copie, ca la Quad 4K Pro; IMAGEDIR:gbx34k din reteta
 	"gbx34k": "gigablue/x34k"}
 
+# Contractul One este separat de eMMC generic. Recuperarea primeste rootfs-one.tar.bz2.
+FORMA_DREAMONE = {"fel": "dreamone", "subcale": "dreamone", "kernel": "kernel.bin",
+	"rootfs": "rootfs-one.tar.bz2", "sufix": "_mmc.zip",
+	"in_plus": (("dreamone_READ.ME", _("Pentru recuperarea Dreambox One, alege rootfs-one.tar.bz2 din această arhivă în pagina recuperării.\n")),)}
+NU_DREAM = "dreamone-sursa-invalida"
+NU_DREAM_ASTEAPTA = "dreamone-verificare"
+_DREAM_CMD = ("logo=osd0,loaded,0x7f800000 vout=1080p60hz,enable hdmimode=1080p60hz "
+	"fb_width=1280 fb_height=720  console=ttyS0,1000000 root=/dev/mmcblk0p7 rootwait rootfstype=ext4 no_console_suspend")
+_DREAM_CAI = ("etc/hdsatelit-model", "boot/Image.gz-4.9", "boot/dreamone.dtb",
+	"var/lib/opkg/info/kernel-image.postinst", "usr/sbin/flash-kernel", "usr/bin/enigma2", "usr/bin/enigma2.sh",
+	"sbin/init", "sbin/ldconfig", "lib/modules/4.9/extra/core/meson64.ko",
+	"lib/modules/4.9/extra/stb/stb-core.ko", "lib/modules/4.9/extra/fp/fp-dev.ko")
+_dream_lacat = threading.Lock()
+_dream_stare = {"cheie": None, "gata": False, "bun": False, "activ": False}
+
+# Contractul One este separat de eMMC generic. Recuperarea primeste rootfs-one.tar.bz2.
+FORMA_DREAMONE = {"fel": "dreamone", "subcale": "dreamone", "kernel": "kernel.bin",
+	"rootfs": "rootfs-one.tar.bz2", "sufix": "_mmc.zip",
+	"in_plus": (("dreamone_READ.ME", _("Pentru recuperarea Dreambox One, alege rootfs-one.tar.bz2 din această arhivă în pagina recuperării.\n")),)}
+NU_DREAM = "dreamone-sursa-invalida"
+NU_DREAM_ASTEAPTA = "dreamone-verificare"
+_DREAM_CMD = ("logo=osd0,loaded,0x7f800000 vout=1080p60hz,enable hdmimode=1080p60hz "
+	"fb_width=1280 fb_height=720  console=ttyS0,1000000 root=/dev/mmcblk0p7 rootwait rootfstype=ext4 no_console_suspend")
+_DREAM_CAI = ("etc/hdsatelit-model", "boot/Image.gz-4.9", "boot/dreamone.dtb",
+	"var/lib/opkg/info/kernel-image.postinst", "usr/sbin/flash-kernel", "usr/bin/enigma2", "usr/bin/enigma2.sh",
+	"sbin/init", "sbin/ldconfig", "lib/modules/4.9/extra/core/meson64.ko",
+	"lib/modules/4.9/extra/stb/stb-core.ko", "lib/modules/4.9/extra/fp/fp-dev.ko")
+_dream_lacat = threading.Lock()
+_dream_stare = {"cheie": None, "gata": False, "bun": False, "activ": False}
+
 PAS_NUCLEU, PAS_SISTEM, PAS_VERIFICARE = 1, 2, 3
 PASI = 3
 
@@ -183,6 +216,7 @@ NU_NAND = "nand"
 NU_LOC = "loc-fara-partitie"
 NU_DOSAR = "pornire-din-dosar"
 NU_FORMA = "fara-forma"  # Broadcom fara forma arhivei cunoscuta (DOSARE_MODEL)
+NU_FORMA_MESON = "forma-meson64"
 NU_KEXEC = "kexec-fara-nucleu"  # Vu+ 4K kexec: fisierul nucleului locului nu s-a gasit (nucleuLocKexec)
 
 # dosarele locurilor kexec din radacina flash (Recovery): ale altor imagini, nu intra in copia Recovery-ului
@@ -225,9 +259,150 @@ def textReguli(radacina=None):
 	return _citesteText(_cale(radacina, P.FISIER_REGULI), P.MARIME_MAXIMA_TEXT)
 
 
+def _reguliCopie(radacina=None):
+	# Bazele vechi nu cunosc meson64 in garda generica. Instalarea ramane neatinsa.
+	r = P.cheiValori(textReguli(radacina) or "")
+	if r.get("familie") == "meson64":
+		if r.get("format") == "1" and r.get("distro") == "hdsatelit" and all(r.get(k) for k in P.CHEI_REGULI):
+			return r
+		return {}
+	return P.citesteReguli(radacina)
+
+
+def _modelDream(r):
+	return (r.get("familie") == "meson64" and r.get("format") == "1" and r.get("distro") == "hdsatelit"
+		and all(r.get(k) == "dreamone" for k in ("machine", "machinebuild", "model_id", "boxtype")))
+
+
+def _citesteDream(cale, maxim):
+	with open(cale, "rb") as f:
+		a = os.fstat(f.fileno())
+		b = f.read(maxim + 1)
+		z = os.fstat(f.fileno())
+		if len(b) > maxim or len(b) != a.st_size or (a.st_size, a.st_mtime_ns, a.st_ino) != (z.st_size, z.st_mtime_ns, z.st_ino):
+			raise ValueError("sursa schimbata")
+		return b
+
+
+def _componenteDream(nucleu, dtb):
+	# Image.gz ramane identic. Decompresia verifica CRC si antetul ARM64.
+	with gzip.GzipFile(fileobj=io.BytesIO(nucleu)) as f:
+		antet = f.read(64)
+		if len(antet) != 64 or antet[56:60] != b"ARMd":
+			raise ValueError("nucleu ARM64 invalid")
+		n = len(antet)
+		while True:
+			b = f.read(BLOC)
+			if not b:
+				break
+			n += len(b)
+			if n > 256 * BLOC:
+				raise ValueError("nucleu prea mare")
+	if len(dtb) < 40:
+		raise ValueError("DTB trunchiat")
+	magic, total, so, sto, reserve, version, compatible, _cpu, ss, size = struct.unpack_from(">10I", dtb)
+	if (magic != 0xd00dfeed or total != len(dtb) or version != 17 or compatible > 17
+		or reserve < 40 or so + size > total or sto + ss > total):
+		raise ValueError("DTB invalid")
+	# One/Two au acelasi model generic in DTB. Identitatea exacta vine din regulile radacinii.
+	if b"g12b_w400_a\0" not in dtb or b"amlogic, g12b\0" not in dtb:
+		raise ValueError("DTB nepotrivit")
+
+
+def _impacheteazaDream(nucleu, dtb):
+	_componenteDream(nucleu, dtb)
+	h = hashlib.sha1()
+	for parte in (nucleu, b"", dtb):
+		h.update(parte)
+		h.update(struct.pack("<I", len(parte)))
+	antet = (b"ANDROID!" + struct.pack("<10I", len(nucleu), 0x1080000, 0, 0x1000000, len(dtb),
+		0x1000000, 0x100, 2048, 0, 0) + b"one".ljust(16, b"\0") + _DREAM_CMD.encode("ascii").ljust(512, b"\0")
+		+ h.digest().ljust(32, b"\0") + bytes(1024))
+	def pagina(b):
+		return b + bytes((-len(b)) % 2048)
+	return pagina(antet) + pagina(nucleu) + pagina(dtb)
+
+
+def _desfaceDream(date):
+	if len(date) < 2048 or date[:8] != b"ANDROID!":
+		raise ValueError("antet bootimg invalid")
+	ks, ka, rs, ra, ds, da, ta, page, v, unused = struct.unpack_from("<10I", date, 8)
+	if (not 0 < ks <= NUCLEU_MAXIM or not 0 < ds <= 4 * BLOC or rs != 0 or page != 2048
+		or (ka, ra, da, ta, v, unused) != (0x1080000, 0x1000000, 0x1000000, 0x100, 0, 0)
+		or date[48:64] != b"one".ljust(16, b"\0")):
+		raise ValueError("bootimg nepotrivit pentru One")
+	doff = page + ((ks + page - 1) // page) * page
+	nucleu, dtb = date[page:page + ks], date[doff:doff + ds]
+	if _impacheteazaDream(nucleu, dtb) != date:
+		raise ValueError("bootimg trunchiat sau schimbat")
+	return nucleu, dtb
+
+
+def _planDream(radacina):
+	r = _reguliCopie(radacina)
+	if not r or not _modelDream(r):
+		raise ValueError("modelul radacinii nu este One")
+	for rel in _DREAM_CAI:
+		if not os.path.isfile(_cale(radacina, rel)):
+			raise ValueError("componenta lipsa: " + rel)
+	for rel in ("boot/Image.gz-4.9", "boot/dreamone.dtb"):
+		if os.path.commonpath((os.path.realpath(radacina or "/"), os.path.realpath(_cale(radacina, rel)))) != os.path.realpath(radacina or "/"):
+			raise ValueError("nucleu din alta radacina")
+	hook = _citesteDream(_cale(radacina, "var/lib/opkg/info/kernel-image.postinst"), 65536)
+	if b"flash-kernel" not in hook or b"/boot/Image.gz-4.9" not in hook or b"root=/dev/mmcblk0p7" not in hook:
+		raise ValueError("mecanismul recuperarii lipseste")
+	if not any(os.path.isfile(_cale(radacina, rel)) for rel in
+		("usr/lib/enigma2/python/Components/HdsPazaModel.py", "usr/lib/enigma2/python/Components/HdsPazaModel.pyc")):
+		raise ValueError("garda lipseste")
+	k = _citesteDream(_cale(radacina, "boot/Image.gz-4.9"), NUCLEU_MAXIM)
+	d = _citesteDream(_cale(radacina, "boot/dreamone.dtb"), 4 * BLOC)
+	return _impacheteazaDream(k, d)
+
+
+def _semnaturaDream(radacina):
+	rez = [os.path.realpath(radacina or "/")]
+	for rel in _DREAM_CAI + ("usr/lib/enigma2/python/Components/HdsPazaModel.py", "usr/lib/enigma2/python/Components/HdsPazaModel.pyc"):
+		try:
+			s = os.stat(_cale(radacina, rel))
+			rez.append((s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns))
+		except OSError:
+			rez.append(None)
+	return tuple(rez)
+
+
+def _suportDream(radacina):
+	cheie = _semnaturaDream(radacina)
+	with _dream_lacat:
+		if _dream_stare["cheie"] == cheie and _dream_stare["gata"]:
+			return (True, "") if _dream_stare["bun"] else (False, NU_DREAM)
+		if _dream_stare["activ"]:
+			return False, NU_DREAM_ASTEAPTA
+		_dream_stare.update(cheie=cheie, gata=False, bun=False, activ=True)
+	def verifica():
+		bun = False
+		try:
+			_planDream(radacina)
+			bun = _semnaturaDream(radacina) == cheie
+		except (OSError, ValueError, EOFError, zlib.error):
+			pass
+		finally:
+			with _dream_lacat:
+				_dream_stare.update(gata=True, bun=bun, activ=False)
+	try:
+		threading.Thread(target=verifica, name="HdsCopieDreamVerificare", daemon=True).start()
+	except RuntimeError:
+		with _dream_lacat:
+			_dream_stare.update(gata=False, activ=False)
+		return False, NU_DREAM
+	return False, NU_DREAM_ASTEAPTA
+
+
 def forma(reguli):
 	"""Forma copiei pentru regulile date: FORMA_EMMC pe HiSilicon; pe Broadcom FORMA_EMMC cu dosarul arhivei de pe site
 	(DOSARE_MODEL) sau FORMA_VUPLUS cu dosarul modelului (Vu+ 4K); None pe un Broadcom fara forma cunoscuta."""
+	# Arhiva acestui model are bootimg si rootfs-one/two, nu forma eMMC generica.
+	if (reguli or {}).get("familie") == "meson64":
+		return dict(FORMA_DREAMONE) if _modelDream(reguli) else None
 	if P.nand(reguli):
 		from Components import HdsCopieNand
 		return HdsCopieNand.forma(reguli)
@@ -357,7 +532,7 @@ def _pornireDinDosar(radacina, cmdline):
 
 def suport(radacina=None):
 	"""(True, "") cand copia se poate face pe acest receptor; altfel (False, NU_*)."""
-	reguli = P.citesteReguli(radacina)
+	reguli = _reguliCopie(radacina)
 	if not reguli:
 		return False, NU_REGULI
 	if P.nand(reguli):
@@ -368,7 +543,9 @@ def suport(radacina=None):
 			return False, NU_NAND
 		return True, ""
 	if forma(reguli) is None:
-		return False, NU_FORMA
+		return False, NU_FORMA_MESON if reguli.get("familie") == "meson64" else NU_FORMA
+	if forma(reguli)["fel"] == "dreamone":
+		return _suportDream(radacina)
 	cmdline = _citesteText(_cale(radacina, "proc/cmdline"), 4096) or ""
 	if os.path.exists(_cale(radacina, ".multinfo")):
 		return False, NU_LOC
@@ -386,6 +563,13 @@ def suport(radacina=None):
 
 
 def textSuport(motiv):
+	if motiv == NU_DREAM_ASTEAPTA:
+		return _("Verific nucleul și fișierele recuperării Dreambox One. Lista discurilor rămâne disponibilă.")
+	if motiv == NU_DREAM:
+		return _("Nucleul sau fișierele recuperării acestei imagini Dreambox One lipsesc ori nu se potrivesc. Copia completă nu a fost validată.")
+	if motiv == NU_FORMA_MESON:
+		return _("Forma copiei complete pentru acest model nu este încă pregătită: nucleul și arhiva sistemului "
+			"au alt format. Detectarea stickurilor este afișată separat. Copia setărilor rămâne disponibilă.")
 	if motiv == NU_VUPLUS:
 		return _("Pe receptoarele Vu+ copia completă a imaginii nu se poate face încă. Fă copia setărilor (Meniu, Setări, "
 			"Software & Firmware, Copia setărilor): ea păstrează canalele, setările și pluginurile, iar imaginea o iei de pe site.")
@@ -493,6 +677,71 @@ def montari(radacina=None):
 	return rez
 
 
+def _campMontare(text):
+	return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), text)
+
+
+def _montariCopie(radacina=None):
+	"""Identitatea de bloc si optiunile montarii, fara a presupune numele sursei /dev/root."""
+	text = _citesteText(_cale(radacina, "proc/self/mountinfo"), 262144) or ""
+	rez = []
+	for rand in text.splitlines():
+		stanga, separator, dreapta = rand.partition(" - ")
+		a, b = stanga.split(), dreapta.split()
+		if not separator or len(a) < 6 or len(b) < 3 or not re.fullmatch(r"[0-9]+:[0-9]+", a[2]):
+			continue
+		rez.append({"dispozitiv": _campMontare(b[1]), "punct": _campMontare(a[4]), "tip": b[0],
+			"numar": a[2], "radacina": _campMontare(a[3]), "optiuni": set(a[5].split(",") + b[2].split(","))})
+	if rez:
+		return rez
+	optiuni = {}
+	for rand in (_citesteText(_cale(radacina, "proc/mounts"), 262144) or "").splitlines():
+		a = rand.split()
+		if len(a) >= 4:
+			optiuni[_campMontare(a[1])] = set(a[3].split(","))
+	return [{"dispozitiv": _campMontare(d), "punct": p, "tip": t, "numar": "", "radacina": "/",
+		"optiuni": optiuni.get(p, set())} for d, p, t in montari(radacina)]
+
+
+def _dispozitivMontarii(montare, radacina=None):
+	"""Numele real din sysfs are prioritate fata de aliasul de dispozitiv din mountinfo."""
+	numar = montare["numar"]
+	if numar and os.path.isdir(_cale(radacina, "sys/dev/block")):
+		text = _citesteText(_cale(radacina, "sys/dev/block/%s/uevent" % numar), 8192) or ""
+		for rand in text.splitlines():
+			if rand.startswith("DEVNAME=") and re.fullmatch(r"[A-Za-z0-9_.-]+", rand[8:]):
+				return "/dev/" + rand[8:]
+		return ""
+	d = montare["dispozitiv"]
+	if d.startswith("/dev/"):
+		# Rezolvarea are loc in radacina data de proba, niciodata in /dev al PC-ului.
+		cale = os.path.realpath(_cale(radacina, d))
+		if _USB_RX.fullmatch(d):
+			return d
+		nume = os.path.basename(cale)
+		if re.fullmatch(r"(?:sd[a-z]+[0-9]*|mmcblk[0-9]+(?:p[0-9]+)?)", nume):
+			return "/dev/" + nume
+	return d if d.startswith("/dev/mmcblk") else ""
+
+
+def _partitiiNemontate(radacina=None, montari_copie=None):
+	montari_copie = _montariCopie(radacina) if montari_copie is None else montari_copie
+	montate = {_dispozitivMontarii(m, radacina) for m in montari_copie}
+	numere = {m["numar"] for m in montari_copie if m["numar"]}
+	rez = []
+	for rand in (_citesteText(_cale(radacina, "proc/partitions")) or "").splitlines():
+		a = rand.split()
+		if len(a) != 4 or not re.fullmatch(r"sd[a-z]+[0-9]+", a[3]):
+			continue
+		if "/dev/" + a[3] in montate or ":".join(a[:2]) in numere:
+			continue
+		try:
+			rez.append((a[3], int(a[2]) * 1024))
+		except ValueError:
+			pass
+	return rez
+
+
 def _octetiLiberi(punct):
 	try:
 		return shutil.disk_usage(punct).free  # statvfs: f_bavail * f_frsize
@@ -526,7 +775,7 @@ def cautaPartitii(radacina=None, manager=None, acum=None):
 			return
 	from Components import HdsMontareDiscuri as M
 	_ultimaMontare = acum
-	montate = {os.path.basename(d) for d, p, t in montari(radacina)}
+	montate = {os.path.basename(_dispozitivMontarii(m, radacina)) for m in _montariCopie(radacina)}
 	text = _citesteText(_cale(radacina, "proc/partitions")) or ""
 	for rand in text.splitlines():
 		date = rand.split()
@@ -584,7 +833,7 @@ def _radacinaInDosar(punct, radacina=None):
 	return (loc.st_dev, loc.st_ino) == (rad.st_dev, rad.st_ino) and (sus.st_dev, sus.st_ino) != (rad.st_dev, rad.st_ino)
 
 
-def medii(radacina=None, root_dev=None):
+def medii(radacina=None, root_dev=None, diagnostic=None):
 	"""Stickurile si discurile USB pe care se poate scrie: [{"id": punctul, "nume": text, "liber": octeti}]. Numai
 	/dev/sd* (ca paznicul instalarii, Tools/MediuImagine), niciodata memoria interna sau dispozitivul radacinii (afara de
 	partitia intreaga a stickului de pe care porneste locul kexec Vu+, _radacinaInDosar, AS366); un dispozitiv montat de
@@ -601,19 +850,43 @@ def medii(radacina=None, root_dev=None):
 			root_dev = None
 	vazute = set()
 	rez = []
-	for dispozitiv, punct, _tip in montari(radacina):
-		if dispozitiv.startswith("/dev/") and not _USB_RX.match(dispozitiv):
-			dispozitiv = os.path.realpath(dispozitiv)
-		if not _USB_RX.match(dispozitiv) or dispozitiv in vazute or punct == "/":
+	motive = []
+	montari_copie = _montariCopie(radacina)
+	# Montarea intregului sistem de fisiere are prioritate fata de aliasurile bind din subdosare.
+	for montare in sorted(montari_copie, key=lambda m: m["radacina"] != "/"):
+		punct = montare["punct"]
+		dispozitiv = _dispozitivMontarii(montare, radacina)
+		cheie = montare["numar"] or dispozitiv
+		if dispozitiv.startswith("/dev/mmcblk"):
+			motive.append(_("Memoria internă sau cardul nu este un disc USB pentru copie."))
+			continue
+		if not _USB_RX.fullmatch(dispozitiv):
+			if montare["dispozitiv"].startswith("/dev/") and not dispozitiv:
+				motive.append(_("Dispozitivul montat nu mai este disponibil."))
+			continue
+		if cheie in vazute:
+			continue
+		if punct == "/":
+			motive.append(_("Discul conține întregul sistem pornit; copia nu poate fi scrisă în el."))
 			continue
 		try:
-			if root_dev is not None and os.stat(punct).st_dev == root_dev and not _radacinaInDosar(punct, radacina):
+			dev = os.stat(punct).st_dev
+			if montare["numar"] and "%s:%s" % (os.major(dev), os.minor(dev)) != montare["numar"]:
+				motive.append(_("Discul nu mai este montat în locul afișat."))
+				continue
+			if root_dev is not None and dev == root_dev and not _radacinaInDosar(punct, radacina):
+				motive.append(_("Discul conține întregul sistem pornit; copia nu poate fi scrisă în el."))
 				continue
 		except OSError:
+			motive.append(_("Discul nu mai este montat în locul afișat."))
+			continue
+		if "ro" in montare["optiuni"]:
+			motive.append(_("Discul este montat numai citire; copia are nevoie de scriere."))
 			continue
 		if not os.access(punct, os.W_OK):
+			motive.append(_("Nu există permisiune de scriere pe discul montat."))
 			continue
-		vazute.add(dispozitiv)
+		vazute.add(cheie)
 		liber = _octetiLiberi(punct)
 		try:
 			total = shutil.disk_usage(punct).total
@@ -626,24 +899,26 @@ def medii(radacina=None, root_dev=None):
 				text += _("; nu este loc suficient pe acest disc")
 		rez.append({"id": punct, "nume": text, "liber": liber, "total": total, "necesar_estimat": necesar,
 			"dispozitiv": dispozitiv})
+	if diagnostic is not None:
+		nemontate = _partitiiNemontate(radacina, montari_copie)
+		if nemontate:
+			motive.insert(0, _("Partiții USB detectate, dar nemontate: %s. Le verific în fundal.") % ", ".join(p for p, n in nemontate))
+		diagnostic["motive"] = list(dict.fromkeys(motive))
+		diagnostic["text"] = "\n".join(diagnostic["motive"]) if not rez else ""
+		if not rez and not motive:
+			diagnostic["text"] = _("Nu este detectat niciun disc USB montat pentru copie. Lista se reface singură.")
+	return rez
+
+
+def stareMedii(radacina=None, root_dev=None):
+	"""O singura scanare pentru lista si explicatia ei, identica pe TV si web."""
+	rez = {"text": "", "motive": []}
+	rez["medii"] = medii(radacina, root_dev, diagnostic=rez)
 	return rez
 
 
 def textPartitii(radacina=None):
-	montate = {os.path.realpath(d) for d, p, t in montari(radacina)}
-	text = _citesteText(_cale(radacina, "proc/partitions")) or ""
-	rez = []
-	for rand in text.splitlines():
-		date = rand.split()
-		if len(date) != 4 or not re.fullmatch(r"sd[a-z]+[0-9]+", date[3]):
-			continue
-		if os.path.realpath("/dev/" + date[3]) in montate:
-			continue
-		try:
-			marime = int(date[2]) * 1024
-		except ValueError:
-			continue
-		rez.append("%s (%s)" % (date[3], _gb(marime)))
+	rez = ["%s (%s)" % (nume, _gb(marime)) for nume, marime in _partitiiNemontate(radacina)]
 	return _("Partiții încă nemontate: %s. Le verific în fundal. Locurile se pot vedea și în Montarea discurilor.") % ", ".join(rez) if rez else ""
 
 
@@ -868,6 +1143,8 @@ def scrieArhiva(tar, radacina_arhivei, progres=None, oprit=None, exclus=(), stri
 		try:
 			info = tar.gettarinfo(cale, arcname=arc)
 		except OSError:
+			if strict:
+				raise EroareCopie(_("Un fișier al imaginii a dispărut în timpul copiei. Încearcă din nou."))
 			sarite += 1
 			return
 		if info is None:  # socket: nu intra in arhiva
@@ -978,7 +1255,7 @@ def scrieZip(f, nucleu, radacina_arhivei, text_reguli, versiune_imagine, octeti,
 		z.writestr(_intrare(fel["kernel"], sc), nucleu)
 		for nume_plus, text_plus in fel["in_plus"]:
 			z.writestr(_intrare(nume_plus, sc), text_plus)
-		with z.open(_intrare(NUME_ROOTFS, sc), "w", force_zip64=octeti > LIMITA_FARA_ZIP64) as dest:
+		with z.open(_intrare(fel.get("rootfs", NUME_ROOTFS), sc), "w", force_zip64=octeti > LIMITA_FARA_ZIP64) as dest:
 			scriitor = _ScriitorBz2(dest, verificaLoc)
 			with tarfile.open(fileobj=scriitor, mode="w|", format=tarfile.GNU_FORMAT) as tar:
 				tar.copybufsize = BLOC  # bucati de 1 MiB: mai putine treceri prin Python, interfata ramane vie
@@ -988,8 +1265,158 @@ def scrieZip(f, nucleu, radacina_arhivei, text_reguli, versiune_imagine, octeti,
 		if lipsa:
 			raise EroareCopie(_("În sistem lipsesc fișiere de pornire (%s), deci copia nu ar porni.") % ", ".join(lipsa))
 		sume["rootfs_sha256"] = scriitor.sha.hexdigest()
-		z.writestr(_intrare(NUME_MARCAJ, sc), marcaj(text_reguli, versiune_imagine, sume))
+		if fel["fel"] == "dreamone":
+			# Recuperarea nu foloseste semnul meniului generic; regulile trebuie sa ramana identice cu radacina.
+			text_marcaj = text_reguli.rstrip("\n") + "\nimageversion=%s\nkernel_sha256=%s\nrootfs_sha256=%s\n" % (
+				versiune_imagine, sume["kernel_sha256"], sume["rootfs_sha256"])
+		else:
+			text_marcaj = marcaj(text_reguli, versiune_imagine, sume)
+		z.writestr(_intrare(NUME_MARCAJ, sc), text_marcaj)
 	return sarite
+
+
+def _verificaDream(cale, radacina=None, amprenta=None, progres=None, oprit=None, la_inceput=None):
+	def continua():
+		if oprit is not None and oprit():
+			raise Oprita()
+	def suma(f):
+		h = hashlib.sha256()
+		while True:
+			continua()
+			b = f.read(BLOC)
+			if not b:
+				return h.hexdigest()
+			h.update(b)
+			if progres is not None:
+				progres["gata"] = progres.get("gata", 0) + len(b)
+	try:
+		with zipfile.ZipFile(cale) as z:
+			sc = "dreamone/"
+			cerute = {sc + n for n in ("kernel.bin", "rootfs-one.tar.bz2", "imageversion", NUME_MARCAJ)}
+			names = z.namelist()
+			if len(names) != len(set(names)) or not cerute <= set(names) or set(names) - cerute - {sc + "dreamone_READ.ME"}:
+				raise ValueError("structura One invalida")
+			if z.getinfo(sc + NUME_MARCAJ).file_size > P.MARIME_MAXIMA_TEXT or z.getinfo(sc + "imageversion").file_size > 512:
+				raise ValueError("marcaj prea mare")
+			text = z.read(sc + NUME_MARCAJ).decode("utf-8")
+			m = P.cheiValori(text)
+			if not _modelDream(m) or not all(m.get(k) for k in P.CHEI_REGULI):
+				raise ValueError("modelul copiei nu este One")
+			version = z.read(sc + "imageversion").decode("utf-8").strip()
+			if not version or m.get("imageversion") != version or _NUME_RX.search(version):
+				raise ValueError("versiune invalida")
+			if la_inceput:
+				la_inceput(sum(z.getinfo(sc + n).file_size for n in ("kernel.bin", "rootfs-one.tar.bz2")))
+			for name, key in (("kernel.bin", "kernel_sha256"), ("rootfs-one.tar.bz2", "rootfs_sha256")):
+				with z.open(sc + name) as f:
+					if suma(f) != m.get(key):
+						raise ValueError("suma gresita: " + name)
+			if z.getinfo(sc + "kernel.bin").file_size > NUCLEU_MAXIM + 5 * BLOC:
+				raise ValueError("bootimg prea mare")
+			k, d = _desfaceDream(z.read(sc + "kernel.bin"))
+			vazute = set()
+			asteptate = {"boot/Image.gz-4.9": hashlib.sha256(k).hexdigest(), "boot/dreamone.dtb": hashlib.sha256(d).hexdigest()}
+			fara_sume = {k: v for k, v in m.items() if k not in ("imageversion", "kernel_sha256", "rootfs_sha256")}
+			with z.open(sc + "rootfs-one.tar.bz2") as f, bz2.open(f) as bf, tarfile.open(fileobj=bf, mode="r|") as t:
+				for i in t:
+					continua()
+					n = i.name[2:] if i.name.startswith("./") else i.name
+					if n in vazute or n.startswith("/") or ".." in n.split("/"):
+						raise ValueError("cale repetata sau invalida")
+					vazute.add(n)
+					if n in asteptate:
+						if not i.isfile() or suma(t.extractfile(i)) != asteptate[n]:
+							raise ValueError("nucleul nu apartine radacinii")
+					if n == "etc/hdsatelit-model":
+						if not i.isfile() or i.size > P.MARIME_MAXIMA_TEXT or P.cheiValori(t.extractfile(i).read().decode("utf-8")) != fara_sume:
+							raise ValueError("modelul radacinii difera")
+					if n == "var/lib/opkg/info/kernel-image.postinst":
+						if not i.isfile() or i.size > 65536:
+							raise ValueError("mecanismul recuperarii invalid")
+						hook = t.extractfile(i).read()
+						if any(x not in hook for x in (b"flash-kernel", b"/boot/Image.gz-4.9", b"root=/dev/mmcblk0p7")):
+							raise ValueError("mecanismul recuperarii nepotrivit")
+				# Cere si sfarsitul fluxului bz2, inclusiv CRC, nu numai sfarsitul logic tar.
+				while bf.read(BLOC):
+					continua()
+			if set(_DREAM_CAI) - vazute or not ({"usr/lib/enigma2/python/Components/HdsPazaModel.py", "usr/lib/enigma2/python/Components/HdsPazaModel.pyc"} & vazute):
+				raise ValueError("componente de recuperare lipsa")
+			r = _reguliCopie(radacina)
+			if not r or not _modelDream(r) or fara_sume != r:
+				raise ValueError("copia este pentru alt model")
+			if amprenta is not None and amprenta.get("model_id") != "dreamone":
+				raise ValueError("receptorul nu este One")
+	except (OSError, ValueError, EOFError, KeyError, tarfile.TarError, zipfile.BadZipFile, zlib.error) as error:
+		raise EroareCopie(_("Verificarea copiei Dreambox One a eșuat. Fișierul nu poate fi folosit pentru recuperare.")) from error
+	return True
+
+
+def _copieDream(punct, progres, oprit, radacina, radacina_arhivei, amprenta, acum, sursa):
+	inceput = time.time()
+	legat = creat = False
+	lucru = None
+	def continua():
+		if oprit is not None and oprit():
+			raise Oprita()
+	try:
+		if sursa:
+			raise EroareCopie(textSuport(NU_DOSAR))
+		continua()
+		if radacina_arhivei is None:
+			radacina_arhivei = legaRadacina()
+			legat = True
+		progres.update(pas=PAS_NUCLEU, gata=0, total=0, inceput=time.time())
+		nucleu = _planDream(radacina_arhivei)
+		if _reguliCopie(radacina) != _reguliCopie(radacina_arhivei):
+			raise ValueError("radacina copiata difera de imagine")
+		semnatura = _semnaturaDream(radacina_arhivei)
+		if not os.path.isdir(punct) or os.path.realpath(punct) == os.path.realpath(radacina_arhivei):
+			raise ValueError("destinatie invalida")
+		text = textReguli(radacina_arhivei)
+		versiune = P.versiuneAcum(radacina_arhivei) or _reguliCopie(radacina_arhivei).get("version", "")
+		nume = numeCopie(versiune, "dreamone", acum) + FORMA_DREAMONE["sufix"]
+		cale = os.path.join(punct, nume)
+		lucru = cale + SUFIX_LUCRU
+		if os.path.lexists(cale) or os.path.lexists(lucru):
+			raise ValueError("destinatia exista")
+		exclus = {_cale(radacina_arhivei, s) for s in _swapuri(radacina)}
+		# In probe sau intr-o radacina de pe disc, destinatia nu intra in propria copie.
+		if os.path.commonpath((os.path.realpath(punct), os.path.realpath(radacina_arhivei))) == os.path.realpath(radacina_arhivei):
+			exclus.add(os.path.realpath(punct))
+		octeti, _intrari = numaraRadacina(radacina_arhivei, exclus)
+		if _octetiLiberi(punct) < len(nucleu) + int(octeti * RAPORT_LOC) + REZERVA_LOC:
+			raise EroareCopie(_("Pe discul ales nu este destul loc pentru copia Dreambox One."))
+		continua()
+		progres.update(pas=PAS_SISTEM, gata=0, total=octeti, inceput=time.time())
+		def loc(_scrisi):
+			continua()
+			if _octetiLiberi(punct) < REZERVA_MINIMA:
+				raise EroareCopie(_("Discul s-a umplut în timpul copiei Dreambox One."))
+		with open(lucru, "xb") as f:
+			creat = True
+			sarite = scrieZip(f, nucleu, radacina_arhivei, text, nume[:-len(FORMA_DREAMONE["sufix"])],
+				octeti, progres, oprit, exclus, loc, FORMA_DREAMONE, strict=True)
+			f.flush()
+			os.fsync(f.fileno())
+		if _semnaturaDream(radacina_arhivei) != semnatura:
+			raise ValueError("sursa schimbata")
+		progres.update(pas=PAS_VERIFICARE, gata=0, inceput=time.time())
+		_verificaDream(lucru, radacina, amprenta, progres, oprit)
+		continua()
+		marime = os.path.getsize(lucru)
+		if os.path.lexists(cale):
+			raise ValueError("destinatia exista")
+		os.rename(lucru, cale)
+		creat = False
+		_fsyncDosar(punct)
+		return {"cale": cale, "nume": nume, "marime": marime, "secunde": time.time() - inceput, "sarite": sarite, "fel": "dreamone"}
+	except (OSError, ValueError, EOFError, zlib.error) as error:
+		raise EroareCopie(_("Copia Dreambox One nu s-a făcut: sursa sau discul ales nu mai poate fi folosit. Niciun fișier parțial nu este prezentat ca o copie reușită.")) from error
+	finally:
+		if creat:
+			_sterge(lucru)
+		if legat:
+			dezlegaRadacina(radacina_arhivei)
 
 
 def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=None, amprenta=None, acum=None, sursa=None):
@@ -997,6 +1424,8 @@ def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=Non
 	`radacina` / `radacina_arhivei` / `amprenta`: numai pentru probele de pe PC (fara ele: receptorul, cu legarea
 	radacinii). Intoarce {"cale", "nume", "marime", "secunde", "sarite"}; ridica EroareCopie sau Oprita."""
 	progres = progres if progres is not None else {}
+	if (_reguliCopie(radacina) or {}).get("familie") == "meson64":
+		return _copieDream(punct, progres, oprit, radacina, radacina_arhivei, amprenta, acum, sursa)
 	inceput = time.time()
 
 	def pas(n, total=0):
@@ -1150,6 +1579,8 @@ def verifica(cale_zip, radacina=None, amprenta=None, progres=None, oprit=None, l
 	(amprenta["multiboot"]), imaginea poate avea alt loc al nucleului decat marcajul: atunci potrivirea e a garzii de la
 	pornire (HdsPazaModel.comparaPornire), in care numai partitiile locului pot diferi. EroareCopie la orice nepotrivire,
 	cu .fisier = FISIER_STRICAT (structura, marcajul, sumele) sau FISIER_INTREG (numai receptorul)."""
+	if (fel or {}).get("fel") == "dreamone" or (_reguliCopie(radacina) or {}).get("familie") == "meson64":
+		return _verificaDream(cale_zip, radacina, amprenta, progres, oprit, la_inceput)
 	fel = fel or FORMA_EMMC
 	sc = fel["subcale"]
 	rootfs = fel.get("rootfs", NUME_ROOTFS)
@@ -1267,6 +1698,9 @@ def textGata(r):
 
 
 def _textGataFaraLoc(r):
+	if r.get("fel") == "dreamone":
+		return _("Copia e gata: %s (%d MB), făcută în %s.") % (r["nume"],
+			(r["marime"] + BLOC - 1) // BLOC, _textDurata(r["secunde"])) + " " + textRecuperareDream()
 	if r.get("fel") == "vuplus" and r.get("kexec_slot"):
 		return _("Copia e gata: %s (%d MB), făcută în %s.") % (r["nume"],
 			(r["marime"] + 1024 * 1024 - 1) // (1024 * 1024), _textDurata(r["secunde"])) + " " + textRestaurareKexec()
@@ -1279,16 +1713,24 @@ def _textGataFaraLoc(r):
 		"de pe stick.") % (r["nume"], (r["marime"] + 1024 * 1024 - 1) // (1024 * 1024), _textDurata(r["secunde"]))
 
 
-def textDespre():
+def textDespre(radacina=None):
+	if (forma(_reguliCopie(radacina)) or {}).get("fel") == "dreamone":
+		return _("Copia Dreambox One păstrează imaginea, canalele, setările și pluginurile.")
 	return _("Copia completă are tot ce e pe receptor: imaginea, canalele, setările, pluginurile și modulele de acces. "
 		"Se face pe un stick sau un disc USB, ca un fișier pe care instalarea de pe stick îl pune înapoi exact cum e acum. "
 		"Receptorul rămâne pornit cât se face copia.")
 
 
+def textRecuperareDream():
+	return _("Pe Dreambox One alegi rootfs-one.tar.bz2 din copia dezarhivată pe PC în pagina recuperării Dreambox. Restaurarea fizică este neprobată.")
+
+
 def textPunere(radacina=None):
 	"""Cum se pune inapoi copia, numai pe Vu+ (pe celelalte, si pe Broadcom cu forma arhivei de pe site, ramane randul fix
 	al ecranului si al paginii web: Imagine noua de pe stick)."""
-	f = forma(P.citesteReguli(radacina))
+	f = forma(_reguliCopie(radacina))
+	if f and f["fel"] == "dreamone":
+		return textRecuperareDream()
 	if not f or f["fel"] not in (FORMA_VUPLUS["fel"], "vuplus-nand"):
 		return ""
 	cmdline = _citesteText(_cale(radacina, "proc/cmdline"), 4096)

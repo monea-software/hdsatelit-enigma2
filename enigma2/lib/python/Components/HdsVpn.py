@@ -120,6 +120,7 @@ CALE_INDEX = DOSAR + "/profiluri.json"
 CALE_CONT = DOSAR + "/cont"
 DOSAR_RULARE = "/var/run/hds-vpn"
 CALE_PLAN = DOSAR_RULARE + "/plan.json"
+CALE_DNS_PORNIRE = DOSAR_RULARE + "/dns-pornire.json"
 CALE_SUS = DOSAR_RULARE + "/sus.json"
 CALE_PID = DOSAR_RULARE + "/openvpn.pid"
 CALE_SOCLU = DOSAR_RULARE + "/openvpn.sock"
@@ -175,6 +176,7 @@ PROGRAM_CURL = "/usr/bin/curl"
 PRIO_SERVER = "11000"
 # "Foloseste DNS-ul tunelului": serverele DNS prin tunel, inaintea retelei din casa (PRIO_CASA) si a modului ales
 PRIO_DNS = "11005"
+PRIO_DNS_PORNIRE = "11004"
 PRIO_CASA = "11010"
 PRIO_TOT = "11020"
 PRIO_ALES = "11030"
@@ -341,7 +343,9 @@ _CHEIE_B64 = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=
 
 
 def ascunde(text, secrete=None):
-	return "%s" % (text,)
+	text = "%s" % (text,)
+	# Cheile WireGuard nu sunt date de diagnostic. Nu ascundem gazde, utilizatori sau adrese de retea.
+	return _CHEIE_B64.sub("***", _CHEIE_WG_RAND.sub(r"\1=***", text))
 
 
 def jurnal(text):
@@ -2849,6 +2853,39 @@ def _caleResolv():
 	return os.path.realpath(_cale(CALE_RESOLV))
 
 
+def _dnsRetea():
+	"""DNS din surse independente de resolv.conf al VPN-ului; numai citiri locale."""
+	try:
+		from Components.HdsRetea import citesteDnsSalvat
+		from Components.HdsStareRetea import legatura
+	except ImportError:
+		# Scripturile --up/--down sunt pornite si direct din dosarul Components.
+		from HdsRetea import citesteDnsSalvat
+		from HdsStareRetea import legatura
+	def valide(servere):
+		return [s for s in servere if _ipv4(s) and not ipaddress.ip_address(s).is_unspecified and
+			not ipaddress.ip_address(s).is_multicast][:3]
+	salvate = valide(citesteDnsSalvat(_cale("/etc/enigma2/nameserversdns.conf")))
+	if salvate:
+		return salvate
+	r = legatura(radacina=RADACINA)
+	dev = r.get("interfata", "")
+	# Nu culegem DNS dintr-un tunel strain, namespace sau de la o placa inactiva.
+	if not dev or dev in _INTERFETE_PROPRII or dev.startswith(("tun", "tap", "wg")) or r.get("fizic") is False:
+		return []
+	for baza in ("/run/resolvconf/interfaces/", "/var/run/resolvconf/interfaces/"):
+		dhcp = _citeste(baza + dev + ".udhcpc", 65536) or ""
+		servere = valide(serverePeDns(dhcp))
+		if servere and not dhcp.startswith(TEXT_RESOLV):
+			return servere
+	return valide([r.get("poarta", "")])
+
+
+def _dnsRamas():
+	"""Antetul nostru persistent, fara copia volatila pierduta la repornire."""
+	return not os.path.exists(_cale(CALE_RESOLV_INAINTE)) and _textResolv(CALE_RESOLV).startswith(TEXT_RESOLV)
+
+
 def aplicaDns(servere):
 	"""Pune DNS-ul VPN-ului in resolv.conf; pe cel de dinainte il pastreaza (o data). True daca a scris."""
 	servere = [s for s in servere if s][:3] or list(DNS_REZERVA)
@@ -2872,13 +2909,25 @@ def aplicaDns(servere):
 def refaDns():
 	"""Pune la loc resolv.conf de dinainte de VPN (numai daca acum e al VPN-ului)."""
 	inainte = _citeste(CALE_RESOLV_INAINTE)
-	if inainte is None:
-		return False
 	try:
 		with open(_caleResolv(), "rb") as f:
 			actual = f.read(65536).decode("utf-8", "replace")
 	except (OSError, IOError):
+		if inainte is None:
+			return False
 		actual = TEXT_RESOLV
+	if inainte is None:
+		if not actual.startswith(TEXT_RESOLV) or vpnViu():
+			return False
+		servere = _dnsRetea()
+		# Fara DHCP inca: scoatem DNS-ul privat mort, pastram dovada pentru reluarea pazei.
+		# Nu il salvam drept copie buna si nu trimitem rezolvarea endpointului spre el.
+		vechi = serverePeDns(actual.replace("\n# nameserver ", "\nnameserver "))
+		inainte = "".join("nameserver %s\n" % s for s in servere) if servere else (
+			TEXT_RESOLV + "".join("# nameserver %s\n" % s for s in vechi))
+		if actual != inainte:
+			_scrieAtomic(_caleResolv(), inainte, 0o644, fara_radacina=True)
+		return bool(servere)
 	if actual.startswith(TEXT_RESOLV):
 		_scrieAtomic(_caleResolv(), inainte, 0o644, fara_radacina=True)
 	_sterge(CALE_RESOLV_INAINTE)
@@ -3616,15 +3665,21 @@ def strangereMana(nume=INTERFATA_WG, netns=False, amnezia=False):
 etns, in NETNS."""
 	pre = [PROGRAM_IP, "netns", "exec", NETNS] if netns else []
 	cod, text = _ruleaza(pre + [PROGRAM_AWG if amnezia else PROGRAM_WG, "show", nume, "latest-handshakes"], 10)
+	_STARE["wg_citire"] = "program" if cod == -1 else "citire" if cod != 0 else "gol"
 	if cod != 0:
 		return None
 	cel_mai_nou = 0
 	for rand in text.splitlines():
 		parti = rand.split()
 		if len(parti) == 2 and parti[1].isdigit():
+			_STARE["wg_citire"] = "absent"
 			cel_mai_nou = max(cel_mai_nou, int(parti[1]))
 	if not cel_mai_nou:
 		return None
+	if cel_mai_nou > int(time.time()) + 5:
+		_STARE["wg_citire"] = "citire"
+		return None
+	_STARE["wg_citire"] = "confirmat"
 	return max(0, int(time.time()) - cel_mai_nou)
 
 
@@ -3764,13 +3819,67 @@ def _rezolvaServere(p):
 	return rez, nerezolvate
 
 
+def _curataDnsPornire():
+	reguli = _STARE.get("wg_dns_pornire") or []
+	if not reguli:
+		for c in (_citesteJson(CALE_DNS_PORNIRE) or []):
+			if (isinstance(c, list) and len(c) == 9 and c[:4] == ["-4", "rule", "add", "to"] and
+					isinstance(c[4], str) and c[4].endswith("/32") and _ipv4(c[4][:-3]) and
+					c[5:] == ["lookup", "main", "priority", PRIO_DNS_PORNIRE]):
+				reguli.append(c)
+		_STARE["wg_dns_pornire"] = reguli
+	for c in list(reguli):
+		if _ip(*(c[:2] + ["del"] + c[3:]))[0] == 0:
+			reguli.remove(c)
+	if reguli:
+		_scrieAtomic(CALE_DNS_PORNIRE, json.dumps(reguli), 0o600)
+	else:
+		_sterge(CALE_DNS_PORNIRE)
+	return not reguli
+
+
+def _dnsPornireRamas():
+	return bool(_STARE.get("wg_dns_pornire") or os.path.exists(_cale(CALE_DNS_PORNIRE)))
+
+
+def _rezolvaPornireWg(p, dns_direct=False):
+	"""Sub lacatul retelei: exceptii temporare exacte numai pentru DNS legitim in timp ce blocarea ramane activa."""
+	if not _curataDnsPornire():
+		raise RuntimeError(_("Nu pot elibera ruta temporară către DNS. Vezi jurnalul VPN."))
+	reguli = _STARE["wg_dns_pornire"] = []
+	try:
+		if dns_direct:
+			text = _textResolv(CALE_RESOLV)
+			if text.startswith(TEXT_RESOLV):
+				return [], list(p.get("gazde") or [])
+			for dns in serverePeDns(text)[:3]:
+				if not _ipv4(dns):
+					continue
+				comanda = ["-4", "rule", "add", "to", dns + "/32", "lookup", "main", "priority", PRIO_DNS_PORNIRE]
+				if _ip(*comanda)[0] != 0:
+					return [], list(p.get("gazde") or [])
+				reguli.append(comanda)
+				_dosar(DOSAR_RULARE)
+				_scrieAtomic(CALE_DNS_PORNIRE, json.dumps(reguli), 0o600)
+		return _rezolvaServere(p)
+	finally:
+		if not _curataDnsPornire():
+			raise RuntimeError(_("Nu pot elibera ruta temporară către DNS. Vezi jurnalul VPN."))
+
+
 def _pornesteAcum():
 	"""Porneste VPN-ul dupa setari (pe firul lucrarilor). (reusit, mesaj)."""
+	_STARE["wg_preflight_eroare"] = None
 	s = setari()
 	p = profil(s["profil"])
 	if p is None or p.get("grup") != s["furnizor"]:
 		return False, _("Alege întâi un server.")
 	fel = p["fel"]
+	if fel == "wireguard":
+		_STARE["wg_preluat"] = False
+		analiza = analizeazaWg(textProfil(p))
+		if not analiza["ok"]:
+			return False, analiza["greseli"][0]
 	if fel == "wireguard" and wireguardIndisponibil():
 		return False, _(TEXT_WG_INDISPONIBIL)
 	poate, motiv = nucleuPoate(fel)
@@ -3791,31 +3900,75 @@ def _pornesteAcum():
 	blocare = s["oprire_totala"] and s["pornit"] and not navigator
 	with _LACAT_RETEA:
 		vechi = _citestePlan()
-		_opresteTot(curata_dns=True, sterge_netns=not (navigator and s["pornit"]))
+		servere_wg = None
+		if fel == "wireguard":
+			# Preflight-ul nu opreste un alt VPN deja activ. DNS-ul nostru ramas se reface inaintea rezolvarii.
+			sus_vechi = _citesteJson(CALE_SUS) or {}
+			if (vechi.get("tentativa") and sus_vechi.get("tentativa") == vechi["tentativa"] and
+					sus_vechi.get("fel") == "wireguard" and sus_vechi.get("dev") == INTERFATA_WG):
+				# Repornirea propriului WG trebuie sa elibereze si DNS/rutele lui inainte de endpoint. Un backup
+				# existent poate indica tocmai un DNS privat inaccesibil, nu numai cazul de dupa reboot.
+				if not _incheieTentativaWg(vechi, "", expirata=False):
+					return False, _STARE.get("eroare") or _("Nu pot citi starea WireGuard. Verifică programele VPN și jurnalul VPN.")
+				_STARE["wg_preluat"] = True
+			if _dnsRamas():
+				refaDns()
+			if _dnsRamas():
+				return False, _("Nu găsesc adresa serverului. Verifică legătura la internet.")
+			servere_wg, nerezolvate = _rezolvaPornireWg(p, dns_direct=bool(blocare and vechi.get("tentativa") and
+				vechi.get("fel") == "wireguard" and vechi.get("oprire_totala")))
+			if not servere_wg:
+				return False, _("Nu găsesc adresa serverului %s. Verifică legătura la internet.") % ", ".join(nerezolvate)[:80]
+		pastreaza_blocarea = bool(fel == "wireguard" and blocare and vechi.get("tentativa") and
+			vechi.get("fel") == "wireguard" and vechi.get("oprire_totala") and vechi.get("mod") == mod)
+		if pastreaza_blocarea and _ip("-4", "route", "replace", "unreachable", "default", "metric", METRICA_BLOCARE,
+				"table", TABELA)[0] != 0:
+			return False, _("Nu pot păstra blocarea traficului la expirarea WireGuard. Vezi jurnalul VPN.")
+		if fel == "wireguard":
+			_STARE["wg_preluat"] = True
+		_opresteTot(curata_dns=True, sterge_netns=not (navigator and s["pornit"]), pastreaza_blocarea=pastreaza_blocarea)
 		if navigator:
 			creeazaNetns()
 		# cu oprirea totala, internetul ramane oprit si cat se cauta serverul (DNS-ul de acasa merge prin reteaua din
 		# casa); legatura spre serverele planului de dinainte ramane deschisa
-		if blocare and vechi:
+		if blocare and vechi and not pastreaza_blocarea:
 			aplicaBlocarea(vechi)
 		_dosar(DOSAR_RULARE)
 		_sterge(CALE_OPRIRE)
 		_sterge(CALE_SUS)
 		_sterge(CALE_SOCLU)
-		servere, nerezolvate = _rezolvaServere(p)
+		if _dnsRamas():
+			return False, _("Nu găsesc adresa serverului. Verifică legătura la internet.")
+		servere, nerezolvate = (servere_wg, []) if servere_wg is not None else _rezolvaServere(p)
 		if not servere:
 			return False, _("Nu găsesc adresa serverului %s. Verifică legătura la internet.") % ", ".join(nerezolvate)[:80]
 		ales = ipuriAles(s) if mod == "ales" else []
 		plan = {"fel": fel, "mod": mod, "oprire_totala": s["oprire_totala"], "profil": p["id"],
 			"servere": sorted(set(ip for ip, _p, _x in servere)), "ales": ales, "cand": int(time.time())}
+		if fel == "wireguard":
+			plan["tentativa"] = os.urandom(16).hex()
 		if s["dns_tunel"] and not navigator:
 			plan["dns_tunel"] = True
 		if s["fixeaza_gazde"] and mod == "ales":
 			plan["fixeaza"] = True
 		_scrieAtomic(CALE_PLAN, json.dumps(plan), 0o600)
+		_STARE["wg_tentativa"] = plan.get("tentativa")
 		if blocare:
-			curataRetea(dns=False)
-			aplicaBlocarea(plan)
+			if pastreaza_blocarea:
+				anterioare = comenziBlocare(vechi)
+				actuale = comenziBlocare(plan)
+				rele = aplicaComenzi(c for c in actuale if c not in anterioare)
+				if not rele:
+					# Politica noua este deja protejata. Scoatem numai regulile exacte care nu-i mai apartin.
+					rele = aplicaComenzi([c[:2] + ["del"] + c[3:] for c in anterioare if "rule" in c and c not in actuale])
+			else:
+				curataRetea(dns=False)
+				rele = aplicaBlocarea(plan)
+			if fel == "wireguard":
+				if rele:
+					return False, _("Nu pot păstra blocarea traficului la expirarea WireGuard. Vezi jurnalul VPN.")
+				plan["blocare_pregatita"] = True
+				_scrieAtomic(CALE_PLAN, json.dumps(plan), 0o600)
 		# viteza masurata inainte nu mai e a acestei legaturi (alt server sau alta tara): se masoara din nou la cerere
 		_STARE.update(eroare="", eroare_cont=False, ip=None, viteza=None, dns=None, dns_suspendat=False,
 			neconectat_de=time.time(), ales_cand=time.time())
@@ -3943,7 +4096,8 @@ def _pornesteWg(p, servere, plan, amnezia=False):
 		dns = a["dns"] or list(DNS_REZERVA)
 		scrieDnsNetns(dns)
 		_scrieAtomic(CALE_SUS, json.dumps({"fel": "amneziawg" if amnezia else "wireguard", "dev": INTERFATA_WG, "dns": dns, "retele": retele,
-			"netns": True, "cand": int(time.time())}), 0o600)
+			"netns": True, "cand": int(time.time()), "tentativa": plan.get("tentativa"),
+			"endpointuri": sorted(set(endpointuri.values()))}), 0o600)
 		_initiazaWg(a, True)
 		return True, _("Pornit spre %s.") % p["titlu"]
 	comenzi = [["-4", "address", "add", adr, "dev", INTERFATA_WG] for adr in a["adrese"]]
@@ -3964,6 +4118,8 @@ def _pornesteWg(p, servere, plan, amnezia=False):
 	# A kernel without IPv6 cannot leak IPv6 traffic and cannot install its blocking route.
 	if not os.path.exists(_cale("/proc/net/if_inet6")):
 		comenzi = [c for c in comenzi if c[0] != "-6"]
+	if plan.get("blocare_pregatita"):
+		comenzi = [c for c in comenzi if not ("rule" in c and c in comenziBlocare(plan))]
 	if aplicaComenzi(comenzi):
 		_ip("link", "del", INTERFATA_WG)
 		return False, _("Rețeaua WireGuard nu a fost configurată complet. Vezi jurnalul VPN.")
@@ -3971,12 +4127,13 @@ def _pornesteWg(p, servere, plan, amnezia=False):
 	# retelele permise
 	pus = puneDnsTunel(plan, a["dns"], INTERFATA_WG, None if a["plin"] else retele)
 	_scrieAtomic(CALE_SUS, json.dumps({"fel": "amneziawg" if amnezia else "wireguard", "dev": INTERFATA_WG, "dns": dns, "retele": retele,
-		"dns_pus": pus, "cand": int(time.time())}), 0o600)
+		"dns_pus": pus, "cand": int(time.time()), "tentativa": plan.get("tentativa"),
+		"endpointuri": sorted(set(endpointuri.values()))}), 0o600)
 	_initiazaWg(a, False)
 	return True, _("Pornit spre %s.") % p["titlu"]
 
 
-def _opresteTot(curata_dns=True, sterge_netns=True):
+def _opresteTot(curata_dns=True, sterge_netns=True, pastreaza_blocarea=False):
 	"""Opreste procesul si interfetele si scoate rutarea. `sterge_netns` False: NETNS ramane (fara tunel, deci fara
 	iesire), cat VPN-ul e cerut in modul navigator."""
 	_dosar(DOSAR_RULARE)
@@ -3989,7 +4146,13 @@ def _opresteTot(curata_dns=True, sterge_netns=True):
 		_ip("-n", NETNS, "link", "del", INTERFATA_WG)
 	if sterge_netns:
 		stergeNetns()
-	curataRetea(dns=curata_dns)
+	if pastreaza_blocarea:
+		_stergeReguli((PRIO_DNS,))
+		if curata_dns:
+			refaDns()
+		scoateHosts()
+	else:
+		curataRetea(dns=curata_dns)
 	_sterge(CALE_SUS)
 	_STARE.update(legatura="", adresa_tunel="", ip=None)
 
@@ -3998,7 +4161,13 @@ def _opresteAcum():
 	with _LACAT_RETEA:
 		_opresteTot()
 		_sterge(CALE_PLAN)
+		dns_curat = _curataDnsPornire()
 	_STARE.update(eroare="", eroare_cont=False, urmatoarea=0, reporniri=0, neconectat_de=0, dns=None)
+	_STARE["wg_preflight_eroare"] = None
+	if not dns_curat:
+		_STARE["eroare"] = _("Nu pot elibera ruta temporară către DNS. Vezi jurnalul VPN.")
+		_pornestePaza()
+		return False, _STARE["eroare"]
 	jurnal("VPN oprit")
 	return True, _("VPN-ul este oprit. Internetul merge direct.")
 
@@ -4895,15 +5064,21 @@ def _aflaIpDupaPornire():
 	if fel in ("wireguard", "amneziawg"):
 		netns = bool(sus.get("netns"))
 		for _n in range(int(TIMP_STRANGERE_S * 2)):
+			if LUCRARI.anulareWg():
+				return None
 			varsta = strangereMana(netns=netns, amnezia=fel == "amneziawg")
 			if varsta is not None:
 				break
 			_dormi(0.5)
+	if LUCRARI.anulareWg():
+		return None
 	ip = aflaIpVpn()
 	if ip is None:
 		jurnal("adresa IP dupa pornire: %s; strangerea de mana: %s" % (ascunde(_ULTIMA_EROARE_IP[0]),
 			"niciuna" if varsta is None else "acum %d s" % varsta))
 		_dormi(2)
+		if LUCRARI.anulareWg():
+			return None
 		ip = aflaIpVpn()
 		if ip is None:
 			jurnal("adresa IP dupa pornire, a doua incercare: %s" % ascunde(_ULTIMA_EROARE_IP[0]))
@@ -4956,6 +5131,13 @@ def _citesteLegatura():
 		fel_wg = "amneziawg" if (sus.get("fel") or _citestePlan().get("fel")) == "amneziawg" else "wireguard"
 		v = strangereMana(netns=in_ns, amnezia=True) if fel_wg == "amneziawg" else strangereMana(netns=in_ns)
 		conectat = v is not None and sus.get("fel") == fel_wg
+		# O confirmare dinaintea tentativei curente nu ii apartine. Un tunel inactiv poate pastra insa o confirmare
+		# veche din ACEEASI tentativa: WireGuard nu reface sesiunea fara trafic.
+		if conectat and fel_wg == "wireguard" and sus.get("tentativa"):
+			plan = _citestePlan()
+			conectat = sus["tentativa"] == plan.get("tentativa") and int(time.time()) - v >= plan.get("cand", 0)
+			if not conectat:
+				_STARE["wg_citire"] = "vechi"
 		_STARE.update(legatura="CONNECTED" if conectat else "WAIT", adresa_tunel="")
 		return fel_wg, conectat, True
 	fel = felViu()
@@ -4969,13 +5151,85 @@ def _citesteLegatura():
 	return sus.get("fel", ""), False, False
 
 
+def _motivWg(plan):
+	"""Diagnostic finit, fara textul brut al programelor sau date din configurare."""
+	citire = _STARE.get("wg_citire")
+	if citire == "program":
+		return _("Programul WireGuard nu poate fi pornit. Verifică instalarea programelor VPN.")
+	if citire == "citire":
+		return _("Nu pot citi starea WireGuard. Verifică programele VPN și jurnalul VPN.")
+	if citire == "gol":
+		return _("WireGuard nu are o configurație de partener confirmată. Importă din nou fișierul serverului.")
+	sus = _citesteJson(CALE_SUS) or {}
+	for endpoint in (sus.get("endpointuri") or (plan.get("servere") or [])[:1])[:16]:
+		fel, dev = citesteRuta(*_ruleaza([PROGRAM_IP, "-4", "route", "get", endpoint], 5))
+		if fel != "dev" or dev == INTERFATA_WG:
+			return _("Ruta către serverul WireGuard nu este disponibilă. Verifică legătura la internet.")
+	return _("Serverul WireGuard nu a confirmat legătura în timpul alocat. Verifică adresa serverului, cheile și accesul UDP.")
+
+
+def _incheieTentativaWg(plan, motiv, expirata=True):
+	"""Sub lacatul retelei: elibereaza numai tentativa confirmata in plan si sus.json."""
+	sus = _citesteJson(CALE_SUS) or {}
+	if (_citestePlan() != plan or not plan.get("tentativa") or
+			sus.get("tentativa") != plan["tentativa"] or sus.get("fel") != "wireguard" or
+			sus.get("dev") != INTERFATA_WG):
+		return False
+	blocare = plan.get("oprire_totala") and not sus.get("netns")
+	# Nu scoatem nicio regula de protectie intre tentative. Sentinela ramane in tabela chiar cand kernelul
+	# elimina automat rutele interfetei sterse; regulile IPv4/IPv6 existente raman continuu in vigoare.
+	if blocare and _ip("-4", "route", "replace", "unreachable", "default", "metric", METRICA_BLOCARE,
+			"table", TABELA)[0] != 0:
+		_STARE.update(eroare=_("Nu pot păstra blocarea traficului la expirarea WireGuard. Vezi jurnalul VPN."),
+			eroare_cont=False, ip=None)
+		return False
+	if sus.get("netns"):
+		cod, _text = _ip("-n", NETNS, "link", "del", INTERFATA_WG)
+	else:
+		cod, _text = _ip("link", "del", INTERFATA_WG)
+	if cod != 0:
+		if not sus.get("netns"):
+			_stergeReguli((PRIO_DNS,))
+			refaDns()
+		_STARE.update(eroare=_("Tentativa WireGuard a expirat, dar interfața nu a putut fi eliberată. Vezi jurnalul VPN."),
+			eroare_cont=False, legatura="WAIT", ip=None, dns_suspendat=True)
+		return False
+	if sus.get("netns"):
+		if _textResolv(CALE_RESOLV_NETNS).startswith(TEXT_RESOLV):
+			_sterge(CALE_RESOLV_NETNS)
+	elif blocare:
+		_stergeReguli((PRIO_DNS,))
+		refaDns()
+		scoateHosts()
+	else:
+		curataRetea()
+	_sterge(CALE_SUS)
+	_STARE.update(eroare=motiv, eroare_cont=False, legatura="", adresa_tunel="", ip=None)
+	if expirata:
+		jurnal("WireGuard: tentativa incheiata fara confirmare dupa %d s" % TIMP_CONECTARE_S)
+	else:
+		jurnal("WireGuard: tentativa anterioara eliberata pentru repornire")
+	return True
+
+
 def pasPaza(acum=None, greu=True):
 	"""O trecere a pazei (si in probe): starea legaturii; cu `greu`, DNS-ul, adresele modului ales si repornirea."""
 	acum = acum or time.time()
+	if greu and _dnsPornireRamas() and not LUCRARI.stare()["lucreaza"]:
+		with _LACAT_RETEA:
+			if not LUCRARI.stare()["lucreaza"] and not _curataDnsPornire():
+				_STARE["eroare"] = _("Nu pot elibera ruta temporară către DNS. Vezi jurnalul VPN.")
+				return
+			if _STARE.get("eroare") == _("Nu pot elibera ruta temporară către DNS. Vezi jurnalul VPN."):
+				_STARE["eroare"] = ""
 	_culegeCopilul()
 	s = setari()
 	proces = _identitateOpenvpn()
 	fel, conectat, viu = _citesteLegatura()
+	if greu and not viu and _dnsRamas() and not LUCRARI.stare()["lucreaza"]:
+		with _LACAT_RETEA:
+			if not vpnViu() and not LUCRARI.stare()["lucreaza"]:
+				refaDns()
 	if not conectat:
 		confirmare = _citesteLegatura()
 		if confirmare[1]:
@@ -5053,15 +5307,21 @@ def pasPaza(acum=None, greu=True):
 				return
 			if confirmare != (fel, False, True):
 				return
+			if fel == "wireguard" and plan.get("tentativa"):
+				motiv = _motivWg(plan)
+				if not _incheieTentativaWg(plan, motiv):
+					return
+				viu = False
 			# AS205 (tamiciav7): a "new" file from the same city had the same Endpoint; what works is the file of one server
 			# with its name kept (the server is read from the name, NWG1)
 			motiv = _("Serverul WireGuard nu răspunde. Ia de la furnizor fișierul unui server anume și lasă-i numele "
 				"cum vine (de pildă fr1258-nordvpn.conf).")
 			if fel == "amneziawg":
 				motiv = _("The AmneziaWG server did not confirm the connection. Check the server address, keys and matching obfuscation parameters.")
-			if _STARE["eroare"] != motiv:
+			if viu and _STARE["eroare"] != motiv:
 				jurnal("WireGuard: fara confirmare dupa %d s" % TIMP_CONECTARE_S)
-			_STARE.update(eroare=motiv, eroare_cont=False)
+			if viu:
+				_STARE.update(eroare=motiv, eroare_cont=False)
 		if fel == "openvpn" or proces is not None or plan.get("fel") == "openvpn":
 			if (viu and proces is None) or _identitateOpenvpn() != proces:
 				return
@@ -5148,6 +5408,8 @@ def _repornesteDupaCadere():
 	if not setari()["pornit"]:
 		return True, ""
 	reusit, mesaj = _pornesteAcum()
+	if LUCRARI.anulareWg():
+		return False, ""
 	if not reusit:
 		_STARE["eroare"] = mesaj
 	return reusit, mesaj
@@ -5162,7 +5424,7 @@ def _bucla():
 			jurnal("paza: %r" % (eroare,))
 		n += 1
 		time.sleep(PAZA_S)
-		if not setari()["pornit"] and not vpnViu() and not LUCRARI.stare()["lucreaza"]:
+		if not setari()["pornit"] and not vpnViu() and not LUCRARI.stare()["lucreaza"] and not _dnsRamas() and not _dnsPornireRamas():
 			break
 	_PAZA["fir"] = None
 
@@ -5179,6 +5441,7 @@ class Lucrari(object):
 		self._ultima = None
 		self._numar = 0
 		self.sincron = False
+		self._anulare_wg = threading.Event()
 
 	def porneste(self, nume, functie, *argumente):
 		"""Numarul lucrarii pornite, sau None daca merge deja una."""
@@ -5186,6 +5449,9 @@ class Lucrari(object):
 			if self._curenta is not None:
 				return None
 			self._numar += 1
+			self._anulare_wg.clear()
+			if nume in ("porneste", "reporneste", "reporneste-acum"):
+				_STARE["wg_tentativa"] = None
 			numar = self._numar
 			self._curenta = {"id": numar, "nume": nume}
 		if self.sincron:
@@ -5203,9 +5469,35 @@ class Lucrari(object):
 		except Exception as eroare:
 			reusit, mesaj = False, _("Eroare pe receptor: %s") % ascunde(eroare)
 			jurnal("lucrarea %s: %r" % (nume, eroare))
+		# Inchiderea lucrarii si acceptarea opririi sunt atomice. O cerere venita dupa ultima verificare a
+		# functiei se consuma aici; una venita dupa publicare va porni o lucrare de oprire noua.
 		with self._lacat:
-			self._ultima = {"id": numar, "nume": nume, "reusit": reusit, "mesaj": mesaj, "ora": time.time()}
-			self._curenta = None
+			anuleaza = self._anulare_wg.is_set()
+			if anuleaza:
+				self._curenta["nume"] = LUCRARE_OPRESTE
+				self._anulare_wg.clear()
+			else:
+				self._ultima = {"id": numar, "nume": nume, "reusit": reusit, "mesaj": mesaj, "ora": time.time()}
+				self._curenta = None
+		if anuleaza:
+			try:
+				reusit, mesaj = _jobOpreste()
+			except Exception as eroare:
+				reusit, mesaj = False, _("Eroare pe receptor: %s") % ascunde(eroare)
+			with self._lacat:
+				self._ultima = {"id": numar, "nume": LUCRARE_OPRESTE, "reusit": reusit, "mesaj": mesaj, "ora": time.time()}
+				self._curenta = None
+
+	def cereOprireWg(self):
+		with self._lacat:
+			if (self._curenta and self._curenta["nume"] in ("porneste", "reporneste", "reporneste-acum") and
+					_STARE.get("wg_tentativa")):
+				self._anulare_wg.set()
+				return self._curenta["id"]
+		return None
+
+	def anulareWg(self):
+		return self._anulare_wg.is_set()
 
 	def stare(self):
 		with self._lacat:
@@ -5229,18 +5521,31 @@ LUCRARE_DNS = "dns"
 LUCRARE_ADAUGA = "adauga"
 
 
-def _jobPorneste():
-	s = salveazaSetari(pornit=True)
-	reusit, mesaj = _pornesteAcum()
-	if not reusit:
-		# motivul se vede in rezultatul lucrarii; starea pastreaza numai erorile legaturii (puse de _pornesteOpenvpn).
-		# VPN-ul nu mai e cerut, deci nici oprirea totala: totul se scoate
+def _esecPornire(mesaj, era_pornit):
+	if _STARE.get("wg_preluat") is False:
+		# Nu s-a preluat reteaua: niciun proces sau tunel preexistent nu apartine acestei incercari refuzate.
+		salveazaSetari(pornit=bool(era_pornit and vpnViu()))
+		_STARE["wg_preflight_eroare"] = {"profil": setari()["profil"], "mesaj": mesaj}
+	else:
 		salveazaSetari(pornit=False)
 		with _LACAT_RETEA:
 			_opresteTot()
-		return False, mesaj
+	return False, mesaj
+
+
+def _jobPorneste():
+	era_pornit = setari()["pornit"]
+	_STARE["wg_preluat"] = None
+	s = salveazaSetari(pornit=True)
+	reusit, mesaj = _pornesteAcum()
+	if LUCRARI.anulareWg():
+		return False, ""
+	if not reusit:
+		return _esecPornire(mesaj, era_pornit)
 	if _STARE.get("legatura") == "CONNECTED" or interfataExista(INTERFATA_WG) or wgInNetns():
 		ip = _aflaIpDupaPornire()
+		if LUCRARI.anulareWg():
+			return False, ""
 		_STARE["ip"] = ip
 		if ip:
 			mesaj = "%s %s" % (mesaj, textIp(ip))
@@ -5256,12 +5561,12 @@ def _jobOpreste():
 def _jobReporneste():
 	if not setari()["pornit"]:
 		return True, _("Setarea este salvată.")
+	_STARE["wg_preluat"] = None
 	reusit, mesaj = _pornesteAcum()
+	if LUCRARI.anulareWg():
+		return False, ""
 	if not reusit:
-		salveazaSetari(pornit=False)
-		with _LACAT_RETEA:
-			_opresteTot()
-		return False, mesaj
+		return _esecPornire(mesaj, True)
 	return True, _("Setarea este salvată; VPN-ul a pornit din nou.")
 
 
@@ -5270,15 +5575,17 @@ def _jobRepornesteAcum():
 	in _pornesteAcum)."""
 	if not setari()["pornit"]:
 		return False, _("VPN-ul este oprit. Pornește-l întâi.")
+	_STARE["wg_preluat"] = None
 	reusit, mesaj = _pornesteAcum()
+	if LUCRARI.anulareWg():
+		return False, ""
 	if not reusit:
-		salveazaSetari(pornit=False)
-		with _LACAT_RETEA:
-			_opresteTot()
-		return False, mesaj
+		return _esecPornire(mesaj, True)
 	mesaj = _("VPN-ul a pornit din nou.")
 	if _STARE.get("legatura") == "CONNECTED" or interfataExista(INTERFATA_WG) or wgInNetns():
 		ip = _aflaIpDupaPornire()
+		if LUCRARI.anulareWg():
+			return False, ""
 		_STARE["ip"] = ip
 		if ip:
 			mesaj = "%s %s" % (mesaj, textIp(ip))
@@ -5383,6 +5690,9 @@ def pornesteDns():
 
 
 def opresteVpn():
+	numar = LUCRARI.cereOprireWg()
+	if numar is not None:
+		return numar
 	return LUCRARI.porneste(LUCRARE_OPRESTE, _jobOpreste)
 
 
@@ -5778,6 +6088,8 @@ def _jobLaPornire():
 			p["fel"] == "openvpn" and p.get("cere_cont") and not areCont()):
 		return _jobPorneste()
 	reusit, mesaj = _pornesteAcum()
+	if LUCRARI.anulareWg():
+		return False, ""
 	if not reusit:
 		_STARE["eroare"] = mesaj
 		if not _STARE.get("eroare_cont"):
@@ -5808,11 +6120,18 @@ def porneste():
 		# /etc/hosts e pe disc (planul din /var/run nu): dupa o repornire a receptorului blocul adreselor fixate ar ramane
 		if blocHostsPus():
 			scoateHosts()
+		with _LACAT_RETEA:
+			refaDns()
+			if not _curataDnsPornire():
+				_STARE["eroare"] = _("Nu pot elibera ruta temporară către DNS. Vezi jurnalul VPN.")
+				_pornestePaza()
 		if s["pornit"] and s["la_pornire"]:
 			LUCRARI.porneste(LUCRARE_PORNESTE, _jobLaPornire)
 			return
 		if s["pornit"]:
 			salveazaSetari(pornit=False)
+		if _dnsRamas():
+			_pornestePaza()
 		if os.path.exists(_cale(CALE_PLAN)) or os.path.exists(_cale(CALE_RESOLV_INAINTE)):
 			curataRetea()
 			_sterge(CALE_PLAN)
@@ -5937,8 +6256,12 @@ def stare():
 	sus = _citesteJson(CALE_SUS) or {}
 	viu = vpnViu()
 	plan = _citestePlan()
+	preflight = _STARE.get("wg_preflight_eroare") or {}
+	eroare_preflight = preflight.get("mesaj", "") if preflight.get("profil") == s["profil"] else ""
 	if lucrare["lucreaza"] in (LUCRARE_PORNESTE, LUCRARE_REPORNESTE, LUCRARE_REPORNESTE_ACUM):
 		legatura = "se_conecteaza"
+	elif eroare_preflight:
+		legatura = "eroare"
 	elif not viu and not s["pornit"]:
 		legatura = "oprit"
 	elif viu and _STARE["legatura"] == "CONNECTED":
@@ -5976,7 +6299,7 @@ def stare():
 		"cont": areCont() if fel == "openvpn" else bool(p) and not any(c in lipsa for c in ("nume", "parola")),
 		"campuri": campuri,
 		"date_acces": contSalvat() if fel == "openvpn" else (secreteProfil(p) if p else {}),
-		"configurare_text": textProfil(p) if p else "",
+		"configurare_text": (ascunde(textProfil(p)) if fel == "wireguard" else textProfil(p)) if p else "",
 		"campuri_lipsa": lipsa,
 		"programe": programe(),
 		"lipsesc": cap == "instaleaza",
@@ -5988,7 +6311,9 @@ def stare():
 		"feluri_adauga": feluriAdauga(),
 		"pin_propus": (_STARE.get("pin_propus") or "") if fel == "openconnect" else "",
 		"legatura": legatura,
-		"eroare": _STARE["eroare"] if legatura in ("eroare", "oprit", "blocat") else "",
+		"poate_opri": bool(_STARE.get("wg_tentativa") and lucrare["lucreaza"] in
+			(LUCRARE_PORNESTE, LUCRARE_REPORNESTE, LUCRARE_REPORNESTE_ACUM)),
+		"eroare": (eroare_preflight or _STARE["eroare"]) if legatura in ("eroare", "oprit", "blocat") else "",
 		"ip": dict(_STARE["ip"]) if (_STARE["ip"] and legatura == "conectat") else None,
 		"interfata": sus.get("dev", ""),
 		"retele": list(sus.get("retele") or []),

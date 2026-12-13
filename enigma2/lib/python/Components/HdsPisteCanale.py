@@ -1883,10 +1883,11 @@ def _pozitiaAntenei():
 _NESTIUT = object()
 
 
-def text_confirmare(grupuri, motor=False, de_la=_NESTIUT):
+def text_confirmare(grupuri, motor=False, de_la=_NESTIUT, intrebare=True):
 	"""Intrebarea dinainte de "Actualizeaza" (ecranul si pagina web). Cu motor, numai ce e sigur: spre ce pozitii se
 	trimite comanda de mutare (nu "se va roti" spre pozitia pe care receptorul stie ca sta antena), sau ca nu se trimite
-	niciuna. de_la: pozitia antenei (implicit cea tinuta de nucleu)."""
+	niciuna. de_la: pozitia antenei (implicit cea tinuta de nucleu). intrebare=False: acelasi plan ca rand de informatie,
+	fara "Continui?" (pe motor trecerea porneste direct, ANT0712A)."""
 	canale = sum(len(g.canale) for g in grupuri)
 	if motor:
 		de_la = _pozitiaAntenei() if de_la is _NESTIUT else de_la
@@ -1902,7 +1903,7 @@ def text_confirmare(grupuri, motor=False, de_la=_NESTIUT):
 				u", ".join(_X.text_pozitie(p) for p in pozitii[:8]) + (u", …" if len(pozitii) > 8 else u""))
 		else:
 			text += u" " + _("Nu se trimite nicio comandă de mutare a antenei.")
-	return text + u" " + _("Continui?")
+	return text + u" " + _("Continui?") if intrebare else text
 
 
 def _istoricSemnal():
@@ -1947,12 +1948,13 @@ def text_intrebare_neprinse(neprinse):
 	return inceput + _("Le încerc și pe ele?")
 
 
-def text_neprinse(neprinse, fara, motor=False):
+def text_neprinse(neprinse, fara, motor=False, intrebare=True):
 	"""Intrebarea dinainte de Actualizeaza cand unele pozitii n-au prins niciodata semnal (ecranul si pagina web):
-	pozitiile, apoi planul fara ele (durata, comenzile de mutare)."""
+	pozitiile, apoi planul fara ele (durata, comenzile de mutare). intrebare=False: planul fara „Continui?” (pe motor
+	ramane numai alegerea pozitiilor neprinse, ca pe televizor, ANT0712A)."""
 	I = _istoricSemnal()
 	inceput = I.text_neprinse(neprinse) + u" " if I is not None else u""
-	return inceput + _("Fără ele:") + u" " + text_confirmare(fara, motor)
+	return inceput + _("Fără ele:") + u" " + text_confirmare(fara, motor, intrebare=intrebare)
 
 
 def _monoton():

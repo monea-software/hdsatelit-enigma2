@@ -23,8 +23,8 @@
 # - HdsBetaMesaj: mesajul (Greseala / Idee / Intrebare), cu jurnalul ultimei erori si captura meniurilor numai daca
 #   omul le bifeaza. Captura: dupa Verde ecranele se inchid, omul are CAPTURA_ASTEPTARE_S secunde sa deschida ecranul
 #   despre care scrie, apoi captura (numai meniurile) se face singura si mesajul intra in coada.
-# - HdsBetaPublic, HdsBetaLegareQr: numele public, e-mailul pentru cont, legarea unui cont de pe forum prin codul QR
-#   sau prin codul de 6 cifre aratat de site, dezlegarea. Fara parole pe receptor.
+# - HdsBetaPublic: numele public (acelasi nume merge pe oricate receptoare ale aceluiasi om; contul se leaga singur pe server,
+#   fara cod QR si fara pasi pentru om, BTN1112A). Fara parole pe receptor.
 #
 # Skinul: ecranele sunt in skinul HDSatelit (HDSatelit/skin.xml, cadrul HdsCadru1776: titlul, ceasul, legenda
 # tastelor). Skinul de aici e numai rezerva pentru alt skin ales: aceeasi geometrie (SABLON_*, acelasi corp ca in
@@ -98,6 +98,7 @@ GLIFE = {
 	"trimite_acum": "actualizare",
 	"trimise": "jurnal",
 	"raspunsuri": "informatii",
+	"cont": "receptor",
 	"date": "dns",
 	"acum": "editor-canale",
 	"probe": "verificare-disc",
@@ -616,6 +617,7 @@ class HdsBetaTester(Screen):
 		("trimite_acum", B.N_("Trimite acum")),
 		("trimise", B.N_("Ce am trimis")),
 		("raspunsuri", B.N_("Răspunsurile echipei")),
+		("cont", B.N_("Contul meu")),
 		("date", B.N_("Datele pe care le trimit")),
 		("acum", B.N_("Ce trimit acum")),
 		("probe", B.N_("Probele receptorului")),
@@ -1002,6 +1004,8 @@ class HdsBetaTester(Screen):
 			B.marcheazaVazute()
 			self.session.openWithCallback(lambda *r: self.reface(), HdsBetaText, _("Răspunsurile echipei"),
 				B.textRaspunsuri())
+		elif cheie == "cont":
+			self.session.open(HdsBetaCont)
 		elif cheie == "date":
 			self.session.openWithCallback(lambda *r: self.reface(), HdsBetaDate)
 		elif cheie == "acum":
@@ -1494,6 +1498,112 @@ class HdsBetaTrimise(Screen):
 		}), -2)
 
 
+class HdsBetaContLista(Screen):
+	"""O lista din „Contul meu” (mesajele sau cererile de asistenta): OK deschide textul intreg, derulabil."""
+	skin = _rezerva("HdsBetaContLista", "Contul meu", CORP_TRIMISE, ("key_red",))
+
+	def __init__(self, session, titlu, randuri, gol):
+		Screen.__init__(self, session)
+		self.setTitle(titlu)
+		self.titlu = titlu
+		self.randuri = randuri
+		self["lista"] = MenuList([r for r, _t in randuri] or [gol])
+		self["text"] = Label(_("OK deschide, Roșu înapoi. Cele mai noi sunt sus."))
+		self["key_red"] = Button(_("Înapoi"))
+		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions"], _cuCulori({
+			"cancel": self.close,
+			"red": self.close,
+			"ok": self.deschide,
+		}), -2)
+
+	def deschide(self):
+		k = self["lista"].getSelectionIndex()
+		if 0 <= k < len(self.randuri):
+			self.session.open(HdsBetaText, self.titlu, self.randuri[k][1])
+
+
+class HdsBetaCont(Screen):
+	"""Contul meu (CNT1112A): receptoarele contului de pe hdsatelit.com, mesajele cu raspunsurile echipei si cererile de
+	asistenta la distanta, ca pe site. Datele vin de la serverul testerilor (Components/HdsContReceptor.py), numai daca
+	receptorul e legat de un cont si titularul a confirmat legarea; altfel un mesaj care spune ce are de facut omul."""
+	skin = _rezerva("HdsBetaCont", "Contul meu", CORP_TRIMISE, ("key_red",))
+	PAUZA_MS = 400
+
+	def __init__(self, session):
+		Screen.__init__(self, session)
+		self.setTitle(_("Contul meu"))
+		from Components import HdsContReceptor as C
+		self.C = C
+		self.date = None
+		self.cheile = []
+		self["lista"] = MenuList([_("Se încarcă...")])
+		self["text"] = Label(_("Se cer datele contului de la server."))
+		self["key_red"] = Button(_("Înapoi"))
+		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions"], _cuCulori({
+			"cancel": self.close,
+			"red": self.close,
+			"ok": self.deschide,
+		}), -2)
+		from enigma import eTimer
+		self.ceas = eTimer()
+		self.ceas.callback.append(self._asteapta)
+		self.onClose.append(self.ceas.stop)
+		self._cerere = C.porneste()
+		self.onFirstExecBegin.append(self._inceput)
+
+	def _inceput(self):
+		if self._cerere is None:
+			self._oprit(self.C._t(self.C.TEXT_NU_E_INSCRIS))
+			return
+		self.ceas.start(self.PAUZA_MS, True)
+
+	def _asteapta(self):
+		if not self._cerere.gata:
+			self.ceas.start(self.PAUZA_MS, True)
+			return
+		ok, mesaj, date = self.C.citeste(self._cerere)
+		self._cerere = None
+		if not ok:
+			self._oprit(mesaj)
+		elif self.C.starea(date) != "legat":
+			self._oprit(self.C.textFaraCont(date))
+		else:
+			self._arata(date)
+
+	def _oprit(self, text):
+		self.session.openWithCallback(lambda *r: self.close(), MessageBox, text, MessageBox.TYPE_INFO, timeout=30)
+
+	def _arata(self, date):
+		C = self.C
+		self.date = date
+		self.mesaje = C.randuriMesaje(date)
+		self.asistente = C.randuriAsistente(date)
+		self.cheile = ["receptoare", "mesaje", "asistente"]
+		self["lista"].setList([
+			_("Receptoarele mele (%d)") % len(C._lista(date, "receptoare")),
+			_("Mesajele mele și răspunsurile echipei (%d)") % len(self.mesaje),
+			_("Cererile mele de asistență la distanță (%d)") % len(self.asistente),
+		])
+		self["text"].setText(C.titluCont(date))
+
+	def deschide(self):
+		if self.date is None:
+			return
+		k = self["lista"].getSelectionIndex()
+		if k < 0 or k >= len(self.cheile):
+			return
+		C = self.C
+		cheie = self.cheile[k]
+		if cheie == "receptoare":
+			self.session.open(HdsBetaText, _("Receptoarele mele"), C.textReceptoare(self.date))
+		elif cheie == "mesaje":
+			self.session.open(HdsBetaContLista, _("Mesajele mele și răspunsurile echipei"), self.mesaje,
+				C._t(C.TEXT_GOL_MESAJE))
+		else:
+			self.session.open(HdsBetaContLista, _("Cererile mele de asistență la distanță"), self.asistente,
+				C._t(C.TEXT_GOL_ASISTENTE))
+
+
 # mesajul care asteapta captura (dupa CAPTURA_ASTEPTARE_S secunde, cu ecranele inchise)
 _asteptare = {"timer": None, "mesaj": None}
 
@@ -1608,39 +1718,24 @@ CORP_PUBLIC = """
 
 
 class HdsBetaPublic(Screen, ConfigListScreen):
-	skin_fara_forum = _rezerva("HdsBetaPublic", "Apariția publică", CORP_PUBLIC, ("key_red", "key_green", "key_blue"))
-	skin = _rezerva("HdsBetaPublic", "Apariția publică", CORP_PUBLIC, TOATE_TASTELE)
+	skin = _rezerva("HdsBetaPublic", "Apariția publică", CORP_PUBLIC, ("key_red", "key_green", "key_blue"))
 
 	def __init__(self, session):
-		self.forum = B.legareForum()
-		self.emailCont = B.emailForum()
-		if not self.forum:
-			self.skin = HdsBetaPublic.skin_fara_forum
 		Screen.__init__(self, session)
 		self.setTitle(_("Apariția publică"))
 		b = B.initConfig()
 		self.nume = ConfigText(default=b.public.value, fixed_size=False)
-		self.email = ConfigText(default="", fixed_size=False)
-		self.cod = ConfigText(default="", fixed_size=False)
 		self["text"] = Label(_("Opțional: apari cu un nume ales de tine pe pagina testerilor de pe site și la "
-			"modelul tău. Fără parole pe receptor.") + ((" " + _("E-mailul (opțional) îți face un cont pe forum: "
-			"primești o legătură și îți pui parola acolo, de pe orice aparat.")) if self.emailCont else ""))
+			"modelul tău. Același nume merge pe toate receptoarele tale. Fără parole pe receptor."))
 		self["stare"] = Label(_("Se citește starea..."))
 		self["key_red"] = Button(_("Înapoi"))
 		self["key_green"] = Button(_("Salvează"))
-		if self.forum:
-			self["key_yellow"] = Button(_("Cod QR pentru telefon"))
 		self["key_blue"] = Button(_("Nu mai apar public"))
 		self.list = [getConfigListEntry(_("Numele public"), self.nume)]
-		if self.emailCont:
-			self.list.append(getConfigListEntry(_("E-mailul pentru cont (opțional)"), self.email))
-		if self.forum:
-			self.list.append(getConfigListEntry(_("Codul de 6 cifre de pe site (OK după ce îl scrii)"), self.cod))
 		ConfigListScreen.__init__(self, self.list, session=session)
 		self["actiuni"] = ActionMap(["SetupActions", "ColorActions"], _cuSetup(self, _cuCulori({
 			"ok": self.keyOK,
 			"green": self.salveaza,
-			"yellow": self.qr,
 			"blue": self.dezleaga,
 			"cancel": self.close,
 			"red": self.close,
@@ -1697,122 +1792,12 @@ class HdsBetaPublic(Screen, ConfigListScreen):
 		self._arataProfil(raspuns)
 		uitaJetonulForumului()
 
-	def keyOK(self):
-		cur = self["config"].getCurrent()
-		if cur and cur[1] is self.cod and self.cod.value:
-			self.leaga()
-			return
-		ConfigListScreen.keyOK(self)
-
 	def salveaza(self):
 		nume = B.textNume(self.nume.value, B.NUME_PUBLIC_MAX)
-		email = B.textNume(self.email.value, B.EMAIL_MAX)
 		if nume and not B.numePublicValid(nume):
 			self["stare"].setText(_("Numele public are 2-40 de semne: litere, cifre, spațiu, punct, liniuță."))
 			return
-		if not B.emailValid(email):
-			self["stare"].setText(_("Adresa de e-mail nu pare bună."))
-			return
-		campuri = {"nume_public": nume or None}
-		if self.emailCont:
-			campuri["email"] = email or None
-		self._porneste("profil", self._dupaSalvare, **campuri)
-
-	def leaga(self):
-		cod = (self.cod.value or "").strip()
-		if not B._COD6.match(cod):
-			self["stare"].setText(_("Codul are 6 cifre. Îl vezi pe site, pe pagina de legare, când ești conectat."))
-			return
-		self._porneste("leaga", self._dupaSalvare, cod=cod)
+		self._porneste("profil", self._dupaSalvare, nume_public=nume or None)
 
 	def dezleaga(self):
 		self._porneste("dezleaga", self._dupaSalvare)
-
-	def qr(self):
-		if not self.forum:
-			return
-		# _dupaSalvare, nu _arataProfil: dupa o legare prin codul QR jetonul de forum tinut o ora (fara cont) se uita, ca
-		# Ecran de pornire > Din comunitate sa arate indata siglele private ale contului (GLP, 15.11.2026)
-		self.session.openWithCallback(lambda *r: self._porneste("profil-stare", self._dupaSalvare), HdsBetaLegareQr)
-
-
-CORP_LEGARE = """
-		<widget name="text" position="32,104" size="1160,808" font="HdsRegular;28" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="top" zPosition="2" />
-		<widget source="qr" render="Canvas" position="1264,120" size="440,440" zPosition="3" />
-		<widget name="adresa" position="1224,576" size="520,150" font="HdsCond;24" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="1" halign="center" valign="top" zPosition="2" />"""
-
-
-class HdsBetaLegareQr(Screen):
-	skin = _rezerva("HdsBetaLegareQr", "Leagă cu contul de pe forum", CORP_LEGARE, ("key_red",))
-
-	def __init__(self, session):
-		Screen.__init__(self, session)
-		self.setTitle(_("Leagă cu contul de pe forum"))
-		self["text"] = Label(_("Se cere un cod de legare..."))
-		self["qr"] = CanvasSource()
-		self["adresa"] = Label("")
-		self["key_red"] = Button(_("Înapoi"))
-		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions"], _cuCulori({
-			"cancel": self.close,
-			"ok": self.close,
-			"red": self.close,
-		}), -2)
-		self._cerere = None
-		self._adresa = ""
-		self._incercari = 0
-		from enigma import eTimer
-		self.ceas = eTimer()
-		self.ceas.callback.append(self._asteapta)
-		self.stare = eTimer()
-		self.stare.callback.append(self._cereStarea)
-		self.onClose.append(self.ceas.stop)
-		self.onClose.append(self.stare.stop)
-		self.onLayoutFinish.append(self._cereCod)
-
-	def _cereCod(self):
-		self._cerere = B.cerereProfil("cod-legare")
-		if self._cerere is not None:
-			self.ceas.start(500, False)
-
-	def _cereStarea(self):
-		self._incercari += 1
-		if self._incercari * B.STARE_LEGARE_S > B.LEGARE_MAX_S:
-			self.stare.stop()
-			self["text"].setText(_("Codul a expirat. Deschide din nou ecranul pentru un cod nou."))
-			return
-		if self._cerere is None:
-			self._cerere = B.cerereProfil("profil-stare")
-			if self._cerere is not None:
-				self.ceas.start(500, False)
-
-	def _asteapta(self):
-		c = self._cerere
-		if c is None or not c.gata:
-			return
-		self.ceas.stop()
-		self._cerere = None
-		ok, text = B.mesajRaspunsProfil(c)
-		if not ok:
-			self["text"].setText(text)
-			self.stare.stop()
-			return
-		if "cod" in c.raspuns and "adresa" in c.raspuns:
-			self._adresa = str(c.raspuns.get("adresa") or "")[:200]
-			if not self._adresa.startswith("https://"):
-				self["text"].setText(_("Serverul a dat o adresă greșită."))
-				return
-			_deseneazaQr(self, "qr", self._adresa)
-			self["adresa"].setText(self._adresa.replace("https://", ""))
-			self["text"].setText(_("Scanează codul cu telefonul pe care ești conectat pe forumul imaginii și apasă "
-				"„Leagă și arată-mă ca tester”. Codul e valabil 10 minute și se folosește o singură dată."))
-			self.stare.start(B.STARE_LEGARE_S * 1000, False)
-			return
-		profil = c.raspuns.get("profil")
-		if profil and profil.get("cont"):
-			self.stare.stop()
-			b = B.initConfig()
-			b.public.value = profil.get("nume_public") or ""
-			B.salveaza(b)
-			# receptorul abia legat: jetonul de forum vechi (fara cont) se uita aici, chiar daca citirea de dupa inchidere nu reuseste (GLP)
-			uitaJetonulForumului()
-			self["text"].setText(B.textProfil(profil))

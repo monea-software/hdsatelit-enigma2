@@ -3,6 +3,27 @@ from .HTMLComponent import HTMLComponent
 from .GUIComponent import GUIComponent
 
 from enigma import eListboxPythonStringContent, eListbox
+from functools import wraps
+
+
+_constructiiEcran = []
+
+
+def dupaCreareaComponentelor(functie):
+	"""Selectia initiala vede toate componentele ecranului, inclusiv cele create dupa lista."""
+	@wraps(functie)
+	def creeaza(*args, **kwargs):
+		asteptate = []
+		_constructiiEcran.append(asteptate)
+		try:
+			rezultat = functie(*args, **kwargs)
+		finally:
+			_constructiiEcran.pop()
+		# O constructie esuata nu livreaza selectii pentru un ecran incomplet.
+		for anunta in asteptate:
+			anunta()
+		return rezultat
+	return creeaza
 
 class MenuList(HTMLComponent, GUIComponent):
 	def __init__(self, list, enableWrapAround=False, content=eListboxPythonStringContent):
@@ -39,7 +60,19 @@ class MenuList(HTMLComponent, GUIComponent):
 		for unused in range(pending):
 			if self.__dict__.get("_hdsSelectionToken") is not token:
 				break
-			self.selectionChanged()
+			self._anuntaSelectia()
+
+	def _anuntaSelectia(self):
+		token = self.__dict__.get("_hdsSelectionToken")
+		if token is None:
+			return
+		def anunta():
+			if self.__dict__.get("_hdsSelectionToken") is token:
+				self.selectionChanged()
+		if _constructiiEcran:
+			_constructiiEcran[-1].append(anunta)
+		else:
+			anunta()
 
 	def postWidgetCreate(self, instance):
 		if self.enableWrapAround:
@@ -57,7 +90,7 @@ class MenuList(HTMLComponent, GUIComponent):
 			if self._hdsSelectionCreating:
 				self._hdsSelectionPending += 1
 			else:
-				self.selectionChanged()
+				self._anuntaSelectia()
 		self._hdsSelectionCallback = selectionChanged
 		instance.selectionChanged.get().append(selectionChanged)
 		# Atasarea poate notifica imediat, inclusiv inchiderea dintr-un ascultator.

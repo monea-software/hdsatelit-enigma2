@@ -37,6 +37,8 @@ Integrare:
 """
 from __future__ import absolute_import, unicode_literals
 import os
+import copy
+import tempfile
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -425,7 +427,32 @@ def _repara_tipul_radio(continut, fisier):
     return ''.join(randuri)
 
 
-def _adauga_in_bouquets_master(cale_master, cale_bouquet_nou, nume_bouquet):
+def _scrieDacaDiferit(cale, continut, valida=None):
+    """Compara octetii si inlocuieste atomic numai fisierul schimbat, pe lucrator."""
+    octeti = continut.encode('utf-8', 'surrogateescape')
+    mod = 0o644
+    try:
+        mod = os.stat(cale).st_mode & 0o777
+        with open(cale, 'rb') as f:
+            if f.read() == octeti:
+                return False
+    except FileNotFoundError:
+        pass
+    fd, temporar = tempfile.mkstemp(prefix='.hdsdvbi-', dir=os.path.dirname(cale))
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(octeti)
+        if valida is not None and not valida():
+            return False
+        os.chmod(temporar, mod)
+        os.replace(temporar, cale)
+        return True
+    finally:
+        if os.path.exists(temporar):
+            os.unlink(temporar)
+
+
+def _adauga_in_bouquets_master(cale_master, cale_bouquet_nou, nume_bouquet, valida=None):
     """Adauga referinta la bouquet-ul DVB-I in bouquets.tv sau bouquets.radio daca nu exista deja. In bouquets.radio
     referinta poarta tipul radio (1:7:2), ca favoritele si celelalte buchete radio ale imaginii. Pana in 0.7.4 se
     scria si acolo 1:7:1 (tipul TV): randul gresit deja scris (sau adus inapoi de o copie a setarilor ori de un import)
@@ -447,10 +474,11 @@ def _adauga_in_bouquets_master(cale_master, cale_bouquet_nou, nume_bouquet):
         elif tip == 2:
             nou = _repara_tipul_radio(continut, fisier)
         if nou != continut:
-            with open(cale_master, 'w', encoding='utf-8', errors='surrogateescape', newline='') as f:
-                f.write(nou)
+            return _scrieDacaDiferit(cale_master, nou, valida)
+        return False
     except (IOError, OSError) as e:
         print('[HdsDvbI] eroare bouquets master: %s' % e)
+        raise
 
 
 def _scoasa(fel):
@@ -460,30 +488,28 @@ def _scoasa(fel):
     try:
         with open(CALE_SCOASA, 'r', encoding='utf-8', errors='replace') as f:
             return fel in f.read().split()
-    except (IOError, OSError):
+    except FileNotFoundError:
         return False
 
 
-def _scoate_din_bouquets_master(cale_master, cale_bouquet):
+def _scoate_din_bouquets_master(cale_master, cale_bouquet, valida=None):
     """Scoate randul buchetului DVB-I din bouquets.tv / bouquets.radio; celelalte randuri si sfarsiturile lor raman.
     -> True daca s-a scris."""
     cauta = 'FROM BOUQUET "%s"' % os.path.basename(cale_bouquet)
     try:
         with open(cale_master, 'r', encoding='utf-8', errors='surrogateescape', newline='') as f:
             continut = f.read()
-    except (IOError, OSError):
+    except FileNotFoundError:
         return False
     randuri = continut.splitlines(True)
     ramase = [r for r in randuri if not (r.startswith('#SERVICE') and cauta in r)]
     if len(ramase) == len(randuri):
         return False
     try:
-        with open(cale_master, 'w', encoding='utf-8', errors='surrogateescape', newline='') as f:
-            f.write(''.join(ramase))
-        return True
+        return _scrieDacaDiferit(cale_master, ''.join(ramase), valida)
     except (IOError, OSError) as e:
         print('[HdsDvbI] scoaterea din %s: %s' % (cale_master, e))
-        return False
+        raise
 
 
 # ---------------------------------------------------------------- citire/scriere config
@@ -558,6 +584,15 @@ class HdsDvbIManager(object):
     """Gestioneaza incarcarea si actualizarea canalelor DVB-I."""
 
     def __init__(self):
+        self._generatie = 0
+        self._revizie = 0
+        self._aplicata = 0
+        self._programata = False
+        self._io_activ = False
+        self._pregatita = 0
+        self._legare_id = 0
+        self._aplicare_lacat = threading.Lock()
+        self._eroare_reload = None
         self._config = _citeste_config()
         self._grupe = {}
         self._proba = set()
@@ -572,6 +607,108 @@ class HdsDvbIManager(object):
         # ascunse in buchetul scris
         self._ultim = None
         self._ascunse = None
+
+    @property
+    def _config(self):
+        return self._config_curenta
+
+    @_config.setter
+    def _config(self, config):
+        if config != getattr(self, '_config_curenta', None):
+            self._generatie += 1
+        self._config_curenta = copy.deepcopy(config)
+
+    def _valida(self, u):
+        return (self._activ and u.get('_generatie', self._generatie) == self._generatie
+                and u.get('_config', self._config) == self._config)
+
+    def _programeazaAplicarea(self):
+        """O singura aplicare UI pentru toate scrierile terminate pana la urmatoarea bataie."""
+        if not self._activ or self._programata or self._revizie == self._aplicata:
+            return
+        self._programata = True
+
+        def _reincarca_pe_firul_principal():
+            from twisted.internet import reactor
+            if not self._activ:
+                self._programata = False
+                return
+            if not self._aplicare_lacat.acquire(False):
+                reactor.callLater(0.05, _reincarca_pe_firul_principal)
+                return
+            self._programata = False
+            try:
+                if self._pregatita != self._generatie or self._revizie == self._aplicata:
+                    return
+                revizie = self._revizie
+                from enigma import eDVBDB
+                inceput = time.monotonic()
+                eDVBDB.getInstance().reloadBouquets()
+                self._aplicata = revizie
+                self._eroare_reload = None
+                print('[HdsDvbI] buchete aplicate: revizie=%d, reload=%d ms' %
+                      (revizie, int((time.monotonic() - inceput) * 1000)))
+            except Exception as e:
+                # Nu consuma revizia: urmatoarea cerere reia aplicarea chiar cu fisiere identice.
+                print('[HdsDvbI] reloadBouquets: %s' % e)
+                self._eroare_reload = str(e)
+                return
+            finally:
+                self._aplicare_lacat.release()
+            _anuntaSchimbarea(lambda: self._activ)
+
+        try:
+            from twisted.internet import reactor
+            reactor.callFromThread(_reincarca_pe_firul_principal)
+        except Exception as e:
+            self._programata = False
+            self._eroare_reload = str(e)
+            print('[HdsDvbI] programarea buchetelor: %s' % e)
+
+    def _scrieFisier(self, cale, continut, valida):
+        if _scrieDacaDiferit(cale, continut, valida):
+            self._revizie += 1
+
+    def _curataScoase(self, valida):
+        """Si stergerea din editorul nativ poate veni in timpul unui rename, fara legaInLista."""
+        for master, cale, fel in ((CALE_BOUQUETS_TV, CALE_BOUQUET_TV, 'tv'),
+                                  (CALE_BOUQUETS_RADIO, CALE_BOUQUET_RADIO, 'radio')):
+            if valida() and _scoasa(fel):
+                if _scoate_din_bouquets_master(master, cale, valida):
+                    self._revizie += 1
+                if valida():
+                    try:
+                        os.unlink(cale)
+                        self._revizie += 1
+                    except FileNotFoundError:
+                        pass
+
+    def _legaPeLucrator(self, da, initial=False):
+        """Alegerea invalideaza imediat lotul vechi; discul asteapta numai pe lucrator."""
+        self._generatie += 1
+        self._legare_id += 1
+        cerere = self._legare_id
+
+        def _fir():
+            with self._lacat, self._aplicare_lacat:
+                if not self._activ or cerere != self._legare_id:
+                    return
+                generatie = self._generatie
+                self._io_activ = True
+                try:
+                    def schimbare():
+                        self._revizie += 1
+                    _legaInListaDirect(da, initial, schimbare,
+                                      lambda: self._activ and cerere == self._legare_id)
+                    self._curataScoase(lambda: self._activ and cerere == self._legare_id)
+                    self._pregatita = generatie
+                except Exception as e:
+                    print('[HdsDvbI] legarea buchetelor: %s' % e)
+                finally:
+                    self._io_activ = False
+                    self._programeazaAplicarea()
+
+        threading.Thread(target=_fir, name='HdsDvbI-legare', daemon=True).start()
 
     @property
     def activ(self):
@@ -595,47 +732,29 @@ class HdsDvbIManager(object):
         buchetele DVB-I raman goale, nu cu canalele altei tari sau ale unei liste scoase, iar starea spune tara si ca
         nu are liste (textul listei goale, Components/HdsIndexCanale). Fara raspunsul registrelor (fara internet de la
         pornire) nu se sterge nimic: nu se stie."""
-        tara = self._config.get('tara', '')
+        config = getattr(self, '_config_lot', self._config)
+        tara = config.get('tara', '')
         if tara and not self._registru_raspuns:
             return
-        gol_tv = '#NAME %s\n' % _linie_sigura(_numeBuchet())
-        gol_radio = '#NAME %s\n' % _linie_sigura(_numeBuchet())
-        schimbat = False
-        for cale, gol, fel in ((CALE_BOUQUET_TV, gol_tv, 'tv'), (CALE_BOUQUET_RADIO, gol_radio, 'radio')):
-            if _scoasa(fel):
-                continue
-            try:
-                vechi = ''
-                if os.path.exists(cale):
-                    with open(cale, 'r', encoding='utf-8', errors='replace') as f:
-                        vechi = f.read()
-                if '#SERVICE' in vechi or not vechi:
-                    with open(cale, 'w', encoding='utf-8') as f:
-                        f.write(gol)
-                    schimbat = True
-            except (IOError, OSError) as e:
-                print('[HdsDvbI] buchetul gol: %s' % e)
-        _scrieStare([], ([], [], {}), [], in_plus={'fara_liste': True, 'tara': tara})
-        if not schimbat:
+        u = {'_config': config, '_generatie': self._generatie_lot}
+        if not self._valida(u):
             return
-
-        def _reincarca_pe_firul_principal():
-            try:
-                from enigma import eDVBDB
-                eDVBDB.getInstance().reloadBouquets()
-            except Exception as e:
-                print('[HdsDvbI] reloadBouquets: %s' % e)
-            _anuntaSchimbarea()
-        try:
-            from twisted.internet import reactor
-            reactor.callFromThread(_reincarca_pe_firul_principal)
-        except Exception as e:
-            print('[HdsDvbI] nu am putut programa reloadBouquets: %s' % e)
+        gol = '#NAME %s\n' % _linie_sigura(_numeBuchet())
+        for cale, fel in ((CALE_BOUQUET_TV, 'tv'), (CALE_BOUQUET_RADIO, 'radio')):
+            valida = lambda: self._valida(u) and not _scoasa(fel)
+            if valida():
+                self._scrieFisier(cale, gol, valida)
+        if self._valida(u):
+            _scrieStare([], ([], [], {}), [], in_plus={'fara_liste': True, 'tara': tara})
+            if self._valida(u):
+                self._pregatita = self._generatie_lot
+                if self._revizie == self._aplicata:
+                    _anuntaSchimbarea(lambda: self._valida(u))
 
     def _adrese(self):
         """adresele de descarcat: listele alese ale tarii (raspunsul registrelor, intrebate din nou cand e vechi),
         cele predefinite bifate si adresele proprii (Components/HdsDvbISetari.adreseDeDescarcat)"""
-        config = self._config
+        config = getattr(self, '_config_lot', self._config)
         S, R = _setari(), _registru()
         self._registru_raspuns = False
         if S is None:
@@ -672,11 +791,21 @@ class HdsDvbIManager(object):
     def fetch_si_actualizeaza(self, forteaza=False):
         """Descarca toate listele DVB-I configurate si actualizeaza bouquet-urile enigma2. forteaza (reincarcarea
         ceruta de om): si listele aflate in pauza pentru ca nu raspundeau (Components/HdsDvbISurse)."""
-        with self._lacat:
-            self._fetch_si_actualizeaza(forteaza)
+        with self._lacat, self._aplicare_lacat:
+            if not self._activ:
+                return
+            self._io_activ = True
+            self._config_lot = copy.deepcopy(self._config)
+            self._generatie_lot = self._generatie
+            try:
+                self._fetch_si_actualizeaza(forteaza)
+            finally:
+                self._io_activ = False
+                del self._config_lot
+                self._programeazaAplicarea()
 
     def _fetch_si_actualizeaza(self, forteaza=False):
-        config = self._config
+        config = self._config_lot
         self._reincearca_peste = None
         _ULTIMA_EROARE_CEAS[0] = None
         _TOATE_AU_CAZUT[0] = False
@@ -788,6 +917,9 @@ class HdsDvbIManager(object):
             # toate listele sunt in pauza (nu raspundeau): nimic de descarcat acum, buchetele raman cum erau
             return
 
+        if not self._valida({'_config': config, '_generatie': self._generatie_lot}):
+            return
+
         if not descarcate:
             # fara internet, server cazut, ceasul in urma: buchetele de dinainte raman cum erau (nescrise, fara
             # reincarcarea listei de canale); randul din jurnal il scrie HdsDvbISurse (o data, nu la fiecare incercare)
@@ -800,7 +932,8 @@ class HdsDvbIManager(object):
 
         self._ultim = {'tv': tv_all, 'radio': radio_all, 'urluri_puse': urluri_puse, 'url_uri': url_uri,
                        'liste_info': liste_info, 'legaturi': legaturi_brute, 'grupe': dict(self._grupe),
-                       'scoase': scoase, 'hbbtv': aplicatii, 'sigle': sigle}
+                       'scoase': scoase, 'hbbtv': aplicatii, 'sigle': sigle,
+                       '_config': config, '_generatie': self._generatie_lot}
         self._scrieBuchetele(self._ultim)
 
     def _scrieBuchetele(self, u, numai_buchetele=False):
@@ -808,6 +941,8 @@ class HdsDvbIManager(object):
         incercarea din casa), apoi starea (cu toate canalele, si cele ascunse, ca incercarea sa le reia) si randul din
         jurnal; reincarcarea listei de canale merge pe firul principal. numai_buchetele: rescrierea de dupa o incercare
         (lamedb nu s-a schimbat, ajunge reloadBouquets). -> False daca fisierele nu s-au putut scrie."""
+        if not self._valida(u):
+            return False
         ascunse = _ascunse(u['tv'] + u['radio'])
         # numarul de canale al fiecarei liste (ecranul si web: "canale: N") fara cele ascunse
         for info in u['liste_info']:
@@ -821,54 +956,35 @@ class HdsDvbIManager(object):
         urluri_puse, url_uri, grupe = u['urluri_puse'], u['url_uri'], u['grupe']
         bouquet_tv, bouquet_radio = _genereaza_bouquet(_cuMarcaje(tv_all, urluri_puse, url_uri, grupe),
             _cuMarcaje(radio_all, urluri_puse, url_uri, grupe), _numeBuchet(),
-            lungime_max=4096 if _setari().publicePornit(self._config) else LUNGIME_RAND_MAX)
+            lungime_max=4096 if _setari().publicePornit(u.get('_config', self._config)) else LUNGIME_RAND_MAX)
 
         # Scrie fisierele bouquet si le leaga in bouquets.tv / bouquets.radio; cel scos de om din lista de canale nu
         # se mai scrie si nu se mai leaga (_scoasa)
         for cale, continut, master, nume, fel in (
                 (CALE_BOUQUET_TV, bouquet_tv, CALE_BOUQUETS_TV, 'DVB-I TV', 'tv'),
                 (CALE_BOUQUET_RADIO, bouquet_radio, CALE_BOUQUETS_RADIO, 'DVB-I Radio', 'radio')):
-            if _scoasa(fel):
+            valida = lambda: self._valida(u) and not _scoasa(fel)
+            if not valida():
                 continue
-            try:
-                with open(cale, 'w', encoding='utf-8') as f:
-                    f.write(continut)
-            except (IOError, OSError) as e:
-                print('[HdsDvbI] eroare scriere bouquet: %s' % e)
-                return False
-            _adauga_in_bouquets_master(master, cale, nume)
+            self._scrieFisier(cale, continut, valida)
+            if valida() and _adauga_in_bouquets_master(master, cale, nume, valida):
+                self._revizie += 1
 
+        if not self._valida(u):
+            return False
+        self._curataScoase(lambda: self._valida(u))
         _scrieStare(u['liste_info'], (u['tv'], u['radio'], urluri_puse), u['legaturi'], ascunse=ascunse,
             in_plus={'scoase': dict(u.get('scoase') or {}), 'hbbtv': dict(u.get('hbbtv') or {}),
                      'sigle': dict(u.get('sigle') or {})})
         self._ascunse = set(ascunse)
         print(_textBuchet(len(tv_all), len(radio_all), u.get('scoase') or {}, ascunse))
 
-        # HDSatelit: eDVBDB.getInstance().reloadServicelist() ruleaza aici pe firul
-        # de fundal (threading.Thread din porneste_refresh_periodic, mai jos) -- un apel in
-        # motorul C++ al enigma2 care nu e sigur de facut decat din firul principal, la fel ca
-        # orice atingere a GUI-ului/bazei de date de servicii dintr-un fir separat. Mutat pe
-        # firul principal prin reactor.callFromThread() (Twisted, deja instalat de mytest.py
-        # peste bucla principala enigma2 -- exact mecanismul facut pentru asta, sigur de apelat
-        # din orice fir, spre deosebire de eTimer, ale carui obiecte nu sunt sigure de creat
-        # din alt fir decat cel principal).
-        def _reincarca_pe_firul_principal():
-            try:
-                from enigma import eDVBDB
-                db = eDVBDB.getInstance()
-                # Aici se scriu numai buchete cu referinte de internet, niciodata lamedb.
-                # Recitirea lamedb ar bloca inutil si ar atinge lista DVB neschimbata.
-                db.reloadBouquets()
-                print('[HdsDvbI] lista reincarcata: %d TV, %d Radio' % (len(tv_all), len(radio_all)))
-            except Exception as e:
-                print('[HdsDvbI] reloadServicelist: %s' % e)
-            _anuntaSchimbarea()
-
-        try:
-            from twisted.internet import reactor
-            reactor.callFromThread(_reincarca_pe_firul_principal)
-        except Exception as e:
-            print('[HdsDvbI] nu am putut programa reloadServicelist pe firul principal: %s' % e)
+        if not self._valida(u):
+            return False
+        self._pregatita = u.get('_generatie', self._generatie)
+        self._programeazaAplicarea()
+        if self._revizie == self._aplicata:
+            _anuntaSchimbarea(lambda: self._valida(u))
         return True
 
     def _dupaIncercare(self):
@@ -879,9 +995,14 @@ class HdsDvbIManager(object):
             return
         if set(_ascunse(u['tv'] + u['radio'])) == (self._ascunse or set()):
             return
-        with self._lacat:
-            if self._ultim is u:
-                self._scrieBuchetele(u, numai_buchetele=True)
+        with self._lacat, self._aplicare_lacat:
+            if self._ultim is u and self._valida(u):
+                self._io_activ = True
+                try:
+                    self._scrieBuchetele(u, numai_buchetele=True)
+                finally:
+                    self._io_activ = False
+                    self._programeazaAplicarea()
 
     def incearca_canalele(self, forteaza=False, numai=None):
         """Incearca din casa fluxurile canalelor (Components/HdsDvbIIncercare): numai pe cele neincercate sau
@@ -994,8 +1115,12 @@ class HdsDvbIManager(object):
             urmatoarea = 0
             while self._activ:
                 if time.time() >= urmatoarea:
-                    self.fetch_si_actualizeaza()
-                    self.incearca_canalele()
+                    try:
+                        self.fetch_si_actualizeaza()
+                        self.incearca_canalele()
+                    except Exception as e:
+                        print('[HdsDvbI] reincarcarea periodica: %s' % e)
+                        self._reincearca_peste = 60
                     # DVJ: cand nu a raspuns nicio lista (internetul inca nepregatit la pornire), din nou curand
                     # (60 s, 2, 5, 10 min: HdsDvbISurse.REINCERCARI_RETEA_S), nu peste o ora
                     peste = getattr(self, '_reincearca_peste', None)
@@ -1008,6 +1133,7 @@ class HdsDvbIManager(object):
 
     def opreste(self):
         self._activ = False
+        self._generatie += 1
 
 
 # ---------------------------------------------------------------- ajutoarele DVB-I
@@ -1232,8 +1358,10 @@ def _scrieStare(liste_info, canale, legaturi_brute, pastreaza_canalele=False, in
 ASCULTATORI = []
 
 
-def _anuntaSchimbarea():
+def _anuntaSchimbarea(valida=None):
     def _anunta():
+        if valida is not None and not valida():
+            return
         for f in list(ASCULTATORI):
             try:
                 f()
@@ -1247,64 +1375,56 @@ def _anuntaSchimbarea():
 
 
 def _asiguraBuchetul():
-    """Buchetul "Canale de pe internet (DVB-I)" e in lista de canale din fabrica, si fara nicio lista aleasa: gol, cu
-    explicatia din lista (Components/HdsIndexCanale, felul 'dvbi'). Scos de om din lista (_scoasa) nu se mai pune.
-    -> True daca s-a scris ceva acum."""
-    scris = False
-    if _scoasa('tv'):
-        return scris
-    try:
-        if not os.path.exists(CALE_BOUQUET_TV):
-            with open(CALE_BOUQUET_TV, 'w', encoding='utf-8') as f:
-                f.write('#NAME %s\n' % _linie_sigura(_numeBuchet()))
-            scris = True
-        are = False
-        if os.path.exists(CALE_BOUQUETS_TV):
-            with open(CALE_BOUQUETS_TV, 'r', encoding='utf-8', errors='replace') as f:
-                are = os.path.basename(CALE_BOUQUET_TV) in f.read()
-        if not are:
-            _adauga_in_bouquets_master(CALE_BOUQUETS_TV, CALE_BOUQUET_TV, 'DVB-I TV')
-            scris = True
-    except (IOError, OSError) as e:
-        print('[HdsDvbI] buchetul DVB-I: %s' % e)
-    return scris
+    """Asigura buchetul TV, fara sa atinga buchetele existente sau listele scoase."""
+    return _legaInListaDirect(True, initial=True)
 
 
 def legaInLista(da):
-    """Randul "Arată lista în lista de canale" (Components/HdsDvbISetari.puneInLista, semnul deja scris): cu da
-    buchetele DVB-I se leaga la loc (TV si gol, radio daca are fisier), cu nu se scot din bouquets.tv / bouquets.radio
-    si fisierele lor se sterg, ca la stergerea din lista de canale. Apoi lista din memorie se reincarca. Pe firul
-    enigma2. -> True daca s-a schimbat ceva."""
-    schimbat = False
-    if da:
-        schimbat = _asiguraBuchetul()
-        if not _scoasa('radio') and os.path.exists(CALE_BOUQUET_RADIO):
-            are = False
-            try:
-                with open(CALE_BOUQUETS_RADIO, 'r', encoding='utf-8', errors='replace') as f:
-                    are = os.path.basename(CALE_BOUQUET_RADIO) in f.read()
-            except (IOError, OSError):
-                pass
-            if not are:
-                _adauga_in_bouquets_master(CALE_BOUQUETS_RADIO, CALE_BOUQUET_RADIO, 'DVB-I Radio')
-                schimbat = True
-    else:
-        for master, cale in ((CALE_BOUQUETS_TV, CALE_BOUQUET_TV), (CALE_BOUQUETS_RADIO, CALE_BOUQUET_RADIO)):
-            if _scoate_din_bouquets_master(master, cale):
-                schimbat = True
-            try:
-                os.unlink(cale)
-                schimbat = True
-            except OSError:
-                pass
+    """Cu manager activ accepta legarea pe lucrator; rezultatul discului vine prin anuntul UI."""
+    if _manager is not None:
+        _manager._legaPeLucrator(da)
+        return True
+    schimbat = _legaInListaDirect(da)
     if schimbat:
-        try:
+        from twisted.internet import reactor
+        def aplica():
             from enigma import eDVBDB
             eDVBDB.getInstance().reloadBouquets()
-        except Exception as e:
-            print('[HdsDvbI] reloadBouquets: %s' % e)
-        _anuntaSchimbarea()
+            _anuntaSchimbarea()
+        reactor.callFromThread(aplica)
     return schimbat
+
+
+def _legaInListaDirect(da, initial=False, schimbare=None, valida=None):
+    """Reconciliaza fisierele pe lucrator; numara fiecare schimbare, inclusiv inaintea unei erori."""
+    schimbat = [False]
+
+    def noteaza(scris):
+        if scris:
+            schimbat[0] = True
+            if schimbare is not None:
+                schimbare()
+
+    for master, cale, fel in ((CALE_BOUQUETS_TV, CALE_BOUQUET_TV, 'tv'),
+                              (CALE_BOUQUETS_RADIO, CALE_BOUQUET_RADIO, 'radio')):
+        if valida is not None and not valida():
+            break
+        if da:
+            if _scoasa(fel) or (fel == 'radio' and (initial or not os.path.exists(cale))):
+                continue
+            if not os.path.exists(cale):
+                noteaza(_scrieDacaDiferit(cale, '#NAME %s\n' % _linie_sigura(_numeBuchet()), valida))
+            if valida is None or valida():
+                noteaza(_adauga_in_bouquets_master(master, cale, 'DVB-I', valida))
+        else:
+            noteaza(_scoate_din_bouquets_master(master, cale))
+            if valida is None or valida():
+                try:
+                    os.unlink(cale)
+                    noteaza(True)
+                except FileNotFoundError:
+                    pass
+    return schimbat[0]
 
 
 def reincarca_acum(la_gata=None):
@@ -1324,7 +1444,7 @@ def reincarca_acum(la_gata=None):
     def _fir():
         eroare = None
         try:
-            _manager.fetch_si_actualizeaza(forteaza=True)
+            manager.fetch_si_actualizeaza(forteaza=True)
         except Exception as e:
             eroare = str(e)
         if eroare is None and _ULTIMA_EROARE_CEAS[0]:
@@ -1334,16 +1454,28 @@ def reincarca_acum(la_gata=None):
         if la_gata:
             try:
                 from twisted.internet import reactor
-                reactor.callFromThread(la_gata, eroare is None, eroare)
+                def gata_ui():
+                    if not manager._activ or generatie != manager._generatie:
+                        la_gata(False, _t(N_("Reîncărcarea DVB-I a fost oprită sau înlocuită de o alegere nouă.")))
+                    elif manager._programata or manager._io_activ:
+                        reactor.callLater(0.05, gata_ui)
+                    else:
+                        mesaj = eroare or manager._eroare_reload
+                        if mesaj is None and manager._revizie != manager._aplicata:
+                            mesaj = _t(N_("Buchetele DVB-I nu au fost încă aplicate. Încearcă din nou."))
+                        la_gata(mesaj is None, mesaj)
+                reactor.callFromThread(gata_ui)
             except Exception:
                 pass
         if eroare is None:
             try:
-                _manager.incearca_canalele()
-                _manager.porneste_refresh_periodic()
+                manager.incearca_canalele()
+                manager.porneste_refresh_periodic()
             except Exception as e:
                 print('[HdsDvbI] dupa reincarcare: %s' % e)
 
+    manager = _manager
+    generatie = manager._generatie
     threading.Thread(target=_fir, name='HdsDvbI-reload-manual', daemon=True).start()
 
 
@@ -1396,12 +1528,7 @@ def autostart(reason, **kwargs):
             D.pornesteCitirea(reactor.callFromThread, _dupaCitireaStarii)
         _manager = HdsDvbIManager()
         if _manager.activ:
-            if _asiguraBuchetul():
-                try:
-                    from enigma import eDVBDB
-                    eDVBDB.getInstance().reloadBouquets()
-                except Exception as e:
-                    print('[HdsDvbI] reloadBouquets la pornire: %s' % e)
+            _manager._legaPeLucrator(True, initial=True)
             _manager.porneste_refresh_periodic()
     elif reason == 1:  # oprire
         _sesiune_date[0] = None

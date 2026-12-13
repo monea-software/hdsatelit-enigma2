@@ -466,7 +466,13 @@ def porneste(session, director=DIRECTOR):
 	# dupa poarta pornirii (Components/HdsDateFundal.py); intrebarea lui vine oricum dupa celelalte mesaje de pornire.
 	try:
 		from Components import HdsDateFundal
-		HdsDateFundal.dupaPornire(recupereaza, "HdsReparaBuchete")
+		def pregateste():
+			# Numai definitii la import. Rezervarea si cererea raman pe GUI.
+			from Components import HdsReparaBuchete, HdsImportSurse
+		callback = recupereaza
+		if hasattr(HdsDateFundal, "PornirePregatita"):
+			callback = HdsDateFundal.PornirePregatita(pregateste, lambda _rezultat: recupereaza())
+		HdsDateFundal.dupaPornire(callback, "HdsReparaBuchete")
 	except ImportError:
 		recupereaza()
 	return False

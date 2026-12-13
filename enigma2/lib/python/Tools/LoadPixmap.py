@@ -1,10 +1,18 @@
 from os.path import isfile
+from os import stat
+from _thread import get_ident
 
 from enigma import loadPNG, loadJPG
 
 pixmap_cache = {}
+_pixmapActuale = {}
+_octetiActuale = 0
+MAX_PIXMAP_ACTUALE = 64
+MAX_OCTETI_ACTUALE = 8 * 1024 * 1024
 
-def LoadPixmap(path, desktop = None, cached = False, width = 0, height = 0, scaletoFit = 0, align = 0, autoDetect = False, size = None):
+def LoadPixmap(path, desktop = None, cached = False, width = 0, height = 0, scaletoFit = 0, align = 0, autoDetect = False, size = None, panaLaSchimbare = False):
+	if panaLaSchimbare and path.lower().endswith(".png"):
+		return _LoadPixmapActual(path, desktop)
 	from sys import modules
 	memorie = modules.get("Tools.HdsCautareTema")
 	# Numai resurse PNG ale temei. Pozele generate, copertile si perechile alfa/JPG
@@ -15,7 +23,46 @@ def LoadPixmap(path, desktop = None, cached = False, width = 0, height = 0, scal
 		path, desktop, cached, width, height, scaletoFit, align, autoDetect, size)
 
 
-def _LoadPixmapDirect(path, desktop = None, cached = False, width = 0, height = 0, scaletoFit = 0, align = 0, autoDetect = False, size = None):
+def uitaPixmapActuale():
+	global _octetiActuale
+	_pixmapActuale.clear()
+	_octetiActuale = 0
+
+
+def _LoadPixmapActual(path, desktop):
+	"""Icoane cerute explicit: aceeasi decodare pana cand fisierul se schimba."""
+	global _octetiActuale
+	cheie = (path, id(desktop), get_ident())
+	try:
+		s = stat(path)
+		semn = (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+	except OSError:
+		semn = None
+	vechi = _pixmapActuale.get(cheie)
+	if vechi is not None:
+		if semn is not None and vechi[0] == semn:
+			return vechi[1]
+		_octetiActuale -= _pixmapActuale.pop(cheie)[3]
+	# Cache-ul istoric cached=True poate tine o versiune veche a aceleiasi cai.
+	ptr = _LoadPixmapDirect(path, desktop, proaspat=True)
+	if ptr is None or semn is None:
+		return ptr
+	try:
+		marime = ptr.size()
+		octeti = max(1, marime.width()) * max(1, marime.height()) * 4
+	except (AttributeError, TypeError):
+		return ptr
+	if octeti > MAX_OCTETI_ACTUALE:
+		return ptr
+	while _pixmapActuale and (len(_pixmapActuale) >= MAX_PIXMAP_ACTUALE or _octetiActuale + octeti > MAX_OCTETI_ACTUALE):
+		_octetiActuale -= _pixmapActuale.pop(next(iter(_pixmapActuale)))[3]
+	# Desktopul ramane viu cat intrarea, ca id-ul lui sa nu poata fi refolosit.
+	_pixmapActuale[cheie] = (semn, ptr, desktop, octeti)
+	_octetiActuale += octeti
+	return ptr
+
+
+def _LoadPixmapDirect(path, desktop = None, cached = False, width = 0, height = 0, scaletoFit = 0, align = 0, autoDetect = False, size = None, proaspat = False):
 	# PNG/JPG pastreaza incarcatorul nativ; SVG este rasterizat la dimensiunile cerute.
 	# O cale luata din tema poate avea dupa „#” optiunile incarcatorului din C++ (skin.py, ScaraEcran.imagine pune „#size=LxI”
 	# pe temele marite); un plugin care citeste atributul pixmap din skinAttributes o da aici asa cum e (Player media cadea
@@ -40,7 +87,7 @@ def _LoadPixmapDirect(path, desktop = None, cached = False, width = 0, height = 
 		if ptr and desktop:
 			desktop.makeCompatiblePixmap(ptr)
 		return ptr
-	if path in pixmap_cache:
+	if not proaspat and path in pixmap_cache:
 		return pixmap_cache[path]
 	extensie = path.lower()
 	if extensie.endswith(".png"):

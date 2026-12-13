@@ -45,7 +45,7 @@ def stare(V=None):
 def seteaza(argumente, V=None):
 	V = _v(V)
 	V.initConfig()
-	alegeri = {k: v for k, v in argumente.items() if k in ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala")}
+	alegeri = {k: v for k, v in argumente.items() if k in ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala", "zile_bara", "compact", "permanent")}
 	bun, mesaj = V.seteaza(alegeri)
 	rez = stare(V)
 	rez.update(result=bool(bun), message=_t(mesaj))
@@ -66,7 +66,7 @@ def cauta(nume, V=None):
 
 
 def argumente(request):
-	chei = ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala", "q")
+	chei = ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala", "zile_bara", "compact", "permanent", "q")
 	rez = {}
 	for cheie, valori in list((getattr(request, "args", None) or {}).items()):
 		if isinstance(cheie, bytes):
@@ -239,6 +239,18 @@ PAGINA = """<!DOCTYPE html>
     <label for="bara_orizontala">Bara meteo orizontală sus</label>
     <select id="bara_orizontala"><option value="nu">Nu</option><option value="da">Da</option></select>
   </div>
+  <div class="rand">
+    <label for="zile_bara">Prognoza barei orizontale</label>
+    <select id="zile_bara"><option value="1">1 zi</option><option value="2">2 zile</option><option value="3">3 zile</option></select>
+  </div>
+  <div class="rand">
+    <label for="compact">Panou meteo compact</label>
+    <select id="compact"><option value="nu">Nu</option><option value="da">Da</option></select>
+  </div>
+  <div class="rand">
+    <label for="permanent">Panoul principal rămâne vizibil</label>
+    <select id="permanent"><option value="nu">Nu</option><option value="da">Da</option></select>
+  </div>
   <div class="butoane"><button type="submit" id="salveaza" class="principal">Salvează</button>
     <button type="button" id="anuleaza">Anulează</button></div>
   <p class="nota">Pe afișajul din față, alege vremea din lista de rotire.</p>
@@ -269,6 +281,9 @@ function arata(d){
   $("loc_bara").value = salvate.loc_bara || "sus";
   $("oras_vechi").value = salvate.oras_vechi ? "da" : "nu";
   $("bara_orizontala").value = salvate.bara_orizontala ? "da" : "nu";
+  $("zile_bara").value = salvate.zile_bara || "3";
+  $("compact").value = salvate.compact ? "da" : "nu";
+  $("permanent").value = salvate.permanent ? "da" : "nu";
   var s = $("oras");
   while(s.options.length > 1){ s.remove(1); }
   if(salvate.oras){ s.appendChild(optiune(salvate.oras, salvate.oras_nume)); }
@@ -320,7 +335,7 @@ $("anuleaza").addEventListener("click", function(){
 $("setari").addEventListener("submit", function(e){
   e.preventDefault();
   var q = new URLSearchParams();
-  ["unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala"].forEach(function(k){ q.set(k, $(k).value); });
+  ["unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala", "zile_bara", "compact", "permanent"].forEach(function(k){ q.set(k, $(k).value); });
   $("salveaza").disabled = true; $("cauta").disabled = true; $("anuleaza").disabled = true;
   mesaj("Se salvează...");
   cerere("/api/weather-set", "POST", q).then(function(d){
@@ -370,6 +385,9 @@ TEXTE_PAGINA = {
 		N_("Scara panoului meteo"),
 		N_("Locul vremii în bara canalului"),
 		N_("Bara meteo orizontală sus"),
+        N_("Prognoza barei orizontale"),
+        N_("Panou meteo compact"),
+        N_("Panoul principal rămâne vizibil"),
 		N_("Sus, lângă ceas"),
 		N_("Jos în dreapta, mai mare"),
 		N_("1 zi"),

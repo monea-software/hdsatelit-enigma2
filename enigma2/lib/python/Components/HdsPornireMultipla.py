@@ -7,6 +7,10 @@
 # deci amandoua arata aceleasi imagini si scriu la fel.
 # Kexec deja instalat se citeste din STARTUP si initramfs, iar schema GPT din
 # numele reale boot/kernelN/rootfsN. Nu exista o lista inchisa de modele.
+# Schema chkroot (MLB0912A, 09.12.2026: Amiko Viper 4K V20/V30/V40, Protek 4K X2 si celelalte Dinobot u57/u571,
+# Dreambox DM820/DM900/DM920, ET11000): partitia de pornire others/startup sau mmcblk0boot1, nucleul comun, locul de acum
+# din /proc/self/mountinfo (vezi „chkroot” mai jos). Inventarul schemelor pe modele: lucru-sesiune/paralel-1111b/
+# runda-0013/MLB0912A/INVENTAR.md (hdsatelit-unelte).
 # Alegerea foloseste acelasi ecran, aceeasi scriere si repornirea obisnuita.
 #
 # Octagon SF8008, SF8008 MINI si primul Amiko Viper 4K (V10, masina viper4k, aceeasi placa) au in memorie patru
@@ -266,6 +270,13 @@ INTREBARE_INCARCATOR = N_("Receptorul repornește o singură dată în încărc�
 	"imagini de pe stick). Pornirea următoare revine singură în imaginea de acum. Continui?")
 GATA_INCARCATOR = N_("Receptorul repornește în încărcător. Pornirea următoare revine în imaginea de acum.")
 FARA_INCARCATOR = N_("Încărcătorul nu se poate porni de aici pe acest receptor.")
+# MLB0912A, chkroot (Dinobot, Dreambox DM9x0, ET11000): imaginea de acum sta la radacina partitiei sistemelor, nu intr-un loc
+RAND_RADACINA = N_("În memorie, fără loc: %(imagine)s, pornită acum")
+RAND_REFUZ = N_("Locul %(loc)s: %(imagine)s, nu se alege: %(motiv)s")
+MOTIV_RADACINA = N_("o imagine stă la rădăcina partiției și pornește mereu prima")
+MOTIV_FARA_LOC1 = N_("partiția nu are locul 1, iar pornirea ar muta toate imaginile în el")
+NOTA_RADACINA = N_("Imaginea pornită acum stă la rădăcina memoriei, nu într-un loc, iar receptorul o pornește mereu pe ea, "
+	"oricare loc ai alege.")
 
 
 def _log(text):
@@ -336,13 +347,30 @@ def linieComanda(radacina=None):
 	return _text(_cale(radacina, "proc/cmdline"), 16384).strip()
 
 
+def _stareGtMedia(radacina=None, numai=None):
+	identitate = _text(_cale(radacina, "etc/hdsatelit-model"), 16384)
+	if not re.search(r"(?m)^machinebuild=['\"]?(?:gtcombo|gtxcombo)['\"]?\s*$", identitate):
+		return None
+	from Components.HdsGtMediaBoot import stare
+	return stare(radacina, numai) or {"locuri": [], "pe_stick": False, "eroare": False, "gtmedia": True}
+
+
 def disponibil(radacina=None):
 	"""Capacitatea receptorului: bootoptions sau pornire kexec deja instalata.
 	Nu instaleaza si nu initializeaza pornirea multipla."""
+	gtmedia = _stareGtMedia(radacina)
+	if gtmedia is not None:
+		return bool(gtmedia["locuri"])
+	if _baPrezent(radacina):
+		return True
 	if _dual(radacina):
 		return True
 	dev, _m = dispozitivPartitie(parametri(linieComanda(radacina)).get("blkdevparts", ""), "bootoptions")
 	if dev or _dosarKexec(radacina) or os.path.exists(_cale(radacina, "dev/block/by-name/bootoptions")):
+		return True
+	# MLB0912A: chkroot (Dinobot u57/u571, Dreambox DM820/DM900/DM920, ET11000): partitia de pornire nemontata; lista o
+	# monteaza numai pentru citit cand se deschide
+	if chkrootBoot(radacina):
 		return True
 	boot = dosarBoot(radacina)
 	if boot and any(_verificaNativ(citesteStartup(date), {}, radacina) for _n, _fisier, date in startupuri(boot, radacina)):
@@ -970,8 +998,9 @@ def numeImagine(dosar):
 	return nume.strip() or _(FARA_NUME)
 
 
-def _partitieNume(nume, radacina=None):
-	"""Partitia interna cu numele GPT cerut. Un nume repetat nu se foloseste."""
+def _partitieNume(nume, radacina=None, cuBlkid=True):
+	"""Partitia interna cu numele GPT cerut. Un nume repetat nu se foloseste. `cuBlkid=False`: numai sysfs (PARTNAME),
+	fara blkid (capacitatea de la pornirea interfetei, pe firul principal)."""
 	gasite = []
 	# 0.8.0 (MNT1): si pe sysfs-ul vechi, fara /sys/class/block (partitiile sub disc in /sys/block)
 	B = _blocuri()
@@ -986,7 +1015,7 @@ def _partitieNume(nume, radacina=None):
 			gasite.append("/dev/" + part)
 	# Numai partitiile eMMC, date explicit: blkid fara dispozitive citeste si capatul romblock9 pe NAND (ZGEMMA H8:
 	# 3 randuri I/O error si ~0,5 s pe firul principal la fiecare cautare, 4 cautari la pornirea interfetei).
-	if not gasite and not radacina and emmc:
+	if not gasite and not radacina and emmc and cuBlkid:
 		try:
 			date = subprocess.check_output(["blkid", "-c", "/dev/null", "-t",
 				"PARTLABEL=" + nume, "-o", "device"] + ["/dev/" + p for p in emmc],
@@ -1004,6 +1033,10 @@ def _dispozitivBoot(radacina=None):
 		return dev
 	if os.path.exists(_cale(radacina, "dev/block/by-name/bootoptions")):
 		return "/dev/block/by-name/bootoptions"
+	# MLB0912A: chkroot (others / mmcblk0boot1) inaintea numelui GPT „boot”: pe Dinobot „boot” e incarcatorul (1 MiB, nu FAT)
+	chk = chkrootBoot(radacina)
+	if chk:
+		return chk
 	return _partitieNume("boot", radacina)
 
 
@@ -1078,12 +1111,142 @@ def locGptPornit(cmdline, radacina=None):
 	return None
 
 
+# ------------------------------------------------------------------ chkroot (MLB0912A, 09.12.2026)
+# Amiko Viper 4K V20/V30/V40, Protek 4K X2 si celelalte placi Dinobot u57/u571 (AS819, asistenta 590023: pe V40 meniul
+# lipsea), Dreambox DM820/DM900/DM920 si Galaxy Innovations ET11000. Schema OE-Alliance „chkrootmb”: incarcatorul
+# producatorului porneste MEREU acelasi nucleu (Dinobot: partitia „kernel”, p9), iar initramfs-ul din nucleu
+# (initramfs-chkroot / chkroot-multiboot) alege sistemul:
+# - partitia de pornire e vfat: pe Dinobot partitia numita „others” (sau „startup”) in blkdevparts / GPT, cu eticheta
+#   CHKROOT (pe V40 p11, 166 MB; pe V20 fara memorie ramasa ea poate lipsi de tot, deci se cere in /proc/partitions si cu
+#   sectorul de pornire FAT); „other2” si Dreambox DM820/DM7080/DM900/DM920, ET11000 (si inruditele) folosesc partitia
+#   hardware mmcblk0boot1 a memoriei eMMC (initramfs-ul ii pune force_ro=0 la fiecare pornire);
+# - STARTUP_N are numai parametri, fara „boot TINTA”: `kernel=/dev/mmcblk0p9 root=/dev/mmcblk0p10 rootsubdir=linuxrootfsN`
+#   (asistenta 590023). initramfs-ul citeste din STARTUP numai root=, rootsubdir=, rootfstype=; kernel= nu conteaza;
+# - pornirea: cu rootsubdir in STARTUP si fara dosarul linuxrootfs1, MUTA singur radacina partitiei in linuxrootfs1; cu o
+#   imagine la radacina partitiei (sbin/ldconfig acolo) o porneste pe ea, oricare ar fi STARTUP; altfel porneste
+#   rootsubdir daca are sbin/ldconfig, altfel primul linuxrootfs1..20 bun, si scrie in STARTUP fisierul locului pornit;
+# - /proc/cmdline ramane cel al incarcatorului (root=/dev/mmcblk0p10, fara rootsubdir): locul de acum se vede NUMAI din
+#   /proc/self/mountinfo, campul „root” al montarii lui / (/linuxrootfsN), cum il pune initramfs-ul cu mount --bind.
+# Alegerea: STARTUP_N copiat octet cu octet peste STARTUP, ca la celelalte scheme; nimic altceva. Un loc bun = dosarul
+# lui are etc, sbin/ldconfig (ce cauta initramfs-ul) si sbin/init. Cu imaginea de acum la radacina partitiei si cu
+# linuxrootfs1 deja acolo, initramfs-ul ar porni-o tot pe ea: celelalte locuri se arata cu motivul, fara alegere.
+CHKROOT_NUME = ("others", "startup")
+CHKROOT_BOOT1 = "/dev/mmcblk0boot1"
+CHKROOT_BOOT1_RO = "sys/block/mmcblk0boot1/force_ro"
+# masinile la care initramfs-ul OE-A cauta STARTUP pe mmcblk0boot1 (selectorul OE-A: modelul dm820|dm7080|dm900|dm920,
+# boxtype beyonwizu4|et11000|sf4008); numele noastre de masina in /etc/hdsatelit-model
+CHKROOT_BOOT1_MASINI = ("dm820", "dm7080", "dm900", "dm920", "et1x000", "et11000", "beyonwizu4", "sf4008")
+CHKROOT_SUBDOSAR = re.compile(r"^linuxrootfs([1-9][0-9]?)$")
+CHKROOT_VALID = ("sbin/ldconfig", "sbin/init")
+FEL_CHKROOT = "chkroot"
+SECTOR_FAT = 512
+
+
+def _inPartitii(dispozitiv, radacina=None):
+	"""Dispozitivul /dev/<nume> apare in /proc/partitions (nu doar numit in blkdevparts)."""
+	nume = (dispozitiv or "")[5:]
+	return bool(nume) and any(len(c) == 4 and c[3] == nume and c[2].isdigit()
+		for c in (rand.split() for rand in _text(_cale(radacina, "proc/partitions")).splitlines()))
+
+
+def _sectorFat(cale):
+	"""Primul sector e al unui sistem de fisiere FAT (semnatura 55 AA si FAT12/16/32 in antet). Numai citire, 512 octeti."""
+	d = _citeste(cale, SECTOR_FAT)
+	if not d or len(d) < SECTOR_FAT or d[510:512] != b"\x55\xaa":
+		return False
+	return d[54:59] in (b"FAT12", b"FAT16", b"FAT  ") or d[82:87] == b"FAT32"
+
+
+def _masiniReceptor(radacina=None):
+	"""Numele receptorului: machine= si machinebuild= din /etc/hdsatelit-model, /proc/stb/info/model si boxtype."""
+	reguli = _cheiValori(_text(_cale(radacina, "etc/hdsatelit-model")))
+	nume = {reguli.get("machine", ""), reguli.get("machinebuild", "")}
+	for rel in ("proc/stb/info/model", "proc/stb/info/boxtype"):
+		nume.update(_text(_cale(radacina, rel), 256).split())
+	return set(n.strip().lower() for n in nume if n.strip())
+
+
+def chkrootBoot(radacina=None):
+	"""Dispozitivul partitiei de pornire chkroot (vezi mai sus) sau "": others/startup (blkdevparts sau PARTNAME din sysfs),
+	other2 sau masinile cu mmcblk0boot1. Numai /proc, sysfs si primul sector: nimic montat, fara blkid (ruleaza si la
+	pornirea interfetei). Niciodata cand pornirea e kexec."""
+	cmd = parametri(linieComanda(radacina))
+	if cmd.get("kexec") == "1":
+		return ""
+	for nume in CHKROOT_NUME:
+		dev, _m = dispozitivPartitie(cmd.get("blkdevparts", ""), nume)
+		dev = dev or _partitieNume(nume, radacina, cuBlkid=False)
+		if dev and _inPartitii(dev, radacina) and _sectorFat(_cale(radacina, dev)):
+			return dev
+	boot1 = bool(_partitieNume("other2", radacina, cuBlkid=False)) or bool(_masiniReceptor(radacina) & set(CHKROOT_BOOT1_MASINI))
+	if boot1 and _inPartitii(CHKROOT_BOOT1, radacina) and _sectorFat(_cale(radacina, CHKROOT_BOOT1)):
+		return CHKROOT_BOOT1
+	return ""
+
+
+def _radacinaChkroot(ref, radacina=None):
+	"""Partitia din root= a unui STARTUP_N chkroot: interna (mmcblk0pN din /proc/partitions, cel putin RADACINA_MINIMA, nu
+	partitia de pornire) sau de pe disc NUMAI cu UUID= (unic, fara cache): initramfs-ul sare mutarea in linuxrootfs1 numai
+	la UUID=, iar PARTUUID= nu-l stie mount-ul lui; "" altfel."""
+	if _mmcIntern(ref, radacina):
+		marime = _marimePartitie(ref, radacina)
+		if not marime or marime < RADACINA_MINIMA or ref == chkrootBoot(radacina):
+			return ""
+		return ref
+	return _radacinaDisc(ref, radacina) if UUID_DISC.fullmatch(ref or "") else ""
+
+
+def verificaChkroot(st, cmd, radacina=None):
+	"""Locul K al schemei chkroot -> (K, nucleul, None, radacina, linuxrootfsK); None altfel. Numai pe un receptor cu
+	partitia de pornire chkroot (chkrootBoot), numai forma cu parametri goi (fara „boot TINTA”, fara bootcmd), root=
+	partitia sistemelor, rootsubdir=linuxrootfsK, ext4. kernel= (pe care initramfs-ul nu il foloseste) poate lipsi; cand
+	e, trebuie sa fie o partitie interna (nu calea unui zImage, ca la kexec). Nucleul e cel comun, pornit acum, deci nu
+	se verifica antetul lui."""
+	if not st or st.get("repetate") or st["tinta"] or st.get("forma"):
+		return None
+	p = st["p"]
+	m = CHKROOT_SUBDOSAR.fullmatch(p.get("rootsubdir", ""))
+	if not m or p.get("rootfstype", "ext4") != "ext4" or "initrd" in p:
+		return None
+	nucleu = p.get("kernel", "")
+	if nucleu and not (PARTITIE_NUCLEU.fullmatch(nucleu) and _mmcIntern(nucleu, radacina)):
+		return None
+	if not chkrootBoot(radacina):
+		return None
+	rad = _radacinaChkroot(p.get("root", ""), radacina)
+	if not rad or rad == nucleu:
+		return None
+	if not nucleu:
+		nucleu, _m = dispozitivPartitie(cmd.get("blkdevparts", ""), "kernel")
+		nucleu = nucleu or ""
+	return m.group(1), nucleu, None, rad, p["rootsubdir"]
+
+
+def montareRadacina(radacina=None):
+	"""(dispozitivul, campul root) al montarii lui / din /proc/self/mountinfo: ("/dev/mmcblk0p10", "/linuxrootfs1") cand
+	initramfs-ul chkroot a pornit un loc, ("/dev/mmcblk0p10", "/") cand imaginea sta la radacina partitiei; ("", "")
+	cand nu se poate citi. Dupa switch_root mountinfo incepe cu radacina initiala („rootfs”, sub cea reala): se ia ULTIMA
+	montare pe /, fara rootfs (recenzia MLB0912A; asa arata mountinfo pe ZGEMMA H8, tot cu initramfs)."""
+	gasit = ("", "")
+	for rand in _text(_cale(radacina, "proc/self/mountinfo")).splitlines():
+		parti = rand.split(" - ", 1)
+		if len(parti) != 2:
+			continue
+		a, b = parti[0].split(), parti[1].split()
+		if len(a) >= 5 and len(b) >= 2 and a[4] == "/" and b[0] != "rootfs":
+			gasit = (b[1], a[3].replace("\\040", " "))
+	return gasit
+
+
 def _verificaNativ(st, cmd, radacina=None):
-	"""Schema bootoptions existenta, kernelN/rootfsN numite in GPT sau linuxkernelK cu userdata/linuxrootfsK numite in
-	GPT (GigaBlue UHD Quad 4K Pro)."""
+	"""Schema bootoptions existenta, kernelN/rootfsN numite in GPT, linuxkernelK cu userdata/linuxrootfsK numite in
+	GPT (GigaBlue UHD Quad 4K Pro) sau chkroot (MLB0912A, mai sus)."""
 	emmc = verificaEmmc(st, cmd)
 	if emmc:
 		return emmc
+	chk = verificaChkroot(st, cmd, radacina)
+	if chk:
+		return chk
 	gpt = verificaGptSubdosar(st, cmd, radacina)
 	if gpt:
 		return gpt
@@ -1141,11 +1304,36 @@ def _monteazaReal(dispozitiv, fel, optiuni=None):
 	return d, demonteaza
 
 
-def _deschideBoot(radacina, monteaza):
-	"""(dosarul bootoptions, demonteaza sau None); (None, None) cand nu se poate dovedi."""
+def _boot1Scriere(radacina=None):
+	"""mmcblk0boot1 (chkroot pe Dreambox DM9x0, ET11000): force_ro trebuie sa fie 0 ca partitia sa se poata scrie. Il pune
+	initramfs-ul la fiecare pornire; daca a ramas 1, il punem si noi la 0, cum face schema. True cand se poate scrie."""
+	cale = _cale(radacina, CHKROOT_BOOT1_RO)
+	if _text(cale, 16).strip() == "0":
+		return True
+	try:
+		with open(cale, "w") as f:
+			f.write("0\n")
+	except (IOError, OSError) as e:
+		_log("mmcblk0boot1 force_ro: %r" % (e,))
+		return False
+	return _text(cale, 16).strip() == "0"
+
+
+def _deschideBoot(radacina, monteaza, numaiCitire=False):
+	"""(dosarul bootoptions, demonteaza sau None); (None, None) cand nu se poate dovedi. `numaiCitire`: lista; partitia
+	chkroot (nemontata de sistem) se monteaza atunci ro, ca citirea listei sa nu scrie nimic pe ea (vfat montat rw isi
+	marcheaza sectorul de pornire)."""
 	d = dosarBoot(radacina) or _dosarKexec(radacina)
 	if d:
 		return d, None
+	chk = chkrootBoot(radacina)
+	if chk:
+		if chk == CHKROOT_BOOT1 and not numaiCitire and not _boot1Scriere(radacina):
+			return None, None
+		if radacina and monteaza is None:
+			return None, None
+		dispozitiv = _cale(radacina, chk) if radacina else chk
+		return (monteaza or _monteazaReal)(dispozitiv, "vfat", "ro" if numaiCitire else None)
 	if radacina:
 		return None, None
 	dev = _dispozitivBoot()
@@ -1610,21 +1798,264 @@ def pornireCazuta(rez, pornire):
 		"alege": bool(ales and ales[0].get("alegere"))}
 
 
+FEL_BA = "barryallen"
+BA_BUTON = N_("Pregătește alegerea")
+BA_NOTA = N_("Barry Allen: cererea pregătită este separată de imaginea pornită. Alegerea automată la expirarea timpului nu este confirmată. Receptorul nu repornește.")
+BA_INTREBARE = N_("Pregătești cererea Barry Allen pentru %s? Alegerea automată la expirarea timpului nu este confirmată. Receptorul nu repornește.")
+BA_GATA = N_("Cererea Barry Allen a fost salvată și recitită. Alegerea automată la expirarea timpului rămâne neconfirmată. Receptorul nu repornește.")
+BA_EROARE = N_("Nu am putut confirma salvarea cererii Barry Allen. Recitește lista înainte de altă alegere.")
+BA_INDISPONIBIL = N_("Gazda sau mediul Barry Allen nu este disponibil în forma verificată.")
+BA_FORMA = N_("Această formă Barry Allen nu are un contract de alegere verificat.")
+BA_FISIER = N_("Fișierul cererii Barry Allen lipsește sau are un format nevalid.")
+BA_LINK = N_("Imaginea este o legătură sau nu are un sistem validat.")
+BA_SPATII = N_("Numele cu spații sau caractere speciale nu are un format de pornire verificat.")
+BA_OCUPAT = N_("O cerere Barry Allen se salvează deja. Așteaptă terminarea.")
+BA_SCHIMBAT = N_("Lista sau cererea Barry Allen s-a schimbat. Recitește lista.")
+BA_RAND = N_("Barry Allen: %s")
+BA_PORNITA = N_("pornită acum")
+BA_CERUTA = N_("cerere pregătită")
+_baLock = threading.Lock()
+_baFundal = threading.Lock()
+
+
+def _baPrezent(radacina=None):
+	# Semne proprii instalarii existente. Nu cautam dispozitive si nu montam gazda.
+	return (os.path.lexists(_cale(radacina, "media/ba/ba.sh")) or
+		(os.path.lexists(_cale(radacina, ".bainfo")) and
+		parametri(linieComanda(radacina)).get("root") == "/dev/mmcblk0p2"))
+
+
+def _baFisier(cale, maxim=1024):
+	"""Numai fisier obisnuit, fara legaturi; fara a bloca pe FIFO/dispozitive."""
+	try:
+		s = os.lstat(cale)
+		if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1 or s.st_size > maxim:
+			return None
+		fd = os.open(cale, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+		with os.fdopen(fd, "rb") as f:
+			if (os.fstat(f.fileno()).st_ino, os.fstat(f.fileno()).st_dev) != (s.st_ino, s.st_dev):
+				return None
+			date = f.read(maxim + 1)
+			return date if len(date) <= maxim else None
+	except OSError:
+		return None
+
+
+def _baNume(date):
+	if not isinstance(date, bytes) or len(date) > 201 or not re.fullmatch(rb"[^\x00-\x1f\x7f/\\]+\n", date):
+		return None
+	try:
+		nume = date[:-1].decode("ascii")
+	except UnicodeError:
+		return None
+	return nume if nume not in (".", "..") and nume == nume.strip() else None
+
+
+def _baMontari(radacina):
+	rez = []
+	for rand in _text(_cale(radacina, "proc/self/mountinfo")).splitlines():
+		parti = rand.split(" - ", 1)
+		if len(parti) != 2:
+			continue
+		a, b = parti[0].split(), parti[1].split()
+		if len(a) < 6 or len(b) < 3 or b[0] != "ext4":
+			continue
+		rez.append((a[3].replace("\\040", " "), a[4].replace("\\040", " "), b[1], a[5], b[2]))
+	return rez
+
+
+def _baStare(radacina=None, numai=None):
+	rez = {"schema": FEL_BA, "locuri": [], "pe_stick": True, "eroare": False,
+		"cerere": None, "implicit": None, "contract_urmatoare": False, "motiv_ba": ""}
+	baza = _cale(radacina, "media/ba")
+	lista = os.path.join(baza, "ba")
+	try:
+		montari = _baMontari(radacina)
+		medii = [m for m in montari if m[1] == "/media/ba"]
+		if (not medii or len({m[:3] for m in medii}) != 1 or medii[-1][0] != "/" or
+			not re.fullmatch(r"/dev/sd[a-z][1-9][0-9]*", medii[-1][2]) or
+			os.path.islink(_cale(radacina, "media")) or
+			os.path.islink(baza) or os.path.islink(lista) or not os.path.isdir(lista) or
+			_text(_cale(radacina, "proc/stb/info/model"), 64).strip() != "dm900" or
+			not re.search(r"(?m)\bmmcblk0p2\s*$", _text(_cale(radacina, "proc/partitions"))) or
+			parametri(linieComanda(radacina)).get("root") != "/dev/mmcblk0p2"):
+			raise ValueError(BA_INDISPONIBIL)
+		mediu = medii[-1]
+		radacini = [m for m in montari if m[1] == "/"]
+		if radacini:
+			rad = radacini[-1]
+		else:
+			# Dupa schimbarea radacinii, mountinfo poate omite chiar montarea /.
+			# Cerem atunci dispozitivul curent din mounts si numele din .bainfo.
+			curente = [r.split() for r in _text(_cale(radacina, "proc/mounts")).splitlines()
+				if len(r.split()) >= 4 and r.split()[1:3] == ["/", "ext4"]]
+			if not curente:
+				raise ValueError(BA_INDISPONIBIL)
+			curenta = curente[-1]
+			if curenta[0] == mediu[2]:
+				n = _baNume(_baFisier(_cale(radacina, ".bainfo"), 201))
+				if not n or n == "Flash":
+					raise ValueError(BA_FORMA)
+				rad = ("/ba/" + n, "/", curenta[0], curenta[3], curenta[3])
+			else:
+				rad = ("/", "/", curenta[0], curenta[3], curenta[3])
+		if rad[2] == mediu[2] and rad[0].startswith("/ba/"):
+			pornita = rad[0][4:]
+			if (_baNume((pornita + "\n").encode("ascii")) != pornita or
+				_baNume(_baFisier(_cale(radacina, ".bainfo"), 201)) != pornita):
+				raise ValueError(BA_FORMA)
+			rez["gazda"] = False
+		elif rad[0] == "/" and rad[2] in ("/dev/mmcblk0p2", "/dev/root"):
+			pornita = "Flash"
+			rez["gazda"] = True
+		else:
+			raise ValueError(BA_INDISPONIBIL)
+		versiune = _baFisier(os.path.join(baza, "ba.sh"), 131072)
+		if not versiune or not re.search(rb"(?m)^BAVERSION=12\.91\r?$", versiune):
+			rez["motiv_ba"] = BA_FORMA
+		# Nu citim PIN-ul si nu interpretam formatul necunoscut .baboot.
+		if any(os.path.lexists(os.path.join(baza, n)) for n in (".balocked", ".wwbootmanager", "boot")):
+			rez["motiv_ba"] = BA_FORMA
+		if "rw" not in mediu[3].split(",") or "rw" not in mediu[4].split(","):
+			rez["motiv_ba"] = BA_INDISPONIBIL
+		cerere = _baFisier(os.path.join(baza, "baboot.ini"), 201)
+		nume = _baNume(cerere)
+		rez["cerere"] = nume
+		numeImagini = sorted(n for n in os.listdir(lista) if not n.startswith(".") and n != "Flash")
+		if nume not in ["Flash"] + numeImagini:
+			rez["motiv_ba"] = BA_FISIER
+		for n in ["Flash"] + numeImagini:
+			loc = "ba:" + n
+			if numai is not None and loc != str(numai):
+				continue
+			dosar = os.path.join(lista, n)
+			motiv = rez["motiv_ba"]
+			if n != "Flash":
+				if (os.path.islink(dosar) or not os.path.isdir(dosar) or
+					_baNume(_baFisier(os.path.join(dosar, ".bainfo"), 201)) != n or
+					os.path.islink(os.path.join(dosar, "boot")) or not os.path.isdir(os.path.join(dosar, "boot"))):
+					motiv = BA_LINK
+			if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,199}", n):
+				motiv = BA_SPATII
+			# Snapshotul include cererea veche, montarea si identitatea directorului ales.
+			s = os.lstat(baza if n == "Flash" else dosar)
+			snapshot = repr((montari, rad, n, s.st_dev, s.st_ino, cerere, versiune, motiv)).encode("utf-8")
+			rez["locuri"].append({"loc": loc, "imagine": n, "fel": FEL_BA, "acum": n == pornita,
+				"alegere": False, "pregatire": not bool(motiv), "ceruta": n == nume,
+				"implicit": None, "motiv": motiv, "date": hashlib.sha256(snapshot).digest()})
+	except (OSError, ValueError, UnicodeError) as exc:
+		rez["eroare"] = True
+		rez["motiv_ba"] = str(exc) if str(exc) in (BA_FORMA, BA_INDISPONIBIL) else BA_INDISPONIBIL
+	return rez
+
+
+def semnLista(radacina=None):
+	"""Invalidarea listei TV/web include cererea si instalarea BA, nu doar discurile sd*."""
+	semn = semnDiscuri(radacina)
+	if not _baPrezent(radacina):
+		return semn
+	st = _baStare(radacina)
+	return semn, st.get("motiv_ba"), tuple((l["loc"], l["date"]) for l in st["locuri"])
+
+
+def baPregateste(loc, radacina=None, asteptat=None):
+	"""Doar cererea demonstrata nume+LF; nu alegerea implicita si nici repornirea."""
+	if not _baLock.acquire(False):
+		return False, _(BA_OCUPAT)
+	temp = None
+	try:
+		st = _baStare(radacina, numai=loc)
+		l = next((l for l in st["locuri"] if l["loc"] == str(loc)), None)
+		if st["eroare"] or not l or not l["pregatire"]:
+			return False, _((l.get("motiv") if l else "") or st.get("motiv_ba") or BA_INDISPONIBIL)
+		if asteptat is None or (l["date"], l["imagine"]) != asteptat:
+			return False, _(BA_SCHIMBAT)
+		baza = _cale(radacina, "media/ba")
+		tinta = os.path.join(baza, "baboot.ini")
+		import tempfile
+		fd, temp = tempfile.mkstemp(prefix=".hds-ba-", dir=baza)
+		date = (l["imagine"] + "\n").encode("ascii")
+		with os.fdopen(fd, "wb") as f:
+			f.write(date)
+			f.flush()
+			os.fsync(f.fileno())
+		# Recitire inainte de rename: schimbarea listei sau o alta cerere invalideaza confirmarea.
+		nou = _baStare(radacina, numai=loc)
+		if nou != st:
+			return False, _(BA_SCHIMBAT)
+		os.replace(temp, tinta)
+		temp = None
+		if os.name != "nt":
+			fd = os.open(baza, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+			try:
+				os.fsync(fd)
+			finally:
+				os.close(fd)
+		if _baFisier(tinta, 201) != date:
+			return False, _(BA_EROARE)
+		return True, _(BA_GATA)
+	except (OSError, ValueError, UnicodeError):
+		return False, _(BA_EROARE)
+	finally:
+		if temp:
+			try:
+				os.unlink(temp)
+			except OSError:
+				pass
+		_baLock.release()
+
+
+def baPregatesteFundal(loc, asteptat=None, rezultat=None, radacina=None, fir=None, interfata=None):
+	if not _baFundal.acquire(False):
+		return False, _(BA_OCUPAT)
+	fir, interfata = fir or _pePeFir, interfata or _peInterfata
+	eliberat = [False]
+	def elibereaza():
+		if not eliberat[0]:
+			eliberat[0] = True
+			_baFundal.release()
+	def gata(ok, text):
+		elibereaza()
+		if rezultat is not None:
+			rezultat(ok, text)
+	def lucru():
+		try:
+			ok, text = baPregateste(loc, radacina, asteptat)
+		except Exception:
+			ok, text = False, _(BA_EROARE)
+		try:
+			interfata(gata, ok, text)
+		except Exception:
+			elibereaza()
+	try:
+		fir(lucru)
+	except Exception:
+		elibereaza()
+		return False, _(BA_EROARE)
+	return True, ""
+
+
 def locuri(radacina=None, monteaza=None, numai=None):
 	"""{"locuri": [...], "pe_stick": bool, "eroare": bool}. Fiecare loc: loc, imagine, acum, alegere (se poate scrie),
 	fel (emmc / stick, adica orice nu e din memorie), strica, motiv (de ce nu se alege). Locurile goale (fara radacina) nu
 	apar. `numai`: numai locul acela (alegerea il verifica din nou)."""
+	gtmedia = _stareGtMedia(radacina, numai)
+	if gtmedia is not None:
+		return gtmedia
+	if _baPrezent(radacina):
+		return _baStare(radacina, numai)
 	dual = _dual(radacina)
 	if dual:
 		return _locuriFlag(dual, radacina, monteaza, numai)
 	cmd = parametri(linieComanda(radacina))
 	rez = {"locuri": [], "pe_stick": False, "eroare": False}
 	pe_stick = bool(_radacinaDisc(cmd.get("root", ""), radacina))
-	boot, demonteazaBoot = _deschideBoot(radacina, monteaza)
+	boot, demonteazaBoot = _deschideBoot(radacina, monteaza, numaiCitire=True)
 	if not boot:
 		rez["eroare"] = True
 		return rez
 	kexec = boot == _dosarKexec(radacina)
+	chk = "" if kexec else chkrootBoot(radacina)
 	try:
 		# Recovery (locul 0) numai la kexec: acolo e o imagine in radacina flash; la bootoptions e meniul fabricii.
 		fisiere = _sabloane(boot) if kexec else startupuri(boot, radacina)
@@ -1666,9 +2097,14 @@ def locuri(radacina=None, monteaza=None, numai=None):
 					l['pastreaza'] = bool(l.get('acum') and not l.get('strica') and not l.get('motiv'))
 			_jurnalLista(rez, cmd, montate, ascunse, [n for n, _f, _d in fisiere], radacina)
 		return rez
-	emmc, altele = [], []
+	emmc, altele, chkroot = [], [], []
 	for n, nume_fisier, date in fisiere:
 		st = citesteStartup(date)
+		c = verificaChkroot(st, cmd, radacina) if chk else None
+		# initramfs-ul copiaza dupa pornire STARTUP_K (K din linuxrootfsK) peste STARTUP: numai STARTUP_K e locul K
+		if c and c[0] == str(n):
+			chkroot.append((n, nume_fisier, date, c))
+			continue
 		e = _verificaNativ(st, cmd, radacina)
 		if e:
 			emmc.append((n, nume_fisier, date, e))
@@ -1689,7 +2125,9 @@ def locuri(radacina=None, monteaza=None, numai=None):
 			if l:
 				rez["locuri"].append(l)
 	_locuriEmmc(rez, emmc, cmd, montate, radacina, monteaza)
-	rez["locuri"].sort(key=lambda l: int(l["loc"]))
+	if chkroot:
+		_locuriChkroot(rez, chkroot, montate, radacina, monteaza, ascunse, numai)
+	rez["locuri"].sort(key=lambda l: int(l["loc"] or 0))
 	if android:
 		rez["locuri"].append(android)
 	if pe_stick and numai is None and not any(l["acum"] for l in rez["locuri"]):
@@ -1943,12 +2381,87 @@ def _locuriEmmc(rez, emmc, cmd, montate, radacina, monteaza):
 				demonteaza()
 
 
+def _locuriChkroot(rez, lista, montate, radacina, monteaza, ascunse=None, numai=None):
+	"""Locurile chkroot (MLB0912A, vezi verificaChkroot): dosarul linuxrootfsK al partitiei din root=; gol (fara etc) = nu
+	apare; bun = etc, sbin/ldconfig si sbin/init. Locul de acum = montarea lui / cu campul root /linuxrootfsK pe aceeasi
+	partitie (montareRadacina). Imaginea de acum la radacina partitiei: fara linuxrootfs1, initramfs-ul o muta la pornirea
+	urmatoare in locul 1, deci randul locului 1 e ea; cu linuxrootfs1 deja acolo, initramfs-ul ar porni-o tot pe ea, deci
+	ea apare fara loc, iar celelalte locuri au motivul si nu se aleg. Partitiile se citesc de unde le-a montat sistemul;
+	altfel montate (radacina pornita = montarea simpla, alta = numai citire) si demontate imediat."""
+	if ascunse is None:
+		ascunse = {}
+	dev_acum, sub_acum = montareRadacina(radacina)
+	oriunde = _dispozitiveMontate(radacina)
+	montari = {}
+	try:
+		for n, nume_fisier, date, (k, _nucleu, _marime, rad, sub) in lista:
+			if rad not in montari:
+				if rad in montate:
+					montari[rad] = (montate[rad], None)
+				else:
+					dispozitiv = _cale(radacina, rad) if radacina else rad
+					optiuni = None if rad in oriunde or rad == dev_acum else OPTIUNI_CITIRE
+					montari[rad] = (monteaza or _monteazaReal)(dispozitiv, "ext4", optiuni)
+			dosar = montari[rad][0]
+			if not dosar:
+				rez["locuri"].append(_rand(n, nume_fisier, date, _(FARA_NUME), motiv=MOTIV_CITIRE) | {"fel": FEL_CHKROOT})
+				continue
+			sistem = os.path.join(dosar, sub)
+			if os.path.islink(sistem) or not _inPartitie(dosar, sistem) or not os.path.isdir(os.path.join(sistem, "etc")):
+				ascunse[n] = {"de_ce": "chkroot: gol (fara etc)", "partitia": rad, "dosar": dosar, "sistem": sistem}
+				continue
+			acum = _aceeasiPartitie(dev_acum, rad, radacina) and sub_acum.strip("/") == sub
+			bun = all(os.path.lexists(os.path.join(sistem, x)) for x in CHKROOT_VALID)
+			# regulile initramfs-ului pe partitia locului: o imagine la radacina ei (sbin/ldconfig) porneste mereu prima; fara
+			# linuxrootfs1 si fara UUID= in root=, pornirea muta TOT (si celelalte locuri) in linuxrootfs1, deci locul ales
+			# n-ar mai exista (recenzia MLB0912A)
+			motiv = ""
+			if os.path.lexists(os.path.join(dosar, "sbin", "ldconfig")):
+				motiv = MOTIV_RADACINA
+			elif not os.path.isdir(os.path.join(dosar, "linuxrootfs1")) and not UUID_DISC.fullmatch(
+					citesteStartup(date)["p"].get("root", "")):
+				motiv = MOTIV_FARA_LOC1
+			rez["locuri"].append({"loc": n, "fel": FEL_CHKROOT, "imagine": numeImagine(sistem), "acum": acum,
+				"alegere": bool(bun and not acum and not motiv), "strica": not bun, "motiv": "" if acum else motiv,
+				"fisier": nume_fisier, "date": date, "radacina": rad, "extern": not _mmcIntern(rad, radacina)})
+		# imaginea de acum la radacina partitiei (campul root „/”, fara subdosar)
+		la_radacina = sub_acum == "/" and any(_aceeasiPartitie(dev_acum, rad, radacina) for rad in montari)
+		if la_radacina:
+			dosar = next((montari[r][0] for r in montari if _aceeasiPartitie(dev_acum, r, radacina)), None)
+			are_1 = bool(dosar) and os.path.isdir(os.path.join(dosar, "linuxrootfs1"))
+			nume = numeImagine(_cale(radacina, "/"))
+			unu = [l for l in rez["locuri"] if l["loc"] == "1"]
+			fisier_1 = [x for x in lista if x[0] == "1"]
+			if not are_1 and not unu and fisier_1 and (numai is None or str(numai) == "1"):
+				# initramfs-ul o muta in linuxrootfs1 la pornirea urmatoare: e locul 1
+				n, nume_fisier, date, c = fisier_1[0]
+				rez["locuri"].append({"loc": "1", "fel": FEL_CHKROOT, "imagine": nume, "acum": True, "alegere": False,
+					"strica": False, "motiv": "", "fisier": nume_fisier, "date": date, "radacina": c[3], "extern": False,
+					"blocheaza": True})
+			elif numai is None:
+				rez["locuri"].append({"loc": "", "fel": FEL_CHKROOT, "imagine": nume, "acum": True, "alegere": False,
+					"fara_loc": True, "radacina_chkroot": True, "blocheaza": True})
+			# celelalte locuri ale acestei partitii au deja motivul (MOTIV_RADACINA, regulile de mai sus)
+	finally:
+		for _d, demonteaza in montari.values():
+			if demonteaza:
+				demonteaza()
+
+
 def randuri(stare):
 	"""Textele randurilor, in ordinea locurilor."""
 	rez = []
 	for l in stare.get("locuri", []):
 		d = {"loc": l["loc"], "imagine": l["imagine"]}
-		if l.get("fara_loc"):
+		if l.get("fel") == FEL_BA:
+			text = _(BA_RAND) % l["imagine"]
+			semne = ([(BA_PORNITA)] if l["acum"] else []) + ([BA_CERUTA] if l.get("ceruta") else [])
+			if l.get("motiv"):
+				semne.append(l["motiv"])
+			rez.append(text + (" (" + "; ".join(_(s) for s in semne) + ")" if semne else ""))
+		elif l.get("radacina_chkroot"):
+			rez.append(_(RAND_RADACINA) % d)
+		elif l.get("fara_loc"):
 			rez.append(_(RAND_STICK) % d)
 		elif l["fel"] == "stick" or l.get("extern"):
 			# Locurile kexec de pe USB sau HDD au aceleasi texte (deja traduse) ca locurile de pe card sau stick.
@@ -1965,6 +2478,10 @@ def randuri(stare):
 			rez.append(_(RAND_ACUM) % d)
 		elif l.get("strica"):
 			rez.append(_(RAND_STRICAT) % d)
+		elif l.get("motiv") and l.get("fel") == FEL_CHKROOT:
+			# MLB0912A: in memorie, cu motivul (imaginea de acum la radacina, partitia necitita)
+			d["motiv"] = _(l["motiv"])
+			rez.append(_(RAND_REFUZ) % d)
 		else:
 			rez.append(_(RAND) % d)
 	return rez
@@ -1977,6 +2494,8 @@ def maiMulteDiscuri(stare):
 
 def nota(stare):
 	"""Textul de sub lista."""
+	if stare.get("schema") == FEL_BA:
+		return (_(stare["motiv_ba"]) + " " if stare.get("motiv_ba") else "") + _(BA_NOTA)
 	lista = stare.get("locuri", [])
 	if any(l["alegere"] for l in lista):
 		text = [_(NOTA_DISC if any((l["fel"] == "stick" or l.get("extern")) and
@@ -1987,7 +2506,9 @@ def nota(stare):
 		text = [_(NICIUNA)]
 	if maiMulteDiscuri(stare):
 		text.append(_(NOTA_DISCURI))
-	if any(l.get("fara_loc") for l in lista):
+	if any(l.get("blocheaza") for l in lista):
+		text.append(_(NOTA_RADACINA))
+	elif any(l.get("fara_loc") for l in lista):
 		text.append(_(PE_STICK))
 	if stare.get("o_data"):
 		text.append(_(NOTA_O_DATA))
@@ -2034,9 +2555,13 @@ def textRefuz(l):
 def publice(stare):
 	"""Starea fara octetii fisierelor, pentru web."""
 	return {"pe_stick": stare.get("pe_stick", False), "eroare": stare.get("eroare", False),
+		"schema": stare.get("schema"), "cerere": stare.get("cerere"), "implicit": stare.get("implicit"),
+		"titlu": _(BA_BUTON) if stare.get("schema") == FEL_BA else "",
+		"contract_urmatoare": stare.get("contract_urmatoare"),
 		"mai_multe_discuri": maiMulteDiscuri(stare),
 		"locuri": [{"loc": l["loc"], "imagine": l["imagine"], "acum": l["acum"], "alegere": l["alegere"],
-			"pastreaza": bool(l.get('pastreaza')),
+			"pastreaza": bool(l.get('pastreaza')), "pregatire": bool(l.get("pregatire")),
+			"ceruta": bool(l.get("ceruta")), "implicit": l.get("implicit"), "buton": _(BA_BUTON) if l.get("pregatire") else "",
 			"fel": l["fel"], "strica": bool(l.get("strica")), "discuri": bool(l.get("discuri")),
 			"refuz": "" if l["acum"] or l["alegere"] or not (l.get("strica") or l.get("motiv")) else textRefuz(l)}
 			for l in stare.get("locuri", [])],
@@ -2296,6 +2821,9 @@ def _inapoiFlag(radacina=None):
 
 def alege(loc, radacina=None, monteaza=None, asteptat=None, revenire=False):
 	"""Scrie STARTUP din STARTUP_<loc> dupa o verificare din nou a locului. (True, imaginea) sau (False, motivul)."""
+	if _stareGtMedia(radacina) is not None:
+		from Components.HdsGtMediaBoot import MOTIV_MENIU
+		return False, _(MOTIV_MENIU)
 	stare = locuri(radacina, monteaza, numai=loc)
 	gasit = [l for l in stare["locuri"] if l["loc"] == str(loc)]
 	if not gasit:
@@ -2327,6 +2855,11 @@ def alege(loc, radacina=None, monteaza=None, asteptat=None, revenire=False):
 				return False, _(EROARE)
 		elif l["fel"] == "emmc":
 			if not _verificaNativ(st, cmd, radacina):
+				return False, _(EROARE)
+		elif l["fel"] == FEL_CHKROOT:
+			# MLB0912A: acelasi fisier, aceeasi forma; locul a fost verificat din nou de locuri(numai=loc) mai sus
+			c = verificaChkroot(st, cmd, radacina)
+			if not c or c[3] != l.get("radacina") or c[0] != str(loc):
 				return False, _(EROARE)
 		elif l["fel"] == "kexec":
 			nou = _locKexec(str(loc), l["fisier"], date, cmd,

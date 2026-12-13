@@ -296,7 +296,7 @@ function citeste(){
 $("brut").addEventListener("click", function(){ BRUT = !BRUT; arata(); });
 citeste();
 setInterval(function(){ if(ALES === "hdmi" || ALES === "memorie"){ citeste(); } }, 5000);
-setInterval(function(){ if(ALES === "receptor" && document.visibilityState === "visible"){ citeste(); } }, 2000);
+setInterval(function(){ if((ALES === "receptor" || ALES === "receiver" || ALES === "despre" || ALES === "about") && document.visibilityState === "visible"){ citeste(); } }, 2000);
 </script>
 </body>
 </html>

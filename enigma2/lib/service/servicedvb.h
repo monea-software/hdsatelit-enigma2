@@ -236,6 +236,23 @@ protected:
 		/* pvr */
 	int m_is_pvr, m_is_paused, m_timeshift_enabled, m_timeshift_active, m_timeshift_changed;
 	unsigned int m_hds_speech_epoch = 0;
+
+ ePtr<eDVBAllocatedDemux> m_hds_speech_demux;
+ ePtr<iDVBPESReader> m_hds_speech_reader;
+ ePtr<eConnection> m_hds_speech_read_conn;
+ std::shared_ptr<HdsVorbireTs> m_hds_speech_copy;
+ sigc::connection m_hds_speech_release;
+ int m_hds_speech_pid = -1;
+ bool m_hds_speech_cedat = false;
+ void hdsStopSpeechPES();
+ void hdsReleaseSpeechPES();
+ void hdsSpeechPESData(const __u8 *data, int size);
+
+	bool m_hds_speech_started = false;
+	void hdsSpeechChanged();
+	iDVBDemux *m_hds_speech_demux_seen = 0;
+	bool m_hds_speech_loop_seen = false;
+	void hdsSpeechObserve();
 		/* a live stream over HTTP (a local relay, http://127.0.0.1:..., or a type 1 channel with an http:// address
 		   on the network, as eHttpStream in OE-Alliance): a playback channel fed by eHdsFluxHttp, without the file
 		   parts of a recording (meta, cuts, eit, seeking, pause, bookmarks) */

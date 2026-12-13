@@ -37,6 +37,7 @@ from types import SimpleNamespace
 SERVER = "https://stb.hdsatelit.com/api/testeri/satbase"
 SERVER_CONTRIBUTII = "https://stb.hdsatelit.com/api/testeri/satbase-contributii"
 ADRESA_SATBASE = "https://satbase.hdsatelit.com/"
+CACHE_LISTA = "/var/lib/hdsatelit/satbase/satellites.xml"
 COADA = "/etc/enigma2/hds-satbase-coada.json"
 RAPOARTE_COADA = 40
 RAPOARTE_PE_CERERE = 20
@@ -82,14 +83,20 @@ def initConfig(config=None):
 	"""config.hds_satbase, facut la prima folosire."""
 	if config is None:
 		from Components.config import config
-	if "hds_satbase" in config.content.items:
-		return config.hds_satbase
 	from Components.config import ConfigSubsection, ConfigYesNo, ConfigText
-	s = ConfigSubsection()
-	s.trimite = ConfigYesNo(default=False)
-	s.id = ConfigText(default="", fixed_size=False)
-	s.nume_vazut = ConfigYesNo(default=False)
-	config.hds_satbase = s
+	if "hds_satbase" in config.content.items:
+		s = config.hds_satbase
+	else:
+		s = ConfigSubsection()
+		s.trimite = ConfigYesNo(default=False)
+		s.id = ConfigText(default="", fixed_size=False)
+		s.nume_vazut = ConfigYesNo(default=False)
+		config.hds_satbase = s
+	if not hasattr(s, "actualizeaza_lista"):
+		from Components.config import ConfigSelection
+		s.actualizeaza_lista = ConfigYesNo(default=False)
+		s.perioada_lista = ConfigSelection(default="saptamanal", choices=[
+			("zilnic", _t("Zilnic")), ("saptamanal", _t("Săptămânal"))])
 	return s
 
 
@@ -485,7 +492,7 @@ def randuri_contributii(d, s=None, in_coada=None):
 
 # ------------------------------------------------------------------ sursa listei de sateliti (Despre, actualizari)
 # lista imaginii intai (copia pusa de tuxbox-common, pe care n-o atinge nicio lista de canale), apoi lista folosita
-LISTE = ("/usr/share/tuxbox/satbase.xml", "/usr/share/hdsatelit/satellites-imagine.xml", "/etc/tuxbox/satellites.xml")
+LISTE = (CACHE_LISTA, "/usr/share/tuxbox/satbase.xml", "/usr/share/hdsatelit/satellites-imagine.xml", "/etc/tuxbox/satellites.xml")
 TEXT_LISTA = N_("Lista de sateliți")
 TITLU_ACTUALIZARE = N_("Lista de sateliți (SatBase)")
 _CAP = re.compile(r"^\t(?:Lista de sateliți|Sursa): SatBase \(satbase\.hdsatelit\.com\).*?versiunea (\d{4})\.(\d{2})\.(\d{2})\.\d{4}")
@@ -549,17 +556,391 @@ def porneste():
 	from enigma import eTimer
 	ceas = eTimer()
 	def tic():
+		if _STARE.get("ceas") is not ceas:
+			return
 		try:
+			_actualizator_lista().proceseaza()
+			acum = time.monotonic()
+			if acum < _STARE.get("reluare_la", 0):
+				return
+			_STARE["reluare_la"] = acum + 300
+			actualizeaza_lista()
 			if trimite_pornit():
 				trimite_pe_fir()
 		except Exception as error:
 			print("[HdsSatbaseContributii] reluare: %s" % error)
 	ceas.callback.append(tic)
 	_STARE["ceas"] = ceas
-	ceas.start(300000, False)
+	_actualizator_lista().pornit = True
+	_STARE["reluare_la"] = time.monotonic() + 15
+	ceas.start(1000, False)
 
 
 def opreste():
+	if _LISTA is not None:
+		_LISTA.opreste()
 	ceas = _STARE.pop("ceas", None)
 	if ceas is not None:
 		ceas.stop()
+
+
+# ------------------------------------------------------------------ lista publica, independent de contributii
+LISTA_PUBLICA = ADRESA_SATBASE + "satellites.xml"
+MAX_LISTA = 8 * 1024 * 1024
+TERMEN_LISTA = 30
+PERIOADE_LISTA = {"zilnic": 86400, "saptamanal": 604800}
+TEXT_LISTA = N_("Actualizez automat lista sateliților de pe SatBase")
+TEXT_PERIOADA = N_("Perioada actualizării listei")
+TEXT_ACTUALIZEAZA = N_("Actualizează lista sateliților de pe SatBase")
+TEXT_LISTA_EXPLICATIE = N_("Descarci lista publică fără să trimiți date. Se adaugă numai noutățile, cu copie înainte; alegerile și ștergerile tale rămân.")
+_LISTA = None
+
+
+def valideaza_lista(octeti):
+	"""XML strict UTF-8 fara DTD/entitati; aceleasi limite de date ca editorul."""
+	import xml.etree.ElementTree as ET
+	from Components import HdsEditorSateliti as S
+	if not octeti or len(octeti) > MAX_LISTA:
+		raise ValueError("marime lista")
+	text = octeti.decode("utf-8-sig")
+	if "Suma listei" in text[:4096]:
+		import hashlib
+		stamp = re.search(r"Suma listei[^\r\n]*: ([0-9a-f]{64})", text[:4096])
+		parts = octeti.split(b"\n-->\n", 1)
+		if stamp is None or len(parts) != 2 or hashlib.sha256(parts[1]).hexdigest() != stamp.group(1):
+			raise ValueError("sigiliu lista")
+	if re.search(r"<!\s*(?:DOCTYPE|ENTITY)", text, re.I) or "\x00" in text:
+		raise ValueError("declaratie XML interzisa")
+	# Respinge adancimea/nodurile in timpul parsarii, inaintea construirii unui arbore mare.
+	import io
+	depth = nodes = 0
+	for event, node in ET.iterparse(io.StringIO(text), events=("start", "end")):
+		if event == "start":
+			depth += 1
+			nodes += 1
+			if depth > 3 or nodes > 101001:
+				raise ValueError("complexitate XML")
+		else:
+			depth -= 1
+			if depth == 0:
+				root = node
+	if root.tag != "satellites" or not 1 <= len(root) <= 1000:
+		raise ValueError("model lista")
+	positions = set()
+	count = 0
+	for sat in root:
+		if sat.tag != "sat" or set(sat.attrib) - {"name", "position", "flags"}:
+			raise ValueError("satelit")
+		if not re.match(r"^-?[0-9]+$", sat.attrib["position"]) or not -1800 <= int(sat.attrib["position"]) < 3600:
+			raise ValueError("pozitie numerica")
+		p = int(sat.attrib["position"]) % 3600
+		if p in positions:
+			raise ValueError("pozitie repetata")
+		positions.add(p)
+		S.Sateliti._verifica_nume(sat.attrib["name"])
+		if not re.match(r"^[0-9]+$", sat.get("flags", "1")):
+			raise ValueError("flags numerice")
+		S.Sateliti._verifica_flags(sat.get("flags", "1"))
+		for tp in sat:
+			count += 1
+			if tp.tag != "transponder" or len(tp) or count > 100000:
+				raise ValueError("transponder")
+			if any(k not in tp.attrib for k in S.OBLIGATORII):
+				raise ValueError("transponder incomplet")
+			for k, v in tp.attrib.items():
+				if k in S.OBLIGATORII or k in S.INTERVALE or k == "system":
+					if not re.match(r"^-?[0-9]+$", v):
+						raise ValueError("parametru numeric")
+				S.Sateliti._valoare_tp(k, v)
+	if not count:
+		raise ValueError("lista fara transpondere")
+	model = S.Sateliti(octeti)
+	if len(model.lista) != len(positions) or sum(len(s.transpondere) for s in model.lista) != count or \
+		any(tp._identitate() is None for s in model.lista for tp in s.transpondere):
+		raise ValueError("model incomplet")
+	return model
+
+
+def descarca_lista(url=None):
+	"""GET public, TLS verificat, fara redirect, corp si termen marginite.
+	Apelantul margineste inclusiv DNS-ul cu termenul lucrarii pe fir separat.
+	"""
+	from urllib.request import build_opener, HTTPRedirectHandler, Request
+	class FaraRedirect(HTTPRedirectHandler):
+		def redirect_request(self, *args, **kwargs):
+			return None
+	start = time.monotonic()
+	with build_opener(FaraRedirect()).open(Request(url or LISTA_PUBLICA, headers={
+		"User-Agent": "hdsatelit-receptor/1", "Accept": "application/xml", "Accept-Encoding": "identity"}),
+		timeout=TERMEN_LISTA) as response:
+		if response.getcode() != 200 or response.headers.get("Content-Encoding", "identity") != "identity":
+			raise ValueError("raspuns lista")
+		length = response.headers.get("Content-Length")
+		length = int(length) if length is not None else None
+		if length is not None and not 0 < length <= MAX_LISTA:
+			raise ValueError("marime anuntata")
+		chunks, size = [], 0
+		while True:
+			if time.monotonic() - start >= TERMEN_LISTA:
+				raise TimeoutError("termen lista")
+			part = response.read(min(65536, MAX_LISTA + 1 - size))
+			if not part:
+				break
+			size += len(part)
+			if size > MAX_LISTA:
+				raise ValueError("lista prea mare")
+			chunks.append(part)
+		if length is not None and length != size:
+			raise ValueError("corp trunchiat")
+		return b"".join(chunks)
+
+
+class ActualizatorLista(object):
+	"""Un singur lucrator si o singura cerere inclusiv dupa timeout/stop/restart.
+	GUI-ul citeste numai starea din memorie; discul, parsarea si unirea sunt pe fir.
+	"""
+	def __init__(self, cache=CACHE_LISTA, descarca=None, uneste=None):
+		import queue
+		self.cache = cache
+		self.descarca = descarca or descarca_lista
+		self.uneste = uneste
+		self.pornit = True
+		self.generatie = 0
+		self.fir = self.retea = None
+		self.urmatoarea = 0
+		self.esecuri = 0
+		self.lacat = threading.Lock()
+		self.publicari = queue.Queue()
+		self.reincarcat = None
+		self.stare = {"in_curs": False, "mesaj": _t("Lista publică nu a fost verificată încă.")}
+
+	def opreste(self):
+		self.pornit = False
+		self.generatie += 1
+		self.stare = {"in_curs": False, "mesaj": _t("Actualizarea listei a fost oprită.")}
+
+	def pas(self, activ, perioada, fortat=False):
+		with self.lacat:
+			if not self.pornit or (not activ and not fortat) or (self.fir and self.fir.is_alive()):
+				return False
+			if self.retea and self.retea.is_alive():
+				return False
+			if not fortat and time.monotonic() < self.urmatoarea:
+				return False
+			g = self.generatie
+			self.stare = {"in_curs": True, "mesaj": _t("Se verifică lista publică SatBase...")}
+			self.fir = threading.Thread(target=self._lucru, args=(g, perioada, fortat), name="hds-satbase-lista")
+			self.fir.daemon = True
+			self.fir.start()
+			return True
+
+	def _viu(self, generatie):
+		return self.pornit and generatie == self.generatie
+
+	def proceseaza(self):
+		"""Numai pe GUI: publicare scurta, fara parsare Python, transfer sau copii."""
+		import queue
+		try:
+			publish = self.publicari.get_nowait()
+		except queue.Empty:
+			return
+		publish()
+
+	def _publica(self, model, cale, g):
+		"""Pregateste pe fir; compara si inlocuieste pe GUI, serial cu editorul."""
+		import stat
+		import tempfile
+		from Components import HdsEditorSateliti as S
+		def semn():
+			s = os.stat(cale)
+			return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+		original = model._original
+		before = semn()
+		with open(cale, "rb") as stream:
+			if stream.read() != original:
+				raise RuntimeError("lista schimbata")
+		fd, temporary = tempfile.mkstemp(prefix=".hds-satbase-", dir=os.path.dirname(os.path.abspath(cale)))
+		os.close(fd)
+		os.unlink(temporary)
+		try:
+			# API-ul editorului valideaza/reciteste si face fsync pe fisierul pregatit.
+			try:
+				S.scrie(model, temporary)
+			finally:
+				model.cale, model._original = cale, original
+			os.chmod(temporary, stat.S_IMODE(os.stat(cale).st_mode))
+			backup = S._fa_copie(cale, S.dosar_copii(cale))
+			if semn() != before:
+				raise RuntimeError("lista schimbata in timpul copiei")
+			done, result = threading.Event(), {}
+			def publish():
+				try:
+					if not self._viu(g) or result.get("expirat"):
+						raise RuntimeError("actualizare oprita")
+					import sys
+					editor = sys.modules.get("Components.HdsEditorCanale")
+					if editor is not None and editor.sesiune() is not None:
+						self.stare = {"in_curs": True, "mesaj": _t("Lista este pregătită. Se aplică după închiderea editorului de canale.")}
+						self.publicari.put(publish)
+						return
+					if semn() != before:
+						raise RuntimeError("lista schimbata inaintea publicarii")
+					# Niciun editor TV/web nu poate interveni intre aceste doua apeluri pe GUI.
+					os.replace(temporary, cale)
+					self.reincarcat = S.reincarca()
+					result["ok"] = True
+				except Exception as error:
+					result["eroare"] = error
+				finally:
+					if "ok" in result or "eroare" in result:
+						done.set()
+			self.publicari.put(publish)
+			deadline = time.monotonic() + 30
+			while not done.wait(.05):
+				if not self._viu(g) or time.monotonic() >= deadline:
+					result["expirat"] = True
+					raise RuntimeError("publicare amanata")
+			if "eroare" in result:
+				raise result["eroare"]
+			S._fsync_dosar(os.path.dirname(os.path.abspath(cale)))
+			return backup
+		finally:
+			try:
+				os.unlink(temporary)
+			except OSError:
+				pass
+
+	def _scrie(self, cale, date, generatie):
+		from Components import HdsEditorSateliti as S
+		if not self._viu(generatie):
+			raise RuntimeError("actualizare oprita")
+		os.makedirs(os.path.dirname(os.path.abspath(cale)), exist_ok=True)
+		S._scrie_sigur(cale, date)
+
+	def _lucru(self, g, perioada, fortat):
+		import hashlib
+		period = PERIOADE_LISTA.get(perioada, 604800)
+		meta_cale = self.cache + ".json"
+		try:
+			try:
+				with open(meta_cale, "rb") as stream:
+					meta = json.loads(stream.read(8192))
+			except (OSError, ValueError):
+				meta = {}
+			wall = time.time()
+			last = float(meta.get("verificat", 0))
+			wait = min(period, int(meta.get("pauza", period)))
+			# Ceasul gresit/inapoi nu amana pentru ani; o incercare, apoi timp monoton.
+			if not fortat and 1577836800 <= last <= wall and wall - last < wait:
+				self.urmatoarea = time.monotonic() + wait - (wall - last)
+				return
+			result, done = {}, threading.Event()
+			def transfer():
+				try:
+					result["date"] = self.descarca()
+				except Exception as error:
+					result["eroare"] = error
+				finally:
+					done.set()
+			self.retea = threading.Thread(target=transfer, name="hds-satbase-lista-http")
+			self.retea.daemon = True
+			self.retea.start()
+			deadline = time.monotonic() + TERMEN_LISTA
+			while not done.wait(min(.1, max(.001, deadline - time.monotonic()))):
+				if not self._viu(g):
+					return
+				if time.monotonic() >= deadline:
+					raise TimeoutError("termen lista inclusiv DNS")
+			if not self._viu(g):
+				return
+			if time.monotonic() > deadline:
+				raise TimeoutError("termen lista")
+			if "eroare" in result:
+				raise result["eroare"]
+			data = result["date"]
+			if not data or len(data) > MAX_LISTA:
+				raise ValueError("marime lista")
+			digest = hashlib.sha256(data).hexdigest()
+			try:
+				with open(self.cache, "rb") as stream:
+					old = stream.read(MAX_LISTA + 1)
+			except OSError:
+				old = None
+			identica = old == data and meta.get("aplicat") == digest
+			if not identica:
+				model = valideaza_lista(data)
+				if not self._viu(g):
+					return
+				if old != data:
+					self._scrie(self.cache, data, g)
+				if self.uneste is None:
+					from Components import HdsSatelitiImagine as M
+					merge = M.uneste_lista_publica
+				else:
+					merge = self.uneste
+				if not self._viu(g):
+					return
+				if self.uneste is None:
+					merge(model, self.cache + ".unire.json", publica=lambda m, c: self._publica(m, c, g),
+						anulat=lambda: not self._viu(g))
+				else:
+					merge(model, self.cache + ".unire.json")
+			self._scrie(meta_cale, json.dumps({"verificat": wall, "pauza": period,
+				"aplicat": digest}).encode("ascii"), g)
+			self.esecuri = 0
+			self.urmatoarea = time.monotonic() + period
+			if self._viu(g):
+				self.stare = {"in_curs": False, "identica": identica,
+					"mesaj": _t("Lista SatBase este la zi. Alegerile și ștergerile tale au fost păstrate.")}
+				if self.reincarcat is False:
+					self.stare["mesaj"] += " " + _t("Sateliții noi sunt disponibili după repornirea interfeței.")
+		except Exception as error:
+			if self._viu(g):
+				self.esecuri = min(7, self.esecuri + 1)
+				pause = min(21600, 300 * 2 ** (self.esecuri - 1))
+				self.urmatoarea = time.monotonic() + pause
+				self.stare = {"in_curs": False, "mesaj": _t("Lista SatBase nu a putut fi actualizată. Se reîncearcă mai târziu.")}
+				try:
+					meta.update(verificat=time.time(), pauza=pause)
+					self._scrie(meta_cale, json.dumps(meta).encode("ascii"), g)
+				except Exception:
+					pass
+				print("[HdsSatbaseContributii] lista publica: %s" % type(error).__name__)
+		finally:
+			if self._viu(g) and self.stare.get("in_curs"):
+				self.stare = {"in_curs": False, "mesaj": _t("Următoarea verificare a listei este programată.")}
+
+
+def _actualizator_lista():
+	global _LISTA
+	if _LISTA is None:
+		_LISTA = ActualizatorLista(cache=CACHE_LISTA)
+	return _LISTA
+
+
+def actualizeaza_lista(fortat=False, s=None):
+	s = _s(s)
+	return _actualizator_lista().pas(bool(s.actualizeaza_lista.value), s.perioada_lista.value, fortat)
+
+
+def stare_lista(s=None):
+	s = _s(s)
+	return dict(_actualizator_lista().stare, automat=bool(s.actualizeaza_lista.value), perioada=s.perioada_lista.value)
+
+
+def pune_lista(da, perioada, s=None):
+	if perioada not in PERIOADE_LISTA:
+		raise ValueError("perioada")
+	s = _s(s)
+	s.actualizeaza_lista.value = bool(da)
+	s.perioada_lista.value = perioada
+	s.actualizeaza_lista.save()
+	s.perioada_lista.save()
+	_salveaza()
+	worker = _actualizator_lista()
+	worker.generatie += 1
+	worker.urmatoarea = 0
+	worker.stare = {"in_curs": False, "mesaj": _t("Următoarea verificare a listei este programată.")}
+	# Configuratia este capturata pe GUI, nu se citeste config pe firul de lucru.
+	if da:
+		actualizeaza_lista(s=s)

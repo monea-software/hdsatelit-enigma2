@@ -7,4 +7,6 @@ RDEPENDS:${PN}:append:dm500hd = " tpmd wdog"
 # textului nu are inca constructie MIPS. FARA hdsatelit-radacina-usb: radacina e radacina.ext4 prin loop, iar swap-ul
 # il porneste pornirea mica (hds-pornire-stick) inainte de sistem.
 RDEPENDS:${PN}:remove:dm500hd = "rt8188fu firmware-rt8188fu ${@' '.join(p for p in d.getVar('HDS_FUNCTII_MIPS_IN_ASTEPTARE').split() if p not in (d.getVar('HDS_FUNCTII_MIPS_PREGATITE') or '').split())}"
-PR:append:dm500hd = ".dm500hd1"
+# NFV1112A (11.12.2026): zram (modul al nucleului 3.2, linux-dreambox_3.2.bbappend) pentru swap-ul in memorie al lui HdsSwap.py
+RDEPENDS:${PN}:append:dm500hd = " kernel-module-zram"
+PR:append:dm500hd = ".dm500hd1.nfv1"

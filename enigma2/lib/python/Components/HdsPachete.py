@@ -381,8 +381,83 @@ def in_catalog(nume):
 	return nume.startswith(PREFIX) or nume in PACHETE_LA_CERERE or esteLimba(nume)
 
 
+# Numele proprii ale limbilor nu se traduc. Cheile si propozitiile romanesti se traduc la afisare.
+LIMBI_EXTENSII = {
+	'en': (N_('Engleză'), 'English', N_('Meniurile receptorului în engleză.')),
+	'ro': (N_('Română'), 'Română', N_('Meniurile receptorului în română.')),
+	'de': (N_('Germană'), 'Deutsch', N_('Meniurile receptorului în germană.')),
+	'bg': (N_('Bulgară'), 'Български', N_('Meniurile receptorului în bulgară.')),
+	'ca': (N_('Catalană'), 'Català', N_('Meniurile receptorului în catalană.')),
+	'da': (N_('Daneză'), 'Dansk', N_('Meniurile receptorului în daneză.')),
+	'el': (N_('Greacă'), 'Ελληνικά', N_('Meniurile receptorului în greacă.')),
+	'et': (N_('Estonă'), 'Eesti', N_('Meniurile receptorului în estonă.')),
+	'fi': (N_('Finlandeză'), 'Suomi', N_('Meniurile receptorului în finlandeză.')),
+	'fr': (N_('Franceză'), 'Français', N_('Meniurile receptorului în franceză.')),
+	'es': (N_('Spaniolă'), 'Español', N_('Meniurile receptorului în spaniolă.')),
+	'it': (N_('Italiană'), 'Italiano', N_('Meniurile receptorului în italiană.')),
+	'hu': (N_('Maghiară'), 'Magyar', N_('Meniurile receptorului în maghiară.')),
+	'pl': (N_('Poloneză'), 'Polski', N_('Meniurile receptorului în poloneză.')),
+	'pt': (N_('Portugheză'), 'Português', N_('Meniurile receptorului în portugheză.')),
+	'nl': (N_('Neerlandeză'), 'Nederlands', N_('Meniurile receptorului în neerlandeză.')),
+	'ru': (N_('Rusă'), 'Русский', N_('Meniurile receptorului în rusă.')),
+	'tr': (N_('Turcă'), 'Türkçe', N_('Meniurile receptorului în turcă.')),
+	'cs': (N_('Cehă'), 'Čeština', N_('Meniurile receptorului în cehă.')),
+	'uk': (N_('Ucraineană'), 'Українська', N_('Meniurile receptorului în ucraineană.')),
+	'sk': (N_('Slovacă'), 'Slovenčina', N_('Meniurile receptorului în slovacă.')),
+	'hr': (N_('Croată'), 'Hrvatski', N_('Meniurile receptorului în croată.')),
+	'sr': (N_('Sârbă'), 'Српски', N_('Meniurile receptorului în sârbă.')),
+	'sl': (N_('Slovenă'), 'Slovenščina', N_('Meniurile receptorului în slovenă.')),
+	'sv': (N_('Suedeză'), 'Svenska', N_('Meniurile receptorului în suedeză.')),
+	'no': (N_('Norvegiană'), 'Norsk', N_('Meniurile receptorului în norvegiană.')),
+	'lt': (N_('Lituaniană'), 'Lietuvių', N_('Meniurile receptorului în lituaniană.')),
+	'lv': (N_('Letonă'), 'Latviešu', N_('Meniurile receptorului în letonă.')),
+	'is': (N_('Islandeză'), 'Íslenska', N_('Meniurile receptorului în islandeză.')),
+	'fy': (N_('Frizonă'), 'Frysk', N_('Meniurile receptorului în frizonă.')),
+	'ar': (N_('Arabă'), 'العربية', N_('Meniurile receptorului în arabă.')),
+	'uz': (N_('Uzbecă'), 'O‘zbekcha', N_('Meniurile receptorului în uzbecă.')),
+	'sq': (N_('Albaneză'), 'Shqip', N_('Meniurile receptorului în albaneză.')),
+}
+_LIMBA_PACHET = re.compile(r'(?:-po-|-locale-|-meta-(?:.*-)?languages?-)([a-z]{2,3})(?:[-_]([a-z0-9]{2,8}))?$')
+
+
+def codLimba(nume):
+	if (nume or '').endswith(('-dbg', '-dev', '-doc', '-src', '-staticdev')):
+		return ''
+	m = _LIMBA_PACHET.search(nume or '')
+	return m.group(1) if m else ''
+
+
 def esteLimba(nume):
-	return bool(re.fullmatch(r'enigma2-hdsatelit-po-[a-z]{2,3}', nume or ''))
+	if (nume or '').endswith(('-dbg', '-dev', '-doc', '-src', '-staticdev')):
+		return False
+	return bool(codLimba(nume)) or bool(re.search(r'-meta-.*languages?(?:-|$)', nume or '')) or (nume or '').endswith(('-po', '-locale'))
+
+
+def numeLimba(nume):
+	c = codLimba(nume)
+	if c in LIMBI_EXTENSII:
+		a, propriu, _d = LIMBI_EXTENSII[c]
+		return '%s (%s)' % (_t(a), propriu)
+	if c:
+		return _t('Limbă: %s') % c
+	return _t('Traduceri pentru extensii')
+
+
+def descriereLimba(nume):
+	c = codLimba(nume)
+	if nume.startswith('enigma2-hdsatelit-po-') and c in LIMBI_EXTENSII:
+		return _t(LIMBI_EXTENSII[c][2])
+	if c:
+		return _t('Traducerea extensiei în %s.') % numeLimba(nume)
+	return _t('Traduceri folosite de extensiile instalate.')
+
+
+def limbaMeniului(nume):
+	try:
+		from Components import HdsLimbiFeed as LF
+	except ImportError:
+		import HdsLimbiFeed as LF
+	return bool(codLimba(nume)) and codLimba(nume) == LF.cod(LF.activa() or LF.aleasa())
 
 
 def limbaProtejata(nume):
@@ -392,7 +467,13 @@ def limbaProtejata(nume):
 		from Components.HdsLimbiFeed import protejat
 	except ImportError:
 		from HdsLimbiFeed import protejat
-	return protejat(nume)
+	if codLimba(nume):
+		return protejat('enigma2-hdsatelit-po-' + codLimba(nume))
+	return False
+
+
+def pachetTehnic(nume):
+	return (nume or '').endswith(SUFIXE_ASCUNSE) or nume_scurt(nume or '').startswith(('lib', 'python3-'))
 
 
 def se_arata(nume):
@@ -400,7 +481,7 @@ def se_arata(nume):
 		return True
 	if not nume.startswith(PREFIX) or nume in ASCUNSE:
 		return False
-	if nume.endswith(SUFIXE_ASCUNSE) or '-locale-' in nume:
+	if pachetTehnic(nume):
 		return False
 	return True
 
@@ -426,6 +507,7 @@ class Configurare(object):
 		self.info_dir = DOSAR_INFO
 		self.lock_file = '/run/opkg.lock'
 		self.cache_dir = '/var/cache/opkg'  # option cache_dir: pachetele descarcate (in RAM pe receptor)
+		self.tmp_dir = None             # opkg: option tmp_dir, apoi TMPDIR, apoi /tmp
 		self.semnatura = False          # option check_signature 1
 
 	def nume_surse(self):
@@ -528,6 +610,8 @@ def citeste_configurarea(radacina='/'):
 					c.lock_file = parti[2]
 				elif parti[1] == 'cache_dir':
 					c.cache_dir = parti[2]
+				elif parti[1] == 'tmp_dir':
+					c.tmp_dir = parti[2]
 				elif parti[1] == 'check_signature':
 					c.semnatura = parti[2] not in ('0', 'false', 'no')
 			elif cheie == 'lists_dir' and len(parti) >= 2:
@@ -535,7 +619,133 @@ def citeste_configurarea(radacina='/'):
 	return c
 
 
+def cale_manifest(radacina, cale, legaturi=True):
+	"""Rezolvare POSIX in radacina virtuala, inclusiv tinte absolute ale legaturilor.
+
+	Nu foloseste realpath al gazdei pentru o legatura absoluta din root offline.
+	Metadatele se cer fara legaturi; inventarul poate urma legaturile receptorului.
+	"""
+	if not isinstance(cale, str) or not cale.startswith('/') or '\\' in cale or '\x00' in cale:
+		raise ValueError('cale inventar invalida')
+	if '..' in cale.split('/') or any(ord(c) < 32 for c in cale):
+		raise ValueError('traversare inventar')
+	root = os.path.realpath(radacina or '/')
+	rest, parti, salturi = cale.split('/'), [], 0
+	while rest:
+		p = rest.pop(0)
+		if p in ('', '.'):
+			continue
+		if p == '..':
+			if not parti:
+				raise ValueError('legatura in afara radacinii')
+			parti.pop()
+			continue
+		local = os.path.join(root, *parti, p)
+		if os.path.islink(local):
+			if not legaturi:
+				raise ValueError('metadate prin legatura')
+			salturi += 1
+			if salturi > 40:
+				raise ValueError('ciclu de legaturi')
+			tinta = os.readlink(local)
+			if '\\' in tinta:
+				raise ValueError('legatura inventar invalida')
+			if tinta.startswith('/'):
+				parti = []
+			rest = tinta.split('/') + rest
+		else:
+			parti.append(p)
+	return os.path.join(root, *parti), '/' + posixpath.join(*parti) if parti else '/'
+
+
+def pregatire_manifeste(radacina, conf):
+	"""Citeste listele INSTALATE, nu Packages, si propune numai eliminari de directoare.
+
+	Toate listele sunt necesare: opkg alege si dependinte/autoremove. Fisierele,
+	legaturile proprii si directoarele private din afara temporarelor raman intacte.
+	"""
+	info, _ = cale_manifest(radacina, conf.info_dir, False)
+	try:
+		nume = sorted(os.listdir(info))
+	except FileNotFoundError:
+		return {}
+	temporare = ['/tmp', '/var/tmp', '/var/volatile/tmp']
+	tmp = getattr(conf, 'tmp_dir', None) or os.environ.get('TMPDIR') or '/tmp'
+	if not tmp.startswith('/'):
+		raise ValueError('director temporar opkg relativ')
+	temporare.append(tmp)
+	comune = {'/'}
+	for cale in temporare + [conf.info_dir, conf.status_file, conf.lock_file, conf.cache_dir,
+			'/var/lib/hdsatelit/manifeste-opkg']:
+		_, real = cale_manifest(radacina, cale)
+		# Fisierul status/lacat nu devine director comun, numai parintii lui.
+		if cale in (conf.status_file, conf.lock_file):
+			real = real.rpartition('/')[0] or '/'
+		while real and real != '/':
+			comune.add(real)
+			real = real.rpartition('/')[0]
+	baze = [cale_manifest(radacina, c)[1] for c in temporare]
+	liste, proprietari = {}, {}
+	for n in nume:
+		if not n.endswith('.list') or not nume_valid(n[:-5]):
+			continue
+		cale, _ = cale_manifest(radacina, conf.info_dir.rstrip('/') + '/' + n, False)
+		st = os.lstat(cale)
+		if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+			raise ValueError('lista instalata nesigura')
+		fd = os.open(cale, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+		with os.fdopen(fd, 'rb') as f:
+			acum = os.fstat(f.fileno())
+			if (st.st_dev, st.st_ino) != (acum.st_dev, acum.st_ino):
+				raise ValueError('lista inlocuita concurent')
+			raw = f.read(16 * 1024 * 1024 + 1)
+		if len(raw) > 16 * 1024 * 1024:
+			raise ValueError('lista instalata prea mare')
+		randuri = []
+		for rand in raw.splitlines(keepends=True):
+			parti = rand.rstrip(b'\r\n').decode('utf-8', 'surrogateescape').split('\t', 1)
+			p = parti[0]
+			if not p:
+				randuri.append((rand, None, False))
+				continue
+			if not p.startswith('/') and '..' not in p.split('/'):
+				# Unele liste vechi contin randuri necunoscute. Nu le interpretam
+				# drept directoare si nu le eliminam din inventarul pachetului.
+				randuri.append((rand, None, False))
+				continue
+			local, real = cale_manifest(radacina, p)
+			director = os.path.isdir(local)
+			if len(parti) == 2:
+				try:
+					mod = int(parti[1], 8)
+					director = director and (stat.S_ISDIR(mod) or
+						(stat.S_ISLNK(mod) and p.rstrip('/') in ('/tmp', '/var/tmp')))
+				except ValueError:
+					director = False  # format necunoscut pastrat octet cu octet
+			# /tmp si /var/tmp sunt adesea legaturi ale sistemului. Alte legaturi
+			# raman fisiere ale pachetului, chiar daca tinta lor este un director.
+			parent, _, ultim = p.rstrip('/').rpartition('/')
+			lexical = os.path.join(cale_manifest(radacina, parent or '/')[0], ultim)
+			if os.path.islink(lexical) and p.rstrip('/') not in ('/tmp', '/var/tmp'):
+				director = False
+			randuri.append((rand, real, director))
+			if director:
+				proprietari.setdefault(real, set()).add(n)
+		liste[n] = (cale, raw, stat.S_IMODE(st.st_mode), randuri)
+	rez = {}
+	for n, (cale, raw, mod, randuri) in liste.items():
+		def comun(real):
+			return real in comune or len(proprietari.get(real, ())) > 1 or any(
+				real == b or real.startswith(b.rstrip('/') + '/') for b in baze)
+		nou = b''.join(rand for rand, real, director in randuri if not (director and comun(real)))
+		if nou != raw:
+			rez[n] = {'vechi': raw.hex(), 'nou': nou.hex(), 'mod': mod,
+				'suma': hashlib.sha256(raw).hexdigest(), 'suma_noua': hashlib.sha256(nou).hexdigest()}
+	return rez
+
+
 _strofe_pregatite = {}
+_diagnostic_pregatit = None
 _generatie_strofe = 0
 _date_indici = OrderedDict()
 _zavor_indici = RLock()
@@ -548,13 +758,27 @@ _MARIME_METADATE = 48 * 1024 * 1024
 
 def invalideaza_strofe():
 	"""Called on the UI thread when a new package command starts."""
-	global _strofe_pregatite, _generatie_strofe, _octeti_metadate
+	global _strofe_pregatite, _diagnostic_pregatit, _generatie_strofe, _octeti_metadate
 	with _zavor_indici:
 		_generatie_strofe += 1
 		_strofe_pregatite = {}
+		_diagnostic_pregatit = None
 		_date_indici.clear()
 		_date_metadate.clear()
 		_octeti_metadate = 0
+	return _generatie_strofe
+
+
+def invalideaza_pentru_opkg():
+	"""Retrage fotografia si citirile in curs, pastrand numai datele reverificabile.
+	Indicii pastrati se reutilizeaza numai dupa citirea integrala SHA, iar metadatele
+	au cheia prin strofa completa. Plafoanele celor doua cache-uri raman aceleasi.
+	"""
+	global _strofe_pregatite, _diagnostic_pregatit, _generatie_strofe
+	with _zavor_indici:
+		_generatie_strofe += 1
+		_strofe_pregatite = {}
+		_diagnostic_pregatit = None
 	return _generatie_strofe
 
 
@@ -624,7 +848,7 @@ def _date_stabile(cale, fel, parseaza, erori='replace'):
 			if generatie != _generatie_strofe:
 				raise OSError('Inventarul opkg a fost invalidat in timpul citirii')
 			vechi = _date_indici.get(cheie)
-		if vechi is not None and vechi[:2] == (generatie, inainte):
+		if vechi is not None and vechi[1] == inainte:
 			with _zavor_indici:
 				if generatie != _generatie_strofe:
 					raise OSError('Inventarul opkg a fost invalidat in timpul citirii')
@@ -689,6 +913,7 @@ class CitireInventar(object):
 		self.verificat = False
 		self.valid = False
 		self.cai = None
+		self.diagnostic = ((), ())
 
 	def porneste(self):
 		_fire.start_new_thread(self._citeste, ())
@@ -704,6 +929,11 @@ class CitireInventar(object):
 					return
 				self.strofe[os.path.abspath(cale)] = _strofe_stabile(cale)
 			status = self.strofe[os.path.abspath(conf.status_file)][1]
+			# Aceeasi fotografie verificata ca inventarul, pregatita numai pe lucrator.
+			# Status este suficient si cand instalarea nu a creat fisierele info.
+			self.diagnostic = (tuple(conf.surse), tuple(sorted(set(s.get('package', '') for s in status
+				if nume_valid(s.get('package', '')) and
+				any(stare in s.get('status', '').split() for stare in STARI_NECONFIGURATE)))))
 			for s in status:
 				if self.anulat:
 					return
@@ -739,10 +969,13 @@ class CitireInventar(object):
 
 	def publica(self):
 		"""UI thread only: publish already checked Python data, with no disk access."""
-		global _strofe_pregatite
+		global _strofe_pregatite, _diagnostic_pregatit
 		if not self.gata or self.eroare or not self.valid or self.anulat or self.generatie != _generatie_strofe:
 			return False
 		_strofe_pregatite = self.strofe
+		# Ecranul cere rezultatul si dupa recitirea asincrona a catalogului.
+		# Pastram numai rezumatul, pana la urmatoarea comanda opkg, nu strofele.
+		_diagnostic_pregatit = (self.generatie, self.diagnostic)
 		return True
 
 	def retrage(self):
@@ -951,11 +1184,9 @@ def _marime_metadate(date):
 
 def _pachet_sursa(s, sursa, generatie):
 	global _octeti_metadate
-	# Cheie prin continut, inclusiv Pre-Depends folosit de verdictul Python.
+	# Cheie prin continutul complet, inclusiv campurile control adaugate ulterior.
 	# Pachetele cu texte proprii se traduc la fiecare incarcare, in limba curenta.
-	cheie = (sursa, H.DEPENDINTE_PERECHI) + tuple(s.get(c, '') for c in
-		('package', 'version', 'architecture', 'size', 'installed-size', 'depends',
-		 'pre-depends', 'description', 'filename', 'section'))
+	cheie = (sursa, H.DEPENDINTE_PERECHI) + tuple(v for camp in sorted(s.items()) for v in camp)
 	memoreaza = s['package'] not in OWN_PACKAGE_TEXTS
 	with _zavor_indici:
 		vechi = _date_metadate.get(cheie) if memoreaza and generatie == _generatie_strofe else None
@@ -1809,7 +2040,7 @@ def e_plugin_ipk(cale, nume=''):
 
 
 def cauta_fisiere_ipk(radacina='/', radacini=RADACINI_FISIERE, adancime=5, maxim=300, maxim_dosare=4000, info=None,
-		maxim_nume=3000, retea=None):
+		maxim_nume=3000, retea=None, timp_maxim=2.0):
 	"""[(cale, marime, data)] ale fisierelor .ipk din radacini, intai pluginurile (enigma2-plugin-*), apoi cele mai noi.
 	adancime 5 (was 4): /media is level 0 and the stick level 1, so the files four folders down on a stick are found
 	(three before). Nu urmeaza legaturile, sare
@@ -1823,6 +2054,17 @@ def cauta_fisiere_ipk(radacina='/', radacini=RADACINI_FISIERE, adancime=5, maxim
 	nu se poate instala (RADACINI_FISIERE).
 	`info` (dict), daca e dat, primeste 'taiat': True cand s-au gasit mai multe decat se intorc, si 'retea'."""
 	gasite = {}
+	pornit = _ceas()
+	sisteme = {}
+	def expirat():
+		return timp_maxim is not None and _ceas() - pornit >= timp_maxim
+	def dosar_sistem(parinte, nume):
+		if nume not in ('usr', 'etc', 'var', 'lib', 'lib64', 'bin', 'sbin', 'proc', 'sys', 'dev', 'lost+found'):
+			return False
+		if parinte not in sisteme:
+			# Numai un arbore Linux recunoscut, nu orice dosar al utilizatorului numit lib sau usr.
+			sisteme[parinte] = all(os.path.isdir(os.path.join(parinte, n)) for n in ('usr', 'etc', 'var'))
+		return sisteme[parinte]
 	dosare = 0
 	taiat = False
 	intalnite = []
@@ -1835,6 +2077,9 @@ def cauta_fisiere_ipk(radacina='/', radacini=RADACINI_FISIERE, adancime=5, maxim
 		radacini = [r for r in permise if not any(a != r and _sub(r, [a]) for a in permise)]
 	toate = [x.rstrip('/') or '/' for x in radacini]
 	for r in toate:
+		if expirat():
+			taiat = True
+			break
 		sare_aici, tinta = sare, r
 		if sare:
 			tinta = _tinta_radacinii(radacina, r, sare)
@@ -1854,14 +2099,17 @@ def cauta_fisiere_ipk(radacina='/', radacini=RADACINI_FISIERE, adancime=5, maxim
 		if not os.path.isdir(start):
 			continue
 		coada = [(start, r, 0)]
-		while coada and dosare < maxim_dosare and len(gasite) < maxim_nume:
+		while coada and dosare < maxim_dosare and len(gasite) < maxim_nume and not expirat():
 			dosar, interior, nivel = coada.pop(0)
 			dosare += 1
 			try:
-				intrari = list(os.scandir(dosar))
+				intrari = os.scandir(dosar)
 			except OSError:
 				continue
 			for e in intrari:
+				if expirat():
+					taiat = True
+					break
 				try:
 					if e.name.startswith('.'):
 						continue
@@ -1872,6 +2120,9 @@ def cauta_fisiere_ipk(radacina='/', radacini=RADACINI_FISIERE, adancime=5, maxim
 							intalnite.append(loc)
 						continue
 					if e.is_dir(follow_symlinks=False):
+						# Pe un stick de pornire nu cautam pachete in sistemul instalat sau in copiile lui.
+						if dosar_sistem(dosar, e.name):
+							continue
 						if nivel + 1 <= adancime:
 							coada.append((e.path, cale, nivel + 1))
 					elif e.name.lower().endswith('.ipk') and e.is_file(follow_symlinks=False):
@@ -1885,7 +2136,8 @@ def cauta_fisiere_ipk(radacina='/', radacini=RADACINI_FISIERE, adancime=5, maxim
 							break
 				except OSError:
 					continue
-		if coada and dosare >= maxim_dosare:
+			intrari.close()
+		if coada and (dosare >= maxim_dosare or expirat()):
 			taiat = True
 	rez = list(gasite.values())
 	# plugins first, then the newest: a stick with a copy of a feed (hundreds of newer python3-* libraries) hid the
@@ -1928,7 +2180,11 @@ class CautareIpk(object):
 			info = {}
 			fel = self.retea is not None
 			vechi, noi, fisiere = _citite.get(fel) or {}, {}, []
-			for c, m, d in cauta_fisiere_ipk(self.radacina, info=info, retea=self.retea):
+			for c, m, d in cauta_fisiere_ipk(self.radacina, info=info, retea=self.retea,
+					timp_maxim=2.0 if self.retea is None else None):
+				if self.retea is None and _ceas() - self.pornit >= 4.0:
+					info['taiat'] = True
+					break
 				cheie = (c, m, d, self.radacina)
 				f = vechi.get(cheie)
 				if f is None:
@@ -1938,14 +2194,8 @@ class CautareIpk(object):
 			# o singura atribuire: cele gasite acum raman pentru cautarea urmatoare de acelasi fel
 			_citite[fel] = noi
 			fisiere.sort(key=lambda f: (not f.citit, not e_plugin_ipk(f.cale, f.nume), -f.data, f.cale))
-			# pachetele numai pentru Python 2 (0.6.8), tot pe fir: cele mai noi intai, cel mult TIMP_PYTHON2 secunde in
-			# total; cele ramase se verifica la confirmarea instalarii (planFisier)
-			for f in fisiere:
-				ramas = TIMP_PYTHON2 - (_ceas() - self.pornit)
-				if ramas <= 0.5:
-					break
-				if f.citit:
-					f.verificaPython2(min(H.TIMP_MAXIM, ramas))
+			# La deschidere citim numai control, fara dezarhivarea datelor. Verificarea continutului ramane
+			# la instalarea ceruta de utilizator (planFisier), tot pe fir separat.
 			self.fisiere, self.taiat, self.locuri_retea = fisiere, bool(info.get('taiat')), info.get('retea') or []
 		except Exception as e:
 			self.eroare = '%s: %s' % (e.__class__.__name__, e)
@@ -2111,6 +2361,8 @@ class FisierIpk(object):
 
 	@property
 	def titlu(self):
+		if esteLimba(self.nume):
+			return numeLimba(self.nume)
 		if self.rezumat and len(self.rezumat) <= 40:
 			return self.rezumat
 		if self.nume:
@@ -2318,7 +2570,7 @@ def detaliu_descarcare(linii, conf=None):
 	return '\n'.join(rez[:4])
 
 
-def motiv_eroare(linii, implicit=N_('Operațiunea nu a reușit.'), ceas=True):
+def _motiv_principal(linii, implicit, ceas):
 	"""cel mai probabil motiv al unei erori opkg, spus simplu. ceas: si „ceasul e în urmă” (randul de stare al
 	ecranului); randurile jurnalului (linie_jurnal) nu il cer."""
 	t = '\n'.join(linii).lower()
@@ -2347,7 +2599,7 @@ def motiv_eroare(linii, implicit=N_('Operațiunea nu a reușit.'), ceas=True):
 		if any(re.search(r'/file-download/[0-9]+/+/packages(?:\.gz)?$', a) for a in adrese):
 			return _t('Adresa feedului indică o descărcare de fișier. Este necesară adresa listei de pachete oferită de autor.')
 		if _RE_LISTA_DESCARCATA.search(t):
-			return _t('Serverul a răspuns cu o eroare la o listă de pachete. Celelalte liste s-au descărcat.')
+			return _t('Serverul a răspuns cu o eroare la o listă de pachete. Alte liste s-au descărcat.')
 		return _t('Serverul a răspuns cu o eroare la lista de pachete. Accesul poate fi refuzat sau lista poate lipsi.')
 	if server == 'pachet':
 		return _t('Serverul a răspuns cu o eroare la descărcarea extensiei. Accesul poate fi refuzat sau fișierul poate lipsi.')
@@ -2370,3 +2622,59 @@ def motiv_eroare(linii, implicit=N_('Operațiunea nu a reușit.'), ceas=True):
 			return configurare
 		return _t('Configurarea unui pachet a eșuat. Detaliile sunt în jurnalul extensiilor.')
 	return _t(implicit)
+
+
+def _liste_indisponibile(linii, surse):
+	"""Identifica numai listele raportate ca esuate, fara citiri sau adrese de acces."""
+	rez = []
+	for m in re.finditer(r'failed to download (\S+?),? wget returned [0-9]+\b', '\n'.join(linii), re.I):
+		adresa = m.group(1).rstrip(',.')
+		try:
+			parti = urlsplit(adresa)
+		except ValueError:
+			continue
+		if posixpath.basename(parti.path).lower() not in ('packages', 'packages.gz'):
+			continue
+		potrivite = [(len(baza), nume) for nume, baza in surse
+			if adresa.startswith(baza.rstrip('/') + '/') and re.fullmatch(r'[A-Za-z0-9_.+\-]{1,120}', nume)]
+		if potrivite:
+			nume = max(potrivite)[1]
+		else:
+			# Fara configurare publicata: numai gazda si numele listei, fara cont,
+			# parola, parametri ori fragmente din adresa sursei.
+			nume = '%s/%s' % (gazda(adresa), posixpath.basename(parti.path))
+		if nume not in rez:
+			rez.append(nume)
+	return rez
+
+
+def motiv_eroare(linii, implicit=N_('Operațiunea nu a reușit.'), ceas=True):
+	"""Motivul prioritar si defectele independente, comune ecranului si paginii.
+	Rezumatul inventarului validat ramane pana la urmatoarea comanda opkg.
+	Nu se reciteste pe UI, nici la afisarea asincrona a rezultatului.
+	Jurnalul pe linii (ceas=False) nu repeta starea pachetelor la fiecare rand.
+	"""
+	linii = list(linii)
+	motiv = _motiv_principal(linii, implicit, ceas)
+	if not ceas:
+		return motiv
+	surse, incomplete = (), ()
+	if _diagnostic_pregatit is not None and _diagnostic_pregatit[0] == _generatie_strofe:
+		surse, incomplete = _diagnostic_pregatit[1]
+	texte = [motiv] if motiv else []
+	liste = _liste_indisponibile(linii, surse)
+	if liste:
+		texte.append(_t('Liste indisponibile: %s.') % ', '.join(liste))
+	configurare = _motiv_configurare(linii)
+	if configurare and configurare != motiv:
+		texte.append(configurare)
+	# Un postinst identificat spune deja starea acelui pachet. Celelalte instalari
+	# incomplete raman distincte, chiar daca opkg update nu le mentioneaza.
+	configurate = set((m.group(1) or m.group(2)) for linie in linii for m in _RE_POSTINST.finditer(linie.lower()))
+	for nume in incomplete:
+		if nume not in configurate:
+			if any('failed to download' in linie.lower() for linie in linii):
+				texte.append(_t('Instalarea pachetului %s este incompletă. După rezolvarea erorilor de descărcare, reîncearcă instalarea din Extensii.') % nume)
+			else:
+				texte.append(_t('Instalarea pachetului %s este incompletă. Reîncearcă instalarea din Extensii.') % nume)
+	return '\n'.join(texte)

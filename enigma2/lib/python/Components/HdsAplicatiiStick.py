@@ -1039,10 +1039,14 @@ _LIMBA_IMAGINII = re.compile(r"^enigma2-hdsatelit-po-[a-z]{2,3}$")
 CU_VOIE_PE_STICK = ("hds-navigator", "hds-calibration-assets")
 
 
-def trebuieIntern(nume, imagine=()):
+def trebuieIntern(nume, imagine=(), pe_stick=()):
 	"""Pachetul nu merge de pe stick: drivere si firmware, modulele de acces, limbile si ajutorul, OCR-ul, sau e o parte
 	a imaginii (manifestul `imagine`)"""
 	if not nume or nume in CU_VOIE_PE_STICK:
+		return False
+	if nume.startswith(PREFIXE_INTERNE + ("enigma2-plugin-softcams-", "softcam-")):
+		return True
+	if nume in pe_stick:
 		return False
 	return nume.startswith(PREFIXE_INTERNE_MUTARE) or bool(_LIMBA_IMAGINII.match(nume)) or nume in imagine
 
@@ -1323,7 +1327,7 @@ def _stergeDeoparte(sursa, rez):
 	rez.setdefault("sterse", []).append("%s (%d MB)" % (os.path.basename(sursa), max(0, resturi)))
 
 
-def _deMutat(strofe_sursa, inst_rad, imagine, in_afara=()):
+def _deMutat(strofe_sursa, inst_rad, imagine, in_afara=(), pe_stick=()):
 	"""[(nume, esential)]: pachetele de mutat (trebuieIntern, sau cu fisiere in afara /usr si /etc) si dependintele lor
 	aflate tot acolo, in ordinea dependintelor (intai ele). esential = fara el nu merge un modul, o limba, un driver (rezerva
 	mica, ca la o instalare); altfel numai parte din manifestul imaginii (rezerva mare, memoria interna nu se umple)."""
@@ -1343,8 +1347,8 @@ def _deMutat(strofe_sursa, inst_rad, imagine, in_afara=()):
 		ordine.append(n)
 	for n, s in strofe_sursa:
 		st = _camp(s, "Status").split()
-		if "installed" in st and "not-installed" not in st and (trebuieIntern(n, imagine) or n in in_afara):
-			adauga(n, trebuieIntern(n) or n in in_afara)
+		if "installed" in st and "not-installed" not in st and (trebuieIntern(n, imagine, pe_stick) or n in in_afara):
+			adauga(n, trebuieIntern(n, pe_stick=pe_stick) or n in in_afara)
 	return [(n, alese[n]) for n in ordine]
 
 
@@ -1353,6 +1357,13 @@ def mutaInterne(rad=None, imagine=(), liber=None):
 	Pe un fir, cu lacatul lui opkg. {"mutate": [...], "ramase": {nume: motiv}, "dublate": [...]} sau {"oprit": motiv}.
 	`liber` (probe): functia care da MiB liberi in memoria interna."""
 	rez = {"mutate": [], "ramase": {}, "dublate": []}
+	# Completarile scoase din imagine pentru loc au o destinatie externa autorizata.
+	# Nu sunt pachetele ajunse accidental pe stick in versiunile vechi.
+	try:
+		from Components.HdsCompletariAutomate import pachete
+		pe_stick = pachete(rad or '/')
+	except ImportError:
+		pe_stick = ()
 	surse = []
 	punct = gasesteStick(rad) if idLegat(rad) else ""
 	real = destinatieReala(rad, punct) if punct else ""
@@ -1386,7 +1397,7 @@ def mutaInterne(rad=None, imagine=(), liber=None):
 			inventar = citesteInventar(rad)
 			pe_loc = dict(strofe)
 			in_afara = set(x for x, _c in fisiereInAfara(rad=rad)) if real and sursa == surse[0][0] else set()
-			for n, esential in _deMutat(strofe, inst_rad, imagine, in_afara):
+			for n, esential in _deMutat(strofe, inst_rad, imagine, in_afara, pe_stick=pe_stick):
 				if n in inst_rad:
 					# e si in radacina (pus a doua oara acolo): copia din sursa iese intreaga (strofa, info, fisierele ei),
 					# cea din radacina ramane

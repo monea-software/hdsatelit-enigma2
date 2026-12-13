@@ -162,6 +162,34 @@ def cauta(A=None):
 	return rez
 
 
+def anunt(arg, A=None):
+	"""Aceleași acțiuni ca fereastra TV, prin poarta comună a panoului."""
+	A = _a(A)
+	actiune = arg.get('actiune')
+	if actiune == 'setare' and arg.get('pornit') in ('0', '1'):
+		A.seteaza_anunt_important(arg['pornit'] == '1')
+		bun = True
+	else:
+		bun = A.anunturi.raspunde(actiune, arg.get('cheie'))
+	if bun:
+		fereastra = A.anunturi.fereastra
+		sesiune = A.actualizari.sesiunea()
+		if fereastra is not None and getattr(sesiune, 'current_dialog', None) is fereastra:
+			fereastra.close()
+	rez = stare(A)
+	rez['result'] = bun
+	if not bun:
+		rez['message'] = _t('Actualizarea așteaptă să fie liber receptorul. Poți încerca din nou sau alege Mai târziu.')
+	return rez
+
+
+def banda_anunt():
+	try:
+		return _a().anunturi.public()
+	except Exception:
+		return {}
+
+
 def instaleaza(arg, A=None):
 	A = _a(A)
 	n = arg.get("actualizare", "")
@@ -356,6 +384,7 @@ def rute(baza, resource, sesiune=None, A=None):
 		b"updates-daily": actiune(lambda arg: zilnic(arg, A)),
 		b"updates-auto-restart": actiune(lambda arg: repornire_singura(arg, A)),
 		b"updates-automatic": actiune(lambda arg: automat(arg, A)),
+		b"updates-announcement": actiune(lambda arg: anunt(arg, A)),
 		b"updates-restart": actiune(lambda arg: reporneste(sesiune, A)),
 		b"updates-quick": actiune(lambda arg: rapid(sesiune, A)),
 		b"updates-repair": actiune(lambda arg: repara(sesiune, A)),
@@ -455,6 +484,7 @@ def texte():
 		"repornireSingura": _t("Repornire singură"),
 		# 0.8.0 (AUT1): randul si butonul actualizarilor automate, ca pe televizor
 		"automat": _t("Actualizări automate"),
+		"anuntImportant": _t("Arată anunțul actualizărilor importante"),
 		"da": _t("Da"),
 		"nu": _t("Nu"),
 		# 0.7.8 (RPR8): pasii lui "Repară imaginea"
@@ -541,6 +571,7 @@ PAGINA = u"""<!DOCTYPE html>
 <h1>__T_TITLU__</h1>
 <p class="nota">__T_NOTA__ __DRUM_MENIU__.</p>
 <p class="mesaj" id="mesaj"></p>
+<section class="card rau ascuns" id="anuntCard" dir="auto" aria-live="polite"><h2 id="anuntTitlu"></h2><p class="text" id="anuntText"></p><div class="bara"><button type="button" class="principal" id="anuntAcum"></button><button type="button" id="anuntAmanare"></button></div></section>
 <section class="card ascuns" id="rapidCard" aria-live="polite"><ol class="pasi" id="pasi"></ol><p class="text" id="rapidText"></p></section>
 <section class="card" id="randuri"></section>
 <section class="card ascuns" id="detalii"><p class="text" id="text"></p><div id="noutati"></div></section>
@@ -557,6 +588,7 @@ PAGINA = u"""<!DOCTYPE html>
   <button id="zilnic" type="button"></button>
   <button id="repornireSingura" type="button" class="ascuns"></button>
   <button id="automat" type="button" class="ascuns"></button>
+  <button id="anuntImportant" type="button" class="ascuns"></button>
 </div>
 <p class="nota">__T_ZILNIC_NOTA__</p>
 <section class="card"><p class="nota">__T_JURNAL__</p><pre id="jurnal"></pre></section>
@@ -670,6 +702,15 @@ function arataRapid(r){
 }
 function arata(d){
   ULTIMA = d;
+  var an = d.anunt || {};
+  $("anuntCard").className = an.text ? "card rau" : "card ascuns";
+  $("anuntTitlu").textContent = an.titlu || "";
+  $("anuntText").textContent = an.text || "";
+  $("anuntAcum").textContent = an.acum || "";
+  $("anuntAmanare").textContent = an.amanare || "";
+  var areAnunt = typeof d.anunt_important === "boolean";
+  $("anuntImportant").className = areAnunt ? "" : "ascuns";
+  $("anuntImportant").textContent = T.anuntImportant + ": " + (d.anunt_important ? T.da : T.nu);
   if(d.rapid && !RAPID){ RAPID = {inainte: d.imagine_text || "", pas: 1, repara: !!d.repara, ultimaVeche: -1}; }
   var rr = RAPID ? pasRapid(RAPID, d, Date.now()) : null;
   var r = $("randuri"); r.textContent = "";
@@ -745,7 +786,7 @@ function arata(d){
   $("automat").className = auto ? "" : "ascuns";
   $("jurnal").textContent = (d.jurnal || []).join("\\n");
   if(CEAS){ clearTimeout(CEAS); CEAS = null; }
-  var peste = rr && rr.peste ? rr.peste : (lucreaza ? 1500 : 0);
+  var peste = rr && rr.peste ? rr.peste : (lucreaza ? 1500 : 30000);
   if(peste){ CEAS = setTimeout(citeste, peste); }
 }
 function citeste(){
@@ -806,6 +847,16 @@ $("automat").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("automat", ULTIMA && ULTIMA.automat ? "0" : "1");
   trimite("/api/updates-automatic", q);
 });
+$("anuntImportant").addEventListener("click", function(){
+  var q = new URLSearchParams(); q.set("actiune", "setare"); q.set("pornit", ULTIMA && ULTIMA.anunt_important ? "0" : "1");
+  trimite("/api/updates-announcement", q);
+});
+function raspundeAnunt(actiune){
+  var q = new URLSearchParams(); q.set("actiune", actiune); q.set("cheie", (ULTIMA && ULTIMA.anunt || {}).cheie || "");
+  trimite("/api/updates-announcement", q);
+}
+$("anuntAcum").addEventListener("click", function(){ raspundeAnunt("instaleaza"); });
+$("anuntAmanare").addEventListener("click", function(){ raspundeAnunt("amanare"); });
 $("zilnic").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("zilnic", ULTIMA && ULTIMA.zilnic ? "0" : "1");
   trimite("/api/updates-daily", q);

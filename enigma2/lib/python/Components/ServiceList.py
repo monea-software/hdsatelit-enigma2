@@ -81,29 +81,29 @@ class ServiceList(HTMLComponent, GUIComponent):
 		# OE-Alliance: semnele numerotate nu se vad in lista (se numara); config.usage.hide_number_markers, Da din fabrica
 		self.l.setHideNumberMarker(getattr(config.usage, "hide_number_markers", None) is None or config.usage.hide_number_markers.value)
 
-		pic = LoadPixmap(cached=True, path=resolveFilename(SCOPE_CURRENT_SKIN, "skin_default/icons/folder.png"))
+		pic = LoadPixmap(panaLaSchimbare=True, path=resolveFilename(SCOPE_CURRENT_SKIN, "skin_default/icons/folder.png"))
 		if pic:
 			self.l.setPixmap(self.l.picFolder, pic)
 
-		pic = LoadPixmap(resolveFilename(SCOPE_CURRENT_SKIN, "skin_default/icons/marker.png"))
+		pic = LoadPixmap(resolveFilename(SCOPE_CURRENT_SKIN, "skin_default/icons/marker.png"), panaLaSchimbare=True)
 		self.picMarker = pic
 		self.marcajFaraIcon = False
 		if pic:
 			self.l.setPixmap(self.l.picMarker, pic)
 
-		pic = LoadPixmap(resolveFilename(SCOPE_CURRENT_SKIN, "ico_dvb_s-fs8.png"))
+		pic = LoadPixmap(resolveFilename(SCOPE_CURRENT_SKIN, "ico_dvb_s-fs8.png"), panaLaSchimbare=True)
 		if pic:
 			self.l.setPixmap(self.l.picDVB_S, pic)
 
-		pic = LoadPixmap(resolveFilename(SCOPE_CURRENT_SKIN, "ico_dvb_c-fs8.png"))
+		pic = LoadPixmap(resolveFilename(SCOPE_CURRENT_SKIN, "ico_dvb_c-fs8.png"), panaLaSchimbare=True)
 		if pic:
 			self.l.setPixmap(self.l.picDVB_C, pic)
 
-		pic = LoadPixmap(resolveFilename(SCOPE_CURRENT_SKIN, "ico_dvb_t-fs8.png"))
+		pic = LoadPixmap(resolveFilename(SCOPE_CURRENT_SKIN, "ico_dvb_t-fs8.png"), panaLaSchimbare=True)
 		if pic:
 			self.l.setPixmap(self.l.picDVB_T, pic)
 
-		pic = LoadPixmap(resolveFilename(SCOPE_CURRENT_SKIN, "ico_service_group-fs8.png"))
+		pic = LoadPixmap(resolveFilename(SCOPE_CURRENT_SKIN, "ico_service_group-fs8.png"), panaLaSchimbare=True)
 		if pic:
 			self.l.setPixmap(self.l.picServiceGroup, pic)
 
@@ -539,7 +539,7 @@ class ServiceList(HTMLComponent, GUIComponent):
 	def hdsSigle(self):
 		"""Piconurile locale din randuri; numai viewportul cere sigle IPTV pe worker."""
 		if self.instance is not None and self.hdsSablon is not None:
-			self.instance.invalidate()
+			self.hdsActualizeazaRanduriSablon()
 		if self.instance is None or not hasattr(self.l, "addPiconPath"):
 			return
 		pornite = False
@@ -564,7 +564,10 @@ class ServiceList(HTMLComponent, GUIComponent):
 			if stare != self.hdsSigleStare or (pornite and acum - self.hdsSigleReverifica >= 60):
 				self.hdsSigleStare = stare
 				self.hdsSigleReverifica = acum
-				self.l.invalidatePicons()
+				if self.hdsSablon is None:
+					self.l.invalidatePicons()
+				else:
+					self.l.invalidatePicons(False)
 			if not pornite or self.root is None:
 				return
 			S.cereReferinte(self.l.takePiconRequests().splitlines())
@@ -814,6 +817,16 @@ class ServiceList(HTMLComponent, GUIComponent):
 			return refs
 		try:
 			from Components import HdsVarianteCanal
+			sem = (HdsVarianteCanal.stare().versiune, id(HdsVarianteCanal._stiute()),
+				HdsVarianteCanal._noteRezerva(), HdsVarianteCanal.toateVariantele(),
+				HdsVarianteCanal._sem_lamedb(None)[1])
+			memo = getattr(self, "_hdsFaraVarianteMemo", None)
+			if memo is None:
+				memo = self._hdsFaraVarianteMemo = {}
+			vechi = memo.get(id(refs))
+			if vechi is not None and vechi[0] is refs and vechi[1] == sem:
+				self.hdsAscunse.update(vechi[3])
+				return vechi[2]
 			texte = [r.toCompareString() for r in refs]
 			try:
 				cauta = getattr(HdsVarianteCanal, "ascunseGata", HdsVarianteCanal.ascunse)
@@ -824,12 +837,13 @@ class ServiceList(HTMLComponent, GUIComponent):
 		except Exception as e:
 			print("[ServiceList] variantele: %s" % e)
 			return refs
-		if not ascunse:
-			return refs
-		for s, a in ascunse.items():
-			if a:
-				self.hdsAscunse[s] = eServiceReference(a)
-		return [r for r, s in zip(refs, texte) if s not in ascunse]
+		locuri = {s: eServiceReference(a) for s, a in ascunse.items() if a}
+		self.hdsAscunse.update(locuri)
+		rez = [r for r, s in zip(refs, texte) if s not in ascunse] if ascunse else refs
+		if len(memo) >= 32:
+			memo.clear()
+		memo[id(refs)] = (refs, sem, rez, locuri)
+		return rez
 
 	def hdsAratat(self, ref):
 		"""Randul care tine locul referintei in lista de acum: varianta aratata, pentru una ascunsa; altfel ref."""
@@ -1001,6 +1015,9 @@ class ServiceList(HTMLComponent, GUIComponent):
 
 	def setRoot(self, root, justSet=False):
 		self._hdsOprestePasi()
+		if getattr(self, "_hdsVarianteAsteapta", None) is not None:
+			self._hdsAnuleazaVariante()
+		self._hdsRanduriSablon = {}
 		self.root = root
 		self.hdsAdaugate = []
 		if hasattr(self.l, "invalidatePicons"):
@@ -1022,7 +1039,8 @@ class ServiceList(HTMLComponent, GUIComponent):
 		# aceeasi radacina poate veni cu alt continut (buchet editat, buchete reincarcate): se masoara din nou
 		self.hdsColoanaCheie = None
 		self.hdsColoanaInfo()
-		self.selectionChanged()
+		if not justSet:
+			self.selectionChanged()
 
 	# LAN0112A: coloana emisiunii (setMode o pune in hdsColoana cand 'Program pe coloana separata' e Da)
 	hdsColoana = None
@@ -1348,7 +1366,11 @@ class ServiceList(HTMLComponent, GUIComponent):
 			inaltime, _t = self.hdsSablon.mod(self.hdsModSablon)
 			if inaltime:
 				self.l.setItemHeight(inaltime)
-			self.l.setTemplateBuildFunc(self.hdsRandSablon)
+			cheie = (self.hdsSablon, self.hdsModSablon, inaltime)
+			if getattr(self, "_hdsSablonPublicat", None) != cheie:
+				self._hdsRanduriSablon = {}
+				self.l.setTemplateBuildFunc(self.hdsRandSablon)
+				self._hdsSablonPublicat = cheie
 			return True
 		except Exception as e:
 			print("[ServiceList] lista dupa sablon: %s" % e)
@@ -1357,7 +1379,33 @@ class ServiceList(HTMLComponent, GUIComponent):
 			return False
 
 	def hdsRandSablon(self, ref, steaguri, numar):
-		return self.hdsSablon.rand(self.hdsModSablon, ref, steaguri, numar)
+		rand = self.hdsSablon.rand(self.hdsModSablon, ref, steaguri, numar)
+		memo = getattr(self, "_hdsRanduriSablon", None)
+		if memo is None:
+			memo = self._hdsRanduriSablon = {}
+		cheie = ref.toString()
+		memo.pop(cheie, None)
+		memo[cheie] = (ref, steaguri, numar, rand)
+		limita = max(2, self.instance.getItemsPerPage() * 2) if self.instance is not None else 64
+		while len(memo) > limita:
+			memo.pop(next(iter(memo)))
+		return rand
+
+	def hdsActualizeazaRanduriSablon(self):
+		"""Datele dinamice nu schimba geometria sau continutul listei."""
+		sablon, root = self.hdsSablon, self.root
+		memo = getattr(self, "_hdsRanduriSablon", {})
+		for cheie, (ref, steaguri, numar, vechi) in list(memo.items()):
+			try:
+				nou = sablon.rand(self.hdsModSablon, ref, steaguri, numar)
+			except Exception as e:
+				print("[ServiceList] actualizarea randului: %s" % type(e).__name__)
+				continue
+			if self.hdsSablon is not sablon or self.root is not root or memo is not getattr(self, "_hdsRanduriSablon", None):
+				return
+			if nou != vechi:
+				memo[cheie] = (ref, steaguri, numar, nou)
+				self.l.invalidateService(ref)
 
 	# HDSatelit: numerele operatorului in lista unei retele de cablu (Components/HdsRetele.py, Screens/ChannelSelection.py
 	# hdsUmpleRetea): in coloana numarului fiecare canal are numarul dat de operator (23 = TVR 1, cu golurile lui), nu

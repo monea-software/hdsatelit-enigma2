@@ -1,0 +1,20 @@
+From: RST0812A <hdsatelit.com>
+Subject: [PATCH] ifrename: include <libgen.h> pentru basename()
+
+glibc declara basename() (varianta GNU) si in <string.h>; musl numai in <libgen.h>, deci pe musl ifrename.c cadea cu
+"implicit declaration of function basename" (eroare in GCC 14+). Argumentul (linkpath) e o copie alocata, pe care
+basename() din POSIX are voie sa o schimbe.
+
+Upstream-Status: Pending
+Signed-off-by: RST0812A <hdsatelit.com>
+---
+--- a/ifrename.c	2026-12-08 16:21:20.578742966 +0200
++++ b/ifrename.c	2026-12-08 16:21:20.598680120 +0200
+@@ -48,6 +48,7 @@
+ #include <getopt.h>		/* getopt_long() */
+ #include <linux/sockios.h>	/* SIOCSIFNAME */
+ #include <fnmatch.h>		/* fnmatch() */
++#include <libgen.h>		/* basename() pe musl */
+ //#include <sys/syslog.h>
+ 
+ #include "iwlib.h"		/* Wireless Tools library */

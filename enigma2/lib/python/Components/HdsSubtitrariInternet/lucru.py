@@ -66,7 +66,7 @@ class Lucrare(object):
 		date = self.conturi.citeste() if date is None else date
 		return [s for s in self.surse() if s.configurat(date)]
 
-	def cauta(self, cale_film, text=None, limbi=None, film=None):
+	def cauta(self, cale_film, text=None, limbi=None, film=None, serie=None):
 		"""Porneste cautarea (pe fir). -> False daca o lucrare merge deja. `film`: filmul de pe un canal TV sau dintr-o
 		inregistrare (tv.py): {"titlu", "an", "imdb", "tmdb"}; atunci `cale_film` e locul unde se salveaza subtitrarea
 		(langa inregistrare, sau in dosarul subtitrarilor de pe canale), fara amprenta si fara numele fisierului."""
@@ -76,8 +76,12 @@ class Lucrare(object):
 			info = F.informatii(cale_film)
 			if film is not None:
 				info.update({"release": u"", "titlu": (film.get("titlu") or u"")[:120], "an": u"%s" % (film.get("an") or u""),
-					"sezon": None, "episod": None, "imdb": film.get("imdb") or u"", "tmdb": film.get("tmdb") or u"",
+					"sezon": film.get("sezon"), "episod": film.get("episod"), "serial": bool(film.get("serial")), "imdb": film.get("imdb") or u"", "tmdb": film.get("tmdb") or u"",
 					"tv": True})
+			if serie:
+				# episod dintr-un fisier: serialul identificat (ID-ul lui) cu sezonul si episodul din numele fisierului
+				info.update({"imdb": serie.get("imdb") or u"", "tmdb": serie.get("tmdb") or u"", "serial": True,
+					"titlu": (serie.get("titlu") or info["titlu"])[:120]})
 			if text:
 				info["titlu"] = text.strip()[:120]
 			self._stare.update({"faza": "cauta", "mesaj": _t("Se caută subtitrări..."), "eroare": False, "rezultate": [],
@@ -132,7 +136,8 @@ class Lucrare(object):
 				publice.append({"index": i, "sursa": surs[0].NUME if surs else r["sursa"], "limba": r.get("limba") or "und",
 					"limba_text": LB.nume(r.get("limba")), "nume": r.get("nume") or "", "descarcari": r.get("descarcari"),
 					"potrivire": bool(r.get("potrivire")), "surzi": bool(r.get("surzi")), "detalii": r.get("detalii") or "",
-					"fps": r.get("fps"), "automata": bool(r.get("automata"))})
+					"fps": r.get("fps"), "automata": bool(r.get("automata")), "serie_imdb": r.get("serie_imdb") or "",
+					"sezon": r.get("sezon"), "episod": r.get("episod")})
 			if publice:
 				mesaj = _t("%d subtitrări găsite.") % len(publice)
 			else:

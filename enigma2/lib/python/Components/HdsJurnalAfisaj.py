@@ -118,6 +118,17 @@ def N_(text):
 
 def _compara(proba, context):
 	"""Coerenta campurilor expuse; nu constituie o masurare a claritatii televizorului."""
+	if proba.get("backend") == "amhdmitx":
+		# Acest backend masoara modul efectiv, nu ratele proc sau geometria GP0.
+		if not proba.get("proaspat") or not proba.get("complet") or proba.get("tranzitie"):
+			return None, N_("stare incompletă sau deconectată")
+		mod = _format(proba.get("disp"))
+		asteptate = {_format(m) for m in context.get("moduri_asteptate", (context.get("mod"),))}
+		if mod is None or None in asteptate or not asteptate:
+			return None, N_("formatul nu se poate compara")
+		if mod not in asteptate:
+			return False, N_("formatul efectiv diferă de cel ales")
+		return True, N_("starea expusă este coerentă")
 	for nod, ales in context.get("rate_asteptate", {}).items():
 		valoare = (proba.get("moduri") or {}).get(nod)
 		if not valoare:
@@ -199,6 +210,8 @@ class Paza:
 			return
 		proaspata = self._proaspata(proba, acum)
 		proba = dict(proba, proaspat=proaspata)
+		if proba.get("backend") == "amhdmitx":
+			self.ciclu = None  # nici un ciclu ramas de la alta sursa nu se executa pe acest backend
 		HdsStareOsd.actualizeaza(proba)
 		if not proaspata:
 			if not self.lentSpus:
@@ -226,6 +239,14 @@ class Paza:
 		self.necunoscutSpus = False
 		veche = self.anterioara
 		self.anterioara = proba
+		if proba.get("backend") == "amhdmitx":
+			# Diagnostic numai. Un HPD cunoscut nu autorizeaza recuperarea altui SoC.
+			self.asteptare = None
+			self.dupa = None
+			if veche is None or any(veche.get(k) != proba.get(k) for k in
+				('backend', 'conectat', 'disp', 'cheie_conectare', 'complet', 'tranzitie')):
+				self._stare(proba, "referință" if veche is None else "schimbare")
+			return
 		if veche is None:
 			self._stare(proba, "referință")
 			return

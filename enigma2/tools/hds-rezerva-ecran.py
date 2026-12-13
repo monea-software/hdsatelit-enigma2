@@ -720,6 +720,33 @@ def citesteGeometrie(fd, cale, rezerva):
 	return rezerva
 
 
+class Continut(object):
+	def __init__(self, geom, setari=None):
+		# Aceleasi unitati si limite ca HdsMargini.citeste: pixeli ai desktopului curent,
+		# nu valorile hexazecimale din driver (grila 720x576). Setarile nu retin rezolutia
+		# la care au fost salvate; nu ghicim o scara dupa model, tema sau modul HDMI.
+		valori = []
+		for nume in ("left", "top", "width", "height"):
+			try:
+				valori.append(int((setari or {}).get("config.osd.cal_" + nume, 0)))
+			except (TypeError, ValueError):
+				valori.append(0)
+		stanga, sus, delta_x, delta_y = valori
+		mx = geom.xres * 5 // 100 // 2 * 2
+		my = geom.yres * 5 // 100 // 2 * 2
+		stanga, dreapta = (max(0, min(mx, v)) for v in (stanga, -delta_x - stanga))
+		sus, jos = (max(0, min(my, v)) for v in (sus, -delta_y - sus))
+		# Fara margini valide, asezarea de rezerva ramane cea existenta.
+		marg_x = max(16, geom.xres // 24)
+		self.stanga = max(marg_x, stanga)
+		self.sus = max(16, geom.yres // 20, sus)
+		self.dreapta = geom.xres - max(marg_x, dreapta)
+		self.jos = geom.yres - max(8, jos)
+		self.latime = max(0, self.dreapta - self.stanga)
+		self.inaltime = max(0, self.jos - self.sus)
+		self.spatiu_qr = marg_x
+
+
 # ---------------------------------------------------------------- codul QR (TODO 1860 a; Eduard 29.10.2026 15:52-16:26)
 # In faza cod (interfata nu porneste) ecranul are in dreapta codul QR al raportului "p" (CONTRACT-QR.md al lotului
 # pornire-poza-eroare, sectiunile 1-2): scanat cu telefonul, stb.hdsatelit.com/q/ trimite singur raportul. Matricea o
@@ -788,23 +815,26 @@ def matriceQr(dosar_python, date, jurnal, limba):
 		return None
 
 
-def latimeQr(geom, m):
+def latimeQr(geom, m, continut=None):
 	"""latura codului QR cu marginea alba de 4 module (patrate intregi), 0 fara cod"""
 	if not m:
 		return 0
+	continut = continut or Continut(geom)
 	n = len(m) + 8
-	return (min(geom.yres * 60 // 100, geom.xres * 32 // 100) // n) * n
+	return (min(geom.yres * 60 // 100, geom.xres * 32 // 100,
+		continut.inaltime, max(0, continut.latime - continut.spatiu_qr - LITERE_LATIME)) // n) * n
 
 
-def puneQr(img, geom, m):
+def puneQr(img, geom, m, continut=None):
 	"""Codul QR in dreapta sus, pe fundal alb, patrate intregi."""
-	latura = latimeQr(geom, m)
+	continut = continut or Continut(geom)
+	latura = latimeQr(geom, m, continut)
 	if not latura:
 		return
 	o = geom.octeti
 	pas = latura // (len(m) + 8)
-	x0 = geom.xres - max(16, geom.xres // 24) - latura
-	y0 = max(16, geom.yres // 20)
+	x0 = continut.dreapta - latura
+	y0 = continut.sus
 	alb = geom.pixel((255, 255, 255)).to_bytes(4, "little")[:o]
 	negru = geom.pixel((0, 0, 0)).to_bytes(4, "little")[:o]
 	for y in range(latura):
@@ -819,23 +849,24 @@ def puneQr(img, geom, m):
 		img[inceput:inceput + latura * o] = rand
 
 
-def compune(geom, randuri_ecran, litere, latime_text=None):
+def compune(geom, randuri_ecran, litere, latime_text=None, continut=None):
 	"""imaginea intreaga (pagina vazuta), ca bytearray de stride*yres; latime_text: cat loc au randurile (cu codul QR
 	in dreapta, mai putin)"""
 	o = geom.octeti
 	fundal = geom.pixel(CULORI["fundal"]).to_bytes(4, "little")[:o]
 	rand_fundal = fundal * geom.xres + b"\0" * (geom.stride - geom.xres * o)
 	img = bytearray(rand_fundal * geom.yres)
-	marg_x = max(16, geom.xres // 24)
-	y = max(16, geom.yres // 20)
+	continut = continut or Continut(geom)
+	y = continut.sus
 	for text, marire, culoare in randuri_ecran:
 		h = litere.inalt * marire
 		if text is None:
 			y += h // 2
 			continue
-		if y + h > geom.yres - 8:
+		if y + h > continut.jos:
 			break
-		maxim = (latime_text or geom.xres - 2 * marg_x) // (litere.lat * marire)
+		latime = continut.latime if latime_text is None else min(continut.latime, max(0, latime_text))
+		maxim = latime // (litere.lat * marire)
 		text = text[:maxim]
 		# tabelele treptelor 0..3 -> octetul k al pixelului (fundal, doua amestecuri, culoarea)
 		pixeli = []
@@ -854,7 +885,7 @@ def compune(geom, randuri_ecran, litere, latime_text=None):
 			px = bytearray(len(acoperire) * o)
 			for k in range(o):
 				px[k::o] = acoperire.translate(tabele[k])
-			inceput = (y + r) * geom.stride + marg_x * o
+			inceput = (y + r) * geom.stride + continut.stanga * o
 			img[inceput:inceput + len(px)] = px
 		y += h + 4 * marire
 	return img
@@ -957,7 +988,7 @@ def ruleazaEnigma2(radacina="/proc"):
 	return False
 
 
-def deseneaza(cale_fb, date, t, t_en, geometrie_ceruta, qr=None):
+def deseneaza(cale_fb, date, t, t_en, geometrie_ceruta, qr=None, cale_setari=CALE_SETARI):
 	litere = Litere()
 	text_tot = "".join(v for v in t.values() if isinstance(v, str))
 	if any(not litere.are(c) for c in text_tot if c >= " "):
@@ -966,15 +997,21 @@ def deseneaza(cale_fb, date, t, t_en, geometrie_ceruta, qr=None):
 	fd = os.open(cale_fb, os.O_RDWR)
 	try:
 		geom = citesteGeometrie(fd, cale_fb, geometrie_ceruta)
+		if (geom.bpp not in (16, 32) or geom.xres <= 0 or geom.yres <= 0 or
+			geom.xoff < 0 or geom.yoff < 0 or geom.stride < (geom.xoff + geom.xres) * geom.octeti):
+			raise OSError(22, os.strerror(22))
 		try:
 			import fcntl
 			fcntl.ioctl(fd, FBIOBLANK, 0)
 		except (ImportError, IOError, OSError):
 			pass
-		marg_x = max(16, geom.xres // 24)
-		cu_qr = bool(qr) and faza not in FAZE_FARA_COD
-		latime_text = geom.xres - 2 * marg_x - (latimeQr(geom, qr) + marg_x if cu_qr else 0)
+		continut = Continut(geom, citesteDate(cale_setari))
+		latura_qr = latimeQr(geom, qr, continut) if faza not in FAZE_FARA_COD else 0
+		cu_qr = bool(latura_qr)
+		latime_text = continut.latime - (latura_qr + continut.spatiu_qr if cu_qr else 0)
 		coloane = latime_text // litere.lat
+		if coloane < 1:
+			return geom, 0
 		if faza in FAZE_FARA_COD:
 			randuri = randuriPornire(date, t, coloane)
 		else:
@@ -986,19 +1023,25 @@ def deseneaza(cale_fb, date, t, t_en, geometrie_ceruta, qr=None):
 			# randurile tehnice
 			fara = reincercare(t, date)
 			randuri = [(a, 2 if m == 3 else m, c) for a, m, c in randuri if a is not None and a != fara]
-		img = compune(geom, randuri, litere, latime_text)
+		img = compune(geom, randuri, litere, latime_text, continut)
 		if cu_qr:
-			puneQr(img, geom, qr)
+			puneQr(img, geom, qr, continut)
 		if faza in ("pornire", "actualizare") and ruleazaEnigma2():
 			# enigma2 a pornit cat se desena: ecranul e al lui
 			return geom, 0
-		os.lseek(fd, geom.yoff * geom.stride + geom.xoff * geom.octeti, 0)
 		scris = 0
-		while scris < len(img):
-			n = os.write(fd, img[scris:scris + 1048576])
-			if n <= 0:
-				break
-			scris += n
+		# Numai pixelii ferestrei vazute: paddingul si celelalte pagini raman intacte,
+		# inclusiv cand xoffset muta primul pixel in mijlocul unui rand virtual.
+		compact = geom.xoff == 0 and geom.stride == geom.xres * geom.octeti
+		for y in (range(1) if compact else range(geom.yres)):
+			os.lseek(fd, (geom.yoff + y) * geom.stride + geom.xoff * geom.octeti, 0)
+			rand = memoryview(img) if compact else memoryview(img)[y * geom.stride:y * geom.stride + geom.xres * geom.octeti]
+			while rand:
+				n = os.write(fd, rand)
+				if n <= 0:
+					return geom, scris
+				scris += n
+				rand = rand[n:]
 		return geom, scris
 	finally:
 		os.close(fd)
@@ -1055,7 +1098,7 @@ def main(argv):
 			pass
 	qr = matriceQr(a["--python"], date, jurnal, limba) if faza not in FAZE_FARA_COD else None
 	try:
-		geom, scris = deseneaza(a["--fb"], date, t, t_en, rezerva, qr)
+		geom, scris = deseneaza(a["--fb"], date, t, t_en, rezerva, qr, a["--setari"])
 		print("imaginea pe %s: %s, %d octeti" % (a["--fb"], geom.text(), scris))
 	except (IOError, OSError) as e:
 		print("imaginea nu s-a desenat: %s" % e)

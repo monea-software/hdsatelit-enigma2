@@ -90,9 +90,18 @@ def stare(LU=None, sesiune=None, cale_film=None, TV=None):
 		"conturi": conturi, "lucrare": {"faza": st["faza"], "in_curs": st["in_curs"], "mesaj": st["mesaj"],
 			"eroare": st["eroare"], "rezultate": st["rezultate"], "text": st["text"], "salvat": os.path.basename(st["salvat"] or ""),
 			"aplicat": bool(st.get("aplicat"))},
-		"verificare": st.get("verificare") or "", "verificare_in_curs": bool(st.get("verificare_in_curs")),
+		"automat": _automat(), "verificare": st.get("verificare") or "", "verificare_in_curs": bool(st.get("verificare_in_curs")),
 		"limbi": [[c, LB.nume(c)] for c in (st["limbi"] or LB.implicite())],
 		"limbi_toate": [[c, LB.nume(c)] for c in sorted(LB.DOUA)]}
+
+
+def _automat():
+	"""Optiunea Pune singur subtitrarea când pornește un film (Components/HdsSubtitrariInternet/automat.py)."""
+	try:
+		from Components.HdsSubtitrariInternet import automat
+		return bool(automat.pornit())
+	except Exception:
+		return False
 
 
 def _cuMesaj(LU, sesiune, cale, reusit, mesaj, TV=None):
@@ -244,6 +253,10 @@ def conturi(argumente, LU=None, sesiune=None, cale_film=None):
 			pass
 		return _cuMesaj(LU, sesiune, cale_film, reusit, _t("Contul OpenSubtitles s-a șters de pe receptor.") if reusit else
 			_t("Datele nu s-au putut scrie pe receptor."))
+	if argumente.get("automat") in ("0", "1"):
+		from Components.HdsSubtitrariInternet import automat
+		reusit = automat.seteaza(argumente["automat"] == "1")
+		return _cuMesaj(LU, sesiune, cale_film, reusit, _t("Salvat.") if reusit else _t("Datele nu s-au putut scrie pe receptor."))
 	# 0.3.0.2: o singura parola sau cheie stearsa (sterge=<camp>); valoarea nu se arata nici inainte, nici dupa
 	if argumente.get("sterge") in CAMPURI:
 		camp = argumente["sterge"]
@@ -281,7 +294,7 @@ def _cheiDinAdresa(request):
 
 def argumente(request):
 	"""Argumentele cererii ca text, fara token; numai cheile stiute; conturile numai din corp."""
-	permise = ("text", "limbi", "index", "sterge", "fapta", "viteza") + SECRETE
+	permise = ("text", "limbi", "index", "sterge", "fapta", "viteza", "automat") + SECRETE
 	din_adresa = _cheiDinAdresa(request)
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
@@ -469,6 +482,8 @@ PAGINA = """<!DOCTYPE html>
     <div class="camp"><label for="subdl_cheie">SubDL: cheia API <span class="detalii" id="st_subdl_cheie"></span></label><input type="text" id="subdl_cheie" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="ascuns" id="sterge_subdl_cheie">Șterge</button></div>
     <div class="butoane"><button type="button" class="verde" id="salveaza">Salvează</button><button type="button" id="verifica">Verifică sursele</button><button type="button" id="stergeOs">Șterge contul OpenSubtitles</button></div>
     <p class="mesaj" id="verificare"></p>
+    <div class="camp"><label for="automat">Pune singur subtitrarea când pornește un film</label><input type="checkbox" id="automat"></div>
+    <p class="nota">Da: când pornește un film din fișier sau din lista IPTV, fără subtitrare în limba ta, receptorul o caută pe internet și o pune singur, dar numai dacă potrivirea e sigură. Nu: subtitrarea se caută numai la tasta SUB.</p>
     <p class="nota">Parolele și cheile se văd cât le scrii; după salvare pagina spune numai dacă sunt scrise. Un câmp lăsat gol nu schimbă nimic. Folosește pentru OpenSubtitles o parolă pe care nu o mai folosești în altă parte. Numele de utilizator, nu adresa de e-mail.</p>
   </section>
   <section class="card">
@@ -597,6 +612,7 @@ function arata(d){
     APLICAT_CERUT = l.salvat;
     trimite("/api/download-subtitles-apply", {});
   }
+  if(document.activeElement !== $("automat")){ $("automat").checked = !!d.automat; }
   $("verifica").disabled = !!d.verificare_in_curs;
   var v = $("verificare"); v.textContent = d.verificare_in_curs ? "Se verifică sursele..." : (d.verificare || "");
   v.style.whiteSpace = "pre-line";
@@ -642,6 +658,7 @@ $("salveaza").addEventListener("click", function(){
   trimite("/api/download-subtitles-accounts", v).then(function(){ CAMPURI.forEach(function(c){ if(c !== "os_utilizator"){ $(c).value = ""; } }); });
 });
 $("verifica").addEventListener("click", function(){ trimite("/api/download-subtitles-check", {}); });
+$("automat").addEventListener("change", function(){ trimite("/api/download-subtitles-accounts", {automat: $("automat").checked ? "1" : "0"}); });
 $("tvCautaFilm").addEventListener("click", function(){
   var x = $("tvTitlu").value.trim();
   if(!x){ mesaj("Scrie titlul filmului.", true); return; }
@@ -714,6 +731,8 @@ TEXTE_PAGINA = {
 		N_("Salvează"),
 		N_("Verifică sursele"),
 		N_("Șterge contul OpenSubtitles"),
+		N_("Pune singur subtitrarea când pornește un film"),
+		N_("Da: când pornește un film din fișier sau din lista IPTV, fără subtitrare în limba ta, receptorul o caută pe internet și o pune singur, dar numai dacă potrivirea e sigură. Nu: subtitrarea se caută numai la tasta SUB."),
 		N_("Parolele și cheile se văd cât le scrii; după salvare pagina spune numai dacă sunt scrise. Un "
 			"câmp lăsat gol nu schimbă nimic. Folosește pentru OpenSubtitles o parolă pe care nu o mai "
 			"folosești în altă parte. Numele de utilizator, nu adresa de e-mail."),

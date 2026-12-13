@@ -257,7 +257,8 @@ class eDVBCICcSession : public eDVBCISession
 	int m_descrambler_fel;
 	bool m_cheie_primita;
 	std::map<uint16_t, std::vector<uint16_t> > m_programe;
-	void cheieRefuzata(int eroare);
+	void cheieRefuzata(int eroare, const char *cand = nullptr);
+	void pidurileProgramelor(std::vector<uint16_t> &piduri);
 	/* HD Satelit: forma „OE 2.2” a cererilor (descrambler_oe22_*), aleasa cand driverul refuza forma OE-Alliance peste tot */
 	bool m_oe22;
 	int m_oe22_index;

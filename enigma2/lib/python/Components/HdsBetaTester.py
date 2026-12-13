@@ -256,6 +256,7 @@ RANDURI_MENIU = {
 	"trimite_acum": N_("Datele bifate pleacă imediat."),
 	"trimise": N_("Ultimele pachete plecate și starea fiecăruia."),
 	"raspunsuri": N_("Ce ți-a răspuns echipa la mesaje."),
+	"cont": N_("Receptoarele, mesajele și asistențele tale din contul de pe site."),
 	"date": N_("Alegi ce date pleacă, numele și e-mailul."),
 	"acum": N_("Tot ce a plecat în ultimul pachet."),
 	"probe": N_("Probe pe receptor: ce merge și ce nu."),
@@ -2668,6 +2669,47 @@ def randuriTrimise(lista=None):
 
 # ------------------------------------------------------------------ trimiterea
 
+TRANSPORT_PROBA_S = 60
+TRANSPORT_RELUARE_S = 300
+
+
+def _retryAfter(text):
+	"""Termen absolut din Retry-After (secunde sau HTTP-date), fara a scurta cerinta serverului."""
+	from email.utils import parsedate_to_datetime
+	try:
+		text = str(text or "").strip()
+		if text.isascii() and text.isdigit():
+			return time.time() + int(text)
+		return parsedate_to_datetime(text).timestamp()
+	except (ValueError, TypeError, OverflowError):
+		return 0.0
+
+
+class _RaspunsHttp(tuple):
+	"""Perechea existenta (cod, corp), cu termenul optional al serverului."""
+	def __new__(cls, cod, corp, antete=None):
+		rez = tuple.__new__(cls, (cod, corp))
+		rez.reia_dupa = _retryAfter(antete.get("Retry-After")) if antete else 0.0
+		return rez
+
+
+def _eroareTransport(eroare):
+	"""Numai defecte de transport; discul, certificatul si erorile de program nu dovedesc lipsa retelei."""
+	import errno
+	import socket
+	import ssl
+	from urllib.error import URLError, HTTPError
+	if isinstance(eroare, HTTPError):
+		return False
+	if isinstance(eroare, URLError):
+		eroare = eroare.reason
+	if isinstance(eroare, ssl.SSLError):
+		return False
+	return (isinstance(eroare, (socket.gaierror, TimeoutError, ConnectionError)) or
+		isinstance(eroare, OSError) and eroare.errno in
+		(errno.ENETDOWN, errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ETIMEDOUT))
+
+
 def _posteazaHttp(url, gz, timp=TIMP_CERERE_S):
 	"""POST JSON comprimat; certificatul se verifica (contextul implicit). -> (cod HTTP, octetii raspunsului)."""
 	from urllib.request import Request, urlopen
@@ -2677,7 +2719,7 @@ def _posteazaHttp(url, gz, timp=TIMP_CERERE_S):
 	try:
 		r = urlopen(cerere, timeout=timp)
 		try:
-			return r.getcode(), r.read(1024 * 1024)
+			return _RaspunsHttp(r.getcode(), r.read(1024 * 1024), r.headers)
 		finally:
 			r.close()
 	except HTTPError as e:
@@ -2685,7 +2727,9 @@ def _posteazaHttp(url, gz, timp=TIMP_CERERE_S):
 			corp = e.read(65536)
 		except Exception:
 			corp = b""
-		return e.code, corp
+		finally:
+			e.close()
+		return _RaspunsHttp(e.code, corp, e.headers)
 
 
 def _json(octeti):
@@ -2740,7 +2784,8 @@ def plinPanaLa(stare, acum=None):
 	if not isinstance(plin, dict):
 		return {}
 	return {k: float(v) for k, v in plin.items()
-		if isinstance(k, str) and isinstance(v, (int, float)) and acum < v <= acum + 2 * ZI_S}
+		if isinstance(k, str) and isinstance(v, (int, float)) and acum < v and
+		(v <= acum + 2 * ZI_S or (stare.get("retry_after_fel") or {}).get(k) == v)}
 
 
 def amanareDupaRefuz(reluari):
@@ -2754,7 +2799,11 @@ def asteptareStare(acum=None, implicit=REINCERCARE_S):
 	"""Secundele pana la stare.json "reia_la" (refuz trecator sau limita zilei), sau `implicit` cand lipseste ori nu
 	are sens (ceasul mutat)."""
 	acum = time.time() if acum is None else acum
-	reia = citesteStare().get("reia_la")
+	stare = citesteStare()
+	reia = stare.get("reia_la")
+	# Termenul explicit al serverului poate depasi plafonul backoff-ului local.
+	if isinstance(stare.get("retry_after"), (int, float)) and stare["retry_after"] > acum:
+		return max(stare["retry_after"], reia if isinstance(reia, (int, float)) else 0) - acum
 	if isinstance(reia, (int, float)) and acum < reia <= acum + ZI_S + LIMITA_ZI_INTAMPLARE_S + REINCERCARE_MAX_S:
 		return reia - acum
 	return implicit
@@ -2771,16 +2820,24 @@ class Trimitere(object):
 		self.refuz_trecator = False
 		self.amanate_zi = 0
 		self.asteptare_s = None
+		self.motiv_amanare = "local"
+		self.reia_dupa = 0.0
 
 	def trimite(self):
 		with _RETEA:
+			stare = citesteStare()
+			if stare.get("retry_after", 0) > time.time():
+				self.asteptare_s = asteptareStare()
+				return 0, True
 			rez = self._trimite()
 			self._tineReluarea()
 			return rez
 
-	def _oprit(self, plecate):
+	def _oprit(self, plecate, motiv="local", reia_dupa=0.0):
 		"""Oprire trecatoare (retea, 5xx, 429 de la nginx, stergerea neconfirmata): asteptarea creste."""
 		self.refuz_trecator = True
+		self.motiv_amanare = motiv
+		self.reia_dupa = reia_dupa
 		return plecate, True
 
 	def _tineReluarea(self):
@@ -2798,12 +2855,27 @@ class Trimitere(object):
 				s["plin"] = plin
 			else:
 				s.pop("plin", None)
+			s["retry_after_fel"] = {k: v for k, v in (s.get("retry_after_fel") or {}).items()
+				if plin.get(k) == v}
+			if not s["retry_after_fel"]:
+				s.pop("retry_after_fel", None)
 			if trecator:
 				n = int(s.get("reluari") or 0) + 1
 				s["reluari"] = n
-				s["reia_la"] = acum + amanareDupaRefuz(n)
+				s["reia_la"] = max(acum + amanareDupaRefuz(n), self.reia_dupa)
+				s["reia_motiv"] = self.motiv_amanare
+				if self.motiv_amanare == "transport":
+					s["transport_proba_la"] = acum + TRANSPORT_PROBA_S
+				if self.reia_dupa > acum:
+					s["retry_after"] = self.reia_dupa
+				else:
+					s.pop("retry_after", None)
 			else:
 				s.pop("reluari", None)
+				s.pop("reia_motiv", None)
+				s.pop("retry_after", None)
+				s.pop("transport_proba_la", None)
+				s.pop("transport_reia_min", None)
 				if amanate and plin:
 					# pachetele tinute nu cer nimic pana dupa miezul noptii; firul revine totusi la cel mult o ora,
 					# ca alte feluri puse in coada intre timp (sistem, canale) sa nu astepte si ele miezul noptii
@@ -2826,7 +2898,7 @@ class Trimitere(object):
 		self.amanate_zi = 0
 		plin = plinPanaLa(citesteStare())
 		for f in fisiere:
-			if not cerereActuala(self):
+			if not cerereActuala(self) or not self._cicluActual():
 				return plecate, False
 			parti = f[:-3].split("-", 2)
 			if len(parti) != 3:
@@ -2855,33 +2927,41 @@ class Trimitere(object):
 					except FileNotFoundError:
 						pass
 				if confirmata:
-					cod, raspuns = 200, b'{}'
+					rez = (200, b'{}')
 				else:
-					cod, raspuns = self.posteaza(self.server + ruta, gz)
+					if not self._cicluActual():
+						return plecate, False
+					rez = self.posteaza(self.server + ruta, gz)
+				cod, raspuns = rez
 			except Exception as e:
 				_jurnal("trimiterea %s: %s" % (f, _mesajEroare(e)))
-				return self._oprit(plecate)
+				return self._oprit(plecate, "transport" if _eroareTransport(e) else "local")
 			with _LACAT:
 				if not cerereActuala(self):
 					return plecate, False
 				ce, motiv = hotarareRaspuns(cod, raspuns)
 				if ruta == "sterge" and ce != TRIMIS:
-					return self._oprit(plecate)
+					return self._oprit(plecate, "http", getattr(rez, "reia_dupa", 0.0))
 				if ruta == "sterge":
 					_ACORD_TRIMIS.clear()
 				if ce == PLIN_ZI:
 					# limita zilei a serverului: numai felul acesta asteapta; mesajul utilizatorului, acordul si
 					# celelalte feluri nu mai stau in spatele lui
-					pana = miezulNoptiiUtc() + intamplare(LIMITA_ZI_INTAMPLARE_S)
+					pana = max(miezulNoptiiUtc() + intamplare(LIMITA_ZI_INTAMPLARE_S),
+						getattr(rez, "reia_dupa", 0.0))
 					plin[cheie] = pana
-					schimbaStare(lambda s, c=cheie, v=pana: s.__setitem__("plin", dict(plinPanaLa(s), **{c: v})))
+					def tineLimita(s):
+						s["plin"] = dict(plinPanaLa(s), **{cheie: pana})
+						if getattr(rez, "reia_dupa", 0.0) > time.time():
+							s["retry_after_fel"] = dict(s.get("retry_after_fel") or {}, **{cheie: pana})
+					schimbaStare(tineLimita)
 					self.amanate_zi += 1
 					_jurnal("serverul a raspuns 429 (limita zilei) la %s: %s pleaca dupa %s, celelalte acum" % (
 						f, cheie, oraUtc(pana)))
 					continue
 				if ce == MAI_TARZIU:
 					_jurnal("serverul a raspuns %s la %s: incerc mai tarziu" % (cod, f))
-					return self._oprit(plecate)
+					return self._oprit(plecate, "http", getattr(rez, "reia_dupa", 0.0))
 				if ruta == "sterge":
 					try:
 						# A durable acknowledgement also covers a stale queue entry after a crash.
@@ -2926,6 +3006,10 @@ class Trimitere(object):
 						self.rezultate.append(("fara_acord", ""))
 		# pachete tinute pentru limita zilei: firul revine la reia_la, nu la fiecare minut
 		return plecate, bool(self.amanate_zi)
+
+	def _cicluActual(self):
+		# Dupa oprire se contabilizeaza raspunsul POST-ului deja plecat, fara a incepe alt pachet.
+		return getattr(self, "ciclu_transport", _starea.get("ciclu_transport", 0)) == _starea.get("ciclu_transport", 0)
 
 
 def golesteCoadaAfaraDe(ruta_pastrata):
@@ -2997,9 +3081,12 @@ class Lucru(threading.Thread):
 	"""Firul care culege, pune in coada si trimite; rezultatele raman in .rezultate, culese de tic()."""
 
 	def __init__(self, inst, sarcini=(), trimite=True, es=None, utilizare=None, pornire_s=None, reporniri=None,
-			acord=False, posteaza=None, auto_zilnic=False):
+			acord=False, posteaza=None, auto_zilnic=False, verifica_transport=False):
 		threading.Thread.__init__(self, name="hds-beta")
 		self.generatie = _GENERATIE
+		self.revizie = _REVIZIE_ACORD
+		self.ciclu_transport = _starea.get("ciclu_transport", 0)
+		self.verifica_transport = verifica_transport
 		self.daemon = True
 		self.inst = inst
 		self.sarcini = tuple(sarcini)
@@ -3015,12 +3102,68 @@ class Lucru(threading.Thread):
 		self.puse = []
 		self.mai_tarziu = False
 		self.plecate = 0
+		self.transport_amanat = False
+		self.transport_peste = TRANSPORT_PROBA_S
+
+
+	def _transportActual(self):
+		return (cerereActuala(self) and self.inst.get("inscris") and
+			self.ciclu_transport == _starea.get("ciclu_transport", 0))
+
+	def _verificaTransport(self):
+		"""Numai pe lucrator: dovedeste accesul la server inaintea reluarii anticipate, cel mult una la cinci minute."""
+		from urllib.error import HTTPError
+		with _RETEA:
+			stare = citesteStare()
+			acum = time.time()
+			if not self._transportActual() or stare.get("reia_motiv") != "transport":
+				return False
+			peste = max(stare.get("transport_proba_la", 0), stare.get("transport_reia_min", 0),
+				stare.get("retry_after", 0)) - acum
+			if peste > 0:
+				self.transport_peste = peste
+				return False
+			schimbaStare(lambda s: s.__setitem__("transport_proba_la", acum + TRANSPORT_PROBA_S))
+			try:
+				rez = _citesteHttp(self.inst["server"] + "stare?model=" + self.inst["model"], PROBA_SERVER_TIMP_S)
+			except HTTPError as e:
+				rez = _RaspunsHttp(e.code, b"", e.headers)
+				e.close()
+			except Exception:
+				return False
+			if not self._transportActual():
+				return False
+			cod, _corp = rez
+			if not 200 <= cod < 300:
+				# Serverul raspunde, dar refuza: nu il etichetam drept lipsa retea.
+				def refuz(s):
+					s["reia_motiv"] = "http"
+					pana = getattr(rez, "reia_dupa", 0.0)
+					if pana > time.time():
+						s["retry_after"] = pana
+						s["reia_la"] = max(s.get("reia_la", 0), pana)
+				schimbaStare(refuz)
+				return False
+			# Rezervarea supravietuieste repornirii si este sub acelasi lacat ca trimiterea.
+			schimbaStare(lambda s: s.__setitem__("transport_reia_min", time.time() + TRANSPORT_RELUARE_S))
+			t = Trimitere(self.inst["server"], self.posteaza)
+			t.generatie, t.revizie = self.generatie, self.revizie
+			t.ciclu_transport = self.ciclu_transport
+			if not self._transportActual():
+				return False
+			self.plecate, self.mai_tarziu = t.trimite()
+			self.asteptare = (time.monotonic(), t.asteptare_s)
+			self.rezultate.extend(t.rezultate)
+			return True
 
 	def run(self):
 		try:
 			if not cerereActuala(self):
 				return
 			inst = self.inst
+			if self.verifica_transport:
+				self._verificaTransport()
+				return
 			if not inst.get("model") and not inst.get("paza"):
 				inst["model"], inst["paza"] = modelSiPaza()
 				self.rezultate.append(("model", (inst["model"], inst["paza"])))
@@ -3045,11 +3188,22 @@ class Lucru(threading.Thread):
 			if self.trimite_ and cerereActuala(self) and not coadaGoala():
 				t = Trimitere(inst["server"], self.posteaza)
 				t.generatie = self.generatie
+				t.revizie = self.revizie
 				self.plecate, self.mai_tarziu = t.trimite()
 				self.asteptare = (time.monotonic(), t.asteptare_s)
 				self.rezultate.extend(t.rezultate)
 		except Exception as e:
 			_jurnal("firul de lucru: %s" % e)
+		finally:
+			if cerereActuala(self):
+				stare = citesteStare()
+				self.transport_amanat = stare.get("reia_motiv") == "transport"
+				self.transport_peste = max(0.0, max(stare.get("transport_proba_la", 0),
+					stare.get("transport_reia_min", 0)) - time.time())
+				self.transport_verifica_la = time.monotonic() + self.transport_peste
+				if self.verifica_transport and not self.plecate:
+					self.mai_tarziu = True
+					self.asteptare = (time.monotonic(), asteptareStare(implicit=0))
 
 
 class Cerere(threading.Thread):
@@ -3767,10 +3921,6 @@ def textProfil(profil):
 		parti.append(_t("Nu apari public."))
 	if profil.get("cont"):
 		parti.append(_t("Legat de contul „%s” de pe forum.") % profil["cont"])
-	if profil.get("email") == "trimis":
-		parti.append(_t("Ți-am trimis pe e-mail legătura de confirmare."))
-	elif profil.get("email") == "confirmat":
-		parti.append(_t("E-mailul e confirmat."))
 	return " ".join(parti)
 
 
@@ -3787,16 +3937,34 @@ def mesajRaspunsProfil(cerere):
 	if 200 <= cerere.cod < 300:
 		return True, ""
 	eroare = cerere.raspuns.get("eroare", "")
-	texte = {
-		"nume_luat": _t("Numele public e deja folosit de alt tester. Alege altul."),
-		"cod_gresit": _t("Codul nu e bun sau a expirat. Cere un cod nou de pe site."),
-		"prea_multe": _t("Prea multe încercări. Mai încearcă peste o oră."),
-		"fara_acord": _t("Serverul nu are încă acordul tău. Mai încearcă peste câteva minute."),
-		"cheie": _t("Cheia profilului nu corespunde înscrierii. Deschide Forumul receptorului pentru a reface înscrierea; mesajele tale sunt păstrate."),
-	}
 	if cerere.cod == 429:
-		return False, texte["prea_multe"]
-	return False, texte.get(eroare, _t("Serverul a refuzat cererea (%s).") % (eroare or cerere.cod))
+		return False, _t("Prea multe încercări acum. Mai încearcă puțin mai târziu.")
+	if eroare == "fara_acord":
+		return False, _t("Serverul nu are încă acordul tău. Mai încearcă peste câteva minute.")
+	if eroare == "cheie":
+		return False, _t("Cheia profilului nu corespunde înscrierii. Deschide Forumul receptorului pentru a reface înscrierea; mesajele tale sunt păstrate.")
+	# BTN1112A: orice alt raspuns neasteptat (si „nume_luat” al serverelor vechi): mesaj simplu, fara pasi pentru om, iar echipa primeste
+	# singura o cerere (mesajul intra in coada obisnuita, cel mult unul pe zi pentru aceeasi eroare)
+	anuntaEchipaProfil(eroare or str(cerere.cod))
+	return False, _t("Nu am putut salva acum. Am anunțat echipa și ne ocupăm noi; nu trebuie să faci nimic.")
+
+
+def anuntaEchipaProfil(eroare, b=None):
+	"""Cerere automata catre echipa cand serverul raspunde altceva decat ok la o cerere de profil. O data pe zi pe eroare."""
+	try:
+		b = _b(b)
+		zi = ziUtc(None)
+		cheie = "%s|%s" % (zi, str(eroare)[:40])
+		stare = citesteStare()
+		if stare.get("profil_anuntat") == cheie:
+			return False
+		schimbaStare(lambda s: s.__setitem__("profil_anuntat", cheie))
+		ok, _m = mesaj("greseala", "Profilul public nu s-a putut salva (raspuns server: %s). Cerere automata de la receptor." % str(eroare)[:40],
+			"Beta tester > Aparitia publica", False, None, b)
+		return ok
+	except Exception as e:
+		_jurnal("anuntaEchipaProfil: %s" % (e,))
+		return False
 
 
 # ------------------------------------------------------------------ pornirea pe receptor
@@ -4036,17 +4204,14 @@ def serverFaraRaspuns():
 
 
 def legareForum():
-	"""Drumurile cu contul de pe forum (codul QR, cele 6 cifre) se arata numai cand serverul spune ca le are
-	(„legare_forum”: true in raspunsul `stare`); pana atunci numai numele public."""
-	return bool(_starea.get("legare_forum"))
+	"""BTN1112A (11.12.2026): nu mai exista drum cu cod QR sau cu 6 cifre pentru legarea contului. Serverul leaga singur
+	receptoarele aceluiasi om (acelasi nume public si acelasi e-mail din Beta tester), fara niciun pas pentru om."""
+	return False
 
 
 def emailForum():
-	"""Campul „E-mailul pentru cont” (contul de forum facut prin e-mailul de confirmare) se arata numai cand serverul
-	spune si „email_forum”: true. Legarea poate merge fara partea de e-mail: atunci serverul lasa adresa deoparte, iar
-	omul ar astepta degeaba legatura de confirmare (greseala 1217). E-mailul din acord, pentru raspunsurile echipei,
-	ramane oricum."""
-	return legareForum() and bool(_starea.get("email_forum"))
+	"""BTN1112A: fara camp de e-mail pentru confirmare; e-mailul din Beta tester ajunge si la server si e de ajuns."""
+	return False
 
 
 def _calculeazaModel():
@@ -4070,6 +4235,7 @@ def _pregatestePornirea(contor_viu):
 			rezultat["pornire_s"] = _sus()
 			# STR0112A: asteptarea trimiterii scrisa inainte de repornire (stare.json "reia_la"), citita tot aici
 			rezultat["asteptare"] = (time.monotonic(), asteptareStare(implicit=0))
+			rezultat["transport_amanat"] = citesteStare().get("reia_motiv") == "transport"
 			rezultat["model"] = modelSiPaza()
 		except Exception as e:
 			rezultat["eroare"] = type(e).__name__
@@ -4109,6 +4275,7 @@ def _culegePornirea():
 		if "asteptare" in rezultat:
 			cand, secunde = rezultat["asteptare"]
 			_starea["mai_tarziu_pana"] = max(_starea["mai_tarziu_pana"], cand + secunde)
+		_starea["transport_amanat"] = rezultat.get("transport_amanat", False)
 		if "model" in rezultat:
 			_starea["model"] = rezultat["model"]
 	if rezultat.get("eroare"):
@@ -4193,6 +4360,9 @@ def trimiteAcum():
 def porneste(sesiune):
 	"""Din mytest.py, la pornire: contorul, intrebarea, culegerea si trimiterea, pe un eTimer de un minut."""
 	b = initConfig()
+	_starea["ciclu_transport"] = _starea.get("ciclu_transport", 0) + 1
+	_starea["transport_amanat"] = False
+	_starea["transport_verifica_la"] = 0.0
 	_starea["sesiune"] = sesiune
 	_starea["contor"] = Contor(citire=False)
 	_starea["es"] = Esantioane()
@@ -4234,6 +4404,8 @@ def _laInregistrare(serviciu, ev):
 
 def opreste():
 	"""Din mytest.py, la iesirea interfetei: contorul scris (numai daca programul il mai scrie)."""
+	_starea["ciclu_transport"] = _starea.get("ciclu_transport", 0) + 1
+	_starea["transport_amanat"] = False
 	try:
 		b = initConfig()
 		c = _starea.get("contor")
@@ -4356,12 +4528,17 @@ def _tic(acum=None):
 				auto_zilnic = True
 	acord = _ceruteAcum.pop("acord", False)
 	trimite = _ceruteAcum.pop("trimite", False) or acum >= _starea["mai_tarziu_pana"]
+	if (not sarcini and not acord and not trimite and inscris(b) and _starea.get("transport_amanat") and
+			acum >= _starea.get("transport_verifica_la", 0.0)):
+		_starea["transport_verifica_la"] = acum + TRANSPORT_PROBA_S
+		_pornesteLucru(b, (), trimite=False, verifica_transport=True)
+		return
 	if sarcini or acord or (trimite and not coadaGoala()):
 		# culegerea de dupa o repornire sau cea zilnica pune pachetele in coada, dar nu trimite cat tine asteptarea
 		_pornesteLucru(b, sarcini, acord=acord, auto_zilnic=auto_zilnic, trimite=trimite or acord)
 
 
-def _pornesteLucru(b, sarcini, acord=False, auto_zilnic=False, trimite=True):
+def _pornesteLucru(b, sarcini, acord=False, auto_zilnic=False, trimite=True, verifica_transport=False):
 	c = contor()
 	model = _starea.get("model") or ("", {})
 	inst = instantaneu(b, c, model[0], model[1], versiuneImagine(), limba())
@@ -4376,6 +4553,7 @@ def _pornesteLucru(b, sarcini, acord=False, auto_zilnic=False, trimite=True):
 		inst["model"], inst["paza"] = "", {}
 	lucru = Lucru(inst, sarcini, trimite, es, utilizare, _starea["pornire_s"], _reporniri(), acord=acord,
 		auto_zilnic=auto_zilnic)
+	lucru.verifica_transport = verifica_transport
 	_starea["lucru"] = lucru
 	lucru.start()
 
@@ -4387,6 +4565,10 @@ def _culegeRezultate(b):
 	_starea["lucru"] = None
 	if not cerereActuala(lucru):
 		return
+	if getattr(lucru, "verifica_transport", False) and lucru.ciclu_transport != _starea.get("ciclu_transport", 0):
+		return
+	_starea["transport_amanat"] = getattr(lucru, "transport_amanat", False)
+	_starea["transport_verifica_la"] = getattr(lucru, "transport_verifica_la", time.monotonic() + TRANSPORT_PROBA_S)
 	if getattr(lucru, "plecate", 0):
 		_starea["raspunsuri_datorat"] = True
 	if lucru.mai_tarziu:

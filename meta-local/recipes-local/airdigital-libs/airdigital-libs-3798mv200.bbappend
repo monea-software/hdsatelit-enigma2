@@ -130,6 +130,19 @@ fi
 exit 0
 }
 python () {
-    if d.getVar('MACHINE') in ('h9se', 'h9combo', 'h9combose'):
+    if d.getVar('MACHINE') in ('h9se', 'h9combo', 'h9combose', 'h8se'):
         d.setVar('pkg_postinst:%s' % d.getVar('PN'), d.getVar('hds_postinst_dolby', False))
 }
+
+# DSN1012A (10.12.2026; Eduard 13:01: "problema cu sunetul sa o pui in feed pentru toate receptoarele care nu au sunetul facut cum
+# trebuie"): ZGEMMA H8.2H SE (h8se) primea pana acum numai OpenSSL 1.0 inapoi (FLT0512A), dar libcrypto.so.1.0.0 al arhivei
+# zgemma-libs-3798mv200-20260402 (sha256 742a70ab...) are si el PT_GNU_STACK cu X (p_flags 7), ca arhiva H9: glibc 2.44 refuza
+# dlopen-ul, deci MULTI n-ar fi sunat nici cu .hds2. Aceeasi reparatie ca pe H9: bitul X sters la do_install si postinst-ul de
+# repornire (masina h8se adaugata in python () de mai sus; scriptul e acelasi octet cu octet, pachetul are acelasi nume).
+do_install:append:h8se() {
+    hds_stiva_fara_x ${D}${libdir}/hisilicon
+}
+# Pachetul H8 SE (arhiva 20260402) are acelasi nume si aceeasi arhitectura cortexa15hf-neon-vfpv4 ca pachetul H9 (arhiva 20200625),
+# iar versiunea lui e mai mare: in feedul comun, toate receptoarele H9 l-ar fi luat (risc scris de FLT0512A). Pe h8se pachetul
+# merge in arhitectura masinii (dosarul h8se al feedului), pe care numai H8 SE o citeste; H9 ramane neschimbat.
+PACKAGE_ARCH:h8se = "${MACHINE_ARCH}"

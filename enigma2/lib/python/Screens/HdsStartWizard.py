@@ -10,7 +10,7 @@ from Components.ScrollLabel import ScrollLabel
 from Components.Pixmap import Pixmap
 from Components.Sources.StaticText import StaticText
 from Components.ConfigList import ConfigListScreen
-from Components.config import config, ConfigSelection, configfile, getConfigListEntry
+from Components.config import config, ConfigSelection, ConfigNothing, configfile, getConfigListEntry
 from Components.Language import language
 from Components.About import about
 import unicodedata
@@ -744,7 +744,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
         <widget name="StepDesc" position="72,195" size="1150,115" font="Regular;25" foregroundColor="#cbd5e1" backgroundColor="#0e1118" transparent="1" zPosition="2" />
         <eLabel position="72,318" size="1150,1" backgroundColor="#1e2430" zPosition="1" />
 
-        <widget name="config" position="72,328" size="1150,135" itemHeight="60" font="Regular;30" foregroundColor="#ffffff" backgroundColor="#0e1118" backgroundColorSelected="#1e3a8a" foregroundColorSelected="#ffffff" scrollbarMode="showNever" enableWrapAround="1" transparent="1" zPosition="2" />
+        <widget name="config" position="72,328" size="1150,135" itemHeight="45" font="Regular;30" foregroundColor="#ffffff" backgroundColor="#0e1118" backgroundColorSelected="#1e3a8a" foregroundColorSelected="#ffffff" scrollbarMode="showNever" enableWrapAround="1" transparent="1" zPosition="2" />
 
         <!-- Chenarul de jos: pe pagina 2, functiile principale ale receptorului -->
         <eLabel position="72,475" size="1150,475" backgroundColor="#101522" zPosition="1" />
@@ -1147,6 +1147,10 @@ class HdsStartWizard(Screen, ConfigListScreen):
                 getConfigListEntry(self.tr("entry_lang"), self.cfg_lang),
                 getConfigListEntry(self.tr("entry_video"), self.cfg_videomode),
             ]
+            self.hdsAntenaEntry = None
+            if self.tunereAntena():
+                self.hdsAntenaEntry = getConfigListEntry(_("Antena și porturile LNB (OK)"), ConfigNothing())
+                self.list.append(self.hdsAntenaEntry)
             self["FeatureTitle"].setText(self.tr("page1_feature_title"))
             self["FeatureText"].setText(self.tr("page1_feature_desc"))
         else:
@@ -1167,6 +1171,9 @@ class HdsStartWizard(Screen, ConfigListScreen):
         if hasattr(self["config"].l, "setSeperation"):
             self["config"].l.setSeperation(400)
         if self["config"].instance is not None:
+            if step == self.STEP_CONFIG and len(self.list) == 3:
+                # Temele existente au loc pentru doua randuri de 60 px. Al treilea ramane vizibil in aceeasi caseta.
+                self["config"].l.setItemHeight(min(45, self["config"].instance.size().height() // 3))
             self["config"].instance.setSelectionEnable(1 if step == self.STEP_CONFIG else 0)
             self["config"].instance.moveSelectionTo(0)
         self.potrivesteTextulMarit()
@@ -1286,6 +1293,9 @@ class HdsStartWizard(Screen, ConfigListScreen):
             self.keyGreen()
             return
         cur = self["config"].getCurrent()
+        if cur and cur == getattr(self, "hdsAntenaEntry", None):
+            self.keyAntena()
+            return
         if cur and len(cur) > 1 and isinstance(cur[1], ConfigSelection):
             self.openSelectionDropdown(cur[1])
         else:
@@ -1366,6 +1376,24 @@ class HdsStartWizard(Screen, ConfigListScreen):
             return
         self.salveazaVideo()
         self.finishWizard()
+
+    @staticmethod
+    def tunereAntena():
+        try:
+            from Components.NimManager import nimmanager
+        except ImportError:
+            return []
+        return [n.slot for n in getattr(nimmanager, "nim_slots", [])
+            if not n.empty and n.isSupported() and n.isCompatible("DVB-S") and not n.isFBCLink()]
+
+    def keyAntena(self):
+        """Setarile existente; EXIT revine aici fara a termina asistentul."""
+        from Screens.Satconfig import NimSetup, NimSelection
+        tunere = self.tunereAntena()
+        if len(tunere) == 1:
+            self.session.open(NimSetup, tunere[0])
+        elif tunere:
+            self.session.open(NimSelection)
 
     def keyPrezentare(self):
         """Citire optionala; nu salveaza si nu ocoleste proba video."""

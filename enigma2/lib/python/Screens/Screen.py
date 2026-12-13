@@ -9,6 +9,7 @@ profile("LOAD:GUIComponent")
 from Components.GUIComponent import GUIComponent
 profile("LOAD:eRCInput")
 from enigma import eRCInput
+import sys
 
 
 def _apelEcran(functie):
@@ -206,6 +207,9 @@ class Screen(dict, GUISkin):
 		self.shown = True
 		self.already_shown = True
 		self.instance.show()
+		mod_joc = sys.modules.get("Components.HdsModJoc")
+		if mod_joc is not None:
+			mod_joc.screen(self, True)
 		for x in self.onShow:
 			x()
 		for val in list(self.values()) + self.renderer:
@@ -217,6 +221,9 @@ class Screen(dict, GUISkin):
 			return
 		self.shown = False
 		self.instance.hide()
+		mod_joc = sys.modules.get("Components.HdsModJoc")
+		if mod_joc is not None:
+			mod_joc.screen(self, False)
 		for x in self.onHide:
 			x()
 		for val in list(self.values()) + self.renderer:

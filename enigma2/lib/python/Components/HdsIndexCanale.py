@@ -40,6 +40,11 @@ import time
 import unicodedata
 
 try:
+	from Tools import HdsRaspunsTaste as _RaspunsTaste
+except ImportError:
+	_RaspunsTaste = None
+
+try:
 	from Components.HdsListeText import text_lista
 except ImportError:
 	from HdsListeText import text_lista
@@ -72,28 +77,16 @@ ASTEPTARE_INDEX = object()
 _GENERATIE_INDEX = 0
 
 
-# 0.7.7 (EPG3): pauzele firului care face indexul dupa pornire (Screens/HdsCautareCanale._Pregatire, firul HdsCautareIndex).
-# Pe un Viper 4K (0.7.6, Python 3.14) cu 39.141 de canale (30.627 din buchetele IPTV) construieste tinea un nucleu 11-13 s la
-# 58-72 s dupa pornire; firul enigma2 isi lua lacatul Python inapoi abia la intervalul de comutare, dupa fiecare apel care il
-# da (un poll, un fisier citit), iar la 58-100 s dupa pornire o cerere web astepta pana la 2,2-3,4 s (cel mai lung gol, in
-# toate cele 6 masurari fara pauze, pornit la ~70 s, spre sfarsitul indexului). Ritm: dupa ~PAS_LUCRU_S de lucru firul doarme
-# jumatate din cat a lucrat (cel mult PAUZA_MAX_S); fara pauze cand cineva asteapta indexul (ecranul cautarii deschis,
-# pagina /search): atunci merge cat poate de repede. Cu pauze, pe acelasi receptor, cel mai lung gol 0,2-1,5 s (3 masurari);
-# mediana si p90 ale cererilor nu s-au schimbat masurabil, iar indexul e gata la 82-89 s in loc de 72.
-# Bucatile sunt mai lungi decat la firul HdsIptvEpg (0,25 s): guvernatorul de frecventa (interactive, citeste sarcina la
-# 200 ms, tinta 90%) cobora ceasul la 400 MHz cu pauze dese, iar acelasi lucru lua de 3 ori mai mult procesor (proces separat,
-# lista reala: fara pauze 10,8 s; 0,25 s / 0,25 s: 66-68 s; 1 s / 0,5 s: 29 s; 2 s / 1 s: 20 s).
-PAS_LUCRU_S = 2.0
+# Pauzele raman obligatorii si cand un ecran asteapta indexul.
+PAS_LUCRU_S = 0.002
 PAUZA_RAPORT = 0.5
-PAUZA_MAX_S = 1.0
-PAS_RITM = 32          # chemari intre doua citiri ale ceasului (un canal din buchet costa ~0,25 ms pe receptor)
+PAUZA_MAX_S = 0.006
+PAS_RITM = 8
+FELIE_CAPTURA_S = 0.002
 
 
 class Ritm(object):
-	"""Chemat des din buclele lui construieste (ritm()), pe firul indexului; doarme cand lucrul adunat de la pauza de
-	dinainte trece de PAS_LUCRU_S. cu_pauze(): False cat cineva asteapta indexul (lucrul merge atunci fara pauze).
-	dormi, ceas: time.sleep si time.monotonic, inlocuite in probe. pauze: somnul adunat."""
-
+	"""Lucru scurt pe fir, urmat de cedarea lacatului Python catre interfata."""
 	def __init__(self, cu_pauze=None, dormi=None, ceas=None):
 		self.cu_pauze = cu_pauze
 		self.dormi = dormi or time.sleep
@@ -108,7 +101,6 @@ class Ritm(object):
 			return
 		self.n = 0
 		acum = self.ceas()
-		lucru = acum - self.t
 		try:
 			from Tools.HdsFereastraZap import cedeaza
 		except ImportError:
@@ -117,16 +109,33 @@ class Ritm(object):
 			pauza = cedeaza(self.cu_pauze, self.ceas, self.dormi)
 			self.pauze += pauza
 			self.t += pauza
-			acum += pauza
-		if lucru < PAS_LUCRU_S:
-			return
-		if self.cu_pauze is not None and not self.cu_pauze():
-			self.t = acum
+			acum = self.ceas()
+		lucru = acum - self.t
+		buget = _RaspunsTaste.limita_s(PAS_LUCRU_S, .006, self.ceas) if _RaspunsTaste is not None else PAS_LUCRU_S
+		if lucru < buget:
 			return
 		p = min(PAUZA_MAX_S, lucru * PAUZA_RAPORT)
 		self.dormi(p)
 		self.pauze += p
 		self.t = self.ceas()
+
+
+class _FelieCaptura:
+	"""Margine temporala intre doua yield-uri, inclusiv pentru cititori lenti."""
+	def __init__(self, pas):
+		self.pas = pas
+		self.n = 0
+		self.inceput = time.monotonic()
+
+	def gata(self):
+		self.n += 1
+		acum = time.monotonic()
+		buget = _RaspunsTaste.limita_s(FELIE_CAPTURA_S, .006) if _RaspunsTaste is not None else FELIE_CAPTURA_S
+		if self.n < self.pas and acum - self.inceput < buget:
+			return False
+		self.n = 0
+		self.inceput = acum
+		return True
 
 
 def _cu_ritm(elemente, ritm):
@@ -1777,7 +1786,9 @@ class Index(object):
 		la fiecare `pas` canale; optiunile se schimba o singura data, la sfarsit."""
 		pas = pas or PAS_TREPTAT
 		numar = dict((g, {}) for g in GRUPURI)
+		cu_piste = 0
 		for k, c in enumerate(self.canale):
+			cu_piste += bool(c.stiut)
 			for i, g in enumerate(GRUPURI):
 				m = c.masti[i]
 				if m:
@@ -1785,6 +1796,7 @@ class Index(object):
 					d[m] = d.get(m, 0) + 1
 			if k % pas == pas - 1:
 				yield
+		self._disc_piste = cu_piste
 		if numai_numere:
 			yield numar
 			return
@@ -1841,6 +1853,8 @@ class Index(object):
 
 	def canale_cu_piste(self):
 		"""Cate canale au o inregistrare in baza pistelor (teletextul din lamedb singur nu ajunge)."""
+		if hasattr(self, '_disc_piste'):
+			return self._disc_piste
 		return sum(1 for c in self.canale if c.stiut)
 
 	def aplica_masurari(self, masurari):
@@ -1930,6 +1944,7 @@ class Index(object):
 		if generatie != _GENERATIE_INDEX:
 			raise RuntimeError(_('Pregătirea indexului a fost înlocuită.'))
 		pas = pas or PAS_TREPTAT
+		felie = _FelieCaptura(min(pas, 32))
 		self._chei_in_folosinta()
 		B = _modul_baza()
 		masurari = {} if masurari is None else masurari
@@ -1963,7 +1978,7 @@ class Index(object):
 					k = c.cheie_mas
 					if k and k not in date and vedere is not None:
 						date[k] = _ingheata_index(vedere.get(k))
-					if i % pas == pas - 1:
+					if felie.gata():
 						yield
 				vederi.append((None, MappingProxyType(date)))
 		# Loading a view may have initialized its version during capture.
@@ -1974,7 +1989,7 @@ class Index(object):
 		canale = ColoaneCanale()
 		for i, c in enumerate(self.canale):
 			canale.fotografie(c)
-			if i % min(pas, PAS_COMPACT) == min(pas, PAS_COMPACT) - 1:
+			if felie.gata():
 				if generatie != _GENERATIE_INDEX:
 					raise RuntimeError(_('Pregătirea indexului a fost înlocuită.'))
 				yield
@@ -2002,13 +2017,8 @@ class Index(object):
 
 		def calculeaza():
 			threading.current_thread().name = 'HdsIndexAplicare'
-			# Short CPU bursts also bound GIL competition with the event loop.
-			ceas_ritm = [time.perf_counter(), 0]
-			def ritm():
-				ceas_ritm[1] += 1
-				if ceas_ritm[1] % 32 == 0 and time.perf_counter() - ceas_ritm[0] >= 0.004:
-					time.sleep(0.001)
-					ceas_ritm[0] = time.perf_counter()
+			# Acelasi checkpoint, inclusiv pauza dupa tasta; fara lacate detinute.
+			ritm = Ritm(cu_pauze=lambda: not oprit.is_set())
 			try:
 				chei = B.tabel_chei(c.cheie_mas for c in canale) if B else {}
 				decodate = {}
@@ -2099,7 +2109,7 @@ class Index(object):
 				baza._sarite.update(rez['sarite'][id(baza)])
 			# No yield across publication: observers see the complete new state.
 			self.__dict__.update((a, getattr(x, a)) for a in ('canale', 'biti', 'limbi',
-				'optiuni', 'cu_optiuni', 'masurari_aplicate', 'nume_limba', 'limba_receptor'))
+				'optiuni', 'cu_optiuni', 'masurari_aplicate', 'nume_limba', 'limba_receptor', '_disc_piste'))
 			self.masurari_marcaj, self.piste_aplicate = marcaj, piste_marcaj
 		finally:
 			oprit.set()
@@ -2161,15 +2171,18 @@ class Index(object):
 		pentru optiunile fara niciun canal)."""
 		pas = pas or PAS_TREPTAT
 		cond = self.conditii(selectie)
+		felie = _FelieCaptura(pas)
 		fel_i = dict((i, fel) for i, _m, fel in cond)
 		numar = [{} for _g in GRUPURI]
 		grupuri = range(len(GRUPURI))
 		for k, c in enumerate(canale):
-			if k % pas == pas - 1:
+			if felie.gata():
 				yield
 			rata = None
 			n = 0
 			for i, m, fel in cond:
+				if felie.gata():
+					yield
 				if not (self.masca(c, i, fel) & m):
 					n += 1
 					if n > 1:
@@ -2177,11 +2190,15 @@ class Index(object):
 					rata = i
 			if n == 0:
 				for i in grupuri:
+					if felie.gata():
+						yield
 					mk = self.masca(c, i, fel_i.get(i))
 					if mk:
 						d = numar[i]
 						d[mk] = d.get(mk, 0) + 1
 			elif n == 1:
+				if felie.gata():
+					yield
 				mk = self.masca(c, rata, fel_i.get(rata))
 				if mk:
 					d = numar[rata]
@@ -2189,7 +2206,18 @@ class Index(object):
 		rez = {}
 		for i, g in enumerate(GRUPURI):
 			biti = self.biti.get(g, {})
-			rez[g] = dict((v, sum(k for mk, k in numar[i].items() if mk & bit)) for v, bit in biti.items())
+			valori = {}
+			for v, bit in biti.items():
+				n = 0
+				for mk, k in numar[i].items():
+					if mk & bit:
+						n += k
+					if felie.gata():
+						yield
+				valori[v] = n
+				if felie.gata():
+					yield
+			rez[g] = valori
 		i_are = GRUPURI.index('are')
 		if any(fel is not None for _i, _m, fel in cond) and i_are in fel_i:
 			# limba subtitrarii cuplata cu „Are”: ce ar ramane cu o optiune X din „Are” depinde de X (limba se cauta in
@@ -2200,7 +2228,7 @@ class Index(object):
 				cond_v = [(i, m, fel_v if fel is not None else None) for i, m, fel in alte]
 				n = 0
 				for k, c in enumerate(canale):
-					if k % pas == pas - 1:
+					if felie.gata():
 						yield
 					if c.masti[i_are] & bit and all(self.masca(c, i, fel) & m for i, m, fel in cond_v):
 						n += 1
@@ -2224,6 +2252,46 @@ class Index(object):
 		if not q:
 			return self.canale
 		return [c for c in self.canale if q in c.cheie or (c.alte and c.se_potriveste(q))]
+
+	def cauta_treptat(self, text='', selectie=None, pas=25):
+		"""Aceeasi cautare si aceleasi numere, cu cedare temporala intre canale.
+
+		Rangul are patru valori; cosurile stabile pastreaza exact ordinea sortarii
+		fara o sortare mare pe firul interfetei. Randurile native sunt pregatite tot in felii.
+		"""
+		q = normalizeaza(text)
+		selectie = {g: set(v) for g, v in (selectie or {}).items()}
+		cond = self.conditii(selectie)
+		felie = _FelieCaptura(pas)
+		baza = [] if q else self.canale
+		rezultate, cosuri = [], {}
+		for c in self.canale:
+			potrivit = not q or q in c.cheie or (c.alte and c.se_potriveste(q))
+			if potrivit:
+				if q:
+					baza.append(c)
+				if all(self.masca(c, i, fel) & m for i, m, fel in cond):
+					if q:
+						cosuri.setdefault((c.fara_nume, c.rang(q)), []).append(c)
+					else:
+						rezultate.append(c)
+			if felie.gata():
+				yield
+		for cheie in sorted(cosuri):
+			for c in cosuri[cheie]:
+				rezultate.append(c)
+				if felie.gata():
+					yield
+		fatete = None
+		if q or cond:
+			fatete = yield from self.numara_fatetat_treptat(baza, selectie, pas=pas)
+		randuri, pozitii = [], {}
+		for i, c in enumerate(rezultate):
+			randuri.append((c,))
+			pozitii.setdefault(c.cheie_mas or cheie_din_ref(c.ref) or c.ref, i)
+			if felie.gata():
+				yield
+		return rezultate, fatete, randuri, pozitii
 
 	def filtreaza(self, text='', selectie=None):
 		"""-> lista de Canal. Textul se cauta in nume (fara diacritice, spatii, semne); selectie = {grup: set(valori)}."""
@@ -2293,13 +2361,99 @@ def titlu_cautare(titlu, text, parti, maxim=None, incape=None):
 _memorie = {'semnatura': None, 'index': None}
 
 
+class _SchimbariListe:
+	"""Notificari locale pentru lamedb/buchete, fara inventar de fisiere pe fiecare zap."""
+	def __init__(self, director):
+		self.director, self.fd, self.generatie = director, None, 0
+		self._citire = None
+		self._semn = None
+		self._ultima = -10.0
+		try:
+			import ctypes
+			libc = ctypes.CDLL(None, use_errno=True)
+			fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+			if fd < 0:
+				raise OSError('inotify_init1')
+			# MODIFY, ATTRIB, CLOSE_WRITE, MOVED_FROM/TO, CREATE/DELETE, DELETE_SELF/MOVE_SELF.
+			if libc.inotify_add_watch(fd, os.fsencode(director), 0xFCE) < 0:
+				os.close(fd)
+				raise OSError('inotify_add_watch')
+			self.fd = fd
+		except (ImportError, AttributeError, OSError, TypeError):
+			pass
+
+	def semn(self):
+		if self.fd is not None:
+			import struct
+			try:
+				date = os.read(self.fd, 65536)
+			except BlockingIOError:
+				return self.generatie
+			except OSError:
+				os.close(self.fd)
+				self.fd = None
+				self.generatie += 1
+			else:
+				p, schimbat = 0, False
+				while p + 16 <= len(date):
+					_wd, mask, _cookie, n = struct.unpack_from('=iIII', date, p)
+					nume = date[p + 16:p + 16 + n].split(b'\0', 1)[0]
+					p += 16 + n
+					if nume in (b'lamedb', b'lamedb5') or nume.endswith((b'.tv', b'.radio')) or mask & 0xEC00:
+						schimbat = True
+					if mask & 0x8C00:  # director mutat/sters, watch pierdut
+						os.close(self.fd)
+						self.fd = None
+						break
+				if schimbat:
+					self.generatie += 1
+				if self.fd is not None:
+					return self.generatie
+		# Fara inotify, inventarul ramane pe lucrator. Citirea GUI nu asteapta discul.
+		if self._citire is not None and self._citire.get('gata'):
+			cerere, self._citire = self._citire, None
+			if 'semn' in cerere and cerere['semn'] != self._semn:
+				self._semn = cerere['semn']
+				self.generatie += 1
+		acum = time.monotonic()
+		if self._citire is None and acum - self._ultima >= 1.0:
+			self._ultima = acum
+			cerere = self._citire = {}
+			def citeste():
+				try:
+					cerere['semn'] = semnatura(self.director)
+				finally:
+					cerere['gata'] = True
+			try:
+				_thread.start_new_thread(citeste, ())
+			except Exception:
+				self._citire = None
+		return self.generatie
+
+
+_schimbari_liste = {}
+
+
+def semnatura_liste_rapida(director=DIRECTOR):
+	"""Generatia surselor listei; nicio citire a buchetelor pe firul apelant."""
+	observator = _schimbari_liste.get(director)
+	if observator is None:
+		observator = _schimbari_liste[director] = _SchimbariListe(director)
+	return observator.semn()
+
+
 def semnatura(director=DIRECTOR, pozitii_feed=None):
 	"""Ce trebuie sa ramana la fel ca indexul din memorie sa fie bun: lamedb si buchetele (data, marimea) si pozitiile
 	fluxurilor. Cateva os.stat."""
 	buchete = fisiere_buchete(director)
 	cai = [os.path.join(director, 'lamedb')] + [os.path.join(director, b) for b in buchete]
-	cai.append(os.path.join(director, 'hds_iptv', 'surse.json'))
-	return (director, _semnatura(cai), tuple(sorted((pozitii_feed or {}).items(), key=repr)))
+	# Conturile isi pot innoi starea fara sa schimbe lista. Numai structura deja
+	# publica a grupelor influenteaza indexul, nu data fisierului conturilor.
+	import hashlib
+	grupe = tuple(_grupe_online(director, []))
+	structura = hashlib.sha256(json.dumps(grupe, ensure_ascii=True, separators=(',', ':')).encode('utf-8')).hexdigest()
+	online = (os.path.join(director, 'hds_iptv', 'surse.json'), structura, len(grupe))
+	return (director, _semnatura(cai) + (online,), tuple(sorted((pozitii_feed or {}).items(), key=repr)))
 
 
 def _linii_index(cale, buchet=False):
@@ -2439,6 +2593,357 @@ def _grupe_online(director, buchete):
 	return tuple(rez)
 
 
+
+# Indexul de pe disc contine numai obiecte proprii si valori Python, in blocuri mici.
+# Construcia, filtrele si verificarile surselor se fac intr-un interpretor separat.
+_DISC_FORMAT = 1
+_DISC_CONTINUT = 2  # creste numai cand se schimba datele sau regulile indexului, nu temporizarea GUI
+_DISC_MAX_RECORD = 4 * 1024 * 1024
+_DISC_RELUARI = 3
+_DISC_ATRIBUTE = frozenset(('grupe_online', 'grupe_online_canale', 'numar_radacina_online',
+	'biti', 'pozitii', 'masurari_aplicate', 'limba_receptor', 'limbi', 'optiuni',
+	'cu_optiuni', 'chei_baza', '_disc_piste', '_disc_bloc_max_ms'))
+_DISC_OBLIGATORII = _DISC_ATRIBUTE - frozenset(('_disc_piste', '_disc_bloc_max_ms'))
+
+
+class _IndexExpirat(ValueError):
+	"""Cache reutilizabil numai pentru alta fotografie; nu este o eroare de cod."""
+
+
+class _IndexCorupt(ValueError):
+	"""Cache incomplet sau cu un contract invalid, diagnosticat la refacere."""
+
+
+class _IndexAnulat(RuntimeError):
+	"""Pregatirea nu mai apartine generatiei curente."""
+
+
+def _amprenta_index(sem):
+	import hashlib
+	return hashlib.sha256(json.dumps(sem, ensure_ascii=True, separators=(',', ':')).encode('utf-8')).hexdigest()
+
+
+def _verifica_surse_index(director, pozitii, sem):
+	if semnatura(director, pozitii) != sem:
+		raise _IndexExpirat('sursele canalelor s-au schimbat')
+
+
+def _scrie_index_disc(cale, sem, index, verifica=None, temporar=None):
+	import pickle
+	import struct
+	import tempfile
+	if temporar is None:
+		fd, temporar = tempfile.mkstemp(prefix='.hds-index-', dir=os.path.dirname(cale))
+	else:
+		fd = os.open(temporar, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+	try:
+		with os.fdopen(fd, 'wb') as f:
+			def pune(record):
+				date = pickle.dumps(record, protocol=4)
+				if len(date) > _DISC_MAX_RECORD:
+					raise ValueError('bloc de index prea mare')
+				f.write(struct.pack('!I', len(date)))
+				f.write(date)
+			pune(('antet', _DISC_FORMAT, sem))
+			for nume, valoare in index.__dict__.items():
+				if nume not in _DISC_ATRIBUTE:
+					continue
+				if isinstance(valoare, dict):
+					pune(('dict', nume))
+					bucata = []
+					for item in valoare.items():
+						bucata.append(item)
+						if len(bucata) == 64:
+							pune(('valori', nume, bucata))
+							bucata = []
+					if bucata:
+						pune(('valori', nume, bucata))
+				else:
+					pune(('atribut', nume, valoare))
+			# Regruparea urmeaza ordinea sortata, fara un singur pickle cu tot indexul.
+			bloc = ColoaneCanale()
+			for c in index.canale:
+				bloc.fotografie(c)
+				if len(bloc) == 32:
+					bloc.incheie()
+					pune(('canale', bloc))
+					bloc = ColoaneCanale()
+			if len(bloc):
+				bloc.incheie()
+				pune(('canale', bloc))
+			pune(('sfarsit', len(index.canale)))
+			f.flush()
+			os.fsync(f.fileno())
+		if verifica is not None:
+			verifica()
+		os.replace(temporar, cale)
+		if verifica is not None:
+			verifica()
+	finally:
+		if os.path.exists(temporar):
+			os.unlink(temporar)
+
+
+def _citeste_index_disc(cale, sem=None, cedeaza=None):
+	import io
+	import pickle
+	import struct
+	class Cititor(pickle.Unpickler):
+		def find_class(self, modul, nume):
+			if modul in (__name__, 'Components.HdsIndexCanale', 'HdsIndexCanale') and nume in (
+					'ColoaneCanale', '_CanalCompact', '_BlocCanale', '_TextCompact', '_ValoriCompacte'):
+				return globals()[nume]
+			if modul == 'builtins' and nume == 'bytearray':
+				return bytearray
+			if modul == 'array' and nume in ('array', '_array_reconstructor'):
+				import array
+				return getattr(array, nume)
+			raise _IndexCorupt('tip nepermis in index: %s.%s' % (modul, nume))
+	index = object.__new__(Index)
+	index.canale = ColoaneCanale()
+	index.nume_limba = _nume_limba_implicit
+	index.masurari_marcaj, index.piste_aplicate = (None, None), None
+	with open(cale, 'rb') as f:
+		antet = None
+		are_antet = False
+		atribute = set()
+		while True:
+			t0_bloc = time.monotonic()
+			marime = f.read(4)
+			if len(marime) != 4:
+				raise _IndexCorupt('index incomplet')
+			n = struct.unpack('!I', marime)[0]
+			if not 0 < n <= _DISC_MAX_RECORD:
+				raise _IndexCorupt('bloc invalid')
+			date = f.read(n)
+			if len(date) != n:
+				raise _IndexCorupt('bloc incomplet')
+			try:
+				r = Cititor(io.BytesIO(date)).load()
+			except _IndexCorupt:
+				raise
+			except (pickle.UnpicklingError, EOFError, ValueError, TypeError, AttributeError, IndexError, OverflowError) as e:
+				raise _IndexCorupt('bloc de index corupt') from e
+			if not isinstance(r, tuple) or not r or not isinstance(r[0], str):
+				raise _IndexCorupt('rand de index invalid')
+			if not are_antet:
+				if len(r) != 3 or r[0] != 'antet':
+					raise _IndexCorupt('antet de index invalid')
+				if r[1] != _DISC_FORMAT or (sem is not None and r[2] != sem):
+					raise _IndexExpirat('index invechit')
+				antet = r[2]
+				are_antet = True
+			elif r[0] == 'dict':
+				if len(r) != 2 or not isinstance(r[1], str) or r[1] not in _DISC_ATRIBUTE or r[1] in atribute:
+					raise _IndexCorupt('atribut de index invalid')
+				setattr(index, r[1], {})
+				atribute.add(r[1])
+			elif r[0] == 'valori':
+				if (len(r) != 3 or not isinstance(r[1], str) or r[1] not in atribute or
+						not isinstance(getattr(index, r[1]), dict) or not isinstance(r[2], list)):
+					raise _IndexCorupt('dictionar de index invalid')
+				try:
+					getattr(index, r[1]).update(r[2])
+				except (ValueError, TypeError) as e:
+					raise _IndexCorupt('valori de index invalide') from e
+			elif r[0] == 'atribut':
+				if len(r) != 3 or not isinstance(r[1], str) or r[1] not in _DISC_ATRIBUTE or r[1] in atribute:
+					raise _IndexCorupt('atribut de index invalid')
+				setattr(index, r[1], r[2])
+				atribute.add(r[1])
+			elif r[0] == 'canale':
+				if (len(r) != 2 or not isinstance(r[1], ColoaneCanale) or
+						not isinstance(r[1].randuri, list) or not 0 < len(r[1]) <= 32 or
+						any(not isinstance(c, _CanalCompact) for c in r[1])):
+					raise _IndexCorupt('canale de index invalide')
+				index.canale.randuri.extend(r[1].randuri)
+			elif r[0] == 'sfarsit':
+				if (len(r) != 2 or r[1] != len(index.canale) or
+						not _DISC_OBLIGATORII.issubset(atribute) or f.read(1)):
+					raise _IndexCorupt('sfarsit invalid')
+				return antet, index
+			else:
+				raise _IndexCorupt('rand invalid')
+			index._disc_bloc_max_ms = max(getattr(index, '_disc_bloc_max_ms', 0), (time.monotonic() - t0_bloc) * 1000)
+			if cedeaza is not None:
+				cedeaza()
+
+
+def _date_fotografie_index(raw, P):
+	"""Aceeasi identitate a campurilor folosite, din memorie sau din baza de pe disc."""
+	import hashlib
+	masurari, piste = {}, {}
+	digest = hashlib.sha256()
+	for k, text in sorted(raw.items()):
+		r = json.loads(text)
+		m, p = masurare_din_rand(r), P._trasaturi_din_rand(r)
+		if m is not None:
+			masurari[k] = m
+		if p is not None:
+			piste[k] = p
+		if m is not None or p is not None:
+			digest.update(json.dumps((k, m, p), ensure_ascii=True, separators=(',', ':'),
+				default=lambda valori: sorted(valori)).encode('utf-8'))
+			digest.update(b'\n')
+	return masurari, piste, digest.hexdigest()
+
+
+def _incearca_index_disc(cale, sem, diagnostic=None):
+	try:
+		return _citeste_index_disc(cale, sem)
+	except (FileNotFoundError, _IndexExpirat):
+		return None
+	except (_IndexCorupt, EOFError, TypeError, AttributeError, IndexError) as e:
+		mesaj = 'cache %s refacut: %s: %s' % (os.path.basename(cale), type(e).__name__, str(e)[:160])
+		if diagnostic is None:
+			_jurnal_masuratori(mesaj)
+		else:
+			diagnostic.append(mesaj.replace('\n', ' ').replace('\r', ' ')[:256])
+		return None
+	except OSError as e:
+		_jurnal_masuratori('cache %s: eroare I/O errno=%s' % (os.path.basename(cale), e.errno))
+		raise
+
+
+def _pregateste_index_proces(cerere, diagnostic=None):
+	"""Intrare pentru interpretorul separat. Nu importa enigma si nu modifica bazele."""
+	import fcntl
+	from Components import HdsBazaCanale as B, HdsPisteCanale as P
+	with open(cerere, encoding='utf-8') as f:
+		q = json.load(f)
+	import gettext
+	gettext.translation('enigma2', '/usr/share/locale', languages=[q.get('locale') or 'ro_RO'], fallback=True).install()
+	director, pozitii = q['director'], dict((tuple(k), v) for k, v in q['pozitii'])
+	baza_cache, gata_cache = q['baza_cache'], q['gata_cache']
+	with open(baza_cache + '.zavor', 'a') as zavor:
+		fcntl.flock(zavor, fcntl.LOCK_EX)
+		sem = semnatura(director, pozitii)
+		verifica = lambda: _verifica_surse_index(director, pozitii, sem)
+		sem_baza = (_DISC_CONTINUT, sem)
+		# Snapshotul viu are prioritate fata de disc; niciun acces la obiectele GUI.
+		if q.get('fotografie'):
+			with open(q['fotografie'], encoding='utf-8') as f:
+				raw = {}
+				for linie in f:
+					r = json.loads(linie)
+					raw[r['k']] = linie
+		else:
+			# Instanta privata, numai citire. Nu migreaza/salveaza in procesul interfetei.
+			b = B.BazaCanale(cale=os.path.join(director, 'hds_baza_canale.jsonl'))
+			b._asigura()
+			raw = b._c
+		masurari, piste, sem_date = _date_fotografie_index(raw, P)
+		sem_gata = (sem_baza, sem_date, q['limba'], q.get('locale'))
+		if _incearca_index_disc(gata_cache, sem_gata, diagnostic) is not None:
+			verifica()
+			return sem_gata
+		baza = _incearca_index_disc(baza_cache, sem_baza, diagnostic)
+		if baza is None:
+			_s, index = construieste(director, pozitii, complet=True)
+			if _s != sem:
+				raise _IndexExpirat('sursele canalelor s-au schimbat')
+			verifica()
+			_scrie_index_disc(baza_cache, sem_baza, index, verifica, q.get('temporar'))
+		else:
+			_s, index = baza
+		index.aplica_masurari(masurari)
+		index.aplica_piste(piste, limba_receptor=q['limba'], nume_limba=P.nume_limba)
+		index._disc_piste = index.canale_cu_piste()
+		verifica()
+		_scrie_index_disc(gata_cache, sem_gata, index, verifica, q.get('temporar'))
+		return sem_gata
+
+
+def _executa_index_proces(cerere):
+	"""Raspuns mic legat de cerere; un cache expirat nu produce traceback in copil."""
+	diagnostic = []
+	try:
+		sem = _pregateste_index_proces(cerere, diagnostic)
+		rezultat = dict(stare='gata', amprenta=_amprenta_index(sem))
+	except _IndexExpirat:
+		rezultat = dict(stare='expirat')
+	except Exception as e:
+		# Granita procesului: eroarea ramane explicita, fara stive sau datele surselor.
+		rezultat = dict(stare='eroare', tip=type(e).__name__, errno=getattr(e, 'errno', None))
+	rezultat['diagnostic'] = diagnostic[:2]
+	with open(cerere + '.rezultat', 'w', encoding='utf-8') as f:
+		json.dump(rezultat, f)
+
+
+def index_din_proces(director, pozitii, limba, fotografie=None, locale=None):
+	"""Pe fir numai I/O si desfacere pe blocuri, cu cedare dupa fiecare bloc."""
+	import subprocess
+	import shutil
+	import tempfile
+	cache = os.path.join(director, '.hds-index-canale')
+	generatie = _GENERATIE_INDEX
+	def cedeaza():
+		if generatie != _GENERATIE_INDEX:
+			raise _IndexAnulat('pregatirea indexului a fost anulata')
+		time.sleep(.002)
+	fd, cerere = tempfile.mkstemp(prefix='.hds-index-cerere-', dir=director)
+	os.close(fd)
+	foto = None
+	try:
+		if fotografie is not None:
+			fdf, foto = tempfile.mkstemp(prefix='.hds-index-date-', dir=director)
+			with os.fdopen(fdf, 'w', encoding='utf-8') as f:
+				for i, item in enumerate(fotografie.items()):
+					f.write(item[1].rstrip('\n') + '\n')
+					if i % 8 == 0:
+						cedeaza()
+		q = dict(director=director, pozitii=list((pozitii or {}).items()), limba=limba,
+			baza_cache=cache + '.baza', gata_cache=cache + '.gata', fotografie=foto, locale=locale,
+			temporar=cerere + '.scriere')
+		with open(cerere, 'w', encoding='utf-8') as f:
+			json.dump(q, f)
+		cod = 'from Components import HdsIndexCanale as X; import sys; X._executa_index_proces(sys.argv[1])'
+		env = dict(os.environ)
+		env['PYTHONPATH'] = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+		for incercare in range(_DISC_RELUARI):
+			cedeaza()
+			with tempfile.TemporaryFile() as erori:
+				proces = subprocess.Popen(['nice', '-n', '19', 'ionice', '-c3', shutil.which('python3') or '/usr/bin/python3', '-c', cod, cerere],
+					env=env, stdout=subprocess.DEVNULL, stderr=erori)
+				try:
+					termen = time.monotonic() + 1800
+					while proces.poll() is None:
+						cedeaza()
+						if time.monotonic() >= termen:
+							raise RuntimeError('pregatirea separata a indexului a expirat')
+				finally:
+					if proces.poll() is None:
+						proces.kill()
+					proces.wait()
+				if proces.returncode:
+					raise RuntimeError('pregatirea separata a indexului: proces oprit, cod=%s' % proces.returncode)
+			with open(cerere + '.rezultat', encoding='utf-8') as f:
+				rezultat = json.loads(f.read(2048))
+			for mesaj in rezultat.get('diagnostic', ())[:2]:
+				_jurnal_masuratori(mesaj)
+			if rezultat.get('stare') == 'expirat':
+				continue
+			if rezultat.get('stare') != 'gata':
+				raise RuntimeError('pregatirea separata a indexului: %s errno=%s' % (
+					rezultat.get('tip', 'raspuns invalid'), rezultat.get('errno')))
+			try:
+				sem_gata, index = _citeste_index_disc(cache + '.gata', cedeaza=cedeaza)
+				if (_amprenta_index(sem_gata) != rezultat.get('amprenta') or
+						sem_gata[0][0] != _DISC_CONTINUT or sem_gata[2:] != (limba, locale)):
+					raise _IndexExpirat('cache inlocuit de alta cerere')
+				_verifica_surse_index(director, pozitii, sem_gata[0][1])
+				cedeaza()
+				index._disc_generatie = generatie
+				return sem_gata[0][1], index
+			except _IndexExpirat:
+				continue
+		raise _IndexExpirat('sursele indexului se schimba continuu; reluari epuizate')
+	finally:
+		for cale in (cerere, foto, cerere + '.rezultat', cerere + '.scriere'):
+			if cale is not None and os.path.exists(cale):
+				os.unlink(cale)
+
+
 def din_memorie(sem=None):
 	"""Indexul din memorie (pentru semnatura data, daca e data), sau None."""
 	if _memorie['index'] is None or (sem is not None and _memorie['semnatura'] != sem):
@@ -2448,9 +2953,14 @@ def din_memorie(sem=None):
 
 def pune_in_memorie(sem, index):
 	global _GENERATIE_INDEX
+	if getattr(index, '_disc_generatie', _GENERATIE_INDEX) != _GENERATIE_INDEX:
+		return False
 	_GENERATIE_INDEX += 1
+	if hasattr(index, '_disc_generatie'):
+		index._disc_generatie = _GENERATIE_INDEX
 	_memorie['index'] = index
 	_memorie['semnatura'] = sem
+	return True
 
 
 def incarca(director=DIRECTOR, pozitii_feed=None, masurari=None, fortat=False, piste=None, versiune_piste=None,

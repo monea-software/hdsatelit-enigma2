@@ -22,14 +22,17 @@ struct ca_pid
 #define CA_SET_PID _IOW('o', 135, struct ca_pid)
 #endif
 
-/* HD Satelit: deschiderea unui caN anume si alegerea lui (lib/dvb_ci/hdscica.h); erorile intorc -errno */
+/* HD Satelit: deschiderea unui caN anume si alegerea lui (lib/dvb_ci/hdscica.h); erorile intorc -errno. ca poate fi si
+   HDS_CA_NR_CIPLUS (/dev/ciplus_ca0, CIP0812A) */
+bool descrambler_ciplus_exista();
+void descrambler_ciplus_descriere(char *buf, size_t marime);
 int descrambler_open_ca(eDVBCISlot *slot, int ca);
 int descrambler_init(eDVBCISlot *slot, uint8_t ca_demux_id, int *ca_ales = nullptr, int *fel_ales = nullptr);
 void descrambler_deinit(int desc_fd);
 int descrambler_set_key(int &desc_fd, eDVBCISlot *slot, int parity, unsigned char *data);
 int descrambler_set_pid(int desc_fd, eDVBCISlot *slot, int enable, int pid);
 bool descrambler_set_key_alt(eDVBCISlot *slot, int ca_curent, int parity, unsigned char *data, int *fd_nou, int *ca_nou,
-	int *fel_nou, char *incercate, size_t marime);
+	int *fel_nou, char *incercate, size_t marime, const std::vector<uint16_t> *piduri = nullptr);
 
 /* HD Satelit: a doua forma a cererilor, „OE 2.2” (index simplu in CA_SET_PID, CA_SET_DESCR_MODE AES-128 CBC inaintea
    IV-ului si a cheii); folosita numai dupa ce forma de mai sus e refuzata (descrambler.cpp, dvbci_ccmgr.cpp) */

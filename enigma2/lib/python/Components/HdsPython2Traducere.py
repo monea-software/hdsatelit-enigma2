@@ -136,6 +136,7 @@ def _citesteStare():
 # _cereVerificarea asteptau dupa fsync-ul progresului scris de firul de verificare la 5 s.
 _lacat = threading.RLock()
 _lacatStare = threading.RLock()
+_surseRecuperate = threading.local()
 
 
 def _actualizeaza(schimba):
@@ -913,6 +914,8 @@ def _fixerImport():
 			if not ePachet(dosar):
 				return False
 			baza = os.path.join(dosar, imp_name)
+			if os.path.abspath(baza + ".py") in getattr(_surseRecuperate, "date", {}):
+				return True
 			for ext in (".py", ".pyc", ".so", ".sl", ".pyd"):
 				if os.path.exists(baza + ext):
 					return True
@@ -1014,8 +1017,11 @@ def _moduleDosar(dosar):
 	orice fisier `#!` importat de un modul (plugin.py -> A.py `#!` -> B.py `#!`: amandoua module). Tinut minte dupa marimile si
 	timpii fisierelor."""
 	try:
-		nume = sorted(f for f in os.listdir(dosar) if f.endswith(".py"))
-		semn = tuple((f, os.stat(os.path.join(dosar, f)).st_size, os.stat(os.path.join(dosar, f)).st_mtime_ns) for f in nume)
+		virtuale = {os.path.basename(f): date for f, date in getattr(_surseRecuperate, "date", {}).items()
+			if os.path.dirname(f) == os.path.abspath(dosar)}
+		nume = sorted(set(f for f in os.listdir(dosar) if f.endswith(".py")).union(virtuale))
+		semn = tuple((f, "original", _suma(virtuale[f])) if f in virtuale else
+			(f, os.stat(os.path.join(dosar, f)).st_size, os.stat(os.path.join(dosar, f)).st_mtime_ns) for f in nume)
 	except OSError:
 		return frozenset()
 	stiut = _module_dosar.get(dosar)
@@ -1024,8 +1030,11 @@ def _moduleDosar(dosar):
 	texte = {}
 	for f in nume[:MAX_FISIERE]:
 		try:
-			with open(os.path.join(dosar, f), "rb") as fh:
-				texte[f[:-3]] = fh.read(MAX_OCTETI)
+			if f in virtuale:
+				texte[f[:-3]] = virtuale[f]
+			else:
+				with open(os.path.join(dosar, f), "rb") as fh:
+					texte[f[:-3]] = fh.read(MAX_OCTETI)
 		except OSError:
 			pass
 	module = set(n for n, d in texte.items() if n + ".py" in _MODULE_MEREU or not d.startswith(b"#!"))
@@ -1168,6 +1177,60 @@ def _fisierePy(cale):
 	return rez
 
 
+def _citesteOptional(cale, maxim=MAX_OCTETI):
+	try:
+		if os.path.islink(cale):
+			raise OSError("legatura in sursa")
+		with open(cale, "rb") as f:
+			if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+				raise OSError("sursa nu este fisier obisnuit")
+			return f.read(maxim + 1)
+	except FileNotFoundError:
+		return None
+
+
+def _surseLipsa(cale, stare):
+	"""Numai pe lucrator/copil: o lipsa nu transforma orice .py2 in original autentic."""
+	e = stare.get("pluginuri", {}).get(_cheie(cale))
+	if not isinstance(e, dict) or e.get("stare") != TRADUS:
+		return {}
+	versiune = e.get("versiune")
+	fisiere = e.get("fisiere")
+	if (type(versiune) is not int or not 1 <= versiune <= VERSIUNE or
+		not isinstance(fisiere, dict) or len(fisiere) > MAX_FISIERE):
+		return {}
+	lipsa = {}
+	try:
+		# Cazul obisnuit nu citeste continutul niciunui fisier deja tradus.
+		if not any(isinstance(rel, str) and importabil(rel) and not os.path.lexists(os.path.join(cale, rel))
+			for rel in fisiere):
+			return {}
+		for rel, sume in fisiere.items():
+			if not isinstance(rel, str) or not importabil(rel) or "\\" in rel:
+				raise ValueError("cale nevalida in stare")
+			f = os.path.abspath(os.path.join(cale, rel))
+			if os.path.commonpath([os.path.abspath(cale), f]) != os.path.abspath(cale):
+				raise ValueError("cale iesita din plugin")
+			if os.path.normcase(os.path.realpath(f)) != os.path.normcase(f):
+				raise ValueError("legatura in calea sursei")
+			if not isinstance(sume, dict) or any(not isinstance(sume.get(k), str) or
+				re.fullmatch(r"[0-9a-f]{64}", sume[k]) is None for k in ("original", "tradus")):
+				raise ValueError("sume nevalide in stare")
+			actual = _citesteOptional(f)
+			if actual is not None:
+				if _suma(actual) != sume["tradus"]:
+					raise ValueError("%s: sursa actualizata, copia veche nu se aplica" % rel)
+				continue
+			original = _citesteOptional(f + "2")
+			if original is None or len(original) > MAX_OCTETI or _suma(original) != sume["original"]:
+				raise ValueError("%s: lipseste originalul autentic" % rel)
+			lipsa[f] = original
+	except (OSError, ValueError) as exc:
+		_jurnal("%s: recuperare incompleta: %s" % (_cheie(cale), exc))
+		return {}
+	return lipsa
+
+
 def _numaiCompilate(cale):
 	"""True cand pluginul are plugin.pyo / plugin.pyc de Python 2 si niciun plugin.py"""
 	if os.path.exists(os.path.join(cale, "plugin.py")):
@@ -1229,7 +1292,11 @@ def _scrie(cale, date):
 			os.chmod(tmp, 0o644)
 		if citeste() != asteptat:
 			raise OSError("destinatie schimbata in timpul scrierii")
-		os.replace(tmp, cale)
+		if plan is not None and plan[0] == cale and plan[1] is None:
+			# Crearea este exclusiva inclusiv daca apare o sursa dupa ultima verificare.
+			os.link(tmp, cale)
+		else:
+			os.replace(tmp, cale)
 	finally:
 		try:
 			os.remove(tmp)
@@ -1305,6 +1372,16 @@ def _lasat(cale, rel, motiv):
 
 
 def traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
+	"""Pastreaza modulele virtuale autentice numai cat copilul pregateste planul."""
+	vechi = getattr(_surseRecuperate, "date", {})
+	try:
+		_surseRecuperate.date = _surseLipsa(cale, _citesteStare()) if _plan is not None else {}
+		return _traduceDosar(cale, timp_maxim, tot, pauza, _plan)
+	finally:
+		_surseRecuperate.date = vechi
+
+
+def _traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
 	"""traduce pluginul din dosarul cale (vezi antetul). Intoarce Rezultat. tot: True = tot pluginul (s-a vazut ca nu se incarca in
 	Python 3: e un plugin de Python 2), None = dupa sintaxa lui plugin.py (pluginul s-a incarcat, deci partea lui Python 3 nu se atinge).
 	pauza: secunde de asteptare inaintea fiecarui fisier dupa primul (pe firul de verificare, ca interfata sa ia lacatul Python)."""
@@ -1321,6 +1398,9 @@ def traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
 	# numai cand .py2 e chiar originalul tinut minte (dupa o actualizare prin opkg fisierul de acum e originalul)
 	traduse_vechi = (vechi.get("fisiere") or {}) if vechi and vechi.get("versiune") != VERSIUNE else {}
 	fisiere = _fisierePy(cale)
+	# Recuperarea se planifica numai in copilul izolat, niciodata pe calea sincrona a interfetei.
+	lipsa = getattr(_surseRecuperate, "date", {}) if _plan is not None else {}
+	fisiere = sorted(set(fisiere).union(lipsa))
 	if len(fisiere) > MAX_FISIERE:
 		return Rezultat(PREA_MARE, motiv="%d fisiere .py" % len(fisiere))
 	de_scris = []       # (cale, original, tradus)
@@ -1330,14 +1410,18 @@ def traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
 	# incarcat numai la nevoie) numai fisierele vechi: cele cu sintaxa lui Python 2 de tot, cele care se compileaza in Python 3 si au
 	# numai importuri vechi numai la importuri (NeoBoot files/Harddisk.py: `import Task` pe o ramura, dar `/` e impartirea reala)
 	if tot is None:
-		tot = sintaxaPython2(os.path.join(cale, "plugin.py"))
+		intrare_plugin = os.path.join(cale, "plugin.py")
+		tot = sintaxaPython2(intrare_plugin, lipsa.get(intrare_plugin))
 	for i_fisier, f in enumerate(fisiere):
 		if pauza and i_fisier:
 			time.sleep(pauza)
 		rel = os.path.relpath(f, cale).replace("\\", "/")
 		try:
-			with open(f, "rb") as fh:
-				date = fh.read(MAX_OCTETI + 1)
+			if f in lipsa:
+				date = lipsa[f]
+			else:
+				with open(f, "rb") as fh:
+					date = fh.read(MAX_OCTETI + 1)
 		except OSError as exc:
 			return Rezultat(NETRADUS, motiv="%s: %s" % (rel, exc))
 		if len(date) > MAX_OCTETI:
@@ -1347,13 +1431,13 @@ def traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
 			return Rezultat(PREA_MARE, motiv="%s: %d octeti" % (rel, len(date)))
 		suma = _suma(date)
 		stiut = stiute.get(rel)
-		if stiut and suma == stiut.get("tradus"):
+		if f not in lipsa and stiut and suma == stiut.get("tradus"):
 			pastrate[rel] = stiut          # e traducerea noastra; nu se traduce a doua oara
 			continue
-		actual = date
-		din_original = False
+		actual = None if f in lipsa else date
+		din_original = f in lipsa
 		tv = traduse_vechi.get(rel)
-		if tv and suma == tv.get("tradus"):
+		if f not in lipsa and tv and suma == tv.get("tradus"):
 			try:
 				with open(f + "2", "rb") as fh:
 					original = fh.read(MAX_OCTETI + 1)
@@ -1900,6 +1984,68 @@ _fundal = {"fir": None, "acum": None, "coada": [], "gasite": [], "pompa": None, 
 # sau actualizare, deci si plugin.py. Un fisier schimbat de mana fara plugin.py se vede la pornirea urmatoare a interfetei.
 _semnaturi = {}
 _citireInitiala = True
+_firRecuperare = None
+_recuperariVazute = {}
+
+
+def _radacinaPluginuri():
+	from Tools.Directories import SCOPE_PLUGINS, resolveFilename
+	return os.path.abspath(resolveFilename(SCOPE_PLUGINS))
+
+
+def _lucrareExtensiiActiva():
+	# Numai memoria unui gestionar deja incarcat; fara import sau lucru opkg aici.
+	modul = sys.modules.get("Components.HdsExtensiiLucru")
+	lucrare = getattr(modul, "STARE", {}).get("lucrare")
+	return getattr(lucrare, "faza", None) == "lucru"
+
+
+def _cautaSurseLipsa(fir):
+	"""Inventarul istoriei proprii, fara scanare sau citire STARE pe firul interfetei."""
+	global _firRecuperare
+	try:
+		if INTARZIERE_FUNDAL_S:
+			# Event permite inchiderea fara a lasa un fir adormit un minut.
+			if fir.oprit.wait(INTARZIERE_FUNDAL_S):
+				return
+		if _lucrareExtensiiActiva():
+			return
+		radacina = _radacinaPluginuri()
+		stare = _citesteStare()
+		for cheie, e in list(stare["pluginuri"].items()):
+			with _lacat:
+				if _inchideTraducerile or fir.oprit.is_set():
+					return
+				if cheie in _anulateTraducere:
+					continue
+			if not isinstance(cheie, str) or not isinstance(e, dict):
+				continue
+			cale = os.path.abspath(cheie)
+			rel = os.path.relpath(cale, radacina).replace("\\", "/").split("/")
+			if len(rel) != 2 or not all(p.isidentifier() and not keyword.iskeyword(p) for p in rel):
+				continue
+			if _pluginImagine(*rel) or not os.path.isdir(cale):
+				continue
+			if not _surseLipsa(cale, stare):
+				continue
+			# Acelasi refuz nu provoaca o bucla de recitiri. Motorul sau sursa noua il invalideaza imediat.
+			import importlib.util
+			motor = importlib.util.find_spec(MOTOR)
+			amprenta = (_amprentaTraducere(cale), e, bool(motor), PYTHON3)
+			vazut = _recuperariVazute.get(cheie)
+			if vazut is not None and vazut[0] == amprenta and time.monotonic() - vazut[1] < 30:
+				continue
+			_recuperariVazute[cheie] = (amprenta, time.monotonic())
+			with _lacat:
+				if cheie not in _anulateTraducere and not fir.oprit.is_set():
+					_cereVerificarea(rel[0], rel[1], cale, cheie, None)
+	except Exception as exc:
+		_jurnal("inventarul surselor generate lipsa: %r" % (exc,))
+	finally:
+		with _lacat:
+			if _firRecuperare is fir:
+				_firRecuperare = None
+		fir.terminat()
 
 
 def _semnUsor(st):
@@ -1908,11 +2054,28 @@ def _semnUsor(st):
 
 def incepeCitirea():
 	"""Din Components/PluginComponent.py, la inceputul fiecarei citiri a listei de pluginuri: bugetul verificarii din sursa"""
-	global _citireInitiala
+	global _citireInitiala, _firRecuperare
 	# Pastreaza faza citirii: firstRun devine False inainte sa termine copilul.
 	componenta = sys.modules.get("Components.PluginComponent")
 	_citireInitiala = bool(getattr(getattr(componenta, "plugins", None), "firstRun", False))
 	_buget["ramas"] = BUGET_CITIRE_S
+	if FUNDAL and PROCES:
+		fir = None
+		with _lacat:
+			if not _inchideTraducerile and _firRecuperare is None:
+				fir = _FirVerificare()
+				fir.oprit = threading.Event()
+				_firRecuperare = fir
+		if fir is not None:
+			try:
+				_pornesteFir(_cautaSurseLipsa, fir)
+			except Exception as exc:
+				with _lacat:
+					if _firRecuperare is fir:
+						_firRecuperare = None
+				fir.terminat()
+				_jurnal("inventarul recuperarii nu a pornit: %r" % (exc,))
+		_pornestePompa()
 
 
 def _progres(stare, cheie, sem):
@@ -2096,6 +2259,13 @@ def _verificaInFundal(categorie, nume, cale, cheie, sem, usor=None):
 				_importuriDeActivat.discard(cheie)
 				_fundal["traduse"][cheie] = (Rezultat("nativ_incompatibil", detalii=nativ), None)
 				_fundal["gasite"].append(cheie)
+		return
+	# Directorul cu numai plugin.py2 nu ajunge la import. Istoria coerenta este dovada,
+	# nu exceptia importului si nici simpla prezenta a unei copii cu sufixul .py2.
+	if PROCES and not _lucrareExtensiiActiva() and _surseLipsa(cale, _citesteStare()):
+		_jurnal("%s/%s: refac numai sursele generate lipsa; integritatea fisierelor auxiliare ramane neverificata" %
+			(categorie, nume))
+		_traduceInFundal(categorie, nume, cale, cheie, ("plugin.py", "sursa generata lipsa"))
 		return
 	if cerere_import is not None:
 		e = intrare(cale)
@@ -2439,6 +2609,8 @@ def anuleazaTraducerea(cale=None):
 	with _lacat:
 		if cheie is None:
 			_inchideTraducerile = True
+			if _firRecuperare is not None:
+				_firRecuperare.oprit.set()
 		else:
 			_anulateTraducere.add(cheie)
 		for k, cerere in list(_restaurariOriginale.items()):
@@ -2580,8 +2752,8 @@ def _pregatesteTraducerea(dosar, timp, parinte):
 		total += len(original) + len(tradus)
 		if total > MAX_PLAN_TRADUCERE:
 			return
-		with open(f, "rb") as fh:
-			actual = _suma(fh.read(MAX_OCTETI + 1))
+		continut = _citesteOptional(f)
+		actual = None if continut is None else _suma(continut)
 		for sufix, continut in (("in", original), ("out", tradus)):
 			with open(os.path.join(dosar, "%d.%s" % (i, sufix)), "wb") as fh:
 				fh.write(continut)
@@ -2598,14 +2770,15 @@ def _aplicaTraducerea(cale, dosar, date, amprenta, cerere):
 	"""Pe firul de lucru: verificare din nou, scrieri atomice, revenire la eroare."""
 	if cerere["anulat"].is_set() or _amprentaTraducere(cale) != amprenta:
 		return False
+	if "stare_recuperare" in cerere and (_lucrareExtensiiActiva() or intrare(cale) != cerere["stare_recuperare"]):
+		return False
 	plan = []
 	for i, (rel, suma) in enumerate(date["fisiere"]):
 		f = os.path.abspath(os.path.join(cale, rel))
 		if os.path.commonpath([os.path.abspath(cale), f]) != os.path.abspath(cale) or not f.endswith(".py"):
 			return False
-		with open(f, "rb") as fh:
-			actual = fh.read(MAX_OCTETI + 1)
-		if _suma(actual) != suma:
+		actual = _citesteOptional(f)
+		if (None if actual is None else _suma(actual)) != suma:
 			return False
 		with open(os.path.join(dosar, "%d.in" % i), "rb") as fh:
 			original = fh.read(MAX_OCTETI + 1)
@@ -2618,25 +2791,33 @@ def _aplicaTraducerea(cale, dosar, date, amprenta, cerere):
 			rezerva = None
 		if rezerva is not None and len(rezerva) > MAX_OCTETI:
 			return False
+		if actual is None and (rezerva != original or "stare_recuperare" not in cerere):
+			return False
 		plan.append((f, actual, original, tradus, rezerva))
 	scrise = []
+	create = {}
 	try:
 		for f, actual, original, tradus, rezerva in plan:
 			if cerere["anulat"].is_set():
 				raise OSError("traducere anulata")
+			if "stare_recuperare" in cerere and _lucrareExtensiiActiva():
+				raise OSError("recuperarea asteapta instalarea sau stergerea extensiilor")
 			# Actualizarea pluginului nu este suprascrisa nici intre doua scrieri.
-			with open(f, "rb") as fh:
-				if fh.read(MAX_OCTETI + 1) != actual:
-					raise OSError("plugin schimbat")
+			if _citesteOptional(f) != actual:
+				raise OSError("plugin schimbat")
 			scrise.append((f, actual, tradus, rezerva, original))
-			_scrieVerificat(f + "2", original, rezerva)
-			with open(f, "rb") as fh:
-				if fh.read(MAX_OCTETI + 1) != actual:
-					raise OSError("plugin schimbat inaintea inlocuirii")
+			if actual is not None and ("stare_recuperare" not in cerere or rezerva != original):
+				_scrieVerificat(f + "2", original, rezerva)
+			if _citesteOptional(f) != actual or _citesteOptional(f + "2") != original:
+				raise OSError("plugin schimbat inaintea inlocuirii")
 			_scrieVerificat(f, tradus, actual)
+			if actual is None:
+				create[f] = os.stat(f)
 			_stergeCompilate(f)
 		if cerere["anulat"].is_set():
 			raise OSError("traducere anulata")
+		if "stare_recuperare" in cerere and (_lucrareExtensiiActiva() or intrare(cale) != cerere["stare_recuperare"]):
+			raise OSError("starea recuperarii s-a schimbat")
 		# Nu publica o traducere daca alt fisier a fost actualizat la aplicare.
 		atinse = set(os.path.relpath(f, cale) for f, _a, _o, _t, _r in plan)
 		atinse.update(n + "2" for n in list(atinse))
@@ -2660,10 +2841,17 @@ def _aplicaTraducerea(cale, dosar, date, amprenta, cerere):
 				with open(f, "rb") as fh:
 					inca_tradus = fh.read(MAX_PLAN_TRADUCERE + 1) == tradus
 				if inca_tradus:
-					_scrieVerificat(f, actual, tradus)
+					if actual is None:
+						s = os.stat(f)
+						propriu = create.get(f)
+						if propriu is not None and (s.st_ino, s.st_mtime_ns, s.st_ctime_ns) == (
+							propriu.st_ino, propriu.st_mtime_ns, propriu.st_ctime_ns):
+							os.remove(f)
+					else:
+						_scrieVerificat(f, actual, tradus)
 				with open(f + "2", "rb") as fh:
 					inca_original = fh.read(MAX_OCTETI + 1) == original
-				if inca_original:
+				if inca_original and actual is not None:
 					if rezerva is None:
 						os.remove(f + "2")
 					else:
@@ -2690,6 +2878,11 @@ def _traduceInProces(cale, timp, tot=None, echec=None, importa=None, verificat=N
 		if not os.access(PYTHON3, os.X_OK):
 			return None
 		amprenta = _amprentaTraducere(cale)
+		stare = _citesteStare()
+		if _surseLipsa(cale, stare):
+			cerere["stare_recuperare"] = stare["pluginuri"][_cheie(cale)]
+			if _lucrareExtensiiActiva():
+				return None
 		if verificat is not None and amprenta != verificat:
 			return None
 		dovada = _dovadaImport(echec, cale) if echec is not None and verificat is None else None
@@ -2716,7 +2909,7 @@ def _traduceInProces(cale, timp, tot=None, echec=None, importa=None, verificat=N
 		with tempfile.TemporaryDirectory(prefix="hds-py2-") as dosar:
 			with open(os.path.join(dosar, "cerere.json"), "w", encoding="utf-8") as f:
 				json.dump({"cale": cale, "tot": forteaza if verificat is not None else tot,
-					"stare": _citesteStare(), "amprenta": amprenta,
+					"stare": stare, "amprenta": amprenta,
 					"fara_traducere": verificat is not None and not forteaza,
 					"import": dovada}, f)
 			spec = importlib.util.find_spec(MOTOR)
@@ -2887,9 +3080,19 @@ def _valideazaPublicarea(fir):
 		actuala = _amprentaTraducere(cale)
 		if cerere["anulat"].is_set() or actuala != amprenta or notificari.schimbat():
 			return
+		if "stare_recuperare" in cerere and (_lucrareExtensiiActiva() or intrare(cale) != cerere["stare_recuperare"]):
+			return
 		anterioara = _citesteStare() if r.stare != _REIMPORT else None
 		if intrare_noua is not None:
-			_punePlugin(cheie, intrare_noua)
+			if "stare_recuperare" in cerere:
+				def confirma(stare):
+					if stare["pluginuri"].get(cheie) != cerere["stare_recuperare"]:
+						raise OSError("starea recuperarii s-a schimbat inaintea publicarii")
+					stare["pluginuri"][cheie] = intrare_noua
+					return True
+				_actualizeaza(confirma)
+			else:
+				_punePlugin(cheie, intrare_noua)
 			# Scrierea existenta jurnalizeaza erorile; recitirea confirma rezultatul.
 			if _citesteStare()["pluginuri"].get(cheie) != intrare_noua:
 				raise OSError("starea traducerii nu a fost salvata")
@@ -2952,7 +3155,8 @@ def pompa(reciteste=None):
 		pregatite = list(_publicariGata.items())
 		_publicariGata.clear()
 		fir = _fundal["fir"]
-		viu = bool(_restaurariOriginale) or (fir is not None and fir.is_alive())
+		viu = (bool(_restaurariOriginale) or (fir is not None and fir.is_alive()) or
+			(_firRecuperare is not None and _firRecuperare.is_alive()))
 	for cheie, publicare in publicari:
 		gasite = [k for k in gasite if k != cheie]
 		validare = _FirVerificare()
@@ -3006,6 +3210,10 @@ def pompa(reciteste=None):
 				notificari.inchide()
 				continue
 			r = Rezultat(NIMIC)
+		if r.stare == FARA_MOTOR and "stare_recuperare" in cerere:
+			# Fara plugin.py nu exista un import care sa ceara motorul lipsa.
+			categorie, nume = cheie.replace("\\", "/").split("/")[-2:]
+			_dupaTraducere(categorie, nume, cale, None, lambda: None, r)
 		with _lacat:
 			_semnaturi[cheie] = (usor, sem)
 			_fundal["traduse"][cheie] = (r, semn, notificari)

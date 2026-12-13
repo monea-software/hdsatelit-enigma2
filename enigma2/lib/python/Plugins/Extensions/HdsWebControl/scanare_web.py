@@ -1644,6 +1644,12 @@ def _tunere():
 			if cfg is not None:
 				t["diseqc"] = _valoareConfig(cfg, "diseqcMode", "") if t["mod"] == "simple" else ""
 				try:
+					from Screens.Satconfig import hdsDateAntenaSimpla
+				except ImportError:
+					t["simplu"] = None
+				else:
+					t["simplu"] = hdsDateAntenaSimpla(n)
+				try:
 					from Components import HdsProbaPorturi
 					t['proba_porturi'] = HdsProbaPorturi.text(n.slot)
 				except ImportError:
@@ -1753,6 +1759,8 @@ def seteazaContractTuner(slot, cerere):
 	from twisted.internet.defer import Deferred
 	from twisted.internet.threads import deferToThread
 	configfile = C.configfile
+	if sum(k in cerere for k in ("preferat", "tip", "mod", "simplu")) != 1:
+		return {"result": False, "message": _t("Alege o conectare valabilă a antenei.")}
 	preferat = "preferat" in cerere
 	if not preferat and hasattr(N, 'hdsFbcOcupat') and N.hdsFbcOcupat():
 		return {"result": False, "message": _t('Oprește redarea și înregistrările FBC înainte de schimbarea tunerelor.')}
@@ -1769,6 +1777,7 @@ def seteazaContractTuner(slot, cerere):
 		return {"result": False, "message": _t("Închide întâi setările tunerului de pe televizor.")}
 	elements = []
 	tip = cerere.get("tip")
+	simplu = cerere.get("simplu")
 	if preferat:
 		element = N.hdsConfigTunerPreferat(N.nimmanager)
 		elements = [element]
@@ -1776,11 +1785,24 @@ def seteazaContractTuner(slot, cerere):
 		if not n.isMultiType() or tip not in n.config.multiType.choices:
 			return {"result": False, "message": _t("Tip de tuner necunoscut.")}
 		elements = [n.config.multiType]
+	elif simplu is not None:
+		from Screens.Satconfig import hdsDateAntenaSimpla, hdsPorturiSimple
+		date = hdsDateAntenaSimpla(n)
+		if not date or simplu not in [x["valoare"] for x in date["alegeri"]]:
+			return {"result": False, "message": _t("Alege o conectare valabilă a antenei.")}
+		if cerere.get("anterior") != date["anterior"]:
+			return {"result": False, "message": _t("Setarea tunerului s-a schimbat între timp. Reîncarcă pagina.")}
+		elements = [n.config.diseqcMode]
+		for p in hdsPorturiSimple(simplu):
+			element = getattr(n.config, "diseqc" + p)
+			if cerere.get("port_" + p) not in element.choices:
+				return {"result": False, "message": _t("Alege un satelit valabil pentru fiecare port.")}
+			elements.append(element)
 	else:
 		if not n.isFBCLink() or cerere.get("mod") not in N.hdsAlegeriModTuner(N.nimmanager, slot):
 			return {"result": False, "message": _t("Alege un mod valabil pentru acest tuner FBC.")}
 		elements = [n.config.configMode, n.config.connectedTo]
-	if "anterior" in cerere and cerere["anterior"] != elements[0].value:
+	if simplu is None and "anterior" in cerere and cerere["anterior"] != elements[0].value:
 		return {"result": False, "message": _t("Setarea tunerului s-a schimbat între timp. Reîncarcă pagina.")}
 	if not preferat and "intrare_anterioara" in cerere and cerere["intrare_anterioara"] != n.config.connectedTo.value:
 		return {"result": False, "message": _t("Setarea tunerului s-a schimbat între timp. Reîncarcă pagina.")}
@@ -1838,6 +1860,11 @@ def seteazaContractTuner(slot, cerere):
 			element.value = cerere["preferat"]
 		elif tip is not None:
 			N.hdsAplicaTipTuner(N.nimmanager, slot, tip)
+		elif simplu is not None:
+			n.config.diseqcMode.value = simplu
+			for p in hdsPorturiSimple(simplu):
+				getattr(n.config, "diseqc" + p).value = cerere["port_" + p]
+			N.nimmanager.sec.update()
 		else:
 			n.config.configMode.value = cerere["mod"]
 			if "intrare" in cerere:
@@ -2328,7 +2355,7 @@ def rute(baza, resource, NOT_DONE_YET):
 
 		def render_POST(self, request):
 			cerere = argumente(request)
-			if "tip" in cerere or "mod" in cerere or "preferat" in cerere:
+			if "tip" in cerere or "mod" in cerere or "preferat" in cerere or "simplu" in cerere:
 				rez = seteazaContractTuner(cerere.get("slot"), cerere)
 				if isinstance(rez, dict):
 					return self._raspunde(request, rez)
@@ -2425,6 +2452,7 @@ PAGINA = """<!DOCTYPE html>
   .card h2{font-size:1rem;margin:0 0 10px;}
   .card.evidentiat{border-color:var(--accent);}
   label.eticheta{display:block;margin:12px 0 4px;color:var(--text-slab);font-size:.9rem;}
+  label.eticheta[hidden]{display:none;}
   select,input.text{width:100%;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid var(--bordura);background:#0f1216;color:var(--text);font-size:16px;}
   .nota{color:var(--text-slab);font-size:.85rem;margin:6px 0 0;line-height:1.45;}
   .bife{max-height:340px;overflow:auto;border:1px solid var(--bordura);border-radius:8px;padding:4px 10px;background:#0f1216;}
@@ -3302,6 +3330,7 @@ function cartelaTunere(c){
     if(t.auto){ randAuto(c, t); }
     if(t.fbc){ c.appendChild(el("p", "nota", t.fbc)); }
     if(t.satelit){
+      if(t.simplu){ randAntenaSimpla(c, t); }
       if(t.diseqc){ linie(c, "Comutare", DISEQC[t.diseqc] || t.diseqc); }
       if(t.proba_porturi){ linie(c, "DiSEqC", t.proba_porturi); }
       linie(c, "Motor", t.motor ? "da" : "nu");
@@ -3344,6 +3373,37 @@ function cartelaTunere(c){
   var unicable = el("a", "buton", "Unicable I / II (JESS)");
   unicable.href = adresa("/antenna/lnb") + "#cardUnicable";
   c.appendChild(butoane([unicable]));
+}
+function randAntenaSimpla(c, t){
+  var d = t.simplu, mod = el("select", ""), porturi = [], stare = el("p", "nota");
+  var legenda = el("label", "eticheta", "Conectarea antenei");
+  d.alegeri.forEach(function(a){ var o = el("option", "", a.text); o.value = a.valoare; mod.appendChild(o); });
+  mod.value = d.mod; legenda.appendChild(mod); c.appendChild(legenda);
+  c.appendChild(el("p", "nota", "A/B: două porturi. A/B/C/D: patru porturi. Alege satelitul fiecărui port; salvează la final."));
+  d.porturi.forEach(function(p){
+    var rand = el("label", "eticheta", "Port " + p.port), select = el("select", "");
+    p.alegeri.forEach(function(a){ var o = el("option", "", a.text); o.value = a.valoare; select.appendChild(o); });
+    select.value = p.valoare; rand.appendChild(select); c.appendChild(rand);
+    porturi.push({port: p.port, rand: rand, select: select});
+  });
+  function vizibile(){
+    var active = {single: "A", toneburst_a_b: "AB", diseqc_a_b: "AB", diseqc_a_b_c_d: "ABCD"}[mod.value] || "";
+    porturi.forEach(function(p){ p.rand.hidden = active.indexOf(p.port) < 0; });
+  }
+  mod.onchange = vizibile; vizibile();
+  var salva = el("button", "buton", "Salvează"), inapoi = el("button", "buton", "Renunță");
+  salva.type = inapoi.type = "button";
+  inapoi.onclick = function(){ mod.value = d.mod; porturi.forEach(function(p, i){ p.select.value = d.porturi[i].valoare; }); vizibile(); mesaj(stare, "", false); };
+  salva.onclick = function(){
+    salva.disabled = inapoi.disabled = true;
+    var p = new URLSearchParams({slot: t.slot, simplu: mod.value, anterior: d.anterior});
+    porturi.forEach(function(x){ if(!x.rand.hidden){ p.set("port_" + x.port, x.select.value); } });
+    cerere("/api/tuner-linked", "POST", p).then(function(r){
+      if(r.result){ location.reload(); return; }
+      mesaj(stare, r.message, true); salva.disabled = inapoi.disabled = false;
+    }).catch(function(){ mesaj(stare, "Receptorul nu răspunde.", true); salva.disabled = inapoi.disabled = false; });
+  };
+  c.appendChild(butoane([salva, inapoi])); c.appendChild(stare);
 }
 var PREFERAT = {generatie: 0, activ: true};
 window.addEventListener("pagehide", function(){ PREFERAT.activ = false; PREFERAT.generatie++; });
@@ -3564,9 +3624,10 @@ function cartelaCalculator(c, satelitAles){
   if(k.eroare){ c.appendChild(el("p", "nota eroare", k.eroare)); }
   c.appendChild(el("p", "nota", k.sursa === "cerere" ? "Calculat pentru locul scris mai sus. Locul salvat pe receptor nu s-a schimbat." :
     (k.sursa === "nestabilit" ? "" : "Locul e locul antenei, același ca pe televizor și ca la motor (pagina Locul antenei).")));
+  // a doua usa spre Rotirea antenei, ca pe televizor (randul doi al calculatorului; cererea AS535, 06.12.2026)
   c.appendChild(butoane([buton("Calculează", false, function(){
     incarcaAntena(iLat.value.trim().replace(",", "."), iLon.value.trim().replace(",", "."));
-  })]));
+  }), buton("Rotirea antenei", true, function(){ location.href = "/motor"; })]));
 }
 function cartelaSemnal(c){
   var cutie = el("div");
@@ -3651,6 +3712,10 @@ pornestePagina();
 TEXTE_PAGINA = {
 	"html": (
 		N_("Așezarea setărilor tunerului"),
+		N_("Conectarea antenei"),
+		N_("Salvează"),
+		N_("Port "),
+		N_("A/B: două porturi. A/B/C/D: patru porturi. Alege satelitul fiecărui port; salvează la final."),
 		N_("Scanare și antenă"),
 		N_("Se citește meniul receptorului..."),
 		N_("Caută totuși"),

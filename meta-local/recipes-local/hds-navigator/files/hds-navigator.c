@@ -1378,6 +1378,8 @@ static TextStrat text_scrie = { "scrie", NULL, FALSE };
 static TextStrat text_fara_camp = { "fara-camp", NULL, FALSE };
 static TextStrat text_indicator = { "indicator", NULL, FALSE };
 static TextStrat text_scrie_indicator = { "scrie-indicator", NULL, FALSE };
+static TextStrat text_ajutor_pagina = { "ajutor-pagina", NULL, FALSE };
+static gboolean ajutor_pagina;
 
 #define CULOARE_ETICHETA 0xFF1C2638u
 #define CULOARE_MARGINE 0xFFF5B83Du
@@ -2080,6 +2082,8 @@ static void strat_deseneaza(gboolean mutat)
         e = text_eticheta(&text_indicator);
     else if (strat.camp)
         e = text_eticheta(ind.activ ? &text_scrie_indicator : &text_scrie);
+    else if (ajutor_pagina)
+        e = text_eticheta(&text_ajutor_pagina);
     if (e)
         eticheta_pune(pagina, e, (ecran.latime - e->l) / 2, ecran.inaltime - e->i - px_ecran(24));
     volum_pune(pagina);
@@ -2615,6 +2619,14 @@ static void cere_repornire_pe_cpu(const char *motiv)
     termina(3);
 }
 
+static gboolean ajutor_pagina_gata(gpointer data)
+{
+    (void)data;
+    ajutor_pagina = FALSE;
+    strat_deseneaza(TRUE);
+    return G_SOURCE_REMOVE;
+}
+
 static void anunta_prima_pagina(void)
 {
     if (prima_pagina_anuntata)
@@ -2625,6 +2637,11 @@ static void anunta_prima_pagina(void)
         paza_cadre = 0;
     }
     stare("PRIMA-PAGINA");
+    if (text_eticheta(&text_ajutor_pagina)) {
+        ajutor_pagina = TRUE;
+        g_timeout_add(8000, ajutor_pagina_gata, NULL);
+        strat_deseneaza(TRUE);
+    }
     if (opt.captura && !captura_programata)
         captura_programata = g_timeout_add(opt.captura_dupa_ms, captura_acum, NULL);
 }

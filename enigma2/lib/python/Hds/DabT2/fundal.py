@@ -12,6 +12,7 @@ asteapta, iar daca alt fir tine GIL-ul blocat, firul principal ar sta si el).
 import collections
 import json
 import threading
+import time
 
 try:
     import _thread as _fire_joase
@@ -23,6 +24,100 @@ from . import compat, jurnal
 PAS_MS = 100
 LIMITA_JSON = 512 * 1024
 _THREAD_REAL = threading.Thread
+LOT_INVENTAR = 16
+FELIE_INVENTAR_S = 0.002
+CEDARE_INVENTAR_S = 0.001
+
+
+class _Pasi(object):
+    def __init__(self, proprietar, iterator, callback):
+        self.proprietar, self.iterator, self.callback = proprietar, iterator, callback
+        self.generatie = proprietar._generatie
+        self.anulat = False
+        self.prioritar = False
+
+    def anuleaza(self):
+        self.anulat = True
+
+    def cere_prioritate(self):
+        self.prioritar = True
+
+
+class _Pregatiri(object):
+    """Un singur lucrator pentru inventarele tuturor copiilor DAB/T2 din proces.
+
+    Fiecare next face cel mult o citire mica de proces. Lucrarile cerute direct
+    prin lanseaza au intaietate; inventarul nu tine zavorul scrierilor.
+    """
+    def __init__(self):
+        self.zavor = threading.Lock()
+        self.coada = collections.deque()
+        self.activ = False
+        self.urgente = 0
+
+    def adauga(self, pas):
+        with self.zavor:
+            self.coada.append(pas)
+            if self.activ:
+                return
+            self.activ = True
+        try:
+            _porneste_fir(self._lucreaza)
+        except Exception:
+            with self.zavor:
+                self.activ = False
+                self.coada.remove(pas)
+            raise
+
+    def _lucreaza(self):
+        while True:
+            with self.zavor:
+                if not self.coada:
+                    self.activ = False
+                    return
+                # O cerere noua nu asteapta inventarele celorlalti controlori.
+                pas = next((p for p in self.coada if p.prioritar or p.anulat), self.coada[0])
+                self.coada.remove(pas)
+                urgent = self.urgente
+            gata, rez = False, (True, None)
+            try:
+                limita = compat.monoton() + FELIE_INVENTAR_S
+                for _ in range(LOT_INVENTAR):
+                    if pas.anulat:
+                        if hasattr(pas.iterator, 'close'):
+                            pas.iterator.close()
+                        gata = True
+                        break
+                    with self.zavor:
+                        urgent = self.urgente
+                    if urgent:
+                        break
+                    next(pas.iterator)
+                    if compat.monoton() >= limita:
+                        break
+            except StopIteration:
+                gata = True
+            except Exception as e:
+                gata, rez = True, (False, '%s: %s' % (e.__class__.__name__, e))
+            if gata:
+                with pas.proprietar._zavor:
+                    if pas in pas.proprietar._pasi:
+                        pas.proprietar._pasi.remove(pas)
+                pas.proprietar._rezultat(pas.generatie, None if pas.anulat else pas.callback, rez)
+            else:
+                with self.zavor:
+                    self.coada.append(pas)
+            # Cedare reala inclusiv cand procesorul este ocupat cu Python pur.
+            time.sleep(CEDARE_INVENTAR_S)
+
+
+def _pregatiri():
+    from . import coordonator
+    coord = coordonator.obtine()
+    p = getattr(coord, 'pregatiri_disc', None)
+    if p is None:
+        p = coord.pregatiri_disc = _Pregatiri()
+    return p
 
 
 def _porneste_fir(tinta):
@@ -45,6 +140,28 @@ class Fundal(object):
         self._timer = None
         self._legatura = None         # manierul legaturii timerului (semnale-obiect: tinut cat traieste timerul)
         self._generatie = 0
+        self._pasi = []
+        self._pregatiri = _pregatiri()
+
+    def _rezultat(self, gen, callback, rez):
+        with self._zavor:
+            if gen == self._generatie:
+                self._coada.append((gen, callback, rez))
+
+    def lanseaza_pasi(self, iterator, la_gata=None):
+        """Inventar cooperant; intoarce un maner anulabil si promovabil la cerere."""
+        pas = _Pasi(self, iterator, la_gata)
+        self._pasi.append(pas)
+        self._in_curs += 1
+        try:
+            self._pregatiri.adauga(pas)
+        except Exception:
+            self._pasi.remove(pas)
+            self._in_curs -= 1
+            jurnal.eroare(self.et, 'pornirea inventarului')
+            return None
+        self._porneste_timer()
+        return pas
 
     def in_curs(self):
         return self._in_curs
@@ -53,18 +170,24 @@ class Fundal(object):
         """functie(*args) in fir; la_gata(ok, rezultat_sau_mesaj) in firul principal."""
         self._in_curs += 1
         gen = self._generatie
+        with self._pregatiri.zavor:
+            self._pregatiri.urgente += 1
 
         def lucru():
             try:
                 rez = (True, functie(*args))
             except Exception as e:
                 rez = (False, '%s: %s' % (e.__class__.__name__, e))
-            with self._zavor:
-                self._coada.append((gen, la_gata, rez))
+            finally:
+                with self._pregatiri.zavor:
+                    self._pregatiri.urgente -= 1
+            self._rezultat(gen, la_gata, rez)
 
         try:
             _porneste_fir(lucru)
         except Exception:
+            with self._pregatiri.zavor:
+                self._pregatiri.urgente -= 1
             self._in_curs -= 1
             jurnal.eroare(self.et, 'pornirea firului')
             return False
@@ -102,6 +225,9 @@ class Fundal(object):
     def opreste(self):
         """Rezultatele care inca vin se arunca (callback-urile nu mai sunt chemate)."""
         with self._zavor:
+            for pas in self._pasi:
+                pas.anuleaza()
+            self._pasi = []
             self._coada.clear()
             self._generatie += 1
             self._in_curs = 0

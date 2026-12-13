@@ -416,7 +416,11 @@ public:
 		/* Passive speech audio copy; main-loop reads, explicit release. */
 		sHdsSpeechAudio,
 		sHdsSpeechStop,
+		/* Playback DVB observation, or None until its program/device is available.
+		   Dict: adapter, demux, salt (process-wide service generation), ts (0=PES, 1=TS).
+		   No tuning, decoder commands or source changes. Main-loop access only. */
 		sHdsSpeechDvb,
+		/* Same generation for live, files and timeshift; invalidated on stop/PMT/seek. */
 		sHdsSpeechEpoch,
 
 		/* tot la coada: sunetul serviciului redat dat altui program, pentru setQpipMode(value, audio) al pluginurilor de
@@ -428,6 +432,9 @@ public:
 		sHdsServiceAudio,
 		sHdsServiceAudioOff,
 		sHdsServiceAudioOn,
+
+		/* Explicit reserved capture; separate from passive playback observation. */
+		sHdsSpeechCapture,
 
 		sUser = 0x100
 	};

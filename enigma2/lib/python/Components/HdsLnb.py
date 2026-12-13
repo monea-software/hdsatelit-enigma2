@@ -37,9 +37,10 @@ TIP_UNIVERSAL = "universal"
 TIP_UN_OSCILATOR = "un_oscilator_10750"
 TIP_BANDA_C = "banda_c"
 TIP_BANDA_C_5750 = "banda_c_5750"
+TIP_BANDA_C_BANDSTACKED = "banda_c_bandstacked"
 TIP_PERSONALIZAT = "personalizat"
 TIP_UNICABLE = "unicable"
-TIPURI_DE_ALES = (TIP_UNIVERSAL, TIP_UN_OSCILATOR, TIP_BANDA_C, TIP_PERSONALIZAT, TIP_BANDA_C_5750)
+TIPURI_DE_ALES = (TIP_UNIVERSAL, TIP_UN_OSCILATOR, TIP_BANDA_C, TIP_PERSONALIZAT, TIP_BANDA_C_5750, TIP_BANDA_C_BANDSTACKED)
 
 DIFERA = "difera"
 PORTURI = ("A", "B", "C", "D")
@@ -64,11 +65,18 @@ def textTip(tip):
 		return _("Banda C (5150)")
 	if tip == TIP_BANDA_C_5750:
 		return _("Banda C (5750)")
+	if tip == TIP_BANDA_C_BANDSTACKED:
+		return _("Banda C bandstacked (V=5150, H=5750)")
 	if tip == TIP_PERSONALIZAT:
 		return _("Personalizat")
 	if tip == TIP_UNICABLE:
 		return _("Unicable (se schimbă din Setări tuner)")
 	return tip
+
+
+def ajutorBandstacked():
+	return _("Bandstacked: V folosește 5150 MHz, H folosește 5750 MHz, indiferent de frecvență sau tensiune. "
+		"Tonul automat rămâne oprit. Tensiunea și tonul fix se aleg după instalație.")
 
 
 def textTensiune(valoare):
@@ -267,6 +275,11 @@ def _nimmanager():
 
 # ------------------------------------------------------------------ oscilatoare si calculul nucleului
 
+class OscilatoareBandstacked(tuple):
+	"""Pastreaza cele trei valori numerice ale API-ului; modul nu este un prag de frecventa."""
+	dupa_polarizare = True
+
+
 def oscilatoareKhz(lnb):
 	"""(jos, sus, prag) in kHz, exact cum le pune nucleul pentru tipul LNB-ului (NimManager.py:304-342); None la
 	Unicable (acolo frecventa intermediara o alege comutatorul, iar nucleul nu verifica 900-2200, sec.cpp:216)"""
@@ -277,6 +290,8 @@ def oscilatoareKhz(lnb):
 		return 5150000, 5150000, 5150000
 	if tip == TIP_BANDA_C_5750:
 		return 5750000, 5750000, 5750000
+	if tip == TIP_BANDA_C_BANDSTACKED:
+		return OscilatoareBandstacked((5150000, 5750000, 0))
 	if tip == TIP_UN_OSCILATOR:
 		return OSCILATOR_10750 * 1000, OSCILATOR_10750 * 1000, PRAG_MEREU_JOS * 1000
 	if tip == TIP_PERSONALIZAT:
@@ -288,8 +303,12 @@ def calcul(osc, frecventa_khz, polarizare, tensiune="polarization", ton="band"):
 	"""ce face nucleul pentru un transponder (sec.cpp:218-224, 374-402), cu frecventa in kHz si polarizarea ca in
 	satellites.xml (0 H, 1 V, 2 L, 3 R; bitul „vertical” e 1, frontendparms.h:16)"""
 	jos, sus, prag = osc
-	banda_sus = frecventa_khz > prag
-	oscilator = sus if banda_sus else jos
+	dupa_polarizare = getattr(osc, "dupa_polarizare", False)
+	if dupa_polarizare and polarizare not in (0, 1):
+		return {"banda_sus": False, "oscilator_khz": None, "fi_khz": None,
+			"acceptat": False, "volti": None, "ton": False}
+	banda_sus = not dupa_polarizare and frecventa_khz > prag
+	oscilator = (jos if polarizare == 1 else sus) if dupa_polarizare else (sus if banda_sus else jos)
 	fi = abs(int(frecventa_khz) - int(oscilator))
 	vertical = bool(int(polarizare) & 1)
 	if tensiune == "13V":
@@ -409,6 +428,8 @@ def _tipDinConfig(sectiune):
 		return TIP_UNIVERSAL, 9750, 10600, 11700
 	if lof == "c_band":
 		return TIP_BANDA_C, 5150, 5150, 5150
+	if lof == "c_band_bandstacked":
+		return TIP_BANDA_C_BANDSTACKED, 5150, 5750, 0
 	if lof == "c_band_5750" or (lof == "user_defined" and lofl == lofh == prag == 5750):
 		return TIP_BANDA_C_5750, 5750, 5750, 5750
 	if lof == "unicable":
@@ -764,6 +785,8 @@ def _lnbCuAlegeri(lnb, alegere):
 		nou["lofl"], nou["lofh"], nou["prag"] = 5150, 5150, 5150
 	elif nou["tip"] == TIP_BANDA_C_5750:
 		nou["lofl"], nou["lofh"], nou["prag"] = 5750, 5750, 5750
+	elif nou["tip"] == TIP_BANDA_C_BANDSTACKED:
+		nou["lofl"], nou["lofh"], nou["prag"] = 5150, 5750, 0
 	elif nou["tip"] == TIP_UN_OSCILATOR:
 		nou["lofl"], nou["lofh"], nou["prag"] = OSCILATOR_10750, OSCILATOR_10750, PRAG_MEREU_JOS
 	return nou
@@ -900,6 +923,9 @@ def _campuriLof(baza, nou):
 	if tip == TIP_BANDA_C_5750:
 		return [(baza + "lof", "c_band_5750"), (baza + "lofl", "5750"), (baza + "lofh", "5750"),
 			(baza + "threshold", "5750")]
+	if tip == TIP_BANDA_C_BANDSTACKED:
+		return [(baza + "lof", "c_band_bandstacked"), (baza + "lofl", "5150"), (baza + "lofh", "5750"),
+			(baza + "threshold", "0")]
 	return [(baza + "lof", "user_defined"), (baza + "lofl", str(int(nou["lofl"]))),
 		(baza + "lofh", str(int(nou["lofh"]))), (baza + "threshold", str(int(nou["prag"])))]
 

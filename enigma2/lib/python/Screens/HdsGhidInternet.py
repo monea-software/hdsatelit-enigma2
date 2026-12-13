@@ -108,8 +108,21 @@ class HdsGhidInternet(Screen):
 			return
 		cod = ales[1]
 		if cod == "save":
-			G.seteazaTari(sorted(self._alese), self._multiple)
-			self._cu(self._stare.get("tara") or next(iter(sorted(self._alese)), ""))
+			# AS833 (09.12.2026, Novaler 4K PRO, EG): tara receptorului fara sursa de ghid vine bifata din oficiu (tariAlese) si nu
+			# apare in lista, deci nu se poate debifa; seteazaTari dadea ValueError, iar necaptata cadea interfata. Acum se salveaza
+			# numai tarile cu sursa; fara niciuna, mesajul pe ecran si lista tarilor din nou
+			valide = [t for t in sorted(self._alese) if G.areSursa(t)]
+			try:
+				if not valide:
+					raise ValueError(_("Choose countries from the list."))
+				G.seteazaTari(valide, self._multiple)
+			except ValueError as e:
+				from Screens.MessageBox import MessageBox
+				self.session.openWithCallback(lambda *a: self._alegeTari(), MessageBox, str(e), MessageBox.TYPE_ERROR, timeout=8)
+				return
+			self._alese = set(valide)
+			tara = self._stare.get("tara")
+			self._cu(tara if tara in valide else valide[0])
 			return
 		if cod == "mode":
 			self._multiple = not self._multiple

@@ -125,6 +125,9 @@ def nume_local_stiut():
 	if stiut is not None and (threading.current_thread() is threading.main_thread()
 			or 0 <= time.monotonic() - stiut[1] < NUME_LOCAL_PROASPAT_S):
 		return stiut[0]
+	# Cititorul periodic publica rezultatul; nici prima afisare nu asteapta discul.
+	if threading.current_thread() is threading.main_thread():
+		return ""
 	return nume_local_confirmat()
 
 

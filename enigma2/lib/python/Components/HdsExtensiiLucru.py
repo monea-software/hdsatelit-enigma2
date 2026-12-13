@@ -281,15 +281,20 @@ def dinFeedulExtern(catalog, p):
 	return p is not None and bool(p.sursa) and felFeed(catalog, p.sursa, catalog.configurare.adresa(p.sursa)) == FEED_EXTERN
 
 
-def sursaPachet(catalog, p):
+def sursaPachet(catalog, p, calePlugin=''):
+	"""Fara pachet opkg, numai inventarul imaginii poate dovedi provenienta."""
 	if p is None:
-		return _t('Imaginea HD Satelit'), '', True
+		if calePlugin and I.pluginImagine(calePlugin, getattr(catalog, 'radacina', '')):
+			return _t('Imaginea HD Satelit'), '', True
+		return _t('Pus manual, proveniență necunoscută'), '', False
 	if p.nume == 'enigma2-plugin-extensions-ipaudiopro' and p.sursa == 'IPAudioPro (autor)':
 		return p.sursa, 'https://github.com/zKhadiri/IPAudioPro-Releases-', False
 	if p.sursa:
 		return sursa(catalog, p.sursa)
 	if p.din_imagine:
 		return _t('Imaginea HD Satelit'), '', True
+	if p.instalat:
+		return _t('Pus manual, proveniență necunoscută'), '', False
 	return _t('Alt feed'), '', False
 
 
@@ -306,7 +311,7 @@ def surseExterne(catalog, pachete):
 	rez = []
 	for p in pachete:
 		_s, adresa, hds = sursaPachet(catalog, p)
-		if not hds and p.sursa and not dinFeedulExtern(catalog, p):
+		if not hds and p is not None and p.sursa and not dinFeedulExtern(catalog, p):
 			x = (p.sursa, P._curat(adresa, 70) if adresa else '')
 			if x not in rez:
 				rez.append(x)
@@ -574,9 +579,24 @@ def _deschideYouTube(session):
 
 def descrierePachet(p, scurta=False):
 	"""Textul aplicatiei proprii, tradus la afisare, fara a schimba catalogul opkg."""
+	if P.esteLimba(p.nume):
+		return P.descriereLimba(p.nume)
 	if p.nume == PACHET_YOUTUBE:
 		return _t(DESCRIERE_YOUTUBE)
 	return (p.subtitlu if scurta else p.descriere) or ''
+
+
+def titluPachet(p):
+	return P.numeLimba(p.nume) if P.esteLimba(p.nume) else p.titlu
+
+
+def pacheteLimbi(catalog):
+	return sorted((p for p in catalog.pachete.values() if P.esteLimba(p.nume)),
+		key=lambda p: (titluPachet(p).casefold(), p.nume))
+
+
+def extensieVizibila(p):
+	return p is None or (not P.esteLimba(p.nume) and not P.pachetTehnic(p.nume))
 
 
 def deschidereFaraPlugin(catalog, p, plugins=None, meniuri=None, texte=True):
@@ -586,6 +606,8 @@ def deschidereFaraPlugin(catalog, p, plugins=None, meniuri=None, texte=True):
 	texte=False (tastele si butoanele fiecarui rand): fara textul pachetului fara ecran, care cauta prin toate pachetele."""
 	if p is None or not p.instalat:
 		return None
+	if P.esteLimba(p.nume):
+		return {'fel': 'limba', 'text': descrierePachet(p), 'rand': ''}
 	if p.nume == PACHET_YOUTUBE:
 		return {'fel': 'meniu', 'titlu': 'YouTube', 'functie': _deschideYouTube, 'drum': ()}
 	if p.dosar_plugin:
@@ -604,6 +626,8 @@ def deschidereFaraPlugin(catalog, p, plugins=None, meniuri=None, texte=True):
 def textFaraEcran(catalog, p, rand=None):
 	"""textul ferestrei de la OK pe un pachet fara ecran (o biblioteca a altor pluginuri, ca MPHelp): ce e, cine il foloseste,
 	apoi descrierea din feed"""
+	if P.esteLimba(p.nume):
+		return descrierePachet(p)
 	text = rand or primulRandFaraEcran(catalog, p)
 	descriere = (descrierePachet(p) or descrierePachet(p, scurta=True)).strip()
 	return (text + '\n\n' + descriere) if descriere else text
@@ -612,8 +636,8 @@ def textFaraEcran(catalog, p, rand=None):
 def primulRandFaraEcran(catalog, p):
 	lor = folositDe(catalog, p)
 	if lor:
-		return _t('%s nu are ecran propriu; îl folosesc alte extensii: %s.') % (p.titlu, ', '.join(lor))
-	return _t('%s nu are ecran propriu.') % p.titlu
+		return _t('%s nu are ecran propriu; îl folosesc alte extensii: %s.') % (titluPachet(p), ', '.join(lor))
+	return _t('%s nu are ecran propriu.') % titluPachet(p)
 
 
 def notaFaraPlugin(d):
@@ -687,7 +711,7 @@ def dupaRepornire(catalog, plugins):
 		p = catalog.pachet_pentru_dosar(posixpath.normpath(cale))
 		if p is not None and p.instalat:
 			rez[p.nume] = p
-	return sorted(rez.values(), key=lambda p: p.titlu.lower())
+	return sorted(rez.values(), key=lambda p: titluPachet(p).lower())
 
 
 def randuriInstalate(catalog, pluginuri, plugins):
@@ -708,13 +732,14 @@ def randuriInstalate(catalog, pluginuri, plugins):
 	for p in dupaRepornire(catalog, plugins):
 		rez.append(('pachet', p, 'repornire'))
 		vazute.add(p.nume)
-	restul = [p for p in catalog.pachete.values() if p.instalat and p.nume not in vazute]
-	restul.sort(key=lambda p: (p.titlu.lower(), p.nume))
+	restul = [p for p in catalog.pachete.values() if p.instalat and p.nume not in vazute and extensieVizibila(p)]
+	restul.sort(key=lambda p: (titluPachet(p).lower(), p.nume))
 	# in fila asta „Instalat” pe rand nu spune nimic (Eduard, 04.11.2026), deci randul nu poarta insigna
 	rez += [('pachet', p, 'in-instalate') for p in restul]
 	# ordinea omului si pluginurile ascunse de el (MENU, 0.7.5)
 	ordine, ascunse = ordineExtensii()
 	rez = aplicaOrdinea(rez, ordine, ascunse)
+	rez = [r for r in rez if extensieVizibila(_pachetRand(*r))]
 	# ce are versiune noua sta sus, intr-o sectiune a ei: fila Actualizari nu mai exista
 	noi = [r for r in rez if _areActualizare(r)]
 	if not noi:
@@ -924,8 +949,8 @@ def nrInstalate(catalog, pluginuri, plugins):
 
 def deDescarcat(catalog):
 	"""Fila Disponibile: ce se poate lua din surse si nu e pe receptor, de orice fel; felul se alege din filtru"""
-	rez = [p for p in catalog.pachete.values() if p.disponibil and not p.instalat]
-	rez.sort(key=lambda p: (p.titlu.lower(), p.nume))
+	rez = [p for p in catalog.pachete.values() if p.disponibil and not p.instalat and extensieVizibila(p)]
+	rez.sort(key=lambda p: (titluPachet(p).lower(), p.nume))
 	return rez
 
 
@@ -1089,7 +1114,7 @@ def descriereDosar(catalog, d):
 	"""descrierea din detaliile unui dosar: sursele lui (Din alte surse) sau primele pachete"""
 	if d.cheie == DOSAR_ALTE:
 		return _t(TEXT_DOSAR_ALTE) % ', '.join(surseAlte(catalog))
-	titluri = [p.titlu for p in deDescarcat(catalog) if dosarPachet(catalog, p)[1] == d.cheie]
+	titluri = [titluPachet(p) for p in deDescarcat(catalog) if dosarPachet(catalog, p)[1] == d.cheie]
 	text = ', '.join(titluri[:12])
 	if len(titluri) > 12:
 		text += ' ' + _t('și încă %d') % (len(titluri) - 12)
@@ -1123,7 +1148,7 @@ def file(catalog, nrInstalate, nrFisiere=None):
 	"""Cele trei file permanente, in aceeasi ordine pe televizor si in web. Numarul fisierelor vine din cautarea
 	in fundal; None inseamna ca prima cautare nu s-a terminat. Surse feeduri se deschide cu tasta verde."""
 	return [('instalate', _t('Installed plugins'), nrInstalate), ('disponibile', _t('Disponibile'), len(deDescarcat(catalog))),
-		('fisiere', _t(ETICHETA_FISIERE), nrFisiere)]
+		('fisiere', _t(ETICHETA_FISIERE), nrFisiere), ('limbi', _t('Limbi'), len(pacheteLimbi(catalog)))]
 
 
 _SEMN_LOCURI = {'rezultat': None, 'lucru': None, 'la': -1000.0}
@@ -1199,7 +1224,10 @@ def randuriCautare(catalog, pluginuri, text, plugins=None):
 			rez.append(('plugin', plugin, p))
 			if p is not None:
 				vazute.add(p.nume)
-	gasite = catalog.cauta(t)
+	gasite = list(catalog.cauta(t))
+	for p in pacheteLimbi(catalog):
+		if p not in gasite and t in (titluPachet(p) + ' ' + descrierePachet(p)).casefold():
+			gasite.append(p)
 	for e in indisponibile(plugins):
 		p = pachetIndisponibil(catalog, e)
 		if t in str(e['nume']).lower() or p in gasite:
@@ -1220,6 +1248,8 @@ def randuri(catalog, fila, pluginuri, plugins, cautare=''):
 		return randuriInstalate(catalog, pluginuri, plugins)
 	if fila == 'disponibile':
 		return randuriDeDescarcat(catalog)
+	if fila == 'limbi':
+		return [('pachet', p, None) for p in pacheteLimbi(catalog)]
 	if fila == 'actualizari':
 		return [('pachet', p, None) for p in catalog.actualizari()]
 	if fila == 'surse':
@@ -1272,7 +1302,8 @@ def feedRand(catalog, fel, obj, extra):
 		return ''
 	p = _pachetRand(fel, obj, extra)
 	if p is None:
-		return FEED_IMAGINE
+		cale = getattr(obj, 'path', '') if fel == 'plugin' else obj.get('path', '')
+		return FEED_IMAGINE if sursaPachet(catalog, p, cale)[2] else FEED_ALTA
 	if p.sursa:
 		f = felFeed(catalog, p.sursa, catalog.configurare.adresa(p.sursa))
 		return f if f is not None else PREFIX_SURSA + p.sursa
@@ -1298,7 +1329,7 @@ def numeFeedFiltru(cheie):
 	if cheie == FEED_IMAGINE:
 		return _t('Imaginea HD Satelit')
 	if cheie == FEED_ALTA:
-		return _t('Alt feed')
+		return _t('Pus manual, proveniență necunoscută')
 	if cheie.startswith(PREFIX_SURSA):
 		return cheie[len(PREFIX_SURSA):]
 	return _t('Toate feedurile')
@@ -1497,16 +1528,16 @@ def descriereRand(catalog, fel, obj, extra):
 			insigna, culoare = _t('De actualizat'), 'chihlimbar'
 		mic = []
 		sub = descrierePlugin(obj.description)
+		s = sursaPachet(catalog, p, getattr(obj, 'path', ''))[0]
+		sub = cuSursa(s, sub)
 		if p is not None:
-			# de unde vine pachetul, sub nume (0.6.6): feedurile stau amestecate in liste
-			sub = cuSursa(sursaPachet(catalog, p)[0], sub)
 			if p.versiune_instalata:
 				locala = versiuneLocala(p, getattr(obj, 'path', None))
 				mic.append((_t('Plugin: %s; pachet: %s') % (locala, p.versiune_instalata)) if locala else p.versiune_instalata)
 		# ultima deschidere a cazut: motivul sta sub nume pana la o deschidere reusita
 		motiv = motivDeschidere(obj)
 		if motiv:
-			sub = motiv
+			sub = cuSursa(s, motiv)
 			if not insigna:
 				insigna, culoare = _t('Nu pornește'), 'rau'
 		return (P.ICOANE.get(cat, 'extensii'), obj.name or '', cuFunctieInclusa(p, sub), insigna, culoare, ' · '.join(mic))
@@ -1514,10 +1545,16 @@ def descriereRand(catalog, fel, obj, extra):
 		p = extra
 		cat = p.categorie if p is not None else categoriePlugin(obj['path'])
 		insigna, culoare = _insignaIndisponibil(obj)
-		return (P.ICOANE.get(cat, 'extensii'), p.titlu if p is not None else obj['nume'], obj['motiv'], insigna, culoare,
+		sub = cuSursa(sursaPachet(catalog, p, obj['path'])[0], obj['motiv'])
+		return (P.ICOANE.get(cat, 'extensii'), titluPachet(p) if p is not None else obj['nume'], sub, insigna, culoare,
 			p.versiune_instalata if p is not None and p.versiune_instalata else '')
 	if fel == 'pachet':
 		p = obj
+		if P.esteLimba(p.nume):
+			insigna = _t('limba meniului') if P.limbaMeniului(p.nume) else (
+				_t('De actualizat') if p.actualizare else (_t('Instalat') if p.instalat else ''))
+			return ('altele', titluPachet(p), descrierePachet(p), insigna,
+				'bun' if p.instalat else 'eticheta', P.marime_text(p.marime or p.marime_instalat))
 		if extra == 'repornire':
 			insigna, culoare = _t('După repornire'), 'chihlimbar'
 		elif p.actualizare:
@@ -1529,7 +1566,7 @@ def descriereRand(catalog, fel, obj, extra):
 		else:
 			insigna = culoare = None
 		mic = [x for x in (textVersiuni(p), P.marime_text(p.marime or p.marime_instalat)) if x]
-		return (P.ICOANE.get(p.categorie, 'altele'), p.titlu, cuFunctieInclusa(p, cuSursa(sursaPachet(catalog, p)[0], descrierePachet(p, scurta=True))), insigna,
+		return (P.ICOANE.get(p.categorie, 'altele'), titluPachet(p), cuFunctieInclusa(p, cuSursa(sursaPachet(catalog, p)[0], descrierePachet(p, scurta=True))), insigna,
 			culoare, ' · '.join(mic))
 	if fel == 'fisier':
 		f = obj
@@ -1542,8 +1579,9 @@ def descriereRand(catalog, fel, obj, extra):
 			insigna, culoare = _t('Instalat'), 'bun'
 		else:
 			insigna = culoare = None
-		mic = [x for x in (_t(etichetaLoc(f.cale, f.retea)), f.versiune, P.marime_text(f.marime)) if x]
-		return ('fisier', f.titlu, f.rezumat or f.nume_fisier, insigna, culoare, ' · '.join(mic))
+		limba = P.esteLimba(f.nume)
+		mic = [x for x in (_t(etichetaLoc(f.cale, f.retea)), '' if limba else f.versiune, P.marime_text(f.marime)) if x]
+		return ('fisier', f.titlu, P.descriereLimba(f.nume) if limba else (f.rezumat or f.nume_fisier), insigna, culoare, ' · '.join(mic))
 	if fel == 'sursa':
 		nume, adresa = obj
 		eticheta, _a, hds = sursa(catalog, nume)
@@ -1594,6 +1632,21 @@ def descriereRand(catalog, fel, obj, extra):
 def detalii(catalog, fel, obj, extra):
 	"""Detaliile randului ales: {'icoana', 'titlu', 'insigna', 'culoare', 'etichete', 'valori', 'descriere', 'indiciu'}
 	(indiciul spune tastele telecomenzii). Randul cautarii in retea il face fiecare capat."""
+	if fel == 'pachet' and P.esteLimba(obj.nume):
+		p = obj
+		s, _adresa, _hds = sursaPachet(catalog, p)
+		rand = [(_t('Versiune'), textVersiuni(p)), (_t('Mărime'), P.marime_text(p.marime or p.marime_instalat)),
+			(_t('Feed'), s), (_t('Categoria'), _t('Limbi'))]
+		if not p.nume.startswith('enigma2-hdsatelit-po-'):
+			baza = re.split(r'-po(?:-|$)|-locale(?:-|$)|-meta-', p.nume, maxsplit=1)[0]
+			rand.append((_t('Extensie'), P.nume_scurt(baza).replace('-', ' ')))
+		rosu, verde = taste(catalog, fel, p, extra, [])
+		ind = ([_t('OK actualizează')] if verde == 'Actualizează' else [_t('OK instalează')] if verde == 'Instalează' else [])
+		if rosu:
+			ind.append(_t('Roșu șterge'))
+		return {'icoana': 'altele', 'titlu': titluPachet(p), 'insigna': descriereRand(catalog, fel, p, extra)[3],
+			'culoare': 'bun' if p.instalat else 'eticheta', 'etichete': [a for a, b in rand if b],
+			'valori': [b for a, b in rand if b], 'descriere': descrierePachet(p), 'indiciu': ' · '.join(ind)}
 	d = {'icoana': None, 'titlu': '', 'insigna': '', 'culoare': 'eticheta', 'etichete': [], 'valori': [],
 		'descriere': '', 'indiciu': ''}
 	if fel == 'dosar':
@@ -1605,7 +1658,7 @@ def detalii(catalog, fel, obj, extra):
 	if fel == 'plugin':
 		p = extra
 		cat = p.categorie if p is not None else categoriePlugin(getattr(obj, 'path', ''))
-		s, adresa, _hds = sursaPachet(catalog, p)
+		s, adresa, _hds = sursaPachet(catalog, p, getattr(obj, 'path', ''))
 		d.update(icoana=P.ICOANE.get(cat, 'extensii'), titlu=obj.name or '', insigna=_t('Pe receptor'), culoare='bun')
 		if p is not None and p.actualizare:
 			d.update(insigna=_t('Actualizare disponibilă: %s') % p.versiune, culoare='chihlimbar')
@@ -1642,10 +1695,9 @@ def detalii(catalog, fel, obj, extra):
 	elif fel == 'indisponibil':
 		p = extra
 		cat = p.categorie if p is not None else categoriePlugin(obj['path'])
-		# fara pachet nu stim de unde vine: nu e neaparat al imaginii
-		s = sursaPachet(catalog, p)[0] if p is not None else ''
+		s = sursaPachet(catalog, p, obj['path'])[0]
 		culoare = _insignaIndisponibil(obj)[1]
-		d.update(icoana=P.ICOANE.get(cat, 'extensii'), titlu=p.titlu if p is not None else obj['nume'], insigna=obj['motiv'], culoare=culoare)
+		d.update(icoana=P.ICOANE.get(cat, 'extensii'), titlu=titluPachet(p) if p is not None else obj['nume'], insigna=obj['motiv'], culoare=culoare)
 		rand = [(_t('Versiune'), p.versiune_instalata if p is not None else ''),
 			(_t('Feed'), s),
 			(_t('Locul'), _t(P.ETICHETE.get(cat, N_('Extensii'))))]
@@ -1686,7 +1738,7 @@ def detalii(catalog, fel, obj, extra):
 			# versiunea din sursa e numai pentru Python 2: nu e o actualizare (0.6.8)
 			text = (text + '\n' if text else '') + _t('Versiunea %s din feedul %s e făcută pentru Python 2 și nu se '
 				'instalează.') % (p.versiune, s)
-		d.update(icoana=P.ICOANE.get(p.categorie, 'altele'), titlu=p.titlu, descriere=text)
+		d.update(icoana=P.ICOANE.get(p.categorie, 'altele'), titlu=titluPachet(p), descriere=text)
 		if extra == 'repornire':
 			d.update(insigna=_t('Pornește după repornire'), culoare='chihlimbar',
 				indiciu=_t('OK repornește interfața acum'))
@@ -1864,6 +1916,9 @@ def pachetCuSursa(catalog, fel, obj, extra):
 def taste(catalog, fel, obj, extra, pluginuri):
 	"""(rosu, verde): actiunile randului, cu numele tastelor de pe televizor ('' = nimic). Pagina web are aceleasi
 	actiuni, ca butoane. Randul cautarii in retea si fila Actualizari (verde: Actualizeaza tot) le pune fiecare capat."""
+	if fel == 'pachet' and P.esteLimba(obj.nume):
+		return (N_('Șterge') if obj.se_poate_sterge else '', N_('Actualizează') if obj.actualizare else (
+			N_('Instalează') if not obj.instalat and obj.se_poate_instala else ''))
 	rosu = verde = ''
 	if fel == 'plugin':
 		verde = N_('Actualizează') if extra is not None and extra.actualizare else N_('Deschide')
@@ -1927,7 +1982,7 @@ def descarcareSursa(catalog, fel, obj, extra, **kw):
 	p = pachetCuSursa(catalog, fel, obj, extra)
 	if p is None:
 		return None, _t(_S().TEXT_NEGASIT)
-	titlu = obj.name if fel == 'plugin' and getattr(obj, 'name', '') else p.titlu
+	titlu = obj.name if fel == 'plugin' and getattr(obj, 'name', '') else titluPachet(p)
 	return _S().noua(catalog, p, titlu, sursaPachet(catalog, p)[0], **kw)
 
 
@@ -2084,9 +2139,9 @@ def inlocuitor(catalog, nume, dosare=()):
 
 def notaInlocuitor(catalog, p, stare):
 	if stare == 'instalabil':
-		return _t('Pentru Python 3 există %s, în feedul %s.') % (numeCuVersiune(p.titlu, p.versiune), _feedScurt(catalog, p))
+		return _t('Pentru Python 3 există %s, în feedul %s.') % (numeCuVersiune(titluPachet(p), p.versiune), _feedScurt(catalog, p))
 	if stare == 'instalat':
-		return _t('%s, făcut pentru Python 3, este deja instalat.') % p.titlu
+		return _t('%s, făcut pentru Python 3, este deja instalat.') % titluPachet(p)
 	return ''
 
 
@@ -2141,7 +2196,7 @@ def descrierePython2(catalog, fel, obj, extra=None):
 
 
 def planPython2Pachet(catalog, p, motiv=None):
-	return planPython2(catalog, p.titlu, descrierePachet(p, scurta=True), p.versiune, motiv or p.python2, p.nume, (),
+	return planPython2(catalog, titluPachet(p), descrierePachet(p, scurta=True), p.versiune, motiv or p.python2, p.nume, (),
 		P.ICOANE.get(p.categorie, 'altele'))
 
 
@@ -2222,7 +2277,7 @@ def motivOcupat(descarcare=None, program=None):
 
 def titluri(catalog):
 	"""numele pachetelor -> titlurile din lista, ca jurnalul instalarii sa spuna DAB+ din satelit, nu numele pachetului"""
-	return dict((n, p.titlu) for n, p in catalog._toate.items())
+	return dict((n, titluPachet(p)) for n, p in catalog._toate.items())
 
 
 def _nota(catalog, pachete, nota):
@@ -2321,7 +2376,7 @@ def imagineTrasa(catalog, pachete, radacina=None, fisiere=()):
 		vazute.add(p.nume)
 		x = index.get(p.nume)
 		if x is not None:
-			coada.append((x[1], p.titlu))
+			coada.append((x[1], titluPachet(p)))
 	for f in fisiere:
 		if getattr(f, 'nume', ''):
 			vazute.add(f.nume)
@@ -2375,13 +2430,111 @@ def eroareImagine(trase, toate=False):
 	return EroareImagine(text, trase)
 
 
+def dependinteCompat(catalog, pachete):
+	"""Biblioteci necesare chiar cand pachetul extern nu declara Depends; numai planificare, fara instalare."""
+	if not any(p.nume == 'enigma2-plugin-subscription-tvhub' for p in pachete):
+		return [], None
+	# Bibliotecile nu intra in Catalog._toate. Citim listele locale si statusul opkg, fara descarcare.
+	rad = getattr(catalog, 'radacina', None) or '/'
+	conf = catalog.configurare
+	index, instalate, pe_stick = {}, {}, {}
+	for sursa, _adresa in conf.surse:
+		for s in P.citeste_strofe(os.path.join(P._cale(rad, conf.lists_dir), sursa)):
+			n, v = s.get('package', ''), s.get('version', '')
+			if not P.nume_valid(n) or not v or (conf.arhitecturi and s.get('architecture', '') not in conf.arhitecturi):
+				continue
+			if n not in index or P.compara_versiuni(v, index[n][0]['version']) > 0:
+				index[n] = (s, sursa)
+	for s in P.citeste_strofe(P._cale(rad, conf.status_file)):
+		if 'installed' in s.get('status', '').split() and s.get('version'):
+			instalate[s.get('package', '')] = s['version']
+	try:
+		S = _stickAplicatii()
+		if S.gasesteStick(rad):
+			pe_stick = S.instalate(rad)
+			instalate.update(pe_stick)
+	except Exception:
+		pass
+	if 'libcurl4' not in instalate and 'libcurl4' not in index:
+		return [], (_t('TVHub are nevoie de libcurl4, dar biblioteca nu este instalată și lipsește din lista feedurilor. '
+			'Descarcă din nou lista extensiilor și încearcă din nou.'), 'rau')
+	A = _A()
+	rez, vazute, coada = [], set(), ['libcurl4']
+	while coada:
+		n = coada.pop(0)
+		if n in vazute:
+			continue
+		vazute.add(n)
+		s, sursa = index.get(n, ({}, ''))
+		p = P.Pachet(n)
+		p.versiune_instalata = instalate.get(n, '')
+		p.versiune = s.get('version', '')
+		p.sursa, p.fisier = sursa, s.get('filename', '')
+		p.marime, p.marime_instalat = P._int(s.get('size')), P._int(s.get('installed-size'))
+		p.depinde = P._dependente(s.get('depends', ''))
+		if n in pe_stick:
+			p.destinatie = 'hdsstick'
+		if n == 'libcurl4' and p.instalat:
+			# Este deja prezenta: nu cerem o versiune mai noua doar pentru instalarea TVHub.
+			p.versiune = p.versiune_instalata
+			rez.append(p)
+			continue
+		rez.append(p)
+		for alternative in A._dependinte(s.get('depends', '')):
+			if any(n in instalate and (not op or A._satisface(instalate[n], op, v)) for n, op, v in alternative):
+				continue
+			for dep, op, v in alternative:
+				if dep in index and (not op or A._satisface(index[dep][0]['version'], op, v)):
+					coada.append(dep)
+					break
+			# Ce lipseste si din liste va fi raportat de opkg; biblioteca nu poate fi declarata instalata.
+	return rez, None
+
+
+def _tinteCompat(plan, pachete):
+	"""Si biblioteca existenta se verifica, la versiunea instalata, fara actualizare nesolicitata."""
+	vazute = {t['nume'] for t in plan['tinte']}
+	for p in pachete:
+		if p.nume not in vazute:
+			t = _tinta(p)
+			if p.instalat and not p.actualizare:
+				t['la'] = p.versiune_instalata
+				t['loc_pastrat'] = True
+			plan['tinte'].append(t)
+			vazute.add(p.nume)
+
+
+def _planIPAudio(catalog, p):
+	"""Identitate exacta, inclusiv pachetul instalat care nu mai are o sursa in liste."""
+	if p.nume != 'enigma2-plugin-extensions-ipaudiopro' or not (p.instalat or p.sursa == 'IPAudioPro (autor)'):
+		return None
+	from Components import HdsIPAudio
+	arhitecturi = catalog.configurare.arhitecturi
+	arh = [a for a in arhitecturi if a in HdsIPAudio.PACHETE]
+	if not arh:
+		return None, (_t('Pachetul IPAudioPro nu corespunde arhitecturii receptorului.'), 'rau')
+	from copy import copy
+	oficial = copy(p)
+	oficial.arhitectura = max(arh, key=lambda a: arhitecturi[a])
+	plan = HdsIPAudio.plan(oficial, _t)
+	if p.instalat:
+		plan['titlu'] = _t('Reinstalezi %s?') % 'IPAudioPro'
+	return plan, None
+
+
 def planInstalare(catalog, p, argumente=None, nota=None):
 	"""(plan, None) sau (None, (mesaj, culoare)). `argumente`: opkgArguments (ecranul da functia lui); `nota`:
 	functia capatului care scrie nota din surseExterne()."""
-	if p.nume == 'enigma2-plugin-extensions-ipaudiopro' and p.sursa == 'IPAudioPro (autor)':
-		from Components import HdsIPAudio
-		return HdsIPAudio.plan(p, _t), None
+	ipaudio = _planIPAudio(catalog, p)
+	if ipaudio is not None:
+		return ipaudio
 	dep = catalog.dependente_de_instalat(p)
+	compat, eroare = dependinteCompat(catalog, [p])
+	if eroare:
+		return None, eroare
+	noi = [d for d in compat if (not d.instalat or d.actualizare) and d.nume != p.nume]
+	vazute = {p.nume} | {d.nume for d in dep}
+	dep += [d for d in noi if d.nume not in vazute]
 	# un pachet numai pentru Python 2 (sau care cere unul): fereastra cu motivul si inlocuitorul, fara opkg (0.6.8)
 	if p.python2:
 		return planPython2Pachet(catalog, p), None
@@ -2389,13 +2542,14 @@ def planInstalare(catalog, p, argumente=None, nota=None):
 		if d.python2:
 			return planPython2Pachet(catalog, p, (P.H.DEPENDINTA, d.nume)), None
 	# 0.7.6 (EXG): o extensie care cere o versiune mai noua a imaginii duce la Actualizare software (TODO 15.11 07:35)
-	trase = imagineTrasa(catalog, [p])
+	trase = imagineTrasa(catalog, [p] + noi)
 	if trase:
 		return None, eroareImagine(trase)
 	py2 = dependintePython2([p] + dep)
 	perechi, fara = perechiPython3(catalog, py2)
-	optiuni = optiuniTema(p.nume, ('--force-depends',) if py2 else ())
-	a = (argumente or opkgArguments)('install', (perechi if py2 else []) + [p.nume], optiuni)
+	optiuni = optiuniTema(p.nume, ('--force-depends',) if py2 else (), instalat=_temaInregistrata(catalog, p.nume))
+	nume = list(dict.fromkeys((perechi if py2 else []) + [p.nume] + [d.nume for d in noi]))
+	a = (argumente or opkgArguments)('install', nume, optiuni)
 	if a is None:
 		return None, (_t('Numele extensiei nu este valid. Nu se instalează.'), 'rau')
 	total = p.marime + sum(d.marime for d in dep)
@@ -2405,15 +2559,16 @@ def planInstalare(catalog, p, argumente=None, nota=None):
 		rand.append((_t('Se mai instalează'), ', '.join(d.titlu for d in dep[:3]) + (' ' + _t('și încă %d') % (len(dep) - 3) if len(dep) > 3 else '')))
 	if py2:
 		rand.append(randPython2(perechi, fara))
-	plan = {'fel': 'instaleaza', 'titlu': _t('Instalezi %s?') % p.titlu, 'nume': p.titlu, 'subtitlu': descrierePachet(p, scurta=True),
+	plan = {'fel': 'instaleaza', 'titlu': _t('Instalezi %s?') % titluPachet(p), 'nume': titluPachet(p), 'subtitlu': descrierePachet(p, scurta=True),
 		'icoana': P.ICOANE.get(p.categorie, 'altele'), 'randuri': rand, 'nota': _nota(catalog, [p] + dep, nota),
 		'externe': surseExterne(catalog, [p] + dep), 'notaCuloare': culoareNota(catalog, [p] + dep),
 		'buton': N_('Instalează'), 'argumente': a,
 		'repornire': any(x.categorie not in FARA_REPORNIRE_INSTALARE for x in [p] + dep),
 		'pachete': [p.nume], 'tinte': [_tinta(p)],
 		# ASF0312A: planul facut din catalog se poate reface din lista noua (Lucrare._planNou); planurile scrise de mana nu
-		'din_catalog': True}
-	_cuVerificare(catalog, plan, [p] + dep, 'install', [p.nume], argumente, optiuni)
+		'din_catalog': True, 'inventar': True}
+	_tinteCompat(plan, compat)
+	_cuVerificare(catalog, plan, [p] + dep, 'install', nume, argumente, optiuni)
 	if p.nume == 'hds-calibration-assets':
 		from Components import HdsCalibrareMedia
 		return HdsCalibrareMedia.placePlan(catalog, plan, [p] + dep)
@@ -2523,22 +2678,40 @@ def cuLocStick(catalog, plan, pachete):
 		_jurnal('locul instalarii nu s-a putut citi: %s' % type(e).__name__)
 		return plan, None
 	a = list(plan['argumente'])
-	plan['argumente'] = a[:1] + ['--dest=hdsstick'] + a[1:]
+	if '--dest=hdsstick' not in a:
+		plan['argumente'] = a[:1] + ['--dest=hdsstick'] + a[1:]
 	for t in plan.get('tinte') or []:
-		t['destinatie'] = S.DEST
+		if not t.get('loc_pastrat'):
+			t['destinatie'] = S.DEST
 	plan['loc_stick'] = confirmat
 	plan['randuri'].append((_t('Locul instalării'), S.textLocPachet(loc)))
 	return plan, None
 
 
-def optiuniTema(nume, optiuni=(), actualizare=False):
+def _temaInregistrata(catalog, nume):
+	"""Catalogul nu numeste instalata o strofa half-installed; opkg o vede totusi."""
+	if not TS.eTema(nume):
+		return False
+	try:
+		radacina = getattr(catalog, 'radacina', None) or '/'
+		conf = getattr(catalog, 'configurare', None) or P.citeste_configurarea(radacina)
+		stari = [s.get('status', '').split() for s in P.citeste_strofe(P._cale(radacina, conf.status_file))
+			if s.get('package') == nume]
+		return len(stari) == 1 and len(stari[0]) == 3 and stari[0][0] in ('install', 'hold') and \
+			stari[0][-1] in ('installed', 'half-installed', 'half-configured', 'unpacked')
+	except (OSError, ValueError):
+		return False
+
+
+def optiuniTema(nume, optiuni=(), actualizare=False, instalat=False):
 	"""Optiunile opkg ale unei teme (enigma2-plugin-skins-*), ca in imaginile OE-Alliance: --force-overwrite (tema poate
 	aduce un fisier pe care imaginea il are; HdsTemeSuprascrise il copiaza inainte si il pune la loc dupa stergerea temei)
-	si, la instalare, --force-reinstall (o incercare veche cazuta lasa tema „half-installed” si opkg n-o mai ia). Numai la
+	si, la reinstalarea unei teme existente, --force-reinstall. Numai la
 	teme; optiunea se aplica intregii comenzi, deci si dependintelor aduse odata cu tema (de pilda OAWeather)."""
 	if not TS.eTema(nume):
 		return tuple(optiuni)
-	return tuple(optiuni) + (TS.OPTIUNI_ACTUALIZARE if actualizare else TS.OPTIUNI_INSTALARE)
+	return tuple(optiuni) + (TS.OPTIUNI_ACTUALIZARE if actualizare else
+		TS.OPTIUNI_INSTALARE + (TS.OPTIUNI_REINSTALARE if instalat else ()))
 
 
 def deVerificat(catalog, p):
@@ -2570,12 +2743,24 @@ def _cuVerificare(catalog, plan, pachete, comanda, nume, argumente=None, optiuni
 
 def planActualizare(catalog, pachete, argumente=None, nota=None):
 	"""(plan, None), (None, (mesaj, culoare)) sau (None, None) cand nu e nimic de actualizat"""
+	if len(pachete) == 1:
+		ipaudio = _planIPAudio(catalog, pachete[0])
+		if ipaudio is not None:
+			return ipaudio
+	elif any(p.nume == 'enigma2-plugin-extensions-ipaudiopro' and p.actualizare for p in pachete):
+		return None, (_t('Instalează IPAudioPro separat, pentru verificarea componentelor și păstrarea setărilor.'), 'chihlimbar')
 	pachete = [p for p in pachete if p.actualizare and P.nume_valid(p.nume)]
 	if not pachete:
 		return None, None
+	compat, eroare = dependinteCompat(catalog, pachete)
+	if eroare:
+		return None, eroare
+	cerute = {p.nume for p in pachete}
+	noi = [d for d in compat if (not d.instalat or d.actualizare) and d.nume not in cerute]
+	toate = pachete + noi
 	# 0.7.6 (EXG): una dintre extensii cere o versiune mai noua a imaginii: tot planul duce la Actualizare software (un
 	# mesaj, un buton); celelalte se actualizeaza aici dupa aceea, cand imaginea e la zi (TODO 15.11 07:35)
-	trase = imagineTrasa(catalog, pachete)
+	trase = imagineTrasa(catalog, toate)
 	if trase:
 		return None, eroareImagine(trase, toate=len(pachete) > 1)
 	# numai teme: --force-overwrite, ca la instalare (o versiune noua poate aduce alt fisier al imaginii); amestecate cu
@@ -2586,10 +2771,13 @@ def planActualizare(catalog, pachete, argumente=None, nota=None):
 	# adica memoria interna). Amestecate cu pachete din memoria interna: fara, fiecare ramane unde e.
 	if all(getattr(p, 'destinatie', '') == 'hdsstick' for p in pachete):
 		optiuni = tuple(optiuni) + ('--dest=hdsstick',)
-	a = (argumente or opkgArguments)('upgrade', [p.nume for p in pachete], optiuni)
+	# upgrade nu instaleaza un pachet nou. install actualizeaza si pachetele cerute deja instalate.
+	comanda = 'install' if noi else 'upgrade'
+	nume_opkg = [p.nume for p in toate]
+	a = (argumente or opkgArguments)(comanda, nume_opkg, optiuni)
 	if a is None:
 		return None, (_t('Un nume de extensie nu este valid. Nu se actualizează.'), 'rau')
-	total = sum(p.marime for p in pachete)
+	total = sum(p.marime for p in toate)
 	surse = []
 	for p in pachete:
 		s = sursaPachet(catalog, p)[0] if len(pachete) > 1 else randSursa(catalog, p)[0]
@@ -2597,26 +2785,37 @@ def planActualizare(catalog, pachete, argumente=None, nota=None):
 			surse.append(s)
 	if len(pachete) == 1:
 		p = pachete[0]
-		titlu, nume, sub, ic = (_t('Actualizezi %s?') % p.titlu, p.titlu, descrierePachet(p, scurta=True),
+		titlu, nume, sub, ic = (_t('Actualizezi %s?') % titluPachet(p), titluPachet(p), descrierePachet(p, scurta=True),
 			P.ICOANE.get(p.categorie, 'altele'))
 		rand = [(_t('Versiune'), _t('%s (acum %s)') % (p.versiune, p.versiune_instalata))]
 	else:
 		# "Actualizeaza toate": lista lor, fiecare cu versiunea noua (cel mult trei randuri, apoi "si inca N")
 		titlu, nume, sub, ic = (_t('Actualizezi %d extensii?') % len(pachete),
 			_t('%d extensii') % len(pachete), '', 'actualizari')
-		lista = [numeCuVersiune(p.titlu, p.versiune) for p in pachete]
+		lista = [numeCuVersiune(titluPachet(p), p.versiune) for p in pachete]
 		if len(lista) > 3:
 			lista = lista[:2] + [_t('și încă %d') % (len(lista) - 2)]
 		rand = [(_t('Extensii') if k == 0 else '', x) for k, x in enumerate(lista)]
 	rand += [(_t('Mărime'), P.marime_text(total) or _t('necunoscută')), (_t('Feed'), ', '.join(surse))]
+	if noi:
+		rand.append((_t('Se mai instalează'), ', '.join(p.titlu for p in noi)))
 	plan = {'fel': 'actualizeaza', 'titlu': titlu, 'nume': nume, 'subtitlu': sub, 'icoana': ic, 'randuri': rand,
-		'nota': _nota(catalog, pachete, nota), 'externe': surseExterne(catalog, pachete),
-		'notaCuloare': culoareNota(catalog, pachete), 'buton': N_('Actualizează'), 'argumente': a,
+		'nota': _nota(catalog, toate, nota), 'externe': surseExterne(catalog, toate),
+		'notaCuloare': culoareNota(catalog, toate), 'buton': N_('Actualizează'), 'argumente': a,
 		'repornire': any(p.categorie not in FARA_REPORNIRE_SCHIMBARE for p in pachete),
 		'textGata': _t('Gata. Extensiile sunt la zi.') if len(pachete) > 1 else None,
 		'pachete': [p.nume for p in pachete], 'tinte': [_tinta(p) for p in pachete], 'din_catalog': True}
 	# o versiune noua dintr-o sursa straina se citeste inainte (o actualizare numai pentru Python 2 ar strica pluginul)
-	_cuVerificare(catalog, plan, pachete, 'upgrade', [p.nume for p in pachete], argumente, optiuni)
+	_tinteCompat(plan, compat)
+	_cuVerificare(catalog, plan, toate, comanda, nume_opkg, argumente, optiuni)
+	if compat:
+		# opkg pastreaza destinatia pachetelor actualizate; locul nou priveste dependintele adaugate acum.
+		for t in plan['tinte']:
+			if t['nume'] in cerute:
+				t['loc_pastrat'] = True
+			elif '--dest=hdsstick' in optiuni and not t.get('loc_pastrat'):
+				t['destinatie'] = 'hdsstick'
+		return cuLocStick(catalog, plan, toate)
 	return plan, None
 
 
@@ -2628,7 +2827,7 @@ def planStergere(catalog, p, argumente=None):
 	if p.nume in PROTECTED:
 		return None, (_t('This component is required by the image and cannot be removed.'), 'rau')
 	if P.limbaProtejata(p.nume):
-		return None, (_t('Limba aleasă, engleza și româna nu se pot șterge.'), 'rau')
+		return None, (_t('Limba meniului nu se poate șterge.'), 'rau')
 	optiuni = ('--autoremove',)
 	if getattr(p, 'destinatie', '') == 'hdsstick':
 		optiuni += ('--dest=hdsstick',)
@@ -2649,7 +2848,7 @@ def planStergere(catalog, p, argumente=None):
 		note.append(_t('O poți instala din nou oricând, din același feed.'))
 	else:
 		note.append(_t('Nu se află în niciun feed, deci nu se va mai putea instala din nou de aici.'))
-	return {'fel': 'sterge', 'titlu': _t('Ștergi %s?') % p.titlu, 'nume': p.titlu, 'subtitlu': descrierePachet(p, scurta=True),
+	return {'fel': 'sterge', 'titlu': _t('Ștergi %s?') % titluPachet(p), 'nume': titluPachet(p), 'subtitlu': descrierePachet(p, scurta=True),
 		'icoana': P.ICOANE.get(p.categorie, 'altele'), 'randuri': rand, 'nota': ' '.join(note), 'externe': [],
 		'buton': N_('Șterge'), 'argumente': a, 'repornire': p.categorie not in FARA_REPORNIRE_SCHIMBARE,
 		'implicitRenunta': True, 'pachete': [p.nume], 'tinte': [_tinta(p)]}, None
@@ -2657,7 +2856,7 @@ def planStergere(catalog, p, argumente=None):
 
 def _tinta(p):
 	"""un pachet al planului: numele, titlul, versiunea de dupa (la) si de dinainte (de), daca e modul de acces"""
-	r = {'nume': p.nume, 'titlu': p.titlu, 'la': p.versiune or '', 'de': p.versiune_instalata or '',
+	r = {'nume': p.nume, 'titlu': titluPachet(p), 'la': p.versiune or '', 'de': p.versiune_instalata or '',
 		'acces': p.categorie == 'acces'}
 	if getattr(p, 'destinatie', '') == 'hdsstick':
 		r['destinatie'] = 'hdsstick'
@@ -2697,7 +2896,7 @@ def rezultatePachete(plan, radacina='/'):
 			if not s.get('package') or not s.get('status'):
 				return [], plan.get('tinte') or []
 			st = s.get('status', '').split()
-			if 'installed' in st and 'not-installed' not in st:
+			if len(st) == 3 and st[0] in ('install', 'hold') and st[1:] == ['ok', 'installed']:
 				inst[s.get('package', '')] = s.get('version', '')
 	except Exception as e:
 		_jurnal('starea pachetelor: %s' % e)
@@ -2730,6 +2929,8 @@ def rezultatePachete(plan, radacina='/'):
 				facut = alta[0].get(t['nume']) == t['la'] if t['la'] else t['nume'] in alta[0]
 				if facut:
 					t['ajunsa_pe_stick'] = True
+		if facut and plan.get('inventar') and plan.get('fel') != 'sterge' and not t.get('ajunsa_pe_stick') and t.get('destinatie') != 'hdsstick':
+			facut = _inventarPachet(radacina, conf, t['nume'])
 		(bune if facut else rele).append(t)
 	if S is not None and plan.get('fel') == 'sterge' and bune:
 		try:
@@ -2756,7 +2957,7 @@ def rezumatListe(catalog, inainte=None, maxim=5):
 	randuri = [_t('Lista extensiilor s-a descărcat.')]
 	grupe = [(numeFeed(f), set(f.nume())) for f in feeduri(catalog)] + [(n, {n}) for n, _a in surseSingure(catalog)]
 	for nume_g, surse in grupe:
-		pachete = sorted((p for p in catalog.pachete.values() if p.sursa in surse), key=lambda p: (p.titlu.lower(), p.nume))
+		pachete = sorted((p for p in catalog.pachete.values() if p.sursa in surse), key=lambda p: (titluPachet(p).lower(), p.nume))
 		if not pachete:
 			stare = _t('Niciun plugin deocamdată') if any(x in catalog.surse_cu_lista for x in surse) else \
 				_t('lista nu s-a putut descărca')
@@ -2772,7 +2973,7 @@ def rezumatListe(catalog, inainte=None, maxim=5):
 				semn = _t('instalat')
 			else:
 				semn = ''
-			randuri.append('   %s%s' % (numeCuVersiune(p.titlu, p.versiune), ' (%s)' % semn if semn else ''))
+			randuri.append('   %s%s' % (numeCuVersiune(titluPachet(p), p.versiune), ' (%s)' % semn if semn else ''))
 		if len(pachete) > maxim:
 			randuri.append('   ' + _t('și încă %d') % (len(pachete) - maxim))
 	return '\n'.join(randuri)
@@ -2821,6 +3022,12 @@ def planFisier(f, argumente=None, catalog=None):
 		verifica(refa=True)
 	if getattr(f, 'python2', None):
 		return planPython2Fisier(catalog, f), None
+	if f.nume == 'enigma2-plugin-subscription-tvhub' and catalog is None:
+		catalog = incarcaCatalog()
+	compat, eroare = dependinteCompat(catalog, [f])
+	if eroare:
+		return None, eroare
+	noi = [p for p in compat if not p.instalat or p.actualizare]
 	# 0.7.5: module .so facute numai pentru alt Python 3 (de pilda 3.7): nu se instaleaza (TODO 06.11 05:30)
 	alt = altPythonPachet(f.cale, getattr(f, 'verdict', None))
 	if alt:
@@ -2833,31 +3040,45 @@ def planFisier(f, argumente=None, catalog=None):
 	trase = imagineTrasaFisier(catalog, f)
 	if trase:
 		return None, eroareImagine(trase)
+	if noi:
+		trase = imagineTrasa(catalog, noi)
+		if trase:
+			return None, eroareImagine(trase)
 	cale = P.fisier_ipk_permis(f.cale)
 	# 0.7.4: un fisier vechi care cere pachete Python 2: cu perechile python3 si --force-depends (vezi perechiPython3)
 	py2 = dependintePython2([f])
 	perechi, fara = perechiPython3(catalog, py2)
-	optiuni = optiuniTema(getattr(f, 'nume', '') or '', ('--force-depends',) if py2 else ())
+	if TS.eTema(getattr(f, 'nume', '')) and catalog is None:
+		catalog = incarcaCatalog()
+	optiuni = optiuniTema(getattr(f, 'nume', '') or '', ('--force-depends',) if py2 else (),
+		instalat=_temaInregistrata(catalog, getattr(f, 'nume', '')))
 	if not cale:
 		a = None
 	else:
-		a = (argumente or opkgArguments)('install', (perechi if py2 else []) + [cale], optiuni)
+		nume = list(dict.fromkeys((perechi if py2 else []) + [cale] + [p.nume for p in noi]))
+		a = (argumente or opkgArguments)('install', nume, optiuni)
 	if a is None:
 		return None, (_t('Fișierul nu se poate instala de aici (nu mai există sau nu e pe stick, disc sau rețea).'), 'rau')
 	rand = [(_t('Extensie'), f.nume or _t('necunoscut')), (_t('Versiune'), f.versiune or _t('necunoscută')),
-		(_t('Mărime'), P.marime_text(f.marime)), (_t('Fișierul'), f.cale_text)]
+		(_t('Mărime'), P.marime_text(f.marime + sum(p.marime for p in noi))), (_t('Fișierul'), f.cale_text)]
+	if noi:
+		rand.append((_t('Se mai instalează'), ', '.join(p.titlu for p in noi)))
 	if py2:
 		rand.append(randPython2(perechi, fara))
-	return {'fel': 'fisier', 'titlu': _t('Instalezi %s?') % f.titlu, 'nume': f.titlu, 'subtitlu': f.rezumat,
+	plan = {'fel': 'fisier', 'titlu': _t('Instalezi %s?') % f.titlu, 'nume': f.titlu, 'subtitlu': f.rezumat,
 		'icoana': 'fisier', 'randuri': [r for r in rand if r[1]],
 		# intai fraza despre verificare: o cale lunga (pana la 255 de semne) o impingea sub marginea notei; calea
 		# scurtata la mijloc, ca sa ramana numele fisierului
 		'nota': _t('Nu este verificată de HD Satelit. Extensie dintr-un fișier %s: %s') % (deUnde(f.cale, f.retea),
 			P.scurt_mijloc(f.cale_text, 70)),
 		'externe': [], 'buton': N_('Instalează'), 'argumente': a, 'repornire': True, 'pachete': [f.nume or f.cale],
-		'cale_fisier': cale, 'teme': '--force-overwrite' in optiuni,
+		'cale_fisier': cale, 'teme': '--force-overwrite' in optiuni, 'inventar': True,
 		'tinte': [{'nume': f.nume, 'titlu': f.titlu, 'la': f.versiune or '', 'de': '', 'acces': False}]
-			if P.nume_valid(f.nume or '') else []}, None
+			if P.nume_valid(f.nume or '') else []}
+	_tinteCompat(plan, compat)
+	if compat:
+		return cuLocStick(catalog, plan, [f] + noi)
+	return plan, None
 
 
 LISTE_VECHI_S = 3 * 24 * 3600
@@ -4196,6 +4417,705 @@ def numaiPostrmAcoperit(linii, nume):
 	return vazut
 
 
+# Contract pasiv al distributiei originale 6.5.0. IPK-ul etichetat 6.5.0
+# nu contine aceste resurse; arhiva sursa fixata contine instalatorul complet.
+# Citim numai datele lui literale, fara shell, import sau executarea pluginului.
+MIZOU_PACHET = 'enigma2-plugin-extensions-mizou1984store'
+MIZOU_VERSIUNE = '6.5.0'
+MIZOU_BAZA = 'usr/lib/enigma2/python/Plugins/Extensions/Mizou1984Store'
+MIZOU_STOC = 'var/lib/hdsatelit/mizou-integritate'
+MIZOU_REV = '9871374f1257f8c2bf9fb53b82379ad5c0e3756e'
+MIZOU_ARHIVA = 'ec989e0f6a1a469ae929ffccd1e3abe8e84968183e68c2db1c8479c4535592a6'
+MIZOU_INSTALATOR = 'e15ccfddf9917b80d345d6112bd5aa2432dcd468694265ac31a467e5bc793b95'
+MIZOU_FISIERE = {
+	'__init__.py': ('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 0, 0o644),
+	'plugin.py': ('794a1c7ab0b1af0fea91694b3a359858dee9872d179f305b13a6510d2a19dc62', 820339, 0o644),
+	'plugin.png': ('e94e4954cdfc5d01c5dbbd6dd56a8b6f75b9570bbeea6bcfb01222e2837fe975', 14184, 0o644),
+	'auto_updater.sh': ('34663bd9816d54a1a3df315c8bcaa1c3345d70236770fd02daffad504ec73c0b', 182798, 0o755),
+}
+
+
+def _mizouCerut(plan):
+	return plan.get('fel') != 'sterge' and (MIZOU_PACHET in (plan.get('pachete') or []) or
+		any(t.get('nume') == MIZOU_PACHET for t in plan.get('tinte') or []))
+
+
+def _mizouSuma(date):
+	return hashlib.sha256(date).hexdigest()
+
+
+def _mizouCiteste(cale, maxim=4*1024*1024):
+	with os.fdopen(os.open(cale, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)), 'rb') as f:
+		s = os.fstat(f.fileno())
+		if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1 or s.st_size > maxim:
+			raise ValueError('fisier Mizou nevalid')
+		date = f.read(maxim+1)
+		# Windows 3.12 expune ctime diferit prin handle si cale dupa chmod.
+		semn = lambda x: (x.st_dev, x.st_ino, x.st_size, x.st_mtime_ns,
+				x.st_ctime_ns if os.name != 'nt' else None, x.st_mode, x.st_nlink)
+		if len(date) > maxim or semn(os.fstat(f.fileno())) != semn(s) or semn(os.stat(cale, follow_symlinks=False)) != semn(s):
+			raise ValueError('fisier Mizou schimbat')
+		return date
+
+
+def _mizouSincron(dosar):
+	if hasattr(os, 'O_DIRECTORY'):
+		fd = os.open(dosar, os.O_RDONLY | os.O_DIRECTORY | getattr(os, 'O_NOFOLLOW', 0))
+		try:
+			os.fsync(fd)
+		finally:
+			os.close(fd)
+
+
+def _mizouRetine(cale):
+	if os.name == 'nt':
+		# Bancul PC cere FILE_SHARE_DELETE pentru aceeasi semantica de
+		# unlink a unui fisier deschis ca pe sistemul tinta POSIX.
+		import ctypes
+		from ctypes import wintypes
+		import msvcrt
+		kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+		create = kernel.CreateFileW
+		create.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+			wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+		create.restype = wintypes.HANDLE
+		handle = create(cale, 0x80000000, 7, None, 3, 0x00200000, None)
+		if handle == ctypes.c_void_p(-1).value:
+			raise ctypes.WinError(ctypes.get_last_error())
+		try:
+			return msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+		except Exception:
+			kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+			kernel.CloseHandle(handle)
+			raise
+	return os.open(cale, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+
+
+def _mizouResurse(date):
+	import base64
+	import io
+	import tarfile
+	if _mizouSuma(date) != MIZOU_ARHIVA:
+		raise ValueError('arhiva Mizou diferita')
+	prefix = 'E2Store-' + MIZOU_REV
+	with tarfile.open(fileobj=io.BytesIO(date), mode='r:gz') as t:
+		vazute, installer = set(), None
+		for i, m in enumerate(t):
+			parti = m.name.split('/')
+			if i >= 64 or parti[0] != prefix or any(p in ('.', '..') or '\\' in p or ':' in p for p in parti) or \
+					m.name in vazute or not (m.isfile() or m.isdir()) or m.size > 4*1024*1024:
+				raise ValueError('inventar Mizou nevalid')
+			vazute.add(m.name)
+			if m.name == prefix+'/installer.sh':
+				installer = t.extractfile(m).read(4*1024*1024+1)
+	if installer is None or _mizouSuma(installer) != MIZOU_INSTALATOR:
+		raise ValueError('instalator Mizou diferit')
+	# Fisierul gol este creat explicit de originalul autentificat, nu dedus din .py2.
+	if b'touch "$PLUGIN_DIR/__init__.py" "$STATE_DIR/installed.list" "$STATE_DIR/upstream_sha.db"\n' not in installer:
+		raise ValueError('initializare Mizou necunoscuta')
+	rez = {'__init__.py': b''}
+	for nume, tag in (('plugin.py', b'PY'), ('plugin.png', b'ICON'), ('auto_updater.sh', b'UPDATER')):
+		bucati = re.findall(rb"^cat << 'EOF_MIZOU1984_"+tag+rb"'[^\n]*\n(.*?)^EOF_MIZOU1984_"+tag+rb"\n", installer, re.M | re.S)
+		if len(bucati) != 1:
+			raise ValueError('resursa Mizou ambigua')
+		rez[nume] = base64.b64decode(b''.join(bucati[0].split()), validate=True) if tag == b'ICON' else bucati[0]
+	for nume, date in rez.items():
+		suma, marime, _mod = MIZOU_FISIERE[nume]
+		if len(date) != marime or _mizouSuma(date) != suma:
+			raise ValueError('resursa Mizou diferita')
+	return rez
+
+
+def _mizouDescarca(oprit):
+	from urllib.request import urlopen
+	url = 'https://codeload.github.com/mizouh1984/E2Store/tar.gz/' + MIZOU_REV
+	parti, marime = [], 0
+	limita = time.monotonic()+30
+	with urlopen(url, timeout=15) as raspuns:
+		while not oprit():
+			if time.monotonic() > limita:
+				raise ValueError('descarcarea Mizou a depasit timpul')
+			date = raspuns.read(65536)
+			if not date:
+				return b''.join(parti)
+			marime += len(date)
+			if marime > 4*1024*1024:
+				raise ValueError('arhiva Mizou prea mare')
+			parti.append(date)
+	raise ValueError('recuperare Mizou oprita')
+
+
+class IntegritateMizou(object):
+	"""Copie durabila unica si recuperare exclusiva a resurselor aceleiasi versiuni."""
+	def __init__(self, radacina, plan, oprit=lambda: False):
+		self.radacina = os.path.abspath(radacina)
+		self.plan, self.oprit = plan, oprit
+		self.resurse = None
+		self.creat = []
+		self.config = None
+		self.pregatita = False
+
+	def cale(self, relativa, creare=False):
+		parti = relativa.split('/')
+		if any(p in ('', '.', '..') or '\\' in p or ':' in p for p in parti):
+			raise ValueError('cale Mizou nevalida')
+		cale = self.radacina
+		for i, p in enumerate(parti):
+			cale = os.path.join(cale, p)
+			try:
+				s = os.lstat(cale)
+			except FileNotFoundError:
+				if creare and i < len(parti)-1:
+					os.mkdir(cale, 0o700)
+					_mizouSincron(os.path.dirname(cale))
+				continue
+			if stat.S_ISLNK(s.st_mode) or (i < len(parti)-1 and not stat.S_ISDIR(s.st_mode)):
+				raise ValueError('legatura in calea Mizou')
+		return cale
+
+	def _scrie(self, relativa, date, mod=0o600, exclusiv=False, valideaza=None):
+		cale = self.cale(relativa, True)
+		parinte = os.path.dirname(cale)
+		semn = os.stat(parinte)
+		fd, tmp = tempfile.mkstemp(prefix='.mizou-', dir=parinte)
+		try:
+			with os.fdopen(fd, 'wb') as f:
+				f.write(date)
+				os.chmod(tmp, mod)
+				f.flush()
+				os.fsync(f.fileno())
+			acum = os.stat(parinte)
+			if self.cale(relativa) != cale or (acum.st_dev, acum.st_ino) != (semn.st_dev, semn.st_ino):
+				raise ValueError('director Mizou schimbat')
+			if valideaza:
+				valideaza()
+			if exclusiv:
+				# Descriptorul retinut impiedica reutilizarea inode-ului dupa o
+				# inlocuire concurenta, chiar daca noul fisier are aceiasi octeti.
+				retinut = _mizouRetine(tmp)
+				try:
+					os.link(tmp, cale)
+				except Exception:
+					os.close(retinut)
+					raise
+				self.creat.append((relativa, os.fstat(retinut), _mizouSuma(date), retinut))
+			else:
+				os.replace(tmp, cale)
+			_mizouSincron(parinte)
+		finally:
+			if os.path.lexists(tmp):
+				os.unlink(tmp)
+
+	def _versiune(self, instalat=False):
+		tinte = [t for t in self.plan.get('tinte') or [] if t.get('nume') == MIZOU_PACHET]
+		if len(tinte) != 1 or tinte[0].get('la') != MIZOU_VERSIUNE or tinte[0].get('destinatie', 'root') != 'root':
+			raise ValueError('versiunea sau destinatia Mizou s-a schimbat')
+		conf = P.citeste_configurarea(self.radacina)
+		strofe = [s for s in P.citeste_strofe(self.cale(conf.status_file.lstrip('/'))) if s.get('package') == MIZOU_PACHET]
+		if len(strofe) > 1 or (instalat and not strofe):
+			raise ValueError('stare Mizou ambigua sau absenta')
+		acceptate = {MIZOU_VERSIUNE} if instalat else {MIZOU_VERSIUNE, tinte[0].get('de')}
+		if strofe and (strofe[0].get('version') not in acceptate or (instalat and
+				strofe[0].get('status', '').split()[-1:] != ['installed'])):
+			raise ValueError('versiunea instalata Mizou s-a schimbat')
+		return strofe[0].get('version') if strofe else None
+
+	def _sursa(self, obligatoriu=False):
+		original = MIZOU_FISIERE['plugin.py'][0]
+		backup = self.cale(MIZOU_BAZA+'/plugin.py2')
+		if os.path.lexists(backup) and _mizouSuma(_mizouCiteste(backup)) != original:
+			raise ValueError('original Mizou diferit')
+		cale = self.cale(MIZOU_BAZA+'/plugin.py')
+		if not os.path.lexists(cale):
+			if obligatoriu:
+				raise ValueError('sursa Mizou lipseste')
+			return
+		suma = _mizouSuma(_mizouCiteste(cale))
+		if suma == original:
+			return
+		# STARE este numai citita; traducerea autentica PYR ramane octet-identica.
+		stare = json.loads(_mizouCiteste(self.cale('var/lib/hds-python2/traduse.json')))
+		cheie = os.path.normpath(self.cale(MIZOU_BAZA)).replace('\\', '/')
+		e = stare.get('pluginuri', {}).get(cheie, {})
+		h = e.get('fisiere', {}).get('plugin.py', {})
+		if e.get('stare') != 'tradus' or not isinstance(e.get('versiune'), int) or e['versiune'] < 1 or \
+				h.get('original') != original or h.get('tradus') != suma or not os.path.isfile(backup):
+			raise ValueError('sursa Mizou neautentificata')
+
+	def _configuratia(self):
+		baza = self.cale('etc/mizou1984_store')
+		rez = {}
+		if not os.path.exists(baza):
+			return rez
+		if not os.path.isdir(baza):
+			raise ValueError('director configuratie Mizou nevalid')
+		def eroare(e):
+			raise e
+		for i, (dosar, sub, fisiere) in enumerate(os.walk(baza, onerror=eroare)):
+			if i >= 512:
+				raise ValueError('prea multe directoare de configuratie Mizou')
+			for nume in sorted(sub+fisiere):
+				rel = os.path.relpath(os.path.join(dosar, nume), self.radacina).replace(os.sep, '/')
+				cale = self.cale(rel)
+				if os.path.isdir(cale):
+					continue
+				date = _mizouCiteste(cale, 2*1024*1024)
+				if len(rez) >= 512 or sum(len(v[0]) for v in rez.values())+len(date) > 4*1024*1024:
+					raise ValueError('configuratie Mizou prea mare')
+				rez[rel] = (date, stat.S_IMODE(os.stat(cale).st_mode))
+		return rez
+
+	def pregateste(self):
+		if self._versiune() == MIZOU_VERSIUNE:
+			self._sursa()
+		arhiva = MIZOU_STOC+'/original-6.5.0.tar.gz'
+		cale = self.cale(arhiva)
+		if os.path.lexists(cale):
+			date = _mizouCiteste(cale)
+		else:
+			cache = self.cale('tmp/hds-mizou-6.5.0.tar.gz')
+			date = _mizouCiteste(cache) if os.path.lexists(cache) else _mizouDescarca(self.oprit)
+		self.resurse = _mizouResurse(date)
+		if self.oprit():
+			raise ValueError('recuperare Mizou oprita')
+		if not os.path.lexists(cale):
+			self._scrie(arhiva, date)
+		# Recuperarea unei incercari intrerupte precede orice alta comanda opkg.
+		jurnal = self.cale(MIZOU_STOC+'/config.json')
+		if os.path.lexists(jurnal):
+			salvate = json.loads(_mizouCiteste(jurnal))
+			if not isinstance(salvate, dict) or set(salvate) != {'incheiat', 'fisiere'} or \
+					not isinstance(salvate['incheiat'], bool) or not isinstance(salvate['fisiere'], dict):
+				raise ValueError('copie Mizou nevalida')
+			for rel, meta in (salvate['fisiere'] if not salvate['incheiat'] else {}).items():
+				if not rel.startswith('etc/mizou1984_store/') or set(meta) != {'suma', 'mod'}:
+					raise ValueError('configuratie Mizou nevalida')
+				dateConfig = _mizouCiteste(self.cale(MIZOU_STOC+'/config/'+rel))
+				if _mizouSuma(dateConfig) != meta['suma']:
+					raise ValueError('copie Mizou alterata')
+				if not os.path.lexists(self.cale(rel)):
+					self._scrie(rel, dateConfig, meta['mod'], exclusiv=True)
+				elif (_mizouCiteste(self.cale(rel)), stat.S_IMODE(os.stat(self.cale(rel)).st_mode)) != (dateConfig, meta['mod']):
+					raise ValueError('configuratie concurenta; copia Mizou pastrata')
+		self.config = self._configuratia()
+		for rel, (dateConfig, mod) in self.config.items():
+			self._scrie(MIZOU_STOC+'/config/'+rel, dateConfig)
+		self._jurnalConfig(False)
+		self.pregatita = True
+
+	def _jurnalConfig(self, incheiat):
+		date = {'incheiat': incheiat, 'fisiere': {rel: {'suma': _mizouSuma(v[0]), 'mod': v[1]}
+			for rel, v in self.config.items()}}
+		self._scrie(MIZOU_STOC+'/config.json', json.dumps(date, sort_keys=True).encode('utf-8'))
+
+	def _valideaza(self):
+		if self.oprit():
+			raise ValueError('recuperare Mizou oprita')
+		self._versiune(True)
+		self._sursa()
+		if _mizouSuma(_mizouCiteste(self.cale(MIZOU_STOC+'/original-6.5.0.tar.gz'))) != MIZOU_ARHIVA:
+			raise ValueError('copia arhivei Mizou s-a schimbat')
+
+	def incheie(self):
+		try:
+			if not self.pregatita or self.resurse is None or self.config is None:
+				raise ValueError('Mizou nu a fost pregatit')
+			# Nu suprascriem o configuratie salvata concurent. Copia veche ramane pentru reluare.
+			for rel, (date, mod) in self.config.items():
+				cale = self.cale(rel)
+				if not os.path.lexists(cale):
+					self._scrie(rel, date, mod, exclusiv=True)
+			if self._configuratia() != self.config:
+				raise ValueError('configuratia Mizou s-a schimbat; copia pastrata')
+			self._valideaza()
+			for nume in MIZOU_FISIERE:
+				rel = MIZOU_BAZA+'/'+nume
+				cale = self.cale(rel)
+				if not os.path.lexists(cale):
+					self._scrie(rel, self.resurse[nume], MIZOU_FISIERE[nume][2], True, self._valideaza)
+				elif nume != 'plugin.py' and _mizouCiteste(cale) != self.resurse[nume]:
+					raise ValueError('auxiliar Mizou diferit; fisierul existent pastrat')
+				if os.name != 'nt' and stat.S_IMODE(os.stat(cale).st_mode) != MIZOU_FISIERE[nume][2]:
+					raise ValueError('permisiuni Mizou diferite')
+			self._valideaza()
+			self._sursa(True)
+			for nume in MIZOU_FISIERE:
+				cale = self.cale(MIZOU_BAZA+'/'+nume)
+				if nume != 'plugin.py' and _mizouCiteste(cale) != self.resurse[nume]:
+					raise ValueError('auxiliar Mizou schimbat la publicare')
+				if os.name != 'nt' and stat.S_IMODE(os.stat(cale).st_mode) != MIZOU_FISIERE[nume][2]:
+					raise ValueError('permisiuni Mizou schimbate la publicare')
+			if self._configuratia() != self.config:
+				raise ValueError('configuratie Mizou schimbata la publicare')
+			# Punct de commit durabil: nu stergem jurnalul inainte de fsync.
+			# La urmatoarea lucrare, setarile salvate intre instalari sunt legitime.
+			self._jurnalConfig(True)
+			return True
+		except Exception:
+			# Retragem numai fisierele publicate de incercarea noastra, niciun inode concurent.
+			for rel, semn, suma, _retinut in reversed(self.creat):
+				if not rel.startswith(MIZOU_BAZA+'/'):
+					continue
+				cale = self.cale(rel)
+				try:
+					acum = os.lstat(cale)
+					if (acum.st_dev, acum.st_ino) == (semn.st_dev, semn.st_ino) and _mizouSuma(_mizouCiteste(cale)) == suma:
+						os.unlink(cale)
+						_mizouSincron(os.path.dirname(cale))
+				except FileNotFoundError:
+					pass
+			raise
+		finally:
+			for _rel, _semn, _suma, fd in self.creat:
+				os.close(fd)
+			self.creat = []
+
+
+def _inventarPachet(radacina, conf, nume):
+	"""Lista reala si toate caile sale, fara importarea sau executarea extensiei."""
+	try:
+		cale = P._cale(radacina, conf.info_dir) + '/' + nume + '.list'
+		with open(cale, 'rb') as f:
+			randuri = f.read(4 * 1024 * 1024 + 1)
+		if len(randuri) > 4 * 1024 * 1024:
+			return False
+		cai = [r.split('\t', 1)[0].strip() for r in randuri.decode('utf-8', 'surrogateescape').splitlines() if r.strip()]
+		return bool(cai) and all(c.startswith('/') and '..' not in c.split('/') and
+			os.path.exists(P._cale(radacina, c)) for c in cai)
+	except (OSError, ValueError):
+		return False
+
+
+class RecuperareRegistru(object):
+	"""Detaseaza exclusiv strofa half-installed fara niciun fisier info.
+
+	Jurnalul durabil permite revenirea tintita, inclusiv dupa intreruperea procesului.
+	Nu restaureaza niciodata intreaga baza peste modificarile altor pachete.
+	"""
+	def __init__(self, radacina, plan):
+		self.radacina, self.plan = radacina, plan
+		self.conf = P.citeste_configurarea(radacina)
+		self.status = P._cale(radacina, self.conf.status_file)
+		self.info = P._cale(radacina, self.conf.info_dir)
+		self.dosar = P._cale(radacina, '/var/lib/hdsatelit/registru-incomplet')
+		self.jurnale = {}
+
+	def _cuZavor(self, functie):
+		# Acelasi lacat POSIX folosit de opkg si de HdsPachete, eliberat
+		# inainte de pornirea procesului opkg. Nu asteptam un gestionar extern.
+		if os.name != 'posix':
+			if self.radacina in ('', '/'):
+				raise ValueError('lacatul opkg indisponibil')
+			return functie()  # bancul PC Windows, exclusiv radacini sintetice
+		import fcntl
+		cale = P._cale(self.radacina, self.conf.lock_file)
+		os.makedirs(os.path.dirname(cale), exist_ok=True)
+		fd = os.open(cale, os.O_RDWR | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+		try:
+			if not stat.S_ISREG(os.fstat(fd).st_mode):
+				raise ValueError('lacat opkg invalid')
+			fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+			return functie()
+		finally:
+			os.close(fd)
+
+	def _atomic(self, cale, date, anterior=None):
+		os.makedirs(os.path.dirname(cale), mode=0o700, exist_ok=True)
+		fd, tmp = tempfile.mkstemp(prefix='.hds-registru-', dir=os.path.dirname(cale))
+		try:
+			with os.fdopen(fd, 'wb') as f:
+				f.write(date)
+				f.flush()
+				os.fsync(f.fileno())
+			if anterior is not None and self._citeste(cale) != anterior:
+				raise ValueError('registru schimbat concurent')
+			if os.path.exists(cale):
+				os.chmod(tmp, stat.S_IMODE(os.stat(cale).st_mode))
+			os.replace(tmp, cale)
+			if os.name == 'posix':
+				d = os.open(os.path.dirname(cale), os.O_RDONLY | os.O_DIRECTORY)
+				try:
+					os.fsync(d)
+				finally:
+					os.close(d)
+		finally:
+			if os.path.exists(tmp):
+				os.unlink(tmp)
+
+	def _citeste(self, cale):
+		if os.path.islink(cale):
+			raise ValueError('registru legatura')
+		with open(cale, 'rb') as f:
+			date = f.read(16 * 1024 * 1024 + 1)
+		if len(date) > 16 * 1024 * 1024:
+			raise ValueError('registru prea mare')
+		return date
+
+	def _strofe(self, date, nume):
+		parti = re.split(rb'(\r?\n[ \t]*\r?\n)', date)
+		strofe = [b''.join(parti[k:k+2]) for k in range(0, len(parti), 2)]
+		gasite = [s for s in strofe if re.search(rb'(?m)^Package:[ \t]*' + re.escape(nume.encode()) + rb'[ \t]*\r?$', s)]
+		if len(gasite) > 1:
+			raise ValueError('pachet duplicat in registru')
+		return gasite[0] if gasite else b'', b''.join(s for s in strofe if s not in gasite)
+
+	def _faraInfo(self, nume):
+		try:
+			return not any(n.startswith(nume + '.') for n in os.listdir(self.info))
+		except FileNotFoundError:
+			return True
+
+	def _incomplet(self, strofa):
+		return bool(re.search(rb'(?m)^Status:[^\r\n]*[ \t]half-installed[ \t]*\r?$', strofa))
+
+	def _salveaza(self, nume, date):
+		cale = os.path.join(self.dosar, nume + '.json')
+		self._atomic(cale, json.dumps(date, sort_keys=True).encode('utf-8'))
+		self.jurnale[nume] = date
+
+	def pregateste(self):
+		if self.plan.get('fel') not in ('instaleaza', 'fisier', 'actualizeaza') or self.plan.get('ipaudio'):
+			return
+		if not os.path.isfile(self.status):
+			return
+		return self._cuZavor(self._pregateste)
+
+	def _pregateste(self):
+		for t in self.plan.get('tinte') or []:
+			nume = t.get('nume', '')
+			if not P.nume_valid(nume) or t.get('destinatie') == 'hdsstick':
+				continue
+			cale = os.path.join(self.dosar, nume + '.json')
+			if os.path.exists(cale):
+				date = json.loads(self._citeste(cale).decode('utf-8'))
+				original = bytes.fromhex(date['strofa'])
+				copie, restCopie = self._strofe(original, nume)
+				if date.get('nume') != nume or copie != original or restCopie or not self._incomplet(original):
+					raise ValueError('copie registru invalida')
+				self.jurnale[nume] = date
+				self._revino(nume, date)
+				# Copia precedenta este inchisa numai dupa revenirea verificata.
+				os.unlink(cale)
+				self.jurnale.pop(nume)
+			raw = self._citeste(self.status)
+			strofa, rest = self._strofe(raw, nume)
+			if not self._incomplet(strofa) or not self._faraInfo(nume):
+				continue
+			settings = P._cale(self.radacina, '/etc/enigma2/settings')
+			date = {'nume': nume, 'strofa': strofa.hex(), 'setari': self._citeste(settings).hex() if os.path.exists(settings) else None,
+				'setari_mod': stat.S_IMODE(os.stat(settings).st_mode) if os.path.exists(settings) else 0o600}
+			self._salveaza(nume, date)  # copia atomica precede orice schimbare a statusului
+			if not self._faraInfo(nume):
+				raise ValueError('inventar aparut concurent')
+			self._atomic(self.status, rest, raw)
+			self.plan['inventar'] = True
+			# Dupa detasare este prima instalare, inclusiv pentru tema.
+			if TS.eTema(nume):
+				for k in ('argumente', 'verifica'):
+					if self.plan.get(k):
+						self.plan[k] = [a for a in self.plan[k] if a != '--force-reinstall']
+
+	def _setari(self, date):
+		if date['setari'] is None:
+			return
+		cale = P._cale(self.radacina, '/etc/enigma2/settings')
+		original = bytes.fromhex(date['setari'])
+		if not os.path.lexists(cale):
+			# Publicare exclusiva: o preferinta salvata concurent nu se suprascrie.
+			fd, tmp = tempfile.mkstemp(prefix='.hds-setari-', dir=os.path.dirname(cale))
+			try:
+				with os.fdopen(fd, 'wb') as f:
+					f.write(original); f.flush(); os.fsync(f.fileno())
+				os.chmod(tmp, date.get('setari_mod', 0o600))
+				os.link(tmp, cale)
+			finally:
+				os.unlink(tmp)
+		if self._citeste(cale) != original:
+			raise ValueError('setari schimbate, copia pastrata')
+
+	def _revino(self, nume, date):
+		self._setari(date)
+		raw = self._citeste(self.status)
+		strofa, rest = self._strofe(raw, nume)
+		if strofa and not self._incomplet(strofa):
+			# O instalare completa ulterioara nu se retrogradeaza.
+			if not _inventarPachet(self.radacina, self.conf, nume):
+				raise ValueError('registru nou fara inventar')
+			return
+		original = bytes.fromhex(date['strofa'])
+		if strofa != original:
+			self._atomic(self.status, rest + (b'\n\n' if rest and not rest.endswith(b'\n\n') else b'') + original, raw)
+
+	def incheie(self, cod, oprit=False):
+		if not self.jurnale:
+			return set()
+		return self._cuZavor(lambda: self._incheie(cod, oprit))
+
+	def _incheie(self, cod, oprit):
+		bune = set()
+		for nume, date in list(self.jurnale.items()):
+			self._setari(date)
+			plan = dict(self.plan, inventar=True, tinte=[t for t in self.plan.get('tinte') or [] if t['nume'] == nume])
+			rez, rele = rezultatePachete(plan, self.radacina)
+			if cod == 0 and not oprit and rez and not rele:
+				bune.add(nume)
+			else:
+				self._revino(nume, date)
+			os.unlink(os.path.join(self.dosar, nume + '.json'))
+			self.jurnale.pop(nume)
+		return bune
+
+
+class ManifesteInstalate(RecuperareRegistru):
+	"""Migrarea listelor vechi sub lacatul opkg, cu copie durabila si revenire.
+
+	Un lacat al copiei ramane luat intre pregatire si sfarsitul procesului opkg;
+	alt lucrator HDS nu poate interpreta operatia activa drept una intrerupta.
+	Lacatul nativ opkg se elibereaza inainte de lansarea procesului fiu.
+	"""
+	def __init__(self, radacina):
+		self.radacina = radacina
+		self.conf = P.citeste_configurarea(radacina)
+		# Valorile implicite sunt aceleasi cu ale cititorului opkg.
+		implicit = P.Configurare()
+		for cheie in ('info_dir', 'status_file', 'cache_dir', 'lock_file', 'tmp_dir'):
+			if not hasattr(self.conf, cheie):
+				setattr(self.conf, cheie, getattr(implicit, cheie))
+		self.dosar = P._cale(radacina, '/var/lib/hdsatelit/manifeste-opkg')
+		self.copie = os.path.join(self.dosar, 'copie.json')
+		self.liste = {}
+		self._lease = None
+
+	def _sigur(self):
+		for p in (self.conf.info_dir, self.conf.lock_file, '/var/lib/hdsatelit/manifeste-opkg'):
+			P.cale_manifest(self.radacina, p, False)
+
+	def _ia(self):
+		self._sigur()
+		os.makedirs(self.dosar, mode=0o700, exist_ok=True)
+		fd = os.open(os.path.join(self.dosar, 'operatie.lock'),
+			os.O_RDWR | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+		try:
+			if not stat.S_ISREG(os.fstat(fd).st_mode) or os.fstat(fd).st_nlink != 1:
+				raise ValueError('lacat copie invalid')
+			if os.name == 'posix':
+				import fcntl
+				fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+			else:
+				if self.radacina in ('', '/'):
+					raise ValueError('lacat opkg indisponibil')
+				import msvcrt
+				if os.fstat(fd).st_size == 0:
+					os.write(fd, b'0')
+				os.lseek(fd, 0, os.SEEK_SET)
+				msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+			self._lease = fd
+		except BaseException:
+			os.close(fd)
+			raise
+
+	def _lasa(self):
+		if self._lease is not None:
+			os.close(self._lease)
+			self._lease = None
+
+	def _lista(self, nume):
+		if not nume.endswith('.list') or not P.nume_valid(nume[:-5]):
+			raise ValueError('copie inventar invalida')
+		return P.cale_manifest(self.radacina, self.conf.info_dir.rstrip('/') + '/' + nume, False)[0]
+
+	def _citeste(self, cale):
+		# O_NOFOLLOW si fstat verifica si schimbarea finala intre lstat/open.
+		fd = os.open(cale, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+		with os.fdopen(fd, 'rb') as f:
+			st = os.fstat(f.fileno())
+			if os.path.islink(cale) or not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+				raise ValueError('copie sau lista nesigura')
+			date = f.read(64 * 1024 * 1024 + 1)
+		if len(date) > 64 * 1024 * 1024:
+			raise ValueError('copie prea mare')
+		return date
+
+	def _stergeCopia(self):
+		os.unlink(self.copie)
+		if os.name == 'posix':
+			fd = os.open(self.dosar, os.O_RDONLY | os.O_DIRECTORY)
+			try:
+				os.fsync(fd)
+			finally:
+				os.close(fd)
+
+	def _revinoListe(self, terminat=False):
+		# Nu suprascriem un inventar nou produs de opkg sau de alta operatie.
+		for n, date in self.liste.items():
+			cale = self._lista(n)
+			vechi, nou = bytes.fromhex(date['vechi']), bytes.fromhex(date['nou'])
+			if hashlib.sha256(vechi).hexdigest() != date['suma'] or hashlib.sha256(nou).hexdigest() != date['suma_noua']:
+				raise ValueError('copie inventar corupta')
+			if not os.path.lexists(cale):
+				if terminat:
+					continue  # opkg a sters pachetul
+				raise ValueError('lista lipsa la reluare; copia pastrata')
+			acum = self._citeste(cale)
+			if acum == nou:
+				self._atomic(cale, vechi, nou)
+			elif acum != vechi and not terminat:
+				raise ValueError('lista schimbata; copia pastrata')
+
+	def pregateste(self):
+		self._ia()
+		try:
+			return self._cuZavor(self._pregatesteListe)
+		except BaseException:
+			self._lasa()
+			raise
+
+	def _pregatesteListe(self):
+		if os.path.lexists(self.copie):
+			self.liste = json.loads(self._citeste(self.copie).decode('utf-8'))
+			if not isinstance(self.liste, dict):
+				raise ValueError('copie inventar invalida')
+			self._revinoListe()
+			self._stergeCopia()
+		self.liste = P.pregatire_manifeste(self.radacina, self.conf)
+		if not self.liste:
+			self._lasa()  # nu exista inventare modificate de protejat intre etape
+			return True
+		# Copia precede TOATE scrierile. Revalidarea precede prima schimbare.
+		copie = json.dumps(self.liste, sort_keys=True).encode('utf-8')
+		if len(copie) > 64 * 1024 * 1024:
+			raise ValueError('copie inventar prea mare')
+		self._atomic(self.copie, copie)
+		try:
+			if self._citeste(self.copie) != copie:
+				raise ValueError('copia inventarului nu a fost verificata')
+			for n, date in self.liste.items():
+				if self._citeste(self._lista(n)) != bytes.fromhex(date['vechi']):
+					raise ValueError('inventar schimbat concurent')
+			for n, date in self.liste.items():
+				cale = self._lista(n)
+				self._atomic(cale, bytes.fromhex(date['nou']), bytes.fromhex(date['vechi']))
+			return True
+		except BaseException:
+			self._revinoListe()
+			self._stergeCopia()
+			raise
+
+	def incheie(self, cod, oprit=False):
+		try:
+			def termina():
+				self._sigur()
+				if not self.liste:
+					return
+				if cod != 0 or oprit:
+					self._revinoListe(terminat=True)
+				self._stergeCopia()
+				self.liste = {}
+			self._cuZavor(termina)
+		finally:
+			self._lasa()
+
+
 class Lucrare(object):
 	"""Un plan (planInstalare, planActualizare, planStergere, planFisier) de la pornirea opkg pana la rezultat.
 	Ascultatorii primesc ('jurnal', fel, text) la fiecare rand nou din jurnalul scurt si ('gata', cod) la sfarsit."""
@@ -4247,6 +5167,25 @@ class Lucrare(object):
 		self._listeInainte = None       # (cod, linii) ale incercarii cazute, pentru mesajul de la sfarsit
 		self._notaListe = None         # nota de la sfarsit; '' = fara nota
 		self._listeProaspete = False    # lista abia descarcata inainte de lucru: un 404 nu se mai reia
+		self._ipaudioAsteapta = False
+		self._ipaudioPredat = False
+		self._ipaudioTranzactie = None
+		self._ipaudioEroare = ''
+		self._ipaudioVerificata = False
+		self._surseExtensii = None
+		self._surseEroare = ''
+		self._mizouIntegritate = None
+		self._mizouEroare = ''
+		self._mizouVerificata = False
+		self._registru = None
+		self._registruPregatit = False
+		self._registruAsteapta = False
+		self._registruEroare = ''
+		self._registruIncheiat = False
+		self._manifeste = None
+		self._manifesteAsteapta = False
+		self._manifesteIncheiere = False
+		self._manifesteEroare = ''
 
 	def asculta(self, functie):
 		if functie not in self._ascultatori:
@@ -4275,6 +5214,7 @@ class Lucrare(object):
 		self.plan.setdefault('titluri', {})
 		if self.plan.get('ipaudio'):
 			from Components import HdsIPAudio
+			self._ipaudioAsteapta = True
 			self._scrie('pas', _t('Descarc pachetul oficial IPAudioPro...'))
 			self._peFir(lambda: HdsIPAudio.descarca(self.plan['ipaudio'], oprit=lambda: self.oprit),
 				self._ipaudioPregatit)
@@ -4286,6 +5226,22 @@ class Lucrare(object):
 
 	def _pornesteLucrul(self):
 		"""Pasii de dupa pornire (si de dupa lista descarcata din nou): verificarea, bibliotecile fisierului, instalarea."""
+		if not self._registruPregatit:
+			self._registruAsteapta = True
+			def pregateste():
+				self._registru = RecuperareRegistru(self.radacina, self.plan)
+				self._registru.pregateste()
+				return True
+			def pregatit(rez):
+				self._registruAsteapta = False
+				self._registruPregatit = True
+				if rez is not True or self.oprit:
+					self._registruEroare = _t('Registrul extensiei nu a putut fi recuperat. Copia și setările tale sunt păstrate.')
+					self._gata(-1)
+				else:
+					self._pornesteLucrul()
+			self._peFir(pregateste, pregatit)
+			return
 		if self.plan.get('verifica'):
 			# 0.6.8: intai numai descarcarea (opkg --download-only), apoi pachetele din cache se citesc pentru Python 2
 			self.etapa = 'verificare'
@@ -4459,18 +5415,50 @@ class Lucrare(object):
 
 	def _ipaudioPregatit(self, cale):
 		from Components import HdsIPAudio
+		if self._ipaudioPredat:
+			return
+		self._ipaudioPredat = True
+		self._ipaudioAsteapta = False
+		if cale:
+			self.plan['ipaudio_cale'] = cale
 		if not cale or self.oprit:
-			if cale:
-				os.unlink(cale)
 			self._scrie('eroare', _t('Pachetul IPAudioPro nu a fost descărcat sau verificat. Încearcă din nou.'))
 			self._gata(-1)
 			return
-		self.plan['ipaudio_cale'] = cale
-		self.plan['argumente'] = opkgArguments('install', [HdsIPAudio.DEPENDINTE, cale])
+		self.plan['argumente'] = opkgArguments('install', [HdsIPAudio.DEPENDINTE, cale], ('--force-reinstall',))
 		if not self.plan['argumente']:
 			self._gata(-1)
 			return
-		self._temaSiInstalarea()
+		self._ipaudioAsteapta = True
+
+		def pregateste():
+			tranzactie = None
+			try:
+				if self.oprit:
+					return False
+				conf = P.citeste_configurarea(self.radacina)
+				tranzactie = HdsIPAudio.Tranzactie(self.radacina, conf.status_file, conf.info_dir)
+				tranzactie.pregateste(cale, self.plan['ipaudio'], conf.arhitecturi)
+				self._ipaudioTranzactie = tranzactie
+				return True
+			except Exception as e:
+				self._ipaudioEroare = str(e)
+				if tranzactie is not None:
+					try:
+						tranzactie.recupereaza()
+					except Exception as revenire:
+						self._ipaudioEroare += '\n' + str(revenire)
+				return False
+
+		def pregatit(bun):
+			self._ipaudioAsteapta = False
+			if not bun or self.oprit:
+				self._ipaudioEroare = self._ipaudioEroare or _t('Instalarea IPAudioPro a fost oprită.')
+				self._scrie('eroare', self._ipaudioEroare)
+				self._gata(-1)
+			else:
+				self._temaSiInstalarea()
+		self._peFir(pregateste, pregatit)
 
 	def _temaSiInstalarea(self):
 		if self.plan.get('teme') and self.plan.get('cale_fisier'):
@@ -4488,6 +5476,17 @@ class Lucrare(object):
 		scriitorului de fundal, deci hds-extensii.log citit atunci (Jurnalele sistemului, raportul, proba web) nu-l avea.
 		Asteptarea scriitorului ruleaza pe un fir (_peFir), nu pe firul enigma2, cel mult ASTEPTARE_JURNAL_S: un disc
 		blocat nu tine lucrarea, rezultatul se publica oricum."""
+		if self._registru is not None and not self._registruIncheiat:
+			# Si refuzurile Python/ABI de dupa download-only ocolesc _gata.
+			# Revenirea precede publicarea rezultatului lor.
+			self._registruIncheiat = True
+			def revino():
+				try:
+					self._registru.incheie(-1, True)
+				except Exception as e:
+					scrieJurnal('revenire registru la refuz: %s' % type(e).__name__, True)
+			self._peFir(revino, lambda _r: self._dupaJurnal(linie, publica, sincron))
+			return
 		self._publicare = True
 		try:
 			scrieJurnal(linie, sincron)
@@ -4547,7 +5546,7 @@ class Lucrare(object):
 			return
 		self.etapa = 'biblioteci'
 		scrieJurnal('---- biblioteci %s' % ' '.join(a), True)
-		self.ipkg.runCmd(a)
+		self._opkgCuManifeste(a)
 
 	def _dupaListe(self, cod):
 		"""sfarsitul lui opkg update de dinaintea unui fisier: listele HD Satelit nesemnate se pazesc ca la orice descarcare, apoi
@@ -4585,6 +5584,29 @@ class Lucrare(object):
 		self._pregatire = True
 
 		def pregateste():
+			if _mizouCerut(self.plan):
+				try:
+					self._mizouIntegritate = IntegritateMizou(self.radacina, self.plan, lambda: self.oprit)
+					self._mizouIntegritate.pregateste()
+					if self.oprit:
+						raise ValueError('pregatire Mizou oprita')
+				except Exception as e:
+					self._mizouEroare = _t('Fișierele originale Mizou 6.5.0 nu au putut fi verificate. Instalarea a fost oprită.')
+					scrieJurnal('integritate Mizou inainte de opkg: %s' % type(e).__name__, True)
+					return self._mizouEroare
+			if self.plan.get('fel') != 'sterge' and not self.plan.get('ipaudio') and \
+					'enigma2-plugin-extensions-es-iptvplayer' in (self.plan.get('pachete') or []):
+				try:
+					try:
+						from Components import HdsSurseExtensii
+					except ImportError:
+						import HdsSurseExtensii
+					self._surseExtensii = HdsSurseExtensii.Conservare(self.radacina)
+					self._surseExtensii.pregateste()
+				except Exception as e:
+					self._surseEroare = _t('Sursa originală a extensiei nu a putut fi păstrată. Instalarea a fost oprită.')
+					scrieJurnal('conservare sursa: %s' % type(e).__name__, True)
+					return self._surseEroare
 			if self.plan.get('calibrare_loc'):
 				from Components import HdsCalibrareMedia
 				error = HdsCalibrareMedia.prepareInstall(self.plan, self.radacina)
@@ -4638,6 +5660,17 @@ class Lucrare(object):
 
 		def porneste(_gata):
 			self._pregatire = False
+			if _mizouCerut(self.plan) and (_gata is not True or self._mizouEroare):
+				self._mizouEroare = self._mizouEroare or _t('Fișierele originale Mizou 6.5.0 nu au putut fi verificate. Instalarea a fost oprită.')
+				self._gata(-1)
+				return
+			if self._surseEroare:
+				self._oprireFaraOpkg(self._surseEroare)
+				return
+			if self.plan.get('ipaudio') and _gata is not True:
+				self._ipaudioEroare = _t('Instalarea IPAudioPro a fost oprită.')
+				self._gata(-1)
+				return
 			if self.plan.get('calibrare_loc') and _gata is not True:
 				self._oprireFaraOpkg(_gata or _t('Nu s-a putut verifica locul pentru semnalele de calibrare. Încearcă din nou.'))
 				return
@@ -4650,7 +5683,37 @@ class Lucrare(object):
 				self._gata(-1)
 			else:
 				self._opkgPornit = time.monotonic()
-				self.ipkg.runCmd(self.plan.get('argumente'))
+				try:
+					self._opkgCuManifeste(self.plan.get('argumente'))
+				except Exception as e:
+					if _mizouCerut(self.plan):
+						self._mizouEroare = _t('Fișierele originale Mizou 6.5.0 nu au putut fi verificate. Instalarea a fost oprită.')
+						self._gata(-1)
+						return
+					if not self.plan.get('ipaudio'):
+						raise
+					self._ipaudioEroare = str(e)
+					self._gata(-1)
+		self._peFir(pregateste, porneste)
+
+	def _opkgCuManifeste(self, argumente):
+		"""Aceeasi pregatire pentru feed, IPK local, biblioteci si stergere/autoremove."""
+		self._manifesteAsteapta = True
+		def pregateste():
+			self._manifeste = ManifesteInstalate(self.radacina)
+			return self._manifeste.pregateste()
+		def porneste(bun):
+			self._manifesteAsteapta = False
+			if bun is not True or self.oprit:
+				if bun is not True:
+					self._manifeste = None  # pregateste a eliberat lacatul; copia ramane la conflict
+				self._manifesteEroare = _t('Listele instalate nu au putut fi pregătite. Operația a fost oprită. Copiile existente sunt păstrate pentru reluare.')
+				self._gata(-1)
+				return
+			try:
+				self.ipkg.runCmd(argumente)
+			except Exception:
+				self._gata(-1)
 		self._peFir(pregateste, porneste)
 
 	# ------------------------------------------------------------ verificarea pentru Python 2 (0.6.8)
@@ -4874,6 +5937,25 @@ class Lucrare(object):
 			self._scrie('pas', _t('Se păstrează setările tale din %s') % P._curat(str(parametru), 80))
 			self.ipkg.write('N')
 		elif eveniment == IpkgComponent.EVENT_DONE:
+			if self._manifesteAsteapta:
+				return
+			if self._manifeste is not None:
+				self._manifesteAsteapta = True
+				self._manifesteIncheiere = True
+				def termina():
+					self._manifeste.incheie(parametru, self.oprit)
+					return True
+				def terminat(bun):
+					self._manifesteAsteapta = False
+					self._manifesteIncheiere = False
+					self._manifeste = None
+					if bun is not True:
+						self._manifesteEroare = _t('Listele instalate nu au putut fi pregătite. Operația a fost oprită. Copiile existente sunt păstrate pentru reluare.')
+						self._gata(-1)
+					else:
+						self._eveniment(eveniment, parametru)
+				self._peFir(termina, terminat)
+				return
 			if self.etapa == 'verificare':
 				self._dupaDescarcare(parametru)
 			elif self.etapa == 'biblioteci':
@@ -4891,7 +5973,7 @@ class Lucrare(object):
 	def poateOpri(self):
 		"""opkg nu se opreste la jumatatea unei instalari (starea pachetelor ar ramane amestecata); doar daca nu mai
 		scrie nimic de un minut (retea blocata)"""
-		return self.faza == 'lucru' and not self._pregatire and not self._finalizare and (
+		return self.faza == 'lucru' and not self._manifesteIncheiere and (not self._pregatire or self.plan.get('ipaudio') or _mizouCerut(self.plan)) and not self._finalizare and (
 			time.time() - self.ultimaLinie > FARA_RASPUNS_S)
 
 	def opreste(self):
@@ -4908,6 +5990,11 @@ class Lucrare(object):
 		except Exception as e:
 			_jurnal('starea opkg la oprire: %s' % type(e).__name__)
 		self.oprit = True
+		if self._manifesteAsteapta or self._registruAsteapta or (self._registru is not None and self._registru.jurnale and self._pregatire):
+			return True
+		if (self.plan.get('ipaudio') and (self._ipaudioAsteapta or self._pregatire)) or (_mizouCerut(self.plan) and self._pregatire):
+			# Leaga revenirea de predarea lucratorului; stop() fara proces ar finaliza inaintea copiei.
+			return True
 		self.ipkg.stop()
 		return True
 
@@ -4925,6 +6012,15 @@ class Lucrare(object):
 	def _gata(self, cod):
 		if self._finalizare or self.faza == 'gata':
 			return
+		if self._manifesteAsteapta:
+			self.oprit = True
+			return
+		if self._registruAsteapta or (self._registru is not None and self._registru.jurnale and self._pregatire):
+			self.oprit = True
+			return
+		if (self.plan.get('ipaudio') and (self._ipaudioAsteapta or self._pregatire)) or (_mizouCerut(self.plan) and self._pregatire):
+			self.oprit = True
+			return
 		self._finalizare = True
 		if self._opkgPornit is not None:
 			scrieJurnal('opkg incheiat: cod %s, %.1f s' % (cod, time.monotonic() - self._opkgPornit))
@@ -4932,6 +6028,32 @@ class Lucrare(object):
 
 		def verifica():
 			inceput = time.monotonic()
+			if self._manifeste is not None:
+				try:
+					self._manifeste.incheie(-1, True)
+				except Exception:
+					self._manifesteEroare = _t('Listele instalate nu au putut fi pregătite. Operația a fost oprită. Copiile existente sunt păstrate pentru reluare.')
+				finally:
+					self._manifeste = None
+			if self._registru is not None:
+				try:
+					self._registru.incheie(cod, self.oprit)
+				except Exception as e:
+					self._registruEroare = _t('Registrul extensiei nu a putut fi recuperat. Copia și setările tale sunt păstrate.')
+					scrieJurnal('recuperare registru: %s' % type(e).__name__, True)
+				finally:
+					self._registruIncheiat = True
+			if self.plan.get('ipaudio'):
+				tranzactie = self._ipaudioTranzactie
+				try:
+					if tranzactie is None:
+						self._ipaudioEroare = self._ipaudioEroare or _t('Instalarea IPAudioPro a fost oprită.')
+					else:
+						self._ipaudioVerificata = tranzactie.incheie(cod if not self.oprit else -1) is True
+				except Exception as e:
+					self._ipaudioEroare = str(e)
+				finally:
+					self._ipaudioTranzactie = None
 			if self.plan.get('calibrare_loc', {}).get('unde') == 'stick':
 				try:
 					from Components import HdsAplicatiiStick
@@ -4967,7 +6089,7 @@ class Lucrare(object):
 			# IPAudioPro (plan['ipaudio']): pachetul autorului ramane neschimbat dupa opkg, fara nicio corectura pe fisierele lui
 			# (QPP0512A 05.12.2026; licenta lui si regula: pluginurile altora nu le modificam)
 			if self.schimbat or cod == 0:
-				if self.plan.get('fel') != 'sterge':
+				if self.plan.get('fel') != 'sterge' and not self.plan.get('ipaudio') and not _mizouCerut(self.plan):
 					try:
 						_vecin('HdsPregatireExtensii').dupaInstalare(self.radacina, self.plan.get('pachete') or [])
 					except Exception as eroare:
@@ -4987,6 +6109,22 @@ class Lucrare(object):
 			except Exception as e:
 				# INS2 (Regula 0): numai in jurnal; rezultatul il dau opkg si starea pachetelor
 				scrieJurnal('configurarile dupa opkg: %s' % e, True)
+			# Si dupa opkg esuat/oprit, originalul pregatit poate lipsi de pe disc.
+			# Numai manifestul exact permite restaurarea, fara schimbarea codului opkg.
+			if self._surseExtensii is not None:
+				try:
+					self._surseEroare = self._surseExtensii.incheie(self.oprit)
+				except Exception as e:
+					self._surseEroare = _t('Sursa originală a extensiei nu a putut fi restaurată. Copia verificată este păstrată pentru reluare.')
+					scrieJurnal('restaurare sursa: %s' % type(e).__name__, True)
+			if _mizouCerut(self.plan):
+				try:
+					if self._mizouIntegritate is None:
+						raise ValueError('Mizou nepregatit')
+					self._mizouVerificata = self._mizouIntegritate.incheie() is True
+				except Exception as e:
+					self._mizouEroare = self._mizouEroare or _t('Fișierele Mizou sunt incomplete sau diferite. Copia originală este păstrată pentru reluare.')
+					scrieJurnal('integritate Mizou dupa opkg: %s' % type(e).__name__, True)
 			pas = time.monotonic()
 			bune, rele = rezultatePachete(self.plan, self.radacina)
 			scrieJurnal('rezultate pachete %.1f s' % (time.monotonic() - pas))
@@ -5029,13 +6167,21 @@ class Lucrare(object):
 		self.cod = cod
 		fel = self.plan.get('fel')
 		nume = self.plan.get('nume', '')
+		if self._ipaudioEroare:
+			self._scrie('eroare', self._ipaudioEroare)
+		if self._surseEroare:
+			self._scrie('eroare', self._surseEroare)
+		if self._mizouEroare:
+			self._scrie('eroare', self._mizouEroare)
+		if self._manifesteEroare:
+			self._scrie('eroare', self._manifesteEroare)
 		ales = 0
 		trebuieRepornire = False
 		if self.schimbat or cod == 0:
 			self.schimbat = True
 			inceput = time.monotonic()
-			trebuieRepornire = reincarcaPluginuri(self.plugins)
-			if fel != 'sterge':
+			trebuieRepornire = True if self.plan.get('ipaudio') or _mizouCerut(self.plan) else reincarcaPluginuri(self.plugins)
+			if fel != 'sterge' and not self.plan.get('ipaudio') and not _mizouCerut(self.plan):
 				try:
 					_vecin('HdsPregatireExtensii').pregateste(nou=True)
 					_vecin('HdsPregatireExtensii').porneste()
@@ -5044,6 +6190,14 @@ class Lucrare(object):
 			scrieJurnal('reincarcare pluginuri %.1f s' % (time.monotonic() - inceput))
 		tinte = self.plan.get('tinte') or []
 		bune, rele, acum = verificare if verificare is not None else ([], tinte, None)
+		if self._registruEroare or self._manifesteEroare:
+			bune, rele = [], tinte
+		if self.plan.get('ipaudio') and (not self._ipaudioVerificata or self._ipaudioEroare or self.oprit):
+			# Copia restaurata poate avea aceeasi versiune in status; nu este instalarea ceruta acum.
+			bune, rele = [], tinte
+		if _mizouCerut(self.plan) and (not self._mizouVerificata or self._mizouEroare or self.oprit):
+			bune = [t for t in bune if t.get('nume') != MIZOU_PACHET]
+			rele = [t for t in rele if t.get('nume') != MIZOU_PACHET] + [t for t in tinte if t.get('nume') == MIZOU_PACHET]
 		# reusita: codul 0, sau toate tintele facute si numai pachete neconfigurate de dinainte (opkg iese cu 255 si cand
 		# cade numai configurarea altui pachet din receptor, ramas asa de la o instalare de dinainte: atunci lucrarea
 		# ceruta s-a facut). Un pachet ramas neconfigurat acum, care nu era asa inainte (o dependinta adusa de lucrare),
@@ -5074,6 +6228,11 @@ class Lucrare(object):
 				scrieJurnal('opkg a iesit cu %s numai din postrm-ul pachetului sters (%s); semnul l-a pus imaginea: lucrarea '
 					'e reusita' % (cod, ', '.join(acoperite)), True)
 		reusit = reusit and not self._eroareSiguranta and not self._eroareCalibrare
+		reusit = reusit and not self._surseEroare
+		if _mizouCerut(self.plan):
+			reusit = reusit and self._mizouVerificata and not self._mizouEroare
+		if self.plan.get('ipaudio'):
+			reusit = reusit and self._ipaudioVerificata and not self._ipaudioEroare
 		if self._stickInAfara:
 			reusit = False
 			pachet, cale = self._stickInAfara[0]
@@ -5153,6 +6312,7 @@ class Lucrare(object):
 			titlu = (texte.get(fel) or _t('%s: nu a reușit.')) % nume
 			if cod == 255 and tinteFacute:
 				titlu = _t('Lucrarea pentru %s s-a încheiat cu erori.') % nume
+			motiv = self._registruEroare or self._ipaudioEroare or self._surseEroare or self._mizouEroare or motiv
 			stare, culoare = motiv, 'rau'
 			butoane = [N_('Închide')]
 		# 0.7.7 (UPD, TODO 16.11 00:10): programul imaginii s-a schimbat pe disc sub interfata (lucrarea a tras

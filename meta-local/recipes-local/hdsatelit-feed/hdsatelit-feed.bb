@@ -6,7 +6,10 @@ stb.hdsatelit.com, legat de baza feedului (HDS_FEED_BAZA: versiunea imaginii sau
 Software pentru HD Satelit."
 LICENSE = "GPL-2.0-only"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171dd6425610833a22dbe6"
-PV = "0.1.4"
+PV = "0.1.5"
+
+# 0.1.5: imaginile 0.8.1 si urmatoarele folosesc feedul comun 0.8.0.
+# Pe receptoarele actualizate version= din hdsatelit-model ramane imaginea scrisa initial.
 
 # 0.1.4 (PUB0312A, 03.12.2026, TODO 03.12 03:55 AS379): pachetul se construieste o data, pentru imaginea noua, dar ajunge si pe
 # puntile bazelor vechi (feedul unei imagini scrise mai vechi, cu actualizarea ei). Acolo sablonul si fisierul de configurare

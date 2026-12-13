@@ -26,8 +26,10 @@
 #   - un rand al nostru dupa care nu mai vine nimic iese, cu aceeasi repornire pazita (sa nu devina el piedica; modulul il tine
 #     din memorie pana la repornire), iar ocolirea fara folos nu se
 #     mai incearca pe acelasi canal NEINCERCAT_S secunde; randul al carui rand P: al omului a disparut iese si el.
-# Un refuz sau timeout proaspat al contului local poate cere aceeasi ocolire si fara
-# un rand P: al utilizatorului. Fara aceasta dovada, modulul isi tine singur memoria.
+# Fara un rand P: al utilizatorului, refuzul proaspat permite ocolirea numai dupa
+# un raspuns pe ALT CAID in aceeasi generatie a serviciului. Refuzul singur nu exclude.
+# Orice retragere a blocului lasa o datorie persistenta pana la confirmarea repornirii:
+# limita300/1800s, inregistrarile, PiP si fluxurile amana revenirea, fara s-o piarda.
 # Imaginea dovedita pe serviciul curent exclude o hotarare negativa cand modulul nu anunta ECM.
 # Fara eveniment video, doua citiri PTS confirma progresul inainte de a trata lipsa ECM ca esec.
 #
@@ -43,6 +45,7 @@
 #
 # Partea de sus nu importa nimic din enigma2 (probele de pe PC: teste/test_cas1_acces_optim_080.py).
 
+import _thread
 import io
 import json
 import os
@@ -52,6 +55,8 @@ import time
 
 DOSAR_STARE = "/etc/enigma2"
 FISIER_STARE = "hds-ordine-acces.json"
+FISIER_REVENIRE = "hds-ordine-acces-revenire.json"
+REVENIRE_VERIFICARE_S = 5.0
 FEREASTRA_S = 20.0          # cat asteptam cuvantul de control dupa zap (caderea singura a modulului: 2 x 5 s pe PID)
 VERIFICARE_MS = 1000
 RANDURI_MAXIM = 300
@@ -432,6 +437,14 @@ class _S(object):
 	inLucru = 0             # cate fire hotarasc acum (ceasul nu se opreste pana nu termina toate; PRF0312A T2-1: numar)
 	deInvatat = None        # raspunsul este cunoscut; scrierea asteapta prima imagine
 	ceasLucru = None
+	reveniri = None          # jurnal persistent, separat de regulile invatate
+	revenireCerere = None    # pregatita pe fir; consumata de ceasul interfetei
+	revenireInCurs = None
+	revenireRezultate = []
+	revenireFir = False
+	revenireVerifica = 0.0
+	revenireSerie = 0
+	revenireText = None
 
 
 def _pornita():
@@ -501,6 +514,12 @@ def _eveniment(ev):
 
 
 def _accesSchimbat():
+	if _S.zap is not None and _S.zap.get("ref"):
+		try:
+			from Components import HdsSoftCsa
+			_S.zap["conexiune"] = HdsSoftCsa.serviciu(_S.zap["ref"]).get("conexiune")
+		except Exception:
+			_S.zap["conexiune"] = None
 	if _S.zap is not None and not _S.zap.get("gata") and getattr(_S, "ceasEveniment", None) is not None:
 		_S.ceasEveniment.start(0, True)
 
@@ -556,9 +575,15 @@ def _laCeas():
 		identity = cheie(d["sid"], d["tsid"], d["onid"]) == z["k"]
 	except (KeyError, TypeError):
 		identity = False
+	if identity and d.get("conexiune"):
+		z["conexiune"] = d["conexiune"]
+		z["module_semn"] = _semnModule()
 	if (identity and d.get("conexiune") and d.get("caid") in z["caids"]
 			and 0 <= d.get("ecm_varsta_ms", -1) <= elapsed * 1000 + 50):
 		raspuns = d["caid"]
+		z["conexiune"] = d["conexiune"]
+		z["dovada_conexiune"] = d["conexiune"]
+		z["module_semn"] = _semnModule()
 	if raspuns is None:
 		try:
 			from Components import HdsDiagnosticAcces as D
@@ -568,6 +593,7 @@ def _laCeas():
 		if (negativ.get('rezultat') in ('timeout', 'notfound') and negativ.get('caid') in z['caids']
 				and negativ.get('t', 0) >= z['t']):
 			z['esec_caid'] = negativ['caid']
+			z['esec_conexiune'] = d.get('conexiune')
 		# Pastram fereastra existenta: un CAID cerut in paralel poate inca raspunde.
 		if elapsed < FEREASTRA_S:
 			return
@@ -608,6 +634,9 @@ def _invataDupaImagine():
 	if cerere is None:
 		return
 	z, raspuns = cerere
+	if not _raspunsIncaBun(z, raspuns):
+		_S.deInvatat = None
+		return
 	curent = _S.zap
 	if not _pornita() or curent is None or curent.get("mono") != z.get("mono") or curent.get("ref") != z.get("ref"):
 		_S.deInvatat = None
@@ -649,9 +678,8 @@ def _pornesteLucru(z, raspuns):
 				_S.inLucru = max(0, _S.inLucru - 1)
 	_S.inLucru += 1
 	try:
-		t = threading.Thread(target=lucru, name="hds-ordine-acces")
-		t.daemon = True
-		t.start()
+		# Pornirea nu asteapta ca lucratorul sa primeasca lacatul Python.
+		_thread.start_new_thread(lucru, ())
 	except Exception as e:
 		_S.inLucru = max(0, _S.inLucru - 1)
 		_jurnal("firul: %r" % (e,))
@@ -685,18 +713,175 @@ def fisiereTinute(acum=None, citeste=None):
 	return val
 
 
+def _aceeasiGeneratie(z):
+	curent = _S.zap
+	return (curent is not None and all(curent.get(c) == z.get(c) for c in ("ref", "k", "mono"))
+		and z.get("module_semn") == _semnModule()
+		and curent.get("conexiune") == z.get("conexiune"))
+
+
+def _raspunsIncaBun(z, raspuns):
+	# Numai pe firul interfetei: obiectele serviciului nu se citesc pe lucrator.
+	try:
+		from Components import HdsSoftCsa
+		d = HdsSoftCsa.serviciu(z["ref"])
+		return (_aceeasiGeneratie(z) and d.get("conexiune") == z.get("dovada_conexiune")
+			and cheie(d["sid"], d["tsid"], d["onid"]) == z["k"] and d.get("caid") == raspuns
+			and 0 <= d.get("ecm_varsta_ms", -1) <= (time.monotonic() - z["mono"]) * 1000 + 50)
+	except (ImportError, KeyError, TypeError):
+		return False
+
+
+def _incarcaReveniri():
+	if _S.reveniri is None:
+		try:
+			with io.open(os.path.join(DOSAR_STARE, FISIER_REVENIRE), encoding="utf-8") as f:
+				date = json.load(f)
+			_S.reveniri = date if isinstance(date, dict) else {}
+		except (OSError, ValueError):
+			_S.reveniri = {}
+	return _S.reveniri
+
+
+def _scrieReveniri():
+	text = json.dumps(_S.reveniri, sort_keys=True)
+	if text == _S.revenireText:
+		return
+	cale = os.path.join(DOSAR_STARE, FISIER_REVENIRE)
+	with io.open(cale + ".hds-nou", "w", encoding="utf-8") as f:
+		f.write(text)
+	os.replace(cale + ".hds-nou", cale)
+	_S.revenireText = text
+
+
+def _aplicaBloc(cale, inv, sufix, fel, k=""):
+	# Intentia se salveaza INAINTEA retragerii pe disc. Un esec de scriere sau
+	# repornirea interfetei nu poate pierde datoria catre memoria modulului.
+	try:
+		vechi = _citeste(cale)
+	except OSError:
+		vechi = ""
+	vechi_i = {r.strip() for r in imparte(vechi)[1] if r.strip()}
+	if vechi_i - set(randuriBloc(inv)):
+		r = _incarcaReveniri()
+		_S.revenireSerie = max(time.monotonic_ns(), _S.revenireSerie + 1)
+		if cale not in r:
+			acum = time.time()
+			r[cale] = {"fel": fel, "sufix": sufix, "k": k, "id": _S.revenireSerie,
+				"dupa": max(acum, _S.ultimaRepornire + REPORNIRE_ORICE_S,
+					_S.reporniri.get(k, -1e12) + REPORNIRE_CANAL_S), "stare": "asteapta_disc"}
+		else:
+			# O alta retragere in timpul operatiei cere o confirmare noua.
+			r[cale] = dict(r[cale], id=_S.revenireSerie, stare="asteapta_disc")
+		_scrieReveniri()
+		_jurnal("revenire programata %s: %s" % (sufix, r[cale]["stare"]))
+	return scrieFisier(cale, inv)
+
+
+def _pregatesteReveniri():
+	"""Pe lucrator, sub lacat: disc, catalog si descoperire. Nicio citire grea in UI."""
+	r = _incarcaReveniri()
+	while _S.revenireRezultate:
+		cale, ident, ok = _S.revenireRezultate.pop(0)
+		e = r.get(cale)
+		if e is not None and e["id"] == ident:
+			if ok is True:
+				del r[cale]
+			elif ok is None:
+				e.update(stare="asteapta_protectii", dupa=time.time() + 30.0)
+			else:
+				e.update(stare="reincarcare_esuat", dupa=time.time() + REPORNIRE_ORICE_S)
+			_scrieReveniri()
+	if not r or _S.revenireInCurs is not None or _S.revenireCerere is not None:
+		return
+	_scrieReveniri()
+	fisiere = fisiereTinute()
+	inv = citesteStare()[0] if _pornita() else {}
+	sigure = numaiServiciiUnice(inv, serviciiPeSid()) if inv else {}
+	cerere = None
+	for cale, e in list(r.items()):
+		try:
+			scrieFisier(cale, sigure)
+			# Refuzul unei scrieri (legatura, fisier lipsa/mare) nu e confirmare.
+			text = _citeste(cale)
+			if text != textNou(text, sigure):
+				continue
+		except OSError:
+			continue
+		if (cale, e["sufix"], e["fel"]) not in fisiere:
+			e["stare"] = "asteapta_modul"
+			continue
+		if e["stare"] not in ("reincarcare_esuat", "asteapta_protectii"):
+			e["stare"] = "asteapta_limite"
+		if time.time() >= e["dupa"]:
+			cerere = (cale, dict(e), _semnModule())
+			# Jurnalul preceda si operatia: o cadere a interfetei in callback
+			# nu permite o noua incercare imediata dupa pornire.
+			e["dupa"] = time.time() + max(REPORNIRE_ORICE_S, REPORNIRE_CANAL_S)
+			break
+	_scrieReveniri()
+	_S.revenireCerere = cerere
+
+
+def _laRevenire():
+	"""Ceas separat: continua si fara canal, ori cu invatarea oprita."""
+	cerere, _S.revenireCerere = _S.revenireCerere, None
+	if cerere is not None and _S.revenireInCurs is None:
+		cale, e, semn = cerere
+		if ((_S.reveniri or {}).get(cale, {}).get("id") == e["id"]
+				and semn == _semnModule() and _poateReporni(e["k"], time.time())):
+			_S.revenireInCurs = (cale, e["id"])
+			# Rezervarea limitei se face si la esec: fara furtuna de restart.
+			_S.ultimaRepornire = time.time()
+			_S.reporniri[e["k"]] = _S.ultimaRepornire
+			def gata(rezultat):
+				if _S.revenireInCurs != (cale, e["id"]):
+					return
+				_S.revenireRezultate.append((cale, e["id"], bool((rezultat or {}).get("ok"))))
+				_S.revenireInCurs = None
+			if not _reporneste(e["fel"], e["sufix"], la_final=gata):
+				gata({"ok": False})
+		else:
+			_S.revenireRezultate.append((cale, e["id"], None))
+	acum = time.monotonic()
+	if _S.revenireFir or acum < _S.revenireVerifica:
+		return
+	_S.revenireVerifica = acum + REVENIRE_VERIFICARE_S
+	if _S.reveniri == {} and not _S.revenireRezultate:
+		return
+	_S.revenireFir = True
+	def lucru():
+		try:
+			with _S.lacat:
+				_pregatesteReveniri()
+		except Exception as e:
+			_jurnal("revenirea: %r" % (e,))
+		finally:
+			_S.revenireFir = False
+	try:
+		import _thread
+		_thread.start_new_thread(lucru, ())
+	except Exception:
+		_S.revenireFir = False
+
+
 TACUTE = ("merge", "fara_regula_om", "un_singur_caid")
 
 
 def _lucreaza(z, raspuns):
+	if "mono" in z and not _aceeasiGeneratie(z):
+		return
 	fisiere = fisiereTinute()
 	if not fisiere:
 		return
 	cale, sufix, fel = fisiere[0]
 	reguli = reguliOm(_citeste(cale))
-	# Un refuz proaspat al canalului este suficient si fara o prioritate importata.
-	# Se ocoleste doar acel CAID, prin acelasi bloc reversibil si aceleasi protectii.
-	if z.get('esec_caid') in z['caids'] and primulDupaOm(reguli, z['caids'], z['srvid'])[0] is None:
+	# Un refuz temporar nu dovedeste o alternativa. Numai raspunsul validat
+	# pe ALT CAID, in aceeasi generatie a serviciului, permite prioritatea proprie.
+	if (raspuns in z['caids'] and raspuns != z.get('esec_caid') and z.get('dovada_conexiune')
+			and z.get('esec_conexiune') == z.get('dovada_conexiune')
+			and _aceeasiGeneratie(z) and z.get('esec_caid') in z['caids']
+			and primulDupaOm(reguli, z['caids'], z['srvid'])[0] is None):
 		reguli = reguli + [{'fel': 'p', 'caid': z['esec_caid'], 'provid': 0,
 			'srvid': z['srvid'], 'forta': False}]
 	invatate, incercate = citesteStare()
@@ -704,9 +889,11 @@ def _lucreaza(z, raspuns):
 	sigure = numaiServiciiUnice(invatate, catalog)
 	if catalog.get(z["srvid"]) != {z["k"]}:
 		for f, _s, _fel in fisiere:
-			scrieFisier(f, sigure)
+			_aplicaBloc(f, sigure, _s, _fel, z["k"])
 		return
 	if z["k"] not in invatate and not any(r["fel"] == "p" and _sePotriveste(r, c, z["srvid"]) for r in reguli for c in z["caids"]):
+		return
+	if cale in _incarcaReveniri():
 		return
 	acum = time.time()
 	schimbat, reporneste, motiv = hotarare(invatate, incercate, z["k"], z["caids"], z["srvid"], reguli, raspuns, acum)
@@ -717,16 +904,16 @@ def _lucreaza(z, raspuns):
 		if motiv == "la_zi":
 			scrieStare(invatate, incercate)
 		return
-	if not _pornita():
+	if not _pornita() or ("mono" in z and not _aceeasiGeneratie(z)):
 		return
 	scrieStare(invatate, incercate)
 	for f, _s, _fel in fisiere:
 		try:
-			if scrieFisier(f, numaiServiciiUnice(invatate, catalog)):
+			if _aplicaBloc(f, numaiServiciiUnice(invatate, catalog), _s, _fel, z["k"]):
 				_jurnal("%s: %d randuri invatate" % (f, len(invatate)))
 		except (IOError, OSError) as e:
 			_jurnal("%s: %r" % (f, e))
-	if reporneste and _poateReporni(z["k"], acum):
+	if reporneste and motiv != "scos" and _poateReporni(z["k"], acum):
 		_S.ultimaRepornire = acum
 		_S.reporniri[z["k"]] = acum
 		_S.deRepornit = (fel, sufix, z["k"])
@@ -758,19 +945,21 @@ def _fluxuri():
 		return True
 
 
-def _reporneste(fel, sufix):
+def _reporneste(fel, sufix, la_final=None):
 	"""Pe firul enigma2: modulul ales, repornit prin aceeasi cale ca ecranul modulelor (HdsModuleAcces.Operatie)."""
 	try:
 		from Components import HdsModuleAcces as H
 		if H.in_curs():
 			return False
-		if (_S.nav is not None and _S.nav.getRecordings()) or _fluxuri():
+		if ((_S.nav is not None and _S.nav.getRecordings()) or _fluxuri()
+			or (_S.sesiune is not None and getattr(_S.sesiune, "pipshown", False))):
 			return False
-		op = H.Operatie("reporneste", fel=fel, sufix=sufix,
-			la_final=lambda r: _jurnal("repornit %s: %s" % (sufix, (r or {}).get("motiv"))))
-		op.porneste()
-		_jurnal("repornesc %s (randul invatat lucreaza de la pornirea modulului)" % sufix)
-		return True
+		def gata(r):
+			_jurnal("repornit %s: %s" % (sufix, (r or {}).get("motiv")))
+			if la_final is not None:
+				la_final(r)
+		op = H.Operatie("reporneste", fel=fel, sufix=sufix, la_final=gata)
+		return op.porneste()
 	except Exception as e:
 		_jurnal("repornirea: %r" % (e,))
 		return False
@@ -786,14 +975,17 @@ def setareSchimbata(_el=None):
 		with _S.lacat:
 			try:
 				inv = citesteStare()[0] if _pornita() else {}
-				for f, _s, _fel in fisiereTinute():
-					scrieFisier(f, numaiServiciiUnice(inv, serviciiPeSid()))
+				fisiere = fisiereTinute()
+				if not fisiere:
+					return
+				# Fara reguli, scoatem blocul nostru fara sa parsam lista canalelor.
+				sigure = numaiServiciiUnice(inv, serviciiPeSid()) if inv else {}
+				for f, _s, _fel in fisiere:
+					_aplicaBloc(f, sigure, _s, _fel)
 			except Exception as e:
 				_jurnal("setarea: %r" % (e,))
 	try:
-		t = threading.Thread(target=lucru, name="hds-ordine-acces-setare")
-		t.daemon = True
-		t.start()
+		_thread.start_new_thread(lucru, ())
 	except Exception as e:
 		_jurnal("firul setarii: %r" % (e,))
 
@@ -812,6 +1004,9 @@ def porneste(session):
 		_jurnal('diagnosticul accesului: %s' % type(e).__name__)
 	try:
 		from enigma import eTimer
+		_S.ceasRevenire = eTimer()
+		_S.ceasRevenire.callback.append(_laRevenire)
+		_S.ceasRevenire.start(VERIFICARE_MS, False)
 		_S.ceas = eTimer()
 		_S.ceas.callback.append(_laCeas)
 		_S.ceasLucru = eTimer()

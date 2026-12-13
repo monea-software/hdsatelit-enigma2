@@ -25,6 +25,8 @@
  * folosesc diferentele (modulo 2^32). Python le citeste cu enigma.getFrontendReadCounts() (frontend.h), raportul de
  * procesor (Components/HdsProcesorRaport.py) le pune la inceputul si la sfarsitul ferestrei lui.
  *
+ * Cititorii interfetei folosesc Asincron: ioctl pe lucrator nativ, ultimul rezultat
+ * disponibil pe apelant. Memorie/cere raman pentru citirile directe SEC si probe.
  * Fara nimic din enigma2: se poate compila si proba separat, cu un ceas si un ioctl false.
  *
  * Scris de la zero pentru imaginea HD Satelit.
@@ -33,6 +35,15 @@
 #define __lib_dvb_hdscitirifrontend_h
 
 #include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <pthread.h>
+#include <string>
+#include <fcntl.h>
+#include <unistd.h>
+#include <errno.h>
 #include <time.h>
 
 namespace hdscitiri
@@ -151,6 +162,163 @@ unsigned int cere(Memorie &m, Fel f, bool direct, const Ceas &ceas, Citeste cite
 	m.pune(f, acum, val, err, durata);
 	return val;
 }
+
+/* UI reads never wait for the device. Only plain values and a device path
+ * cross the thread boundary, never an eDVBFrontend pointer or its writer fd.
+ * One worker and at most one request per field remain even if an ioctl hangs.
+ * A tune/close invalidates all older results without joining that worker. */
+template <class Context> class Asincron
+{
+public:
+	struct Rezultat {
+		unsigned int val = 0;
+		int err = 0;
+		long long cand = 0;
+		bool are = false;
+		Context context;
+	};
+	using Citeste = std::function<int(int, Context &, unsigned int &)>;
+private:
+	struct Descriptor {
+		int fd;
+		explicit Descriptor(int n): fd(n) {}
+		~Descriptor() { if (fd >= 0) ::close(fd); }
+	};
+	struct Cerere {
+		std::string cale;
+		Citeste citeste;
+		unsigned long generatie = 0;
+	};
+	struct Stare {
+		std::mutex lacat;
+		std::condition_variable trezeste;
+		Rezultat rezultate[NUMAR_FELURI];
+		Cerere cereri[NUMAR_FELURI];
+		bool ocupat[NUMAR_FELURI] = {};
+		bool pornit = false, inchis = false;
+		unsigned long generatie = 1;
+		unsigned int cost_us = 0;
+	};
+	std::shared_ptr<Stare> m_stare = std::make_shared<Stare>();
+	static void lucru(std::shared_ptr<Stare> s)
+	{
+		Context context;
+		unsigned long generatie = 0;
+		for (;;)
+		{
+			Cerere cerere;
+			int fel = -1;
+			{
+				std::unique_lock<std::mutex> l(s->lacat);
+				s->trezeste.wait(l, [&] {
+					if (s->inchis) return true;
+					for (const auto &c : s->cereri) if (!c.cale.empty()) return true;
+					return false;
+				});
+				if (s->inchis) return;
+				const int ordine[] = {STARE, SNR, NIVEL, BER};
+				for (int i : ordine)
+					if (!s->cereri[i].cale.empty()) { fel = i; break; }
+				cerere = std::move(s->cereri[fel]);
+				s->cereri[fel] = Cerere();
+			}
+			if (generatie != cerere.generatie) { context = Context(); generatie = cerere.generatie; }
+			Rezultat r;
+			CeasMonoton ceas;
+			long long inceput = ceas.us();
+			// A duplicate of the original O_RDWR would keep DVB's exclusive
+			// writer lease alive across closeFrontend. Use an independent reader.
+			Descriptor descriptor(::open(cerere.cale.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC));
+			r.err = descriptor.fd < 0 ? errno : cerere.citeste(descriptor.fd, context, r.val);
+			if (r.err) r.val = 0;
+			r.cand = ceas.ms(); // freshness starts when the read finished
+			r.are = true;
+			r.context = context;
+			Contoare &c = contoare();
+			c.ioctl.fetch_add(1, std::memory_order_relaxed);
+			if (r.err) c.erori.fetch_add(1, std::memory_order_relaxed);
+			long long durata = ceas.us() - inceput;
+			c.us_ioctl.fetch_add(durata > 0x7fffffffLL ? 0x7fffffffU : (durata > 0 ? unsigned(durata) : 0), std::memory_order_relaxed);
+			{
+				std::lock_guard<std::mutex> l(s->lacat);
+				if (s->generatie == cerere.generatie && !s->inchis)
+				{
+					s->rezultate[fel] = r;
+					s->ocupat[fel] = false;
+					unsigned int us = durata > 0x7fffffffLL ? 0x7fffffffU : (durata > 0 ? unsigned(durata) : 1);
+					s->cost_us = s->cost_us ? unsigned(((unsigned long long)s->cost_us * 7 + us) / 8) : us;
+				}
+			}
+		}
+	}
+	static void *pornire(void *argument)
+	{
+		auto *p = static_cast<std::shared_ptr<Stare> *>(argument);
+		auto s = *p;
+		delete p;
+		lucru(s);
+		return nullptr;
+	}
+public:
+	Asincron() = default;
+	Asincron(const Asincron &) = delete;
+	Asincron &operator=(const Asincron &) = delete;
+	~Asincron()
+	{
+		std::lock_guard<std::mutex> l(m_stare->lacat);
+		m_stare->inchis = true;
+		for (auto &c : m_stare->cereri) c = Cerere();
+		m_stare->trezeste.notify_one();
+	}
+	void goleste()
+	{
+		std::lock_guard<std::mutex> l(m_stare->lacat);
+		++m_stare->generatie;
+		for (int i = 0; i < NUMAR_FELURI; ++i)
+		{
+			m_stare->rezultate[i] = Rezultat();
+			m_stare->cereri[i] = Cerere();
+			m_stare->ocupat[i] = false;
+		}
+	}
+	Rezultat cere(const std::string &cale, Fel f, int ttl, Citeste citeste)
+	{
+		std::lock_guard<std::mutex> l(m_stare->lacat);
+		Contoare &c = contoare();
+		c.cereri.fetch_add(1, std::memory_order_relaxed);
+		Rezultat r = m_stare->rezultate[f];
+		long long varsta = CeasMonoton().ms() - r.cand;
+		if (m_stare->cost_us > PRAG_LENT_US && ttl < TTL_LENT_MS) ttl = TTL_LENT_MS;
+		if (r.are && varsta >= 0 && varsta < ttl)
+		{
+			c.din_memorie.fetch_add(1, std::memory_order_relaxed);
+			return r;
+		}
+		if (!m_stare->ocupat[f] && !cale.empty())
+		{
+				auto &cerere = m_stare->cereri[f];
+				cerere.cale = cale;
+				cerere.citeste = std::move(citeste);
+				cerere.generatie = m_stare->generatie;
+				m_stare->ocupat[f] = true;
+				if (!m_stare->pornit)
+				{
+					auto *argument = new std::shared_ptr<Stare>(m_stare);
+					pthread_t fir;
+					if (!pthread_create(&fir, nullptr, pornire, argument))
+					{
+						pthread_detach(fir);
+						m_stare->pornit = true;
+					}
+					else { delete argument; cerere = Cerere(); m_stare->ocupat[f] = false; }
+				}
+				m_stare->trezeste.notify_one();
+		}
+		// Keep the last measurement while a new one waits. Real frontend
+		// events and tune/close invalidate it; a slow read is not a lost lock.
+		return r;
+	}
+};
 
 }
 

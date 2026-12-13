@@ -1731,6 +1731,7 @@
 
     function avOpresteTot(el) {
         var a = av(el);
+        a.cerutPoz = a.reiaPoz = undefined;
         if (avActiv === el && avInMers(a.joc))
             trimite("av", "opreste");
         urmaresteAv(el, false);
@@ -1976,6 +1977,7 @@
         }
         if (!isNaN(joc) && joc >= 0 && joc <= 6 && joc !== a.joc) {
             if (!avInMers(joc)) {
+                a.cerutPoz = a.reiaPoz = undefined;
                 urmaresteAv(el, false);
                 avActiv = null;
             }
@@ -3877,6 +3879,7 @@
             a.html5Inceput = false;
             a.mediaReluare = false;
             a.reiaPoz = undefined;
+            a.cerutPoz = undefined;
             videoTrimite(el, ["loadstart", "durationchange", "loadedmetadata", "loadeddata", "canplay", "canplaythrough"]);
             if (el.autoplay || (el.hasAttribute && el.hasAttribute("autoplay")))
                 setTimeout(function () { if (av(el).html5Src === u) porneste(el); }, 0);
@@ -3889,6 +3892,7 @@
             a.html5 = false;
             a.mediaReluare = false;
             a.reiaPoz = undefined;
+            a.cerutPoz = undefined;
         }
         function porneste(el) {
             var a = av(el);
@@ -3907,7 +3911,7 @@
             }
             avIaDecodorul(el);
             a.id = ++avUltimId;
-            a.poz = a.reiaPoz || 0;
+            a.poz = a.cerutPoz !== undefined ? a.cerutPoz : a.reiaPoz || 0;
             a.pozLa = a.lung = 0;
             a.viteza = 1;
             a.pauzaCeruta = false;
@@ -3917,6 +3921,13 @@
             trimite("av", "porneste", a.id, b, a.html5Tip || tipDe(a.html5Src));
             avSchimba(el, AV_CONECTARE);
             urmaresteAv(el, true);
+            if (a.cerutPoz !== undefined) {
+                /* HBB0612A: pozitia pusa de pagina inainte de pornire (currentTime la loadedmetadata, inainte de play sau
+                 * autoplay) pleaca imediat dupa film; enigma2 o tine minte pana o primeste playerul (HdsHbbtvPornire) */
+                var ceruta = a.cerutPoz;
+                a.cerutPoz = undefined;
+                trimite("av", "cauta", ceruta);
+            }
         }
         try {
             Object.defineProperty(P, "src", { configurable: true, enumerable: true,
@@ -3952,6 +3963,12 @@
                     var ms = Math.round(Number(t) * 1000);
                     if (avActiv === this && avInMers(a.joc) && isFinite(ms) && ms >= 0)
                         trimite("av", "cauta", ms);
+                    else if (a.joc === AV_OPRIT && !a.html5Inceput && isFinite(ms) && ms > 0) {
+                        /* HBB0612A: filmul sursei nu a pornit inca (loadedmetadata vine inaintea lui play/autoplay):
+                         * pozitia se tine minte si pleaca la pornire (porneste), nu se pierde */
+                        a.cerutPoz = ms;
+                        a.poz = ms;
+                    }
                 } });
             Object.defineProperty(P, "duration", { configurable: true, enumerable: true,
                 get: function () {

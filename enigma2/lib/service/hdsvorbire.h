@@ -19,6 +19,9 @@ struct HdsVorbireCopie
 	std::vector<unsigned char> bytes;
 	std::string codec;
 	int rate = 0, channels = 0;
+	GstClockTime first_pts = GST_CLOCK_TIME_NONE;
+	GstSegment segment;
+	HdsVorbireCopie() { gst_segment_init(&segment, GST_FORMAT_TIME); }
 	bool gap = true;
 	std::atomic<bool> active{true};
 	std::atomic<bool> dropped{false};
@@ -37,21 +40,27 @@ struct HdsVorbireCopie
 			return GST_PAD_PROBE_OK;
 		if (s.dropped.exchange(false))
 		{
-			s.bytes.clear(); s.gap = true;
+			s.bytes.clear(); s.first_pts = GST_CLOCK_TIME_NONE; s.gap = true;
 		}
 		if (std::chrono::steady_clock::now() - s.last > std::chrono::seconds(1))
 		{
-			s.bytes.clear();
+			s.bytes.clear(); s.first_pts = GST_CLOCK_TIME_NONE;
 			s.gap = true;
 			return GST_PAD_PROBE_OK;
 		}
 		if (GST_PAD_PROBE_INFO_TYPE(info) & GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM)
 		{
 			GstEvent *event = GST_PAD_PROBE_INFO_EVENT(info);
+			if (GST_EVENT_TYPE(event) == GST_EVENT_SEGMENT)
+			{
+				const GstSegment *segment = nullptr;
+				gst_event_parse_segment(event, &segment);
+				if (segment && segment->format == GST_FORMAT_TIME) s.segment = *segment;
+			}
 			if (GST_EVENT_TYPE(event) == GST_EVENT_SEGMENT || GST_EVENT_TYPE(event) == GST_EVENT_FLUSH_START ||
 				GST_EVENT_TYPE(event) == GST_EVENT_CAPS)
 			{
-				s.bytes.clear();
+				s.bytes.clear(); s.first_pts = GST_CLOCK_TIME_NONE;
 				s.gap = true;
 			}
 			return GST_PAD_PROBE_OK;
@@ -59,7 +68,7 @@ struct HdsVorbireCopie
 		GstBuffer *buffer = GST_PAD_PROBE_INFO_BUFFER(info);
 		if (!buffer || gst_buffer_get_size(buffer) > 65536)
 		{
-			s.bytes.clear(); s.gap = true;
+			s.bytes.clear(); s.first_pts = GST_CLOCK_TIME_NONE; s.gap = true;
 			return GST_PAD_PROBE_OK;
 		}
 		GstCaps *caps = gst_pad_get_current_caps(pad);
@@ -126,7 +135,7 @@ struct HdsVorbireCopie
 		if (codec.empty()) return GST_PAD_PROBE_OK;
 		if (codec != s.codec || rate != s.rate || channels != s.channels || GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_DISCONT))
 		{
-			s.bytes.clear();
+			s.bytes.clear(); s.first_pts = GST_CLOCK_TIME_NONE;
 			s.gap = true;
 		}
 		s.codec = codec; s.rate = rate; s.channels = channels;
@@ -137,14 +146,17 @@ struct HdsVorbireCopie
 			if ((prefix && map.size + 7 > 8191) || map.size + prefix > 65536)
 			{
 				gst_buffer_unmap(buffer, &map);
-				s.bytes.clear(); s.gap = true;
+				s.bytes.clear(); s.first_pts = GST_CLOCK_TIME_NONE; s.gap = true;
 				return GST_PAD_PROBE_OK;
 			}
 			if (s.bytes.size() + map.size + prefix > 65536)
 			{
-				s.bytes.clear();
+				s.bytes.clear(); s.first_pts = GST_CLOCK_TIME_NONE;
 				s.gap = true;
 			}
+			if (s.bytes.empty())
+				s.first_pts = GST_BUFFER_PTS_IS_VALID(buffer) ? gst_segment_to_stream_time(
+					&s.segment, GST_FORMAT_TIME, GST_BUFFER_PTS(buffer)) : GST_CLOCK_TIME_NONE;
 			if (prefix)
 			{
 				const size_t n = map.size + 7;
@@ -195,6 +207,14 @@ struct HdsVorbireTap
 			if (pad)
 			{
 				state = std::make_shared<HdsVorbireCopie>();
+				GstEvent *event = gst_pad_get_sticky_event(pad, GST_EVENT_SEGMENT, 0);
+				if (event)
+				{
+					const GstSegment *segment = nullptr;
+					gst_event_parse_segment(event, &segment);
+					if (segment && segment->format == GST_FORMAT_TIME) state->segment = *segment;
+					gst_event_unref(event);
+				}
 				probe = gst_pad_add_probe(pad, (GstPadProbeType)(GST_PAD_PROBE_TYPE_BUFFER | GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM | GST_PAD_PROBE_TYPE_EVENT_FLUSH),
 					HdsVorbireCopie::copy, new std::shared_ptr<HdsVorbireCopie>(state), HdsVorbireCopie::release);
 			}
@@ -205,10 +225,15 @@ struct HdsVorbireTap
 		state->last = std::chrono::steady_clock::now();
 		PyObject *data = PyBytes_FromStringAndSize(state->bytes.empty() ? "" : (const char *)state->bytes.data(), state->bytes.size());
 		if (!data) return nullptr;
-		PyObject *d = Py_BuildValue("{s:O,s:s,s:i,s:i,s:i}", "date", data,
-			"fel", state->codec.c_str(), "rata", state->rate, "canale", state->channels, "salt", state->gap ? 1 : 0);
+		PyObject *pts = state->first_pts == GST_CLOCK_TIME_NONE ? Py_None :
+			PyLong_FromUnsignedLongLong(gst_util_uint64_scale(state->first_pts, 90000, GST_SECOND));
+		if (pts == Py_None) Py_INCREF(pts);
+		if (!pts) { Py_DECREF(data); return nullptr; }
+		PyObject *d = Py_BuildValue("{s:O,s:s,s:i,s:i,s:i,s:O}", "date", data,
+			"fel", state->codec.c_str(), "rata", state->rate, "canale", state->channels, "salt", state->gap ? 1 : 0, "pts90k", pts);
+		Py_DECREF(pts);
 		Py_DECREF(data);
-		state->bytes.clear(); state->gap = false;
+		state->bytes.clear(); state->gap = false; state->first_pts = GST_CLOCK_TIME_NONE;
 		return d;
 	}
 };

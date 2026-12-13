@@ -53,6 +53,12 @@ def _b(B=None):
 	return HdsBetaTester
 
 
+def _cont():
+	"""Contul meu (Components/HdsContReceptor.py): aceleasi texte ca pe receptor."""
+	from Components import HdsContReceptor
+	return HdsContReceptor
+
+
 def _modulExista(nume):
 	"""Pagina altui modul al imaginii (probele) se arata numai daca modulul exista."""
 	try:
@@ -90,14 +96,25 @@ def stare(B=None, b=None):
 		"automat": bool(b.automat.value) if (inscris or pauza or B.notaVeche(b)) else True,
 		"automat_eticheta": _t(B.AUTOMAT[0]),
 		"automat_rand": _t(B.AUTOMAT[1]),
-		"numar": B.randNumar(),
+		"numar": "",
 		"randuri": dict((k, _t(v)) for k, v in (B.RANDURI_MENIU if inscris else B.RANDURI_VIZITATOR).items()),
 	}
-	B.ceNumar()
-	# TODO 1860 b: cand receptorul nu ajunge la serverul nostru, rapoartele pleaca de pe telefonul care deschide pagina
-	B.probaServer()
-	if B.serverFaraRaspuns():
-		rez["fara_net"] = rapoarteQr(B, b)
+	erori = []
+
+	def sectiune(nume, citeste):
+		try:
+			rez.update(citeste())
+		except Exception as eroare:
+			print("[betatester_web] %s: %s" % (nume, eroare))
+			erori.append(_t("Secțiunea „%s” nu poate fi încărcată: %s") % (_t(nume), eroare))
+
+	sectiune(N_("Numărul testerilor"), lambda: {"numar": B.randNumar()})
+
+	def server():
+		B.ceNumar()
+		B.probaServer()
+		return {"fara_net": rapoarteQr(B, b) if B.serverFaraRaspuns() else {}}
+	sectiune(N_("Starea serverului"), server)
 	if B.notaVeche(b):
 		rez["nota_noua"] = textNotaNoua(B)
 	if pauza:
@@ -108,36 +125,38 @@ def stare(B=None, b=None):
 			"intrebare": _t(B.INTREBARE),
 			"invitatie": _t("Ca beta tester trimiți date anonime care ajută imaginea și poți scrie pe forumul "
 				"receptorului."),
-			"avantaje": [[glif, titlu, rand] for _cheie, glif, titlu, rand in B.avantaje(existaAvantaje(B))],
 		})
+		sectiune(N_("Avantajele programului"), lambda: {"avantaje": [[glif, titlu, rand]
+			for _cheie, glif, titlu, rand in B.avantaje(existaAvantaje(B))]})
 	if inscris:
-		noi = B.raspunsuriNoi()
 		rez.update({
 			# identificatorul salvat nu pleaca spre browser, nici cu stelute; numai ca e pus
 			"id_pus": bool(b.id.value),
 			"id": b.id.value,
 			"acord": B.oraLocala(b.acord.value),
 			"nota": int(b.nota.value),
-			"trimise": [list(r) for r in B.randuriTrimise()],
-			"ultimul": _ultimulDeAfisat(B, b),
-			"raspunsuri": B.textRaspunsuri(),
-			"raspunsuri_noi": B.raspunsuriNoi(),
 			"public": b.public.value,
 			"feluri_mesaj": [[f, _t(B.FELURI_MESAJ_TEXT[f])] for f in B.FELURI_MESAJ],
-			"ecran": B.ultimulEcranTitlu(),
 			"text_id": textIdentificator(B, b),
-			"ultima": B.randUltimaTrimitere(),
 			"automat_text": _t("(automat în fiecare zi)") if b.automat.value else "",
 			"din": _t("Înscris din %s") % dataScurta(B.oraLocala(b.acord.value)),
-			"nume_forum": numeForum(b),
-			"insigna_raspunsuri": (_t("un răspuns nou") if noi == 1 else _t("%d răspunsuri noi") % noi) if noi else "",
-			"insigna_forum": insignaForum(),
-			"forum_verifica": verificaForum(),
-			"pagini": [[cale, _t(nume)] for cale, nume, modul in PAGINI_ALTE if _paginaArata(cale, modul)],
-			"canal_testeri": canalTesteri(B),
-			"legare_forum": B.legareForum(),
-			"email_forum": B.emailForum(),
 		})
+		sectiune(N_("Ce am trimis"), lambda: {"trimise": [list(r) for r in B.randuriTrimise()],
+			"ultima": B.randUltimaTrimitere(), "ultimul": _ultimulDeAfisat(B, b)})
+
+		def raspunsuri():
+			noi = B.raspunsuriNoi()
+			return {"raspunsuri": B.textRaspunsuri(), "raspunsuri_noi": noi,
+				"insigna_raspunsuri": (_t("un răspuns nou") if noi == 1 else _t("%d răspunsuri noi") % noi) if noi else ""}
+		sectiune(N_("Răspunsurile echipei"), raspunsuri)
+		sectiune(N_("Forumul receptorului"), lambda: {"nume_forum": numeForum(b), "insigna_forum": insignaForum(),
+			"forum_verifica": verificaForum(), "legare_forum": B.legareForum(), "email_forum": B.emailForum()})
+		sectiune(N_("Probele receptorului"), lambda: {"pagini": [[cale, _t(nume)]
+			for cale, nume, modul in PAGINI_ALTE if _paginaArata(cale, modul)]})
+		sectiune(N_("Canalul testerilor"), lambda: {"canal_testeri": canalTesteri(B)})
+		sectiune(N_("Ecranul curent"), lambda: {"ecran": B.ultimulEcranTitlu()})
+	if erori:
+		rez["erori_sectiuni"] = erori
 	return rez
 
 
@@ -422,6 +441,9 @@ def fa(arg, B=None, b=None, mc=None, captura=None):
 		return _lucrare(B.cerereProfil("leaga", b, cod=cod), "leaga")
 	if ce in ("cod-legare", "profil-stare", "dezleaga"):
 		return _lucrare(B.cerereProfil(ce, b), ce)
+	if ce == "cont":
+		# CNT1112A: Contul meu (receptoarele, mesajele si asistentele din contul de pe site), de la ruta cont-receptor
+		return _lucrare(_cont().porneste(b), "cont-receptor")
 	if ce == "raspunsuri":
 		c = B.Cerere(B.adresaServer(b), "raspunsuri", {"v": B.PROTOCOL, "id": b.id.value})
 		c.marcheaza_raspunsuri_vazute = True
@@ -461,6 +483,12 @@ def lucrare(arg, B=None, b=None):
 	_LUCRARI.pop(n, None)
 	if ruta in ("mesaj", "stergere"):
 		return {"result": c.ok, "gata": True, "message": c.mesaj}
+	if ruta == "cont-receptor":
+		ok, mesaj, date = _cont().citeste(c)
+		rez = {"result": ok, "gata": True, "message": mesaj}
+		if ok:
+			rez["cont"] = _cont().pentruWeb(date)
+		return rez
 	ok, mesaj = B.mesajRaspunsProfil(c)
 	rez = {"result": ok, "gata": True, "message": mesaj}
 	if not ok:
@@ -628,7 +656,10 @@ __STIL_PAGINI__
 <body>
 <main class="beta">
 <header class="cap"><h1>Beta tester</h1></header>
-<p class="mesaj" id="incarcare">Se citește starea...</p>
+<p class="mesaj" id="incarcare" role="status">Se citește starea...</p>
+<section id="starePagina" class="card ascuns" role="alert"><p id="stareDetalii" style="white-space:pre-line"></p></section>
+<div class="butoane"><button type="button" id="reincearca" class="ascuns">Reîncearcă</button><button type="button" id="anuleazaCitirea" class="ascuns">Oprește citirea</button></div>
+<noscript><p>Pentru formular, activează JavaScript și reîncarcă pagina.</p></noscript>
 <section class="card ascuns" id="faraNet">
   <h2 id="faraNetTitlu"></h2>
   <p class="intrebare" id="faraNetText"></p>
@@ -672,7 +703,7 @@ __STIL_PAGINI__
       <section class="card">
         <div class="fel nota-bifa"><input type="checkbox" id="nota"><label for="nota" id="bifaNota"></label></div>
         <p class="nota"><a id="legaturaNota" href="#" target="_blank" rel="noopener">Nota de confidențialitate</a></p>
-        <div class="butoane"><button type="button" class="principal" id="deAcord">Sunt de acord</button><button type="button" id="renunt">Renunț</button></div>
+        <div class="butoane"><button type="button" class="principal" id="deAcord" disabled>Sunt de acord</button><button type="button" id="renunt">Renunț</button></div>
       </section>
     </div>
     <aside class="randuri">
@@ -704,6 +735,17 @@ __STIL_PAGINI__
         <div class="corp">
           <pre class="text" id="raspunsuri"></pre>
           <div class="butoane"><button type="button" id="cereRaspunsuri">Caută răspunsuri noi</button></div>
+        </div>
+      </details>
+      <details class="rm" id="r-cont"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><div class="t"><b>Contul meu</b><span data-rand="cont"></span></div><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="sageata"><path d="m9 6 6 6-6 6"/></svg></summary>
+        <div class="corp">
+          <p class="text" id="contStare"></p>
+          <div id="contDate" class="ascuns">
+            <h3 id="contTitluReceptoare"></h3><pre class="text" id="contReceptoare"></pre>
+            <h3 id="contTitluMesaje"></h3><div id="contMesaje"></div>
+            <h3 id="contTitluAsistente"></h3><div id="contAsistente"></div>
+          </div>
+          <div class="butoane"><button type="button" id="cereCont">Reîncarcă contul</button></div>
         </div>
       </details>
       <details class="rm" id="r-trimise"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg><div class="t"><b>Ce am trimis</b><span data-rand="trimise"></span></div><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="sageata"><path d="m9 6 6 6-6 6"/></svg></summary>
@@ -773,11 +815,45 @@ __STIL_PAGINI__
 <div hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" id="svg-actualizare"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" id="svg-traducere"><path d="M4 5h16v11H9l-5 4z"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" id="svg-conexiune"><path d="M4 14h16v6H4z"/><path d="M8 17h.01M12 17h.01M8 10a6 6 0 0 1 8 0M5 7a10 10 0 0 1 14 0"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" id="svg-noutati"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" id="svg-informatii"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg></div>
 <script>
 __SCRIPT_COMUN__
+var BETA_TIMEOUT_MS = 15000;
+var CITIRE = null, GENERATIE_CITIRE = 0, RECITESTE = false;
+function starePagina(text){
+  $("stareDetalii").textContent = text || "";
+  $("starePagina").classList.toggle("ascuns", !text);
+  $("reincearca").classList.toggle("ascuns", !text);
+}
+function cerereBeta(cale, metoda, date, control){
+  var controller = control || new AbortController(), expirat = false;
+  var timer = setTimeout(function(){ expirat = true; controller.abort(); }, BETA_TIMEOUT_MS);
+  var optiuni = {method: metoda || "GET", cache: "no-store", credentials: "same-origin", headers: {}, signal: controller.signal};
+  if(CFG.csrf){ optiuni.headers["X-HDS-CSRF"] = CFG.csrf; }
+  if(date){ optiuni.headers["Content-Type"] = "application/x-www-form-urlencoded"; optiuni.body = date.toString(); }
+  return fetch(adresa(cale), optiuni).then(function(r){
+    if(!r.ok){ throw new Error("Cererea a fost refuzată (HTTP " + r.status + ")."); }
+    return r.json().catch(function(){ throw new Error("Răspunsul receptorului nu este JSON valid."); });
+  }).then(function(d){
+    if(!d || typeof d !== "object" || typeof d.result !== "boolean"){
+      throw new Error("Răspunsul receptorului este incomplet.");
+    }
+    return d;
+  }).catch(function(e){
+    if(expirat){ throw new Error("Timpul de așteptare a expirat. Poți reîncerca citirea stării."); }
+    if(e.name === "AbortError"){ throw new Error("Citirea stării a fost oprită. Poți reîncerca."); }
+    throw e;
+  }).finally(function(){ clearTimeout(timer); });
+}
+function eroareBeta(e){
+  starePagina((e && e.message) || "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea.");
+  mesaj("Cererea nu este confirmată. Datele completate au fost păstrate.", true);
+}
+// Si confirmarile comune folosesc aceeasi tratare locala a transportului.
+cerere = cerereBeta;
+nimicNuRaspunde = eroareBeta;
 var STARE = null;
 var LOC_CONFIRMARE = $("confirmare").parentNode;
 function feluri(cutie, lista){
   cutie.textContent = "";
-  lista.forEach(function(f){
+  (lista || []).forEach(function(f){
     var d = document.createElement("div"); d.className = "fel";
     var c = document.createElement("input"); c.type = "checkbox"; c.id = cutie.id + "-" + f.fel; c.checked = !!f.bifat; c.setAttribute("data-fel", f.fel);
     var l = document.createElement("label"); l.htmlFor = c.id;
@@ -801,8 +877,7 @@ function avantaje(lista){
   });
 }
 function arata(d){
-  STARE = d;
-  $("incarcare").classList.add("ascuns");
+
   var fn = d.fara_net || {};
   $("faraNet").classList.toggle("ascuns", !(fn.rapoarte && fn.rapoarte.length));
   if(fn.rapoarte){
@@ -882,34 +957,61 @@ function arata(d){
 }
 var REVENIT = false;
 function citeste(){
-  return cerere("/api/beta-tester").then(function(d){
-    if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi starea."; return; }
-    arata(d);
-  }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
+  if(CITIRE){ RECITESTE = true; return Promise.resolve(null); }
+  var control = new AbortController(), generatie = ++GENERATIE_CITIRE;
+  CITIRE = control;
+  $("anuleazaCitirea").classList.remove("ascuns");
+  return cerereBeta("/api/beta-tester", "GET", null, control).then(function(d){
+    if(generatie !== GENERATIE_CITIRE){ return; }
+    if(!d.result){ throw new Error(d.message || "Receptorul nu a putut citi starea."); }
+    if(typeof d.inscris !== "boolean" || !Array.isArray(d.feluri) || !d.feluri.length || !d.bifa_nota || (d.nota_veche && !d.nota_noua)){
+      throw new Error("Răspunsul receptorului este incomplet.");
+    }
+    try{ arata(d); }catch(e){ throw new Error("Pagina nu a putut fi afișată: " + e.message); }
+    STARE = d;
+    $("deAcord").disabled = false;
+    $("incarcare").classList.add("ascuns");
+    starePagina((d.erori_sectiuni || []).join("\\n"));
+  }).catch(function(e){
+    if(generatie !== GENERATIE_CITIRE){ return; }
+    $("incarcare").classList.add("ascuns");
+    if(!STARE){ $("deAcord").disabled = true; }
+    eroareBeta(e);
+  }).finally(function(){
+    if(generatie === GENERATIE_CITIRE){
+      CITIRE = null; $("anuleazaCitirea").classList.add("ascuns");
+      if(RECITESTE){ RECITESTE = false; return citeste(); }
+    }
+  });
 }
+$("reincearca").addEventListener("click", citeste);
+$("anuleazaCitirea").addEventListener("click", function(){ RECITESTE = false; if(CITIRE){ CITIRE.abort(); } });
 function canalTesteri(){
   var q = new URLSearchParams(); q.set("pornit", $("canalTesteriBifa").checked ? "1" : "0");
   mesaj("Se trimite...");
-  cerere("/api/actualizari-testeri", "POST", q).then(function(d){ mesaj(d.message, !d.result); citeste(); }).catch(nimicNuRaspunde);
+  cerereBeta("/api/actualizari-testeri", "POST", q).then(function(d){ mesaj(d.message, !d.result); citeste(); }).catch(eroareBeta);
 }
 function fa(q, dupa){
   mesaj("Se trimite...");
-  return cerere("/api/beta-tester-execute", "POST", q).then(function(d){
-    if(d.lucrare){ asteapta(d.lucrare, dupa); return; }
-    mesaj(d.message, !d.result); citeste();
-  }).catch(nimicNuRaspunde);
+  return cerereBeta("/api/beta-tester-execute", "POST", q).then(function(d){
+    if(d.lucrare){ return asteapta(d.lucrare, dupa); }
+    mesaj(d.message, !d.result); citeste(); return d;
+  }).catch(function(e){ eroareBeta(e); return null; });
 }
 function asteapta(n, dupa, pas){
   pas = pas || 0;
-  setTimeout(function(){
-    cerere("/api/beta-tester-job?n=" + n).then(function(d){
-      if(!d.gata && pas < 60){ asteapta(n, dupa, pas + 1); return; }
-      mesaj(d.message, !d.result);
-      if(d.profil){ $("profil").textContent = d.profil; }
-      if(dupa){ dupa(d); }
-      citeste();
-    }).catch(nimicNuRaspunde);
-  }, 500);
+  return new Promise(function(resolve){ setTimeout(resolve, 500); }).then(function(){
+    return cerereBeta("/api/beta-tester-job?n=" + n);
+  }).then(function(d){
+    if(!d.gata){
+      if(pas < 60){ return asteapta(n, dupa, pas + 1); }
+      throw new Error("Rezultatul încă nu este confirmat. Verifică starea înainte de a trimite din nou.");
+    }
+    mesaj(d.message, !d.result);
+    if(d.profil){ $("profil").textContent = d.profil; }
+    if(dupa){ dupa(d); }
+    citeste(); return d;
+  });
 }
 $("deAcord").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("fa", "acord"); bifeDin($("feluri"), q);
@@ -926,14 +1028,37 @@ $("salveazaBife").addEventListener("click", function(){
 $("trimiteMesaj").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("fa", "mesaj"); q.set("fel", $("felMesaj").value); q.set("text", $("textMesaj").value);
   q.set("ecran", $("ecranMesaj").value); q.set("jurnal", $("jurnalMesaj").checked ? "1" : "0"); q.set("captura", $("capturaMesaj").checked ? "1" : "0");
-  fa(q).then(function(){ $("textMesaj").value = ""; });
+  var text = $("textMesaj").value;
+  fa(q).then(function(d){ if(d && d.result && $("textMesaj").value === text){ $("textMesaj").value = ""; } });
 });
 $("trimiteAcum").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fa", "trimite-acum"); fa(q); });
 $("trimiteRaportCanal").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("fa", "raport-canal"); q.set("text", $("textRaportCanal").value);
-  fa(q).then(function(){ $("textRaportCanal").value = ""; });
+  var text = $("textRaportCanal").value;
+  fa(q).then(function(d){ if(d && d.result && $("textRaportCanal").value === text){ $("textRaportCanal").value = ""; } });
 });
 $("canalTesteriBifa").addEventListener("change", canalTesteri);
+function listaCont(id, randuri, gol){
+  var c = $(id); c.textContent = "";
+  if(!randuri.length){ var p = document.createElement("p"); p.className = "text"; p.textContent = gol; c.appendChild(p); return; }
+  randuri.forEach(function(r){
+    var d = document.createElement("details"), s = document.createElement("summary"), t = document.createElement("pre");
+    s.textContent = r.rand; t.className = "text"; t.textContent = r.text; d.appendChild(s); d.appendChild(t); c.appendChild(d);
+  });
+}
+function arataCont(d){
+  var x = d && d.cont;
+  $("contDate").classList.toggle("ascuns", !(x && x.stare === "legat"));
+  if(!x){ $("contStare").textContent = (d && d.message) || ""; return; }
+  $("contStare").textContent = x.stare === "legat" ? x.titlu : (x.text || "");
+  if(x.stare !== "legat"){ return; }
+  $("contTitluReceptoare").textContent = x.t_receptoare; $("contReceptoare").textContent = x.receptoare;
+  $("contTitluMesaje").textContent = x.t_mesaje; listaCont("contMesaje", x.mesaje, x.gol_mesaje);
+  $("contTitluAsistente").textContent = x.t_asistente; listaCont("contAsistente", x.asistente, x.gol_asistente);
+}
+function cereCont(){ var q = new URLSearchParams(); q.set("fa", "cont"); $("contStare").textContent = "..."; return fa(q, arataCont); }
+$("cereCont").addEventListener("click", cereCont);
+$("r-cont").addEventListener("toggle", function(){ if($("r-cont").open && !$("contStare").textContent){ cereCont(); } });
 $("cereRaspunsuri").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fa", "raspunsuri"); fa(q); });
 $("r-raspunsuri").addEventListener("toggle", function(){ if($("r-raspunsuri").open && STARE && STARE.insigna_raspunsuri){ var q = new URLSearchParams(); q.set("fa", "raspunsuri"); fa(q); } });
 $("salveazaProfil").addEventListener("click", function(){
@@ -948,7 +1073,7 @@ $("codLegare").addEventListener("click", function(){
     if(d.adresa){ var a = document.createElement("a"); a.href = d.adresa; a.target = "_blank"; a.rel = "noopener"; a.textContent = d.adresa; p.appendChild(a); }
   });
 });
-function dupaStergere(d){ if(d.lucrare){ asteapta(d.lucrare); }else{ citeste(); } }
+function dupaStergere(d){ if(d.lucrare){ asteapta(d.lucrare).catch(eroareBeta); }else{ citeste(); } }
 $("iesire").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fa", "iesire"); cuConfirmare("/api/beta-tester-execute", q, dupaStergere); });
 $("pauza").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fa", "pauza"); fa(q); });
 $("iesirePauza").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fa", "iesire"); cuConfirmare("/api/beta-tester-execute", q, dupaStergere); });
@@ -972,6 +1097,10 @@ def N_(text):
 
 TEXTE_PAGINA = {
 	"html": (
+		N_("Reîncearcă"),
+		N_("Oprește citirea"),
+		N_("Pentru formular, activează JavaScript și reîncarcă pagina."),
+
 		N_("Beta tester"),
 		N_("Se citește starea..."),
 		N_("Devino beta tester"),
@@ -1020,8 +1149,19 @@ TEXTE_PAGINA = {
 		N_("Trimite acum"),
 		N_("Același program e pe televizor, în __DRUM_MENIU__."),
 		N_("Mesajul"),
+		N_("Contul meu"),
+		N_("Reîncarcă contul"),
 	),
 	"js": (
+		N_("Cererea a fost refuzată (HTTP "),
+		N_("Răspunsul receptorului nu este JSON valid."),
+		N_("Răspunsul receptorului este incomplet."),
+		N_("Timpul de așteptare a expirat. Poți reîncerca citirea stării."),
+		N_("Citirea stării a fost oprită. Poți reîncerca."),
+		N_("Cererea nu este confirmată. Datele completate au fost păstrate."),
+		N_("Pagina nu a putut fi afișată: "),
+		N_("Rezultatul încă nu este confirmat. Verifică starea înainte de a trimite din nou."),
+
 		N_("Apari cu numele dat de forum."),
 		N_("Încă nu a plecat niciun pachet."),
 		N_("Receptorul nu a putut citi starea."),

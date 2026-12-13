@@ -158,7 +158,7 @@ VALORI_IMPLICITE.update(red="none", green="none", yellow="none",
 FUNCTII_OBISNUITE = {
 	"info_short": "eventinfo", "info_long": "epg",
 	"epg_short": "epg_multi", "epg_long": "epg",
-	"subtitle_short": "subtitle_toggle", "subtitle_long": "subtitle",
+	"subtitle_short": "subtitle", "subtitle_long": "subtitle_toggle",
 	"green_short": "plugins", "yellow_short": "audio", "blue_short": "extensions",
 	"red": "none", "green": "none", "yellow": "none", "blue": "none",
 	# < tinut apasat: lista canalelor recente; < scurt ramane canalul de dinainte din istoric, la eliberare
@@ -303,6 +303,8 @@ def actiune_efectiva(buton, config=None, aplica_asezare=True):
 	if asezare is not None:
 		return asezare
 	valoare = actiune_aleasa(buton, config)
+	if buton == "red_short" and valoare == "default":
+		return "portal"
 	return FUNCTII_OBISNUITE.get(buton, "default") if valoare == "default" else valoare
 
 
@@ -460,7 +462,7 @@ def sens_tasta(context, key, lung=False, config=None, **stare):
 			return ("search_channels" if optiune("hds_ok_lung_cauta", config) else "none") if lung else "select_channel"
 		if lung:
 			return "none"
-		return {"text": "search_channels" if optiune("hds_text_lista_cauta", config) else "none",
+		return {"text": "search_channels" if optiune("hds_text_lista_cauta", config) else "teletext",
 			"channelup": "next_bouquet", "channeldown": "previous_bouquet",
 			# EXIT: Screens/ChannelSelection.hdsTastaExit (in mutare si in editare EXIT termina numai mutarea/editarea)
 			"exit": "close_list" if optiune("hds_exit_lista", config) == "close" else "back_level"}.get(key, "default")
@@ -1206,31 +1208,71 @@ def actiuni_harta(trateaza):
 		for faza in ("m", "r", "l", "b"))
 
 
+def rabdare_tasta_ms(config=None):
+	"""Eliberarea pierduta nu se decide inaintea celei de-a doua repetari posibile."""
+	# Prima repetare este filtrata de harta nativa. Nu facem I/O la apasare.
+	limita = 700 + 2 * 100 + 250
+	try:
+		intrari = _config(config).inputDevices.content.items.values()
+		for s in intrari:
+			if s.enabled.value:
+				limita = max(limita, int(s.delay.value) + 2 * int(s.repeat.value) + 250)
+	except (ImportError, AttributeError, KeyError, TypeError, ValueError):
+		pass
+	import sys
+	d = getattr(sys.modules.get("Components.InputDevice"), "iInputDevices", None)
+	for dev in getattr(d, "Devices", {}).values():
+		pereche = dev.get("repeatSettings")
+		if pereche is not None:
+			limita = max(limita, int(pereche[0]) + 2 * int(pereche[1]) + 250)
+	return limita
+
+
 class AlocareTaste(object):
 	"""0 lasa tasta mai departe, 1 o consuma."""
 
-	# Prima repetare poate veni la 280 ms si este filtrata in harta.
-	# Lasam loc si urmatoarei repetari, fara a astepta la nesfarsit.
-	FARA_SEMN_MS = 650
+	# Termenul de recuperare include prima repetare filtrata si urmatoarea.
+	FARA_SEMN_MS = 1150
 
-	def __init__(self, porneste, numar, disponibila, config=None, ceas=None, actiune=None):
+	PRAG_LUNG_S = 0.350
+
+	def __init__(self, porneste, numar, disponibila, config=None, ceas=None, actiune=None, semn=None, monotonic=None, obisnuite=None, obisnuite_lungi=None):
 		self.porneste = porneste
 		self.numar = numar
 		self.disponibila = disponibila
 		self.config = config
 		self.actiune = actiune
+		self.semn = semn
+		self.obisnuite = obisnuite or {}
+		self.obisnuite_lungi = obisnuite_lungi or {}
+		if monotonic is None:
+			from time import monotonic
+		self.monotonic = monotonic
+		self.apasat_la = None
+		self.fara_semn_ms = rabdare_tasta_ms(config)
 		self.lungi = set()
 		self.legaturi = dict((x[0], x[1:]) for x in LEGATURI_TASTE)
 		self.asteptata = None
 		self.incheiate = set()
+		self.imediate = {}
 		self.ceas = ceas
 		if ceas is not None:
 			ceas.callback.append(self._expira)
 
 	def _opreste_asteptarea(self):
 		self.asteptata = None
+		self.apasat_la = None
+		if self.semn is not None:
+			self.semn(None)
 		if self.ceas is not None:
 			self.ceas.stop()
+
+	def _porneste(self, tasta, actiune):
+		if actiune == "__obisnuit_lung":
+			return self.obisnuite_lungi[tasta]()
+		if actiune == "default" and tasta in self.obisnuite:
+			return self.obisnuite[tasta]()
+		return self.porneste(tasta, actiune)
 
 	def anuleaza(self):
 		"""Bara a ramas in spatele altui ecran: nicio actiune amanata."""
@@ -1238,10 +1280,12 @@ class AlocareTaste(object):
 			self.incheiate.add(self.asteptata[0])
 		self._opreste_asteptarea()
 		self.lungi.clear()
+		self.imediate.clear()
 
 	def _asteapta(self):
 		if self.ceas is not None:
-			self.ceas.start(self.FARA_SEMN_MS, True)
+			self.fara_semn_ms = max(self.FARA_SEMN_MS, rabdare_tasta_ms(self.config))
+			self.ceas.start(self.fara_semn_ms, True)
 
 	def _scurta_asteptata(self, motiv):
 		if self.asteptata is None:
@@ -1256,10 +1300,10 @@ class AlocareTaste(object):
 		if numeric:
 			self.numar(int(tasta[7:]))
 		else:
-			self.porneste(tasta, actiune)
+			self._porneste(tasta, actiune)
 
 	def _expira(self):
-		self._scurta_asteptata("fara semn %d ms" % self.FARA_SEMN_MS)
+		self._scurta_asteptata("fara semn %d ms" % self.fara_semn_ms)
 
 	def eveniment(self, tasta, faza):
 		if tasta == "program":
@@ -1276,7 +1320,10 @@ class AlocareTaste(object):
 			self._scurta_asteptata("apasare noua")
 			self.incheiate.discard(tasta)
 			self.lungi.discard(tasta)
+			self.imediate.pop(tasta, None)
 		elif tasta in self.incheiate:
+			if faza == "r" and self.imediate.get(tasta) in ACTIUNI_REPETATE and self.disponibila(tasta):
+				self.porneste(tasta, self.imediate[tasta])
 			return 1
 		if not self.disponibila(tasta):
 			self.anuleaza()
@@ -1287,17 +1334,33 @@ class AlocareTaste(object):
 		alege = self.actiune or actiune_efectiva
 		a = alege(scurta, self.config) if scurta else "default"
 		l = alege(lunga, self.config) if lunga else "default"
+		if l == "default" and tasta in self.obisnuite_lungi:
+			l = "__obisnuit_lung"
 		if l == "default" and tasta in ("red", "green", "yellow", "blue"):
 			l = VALORI_IMPLICITE[tasta]
-		proprie = a != "default"
+		proprie = a != "default" or (l != "default" and tasta in self.obisnuite)
 		numeric = tasta.startswith("number_") and l != "default"
 		if faza == "m":
+			if l == "none":
+				# Fara alternativa lunga, asteptarea eliberarii nu decide nimic.
+				if numeric:
+					self.incheiate.add(tasta)
+					self.numar(int(tasta[7:]))
+					return 1
+				if proprie:
+					self.incheiate.add(tasta)
+					self.imediate[tasta] = a
+					self._porneste(tasta, a)
+					return 1
 			if numeric or (proprie and la_eliberare):
 				self.asteptata = (tasta, a, numeric)
+				self.apasat_la = self.monotonic()
+				if self.semn is not None:
+					self.semn(tasta)
 				self._asteapta()
 				return 1
 			if proprie and not la_eliberare:
-				self.porneste(tasta, a)
+				self._porneste(tasta, a)
 				return 1
 			return 0
 		if faza == "l":
@@ -1311,7 +1374,7 @@ class AlocareTaste(object):
 				self.incheiate.add(tasta)
 				self.lungi.add(tasta)
 				print("[HdsTasteRapide] tasta=%s semn=l decizie=lunga" % tasta)
-				self.porneste(tasta, l)
+				self._porneste(tasta, l)
 				return 1
 			if proprie and la_eliberare and tasta in ("info", "epg", "subtitle", "audio", "fav"):
 				self._opreste_asteptarea()
@@ -1326,6 +1389,9 @@ class AlocareTaste(object):
 				self.lungi.discard(tasta)
 				return 1
 		if faza == "r" and self.asteptata is not None and self.asteptata[0] == tasta:
+			# O repetare confirma tinerea. Nu inventam o apasare lunga doar dintr-un timer fara eliberare.
+			if lunga and l not in ("default", "none") and self.apasat_la is not None and self.monotonic() - self.apasat_la >= self.PRAG_LUNG_S:
+				return self.eveniment(tasta, "l")
 			self._asteapta()
 		if faza == "r" and proprie and not la_eliberare and a in ACTIUNI_REPETATE:
 			# volumul tinut apasat merge mai departe, ca VOL+ si VOL-

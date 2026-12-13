@@ -556,7 +556,15 @@ class Urmaritor(object):
 			return
 		self.inregistreaza()
 		import threading
-		self._fir = threading.Thread(target=self._pregateste_si_ruleaza, name="hds-procesor-raport", daemon=True)
+		from Tools.HdsFirFundal import FirFundal
+		def lucreaza():
+			# Numai lucratorul si copiii lui; firul GUI ramane la prioritatea sa.
+			try:
+				os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+			except (AttributeError, OSError):
+				pass
+			self._pregateste_si_ruleaza()
+		self._fir = FirFundal(target=lucreaza, name="hds-procesor-raport")
 		try:
 			self._fir.start()
 		except Exception:

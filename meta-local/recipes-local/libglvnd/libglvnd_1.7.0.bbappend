@@ -19,3 +19,9 @@ RPROVIDES:${PN}:append:h8 = " virtual-egl virtual-libgles2"
 # RRECOMMENDS:remove de mai sus nu ajungea: „Nothing RPROVIDES 'virtual-libegl-icd'”. Pe h8 nu exista furnizor, se scoate.
 # Reteta e sarita pe celelalte masini (REQUIRED_DISTRO_FEATURES), deci schimbarea nu atinge alte semnaturi.
 PACKAGECONFIG[egl] = "-Degl=true,-Degl=false,,"
+
+# Incarcator EGL/GLES pentru desenul pe procesor, fara ICD OEM pe aceste placi.
+REQUIRED_DISTRO_FEATURES:remove:hdszss = "opengl glvnd"
+PACKAGECONFIG:hdszss = "egl gles2"
+RRECOMMENDS:${PN}:remove:hdszss = "virtual-libegl-icd"
+RPROVIDES:${PN}:append:hdszss = " virtual-egl virtual-libgles2"

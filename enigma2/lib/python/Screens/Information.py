@@ -673,6 +673,27 @@ class HdsAbout(InformationBase):
 
 	def __init__(self, session):
 		InformationBase.__init__(self, session, _("Despre imagine"))
+		from enigma import eTimer
+		self.ceasCarduri = eTimer()
+		self.ceasCarduri.callback.append(self._actualizeazaCarduri)
+		self.onClose.append(self.ceasCarduri.stop)
+		self.ceasCarduri.start(1000, False)
+		try:
+			from Components import HdsProcesor
+			self.procesorVii = HdsProcesor.InformatiiVii(self, numai_temperaturi=True)
+		except Exception as e:
+			print("[Information] temperaturile: %r" % (e,))
+
+	def _actualizeazaCarduri(self):
+		# Numai randul nostru: celelalte sectiuni nu se recitesc la fiecare secunda.
+		from Components import HdsDiagnosticAcces as D
+		eticheta = _("Starea modulului de acces")
+		prefix = " • " + (eticheta + ":").ljust(max(28, len(eticheta) + 3))
+		rand = prefix + D.text_carduri(D.stare_carduri(), _)
+		vechi = self["text"].ultim
+		nou = "\n".join(rand if r.startswith(prefix) else r for r in vechi.split("\n"))
+		if nou != vechi:
+			self["text"].setText(nou)
 
 	def _albastre(self):
 		"""Randul de multumiri cu etichetele (text albastru pe fundal alb) testerilor care si-au trimis propriul receptor
@@ -708,6 +729,12 @@ class HdsAbout(InformationBase):
 		except Exception as e:
 			print("[Information] repornirea dupa actualizare: %r" % (e,))
 		l.append(rand(_("Nucleu Enigma2"), about.getEnigmaVersionString()))
+		try:
+			from Components import HdsDiagnosticAcces as D
+			eticheta = _("Starea modulului de acces")
+			l.append(" • " + (eticheta + ":").ljust(max(28, len(eticheta) + 3)) + D.text_carduri(D.stare_carduri(), _))
+		except Exception:
+			pass
 		# the Python the image runs on, from the running interpreter (Components/About.py, no file read)
 		# (try: an about object without it, an older Components/About.py in memory, leaves the screen as before)
 		try:
@@ -745,6 +772,7 @@ class HdsAbout(InformationBase):
 		if chipset:
 			l.append(" • %s%s" % ((_("Cip principal") + ":").ljust(24), chipset))
 		l.append(rand(_("Arhitectură"), os.uname().machine))
+		inainte, l = l, []
 		l.append("")
 		# functiile principale ale receptorului, aceeasi lista ca pe pagina 2 a asistentului (Components/HdsFunctii.py),
 		# si contactul HD Satelit; ca restul ecranului, o eroare aici nu goleste tot ecranul
@@ -862,7 +890,13 @@ class HdsAbout(InformationBase):
 					l.append(" • " + legenda)
 		except Exception as e:
 			print("[Information] multumirile: %r" % (e,))
-		self["text"].setText("\n".join(l))
+		try:
+			from Components import HdsProcesor
+			text = HdsProcesor.textEcranInformatii(self, inainte, l, numai_temperaturi=True)
+		except Exception as e:
+			print("[Information] temperaturile: %r" % (e,))
+			text = "\n".join(inainte + l)
+		self["text"].setText(text)
 
 
 class HdsReceiverInfo(InformationBase):

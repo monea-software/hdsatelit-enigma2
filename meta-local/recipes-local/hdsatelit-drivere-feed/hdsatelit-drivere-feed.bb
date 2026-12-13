@@ -103,6 +103,11 @@ RDEPENDS:${PN}:append:gbx34k = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} mt760
 # AX HD51 (MHD, linux-gfutures 4.10.12, hd51/defconfig): MT7601U e in nucleu (si in imagine, hdsatelit-base.bbappend), R8723AU
 # si AX88179 lipsesc (driverele din afara); fara tunerele VU+ Turbo (meta-vuplus nu e in straturile masinii)
 RDEPENDS:${PN}:append:ax51 = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} rt8723a ax88179-178a"
+# Galaxy Innovations ET11000 (ETX0412A, 04.12.2026; linux-etxx00 4.1.37, et1x000/defconfig rezolvat cu olddefconfig): MT7601U
+# lipseste din nucleu (a intrat la 4.2) si AX88179_178A nesetat => driverele din afara, ca la SF4008 si Quad 4K Pro; R8723AU=m
+# (modulul staging din nucleu); seriale ca in imagine. Fara tunerele VU+ Turbo (numai Vu+), fara Xbox si ATSC (de pus dupa
+# module_nucleu_imagini.py pe prima imagine a masinii: pachetele lor nu sunt dovedite pe 4.1.37).
+RDEPENDS:${PN}:append:et1x000 = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} mt7601u ax88179-178a kernel-module-r8723au ${HDS_DF_SERIAL}"
 # Edision (MED, linux-edision 5.15): MT7601U si AX88179_178A sunt in nucleu (mt7601u in imagine; ax88179 ca modulul
 # nucleului, nu reteta din afara lui, scrisa pentru nucleele 4.x); R8723AU lipseste => rt8723a in feed. mt7610u din
 # HDS_DF_WIFI_NOI e scris pentru nucleele vechi; pe 5.15 nucleul are MT76x0U: de urmarit la prima constructie.
@@ -167,7 +172,7 @@ RDEPENDS:${PN}:append:vusolose = " ${HDS_DF_SOLOSE_NUCLEU} ${HDS_DF_SOLOSE_AFARA
 # Zgemma Star S (MSS, 12.11.2026; linux-airdigital 4.10.12, defconfig sh1): toate modulele din HDS_DF_SOLOSE_NUCLEU sunt =m
 # si in sh1 (verificat), MT7601U e in nucleu (modulul lui, cu firmware-ul, ca pe H17), R8723AU si AX88179 lipsesc (driverele
 # din afara, ca pe H17 si AX HD51, acelasi nucleu), rt8188fu merge pe 4.x; fara tunerele VU+ Turbo (numai Vu+)
-RDEPENDS:${PN}:append:sh1 = " ${HDS_DF_SOLOSE_NUCLEU} ${HDS_DF_WIFI_NOI} ${HDS_DF_VANDUTE_SOLOSE} ${HDS_DF_WIFI_OCTAGON} kernel-module-mt7601u firmware-mt7601u rt8723a rt8188fu firmware-rt8188fu ax88179-178a"
+RDEPENDS:${PN}:append:hdszss = " ${HDS_DF_SOLOSE_NUCLEU} ${HDS_DF_WIFI_NOI} ${HDS_DF_VANDUTE_SOLOSE} ${HDS_DF_WIFI_OCTAGON} kernel-module-mt7601u firmware-mt7601u rt8723a rt8188fu firmware-rt8188fu ax88179-178a"
 # Vu+ Solo2 (MS2, 12.11.2026): acelasi nucleu 3.13.5 (defconfig_proxy vusolo2: aceleasi module =m), aceleasi drivere
 RDEPENDS:${PN}:append:vusolo2 = " ${HDS_DF_SOLOSE_NUCLEU} ${HDS_DF_SOLOSE_AFARA} ${HDS_DF_TURBO}"
 # Vu+ Duo2 (V22, 14.11.2026): acelasi nucleu 3.13.5 (defconfig_proxy vuduo2: aceleasi module =m ca vusolose, verificat),
@@ -256,3 +261,5 @@ RDEPENDS:${PN}:append:gbue4k = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} mt760
 RDEPENDS:${PN}:append:gbx34k = " ${HDS_DF_SERIAL}"
 RDEPENDS:${PN}:append:gbquad4k = " ${HDS_DF_SERIAL}"
 RDEPENDS:${PN}:append:gbue4k = " ${HDS_DF_SERIAL}"
+# Solo 3.9.6: module confirmate =m in defconfig, fara drivere pentru 4.x.
+RDEPENDS:${PN}:append:vusolo = " kernel-module-rt2800usb linux-firmware-ralink kernel-module-rtl8187 ${HDS_DF_SERIAL}"

@@ -2,6 +2,87 @@
  * Authors: WXbet, Betacentauri, 2026.
  * Modificat de moneasoftware.com si hdsatelit.com, 2026 */
 #include <lib/dvb/csaengine.h>
+#include <time.h>
+
+static int64_t streamObservationNow()
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return int64_t(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
+}
+
+thread_local eDVBStreamObservation *eDVBStreamObservationScope::s_current = nullptr;
+eDVBStreamObservationScope::eDVBStreamObservationScope(eDVBStreamObservation &observation)
+	: m_previous(s_current) { s_current = &observation; }
+eDVBStreamObservationScope::~eDVBStreamObservationScope() { s_current = m_previous; }
+eDVBStreamObservation *eDVBStreamObservationScope::current() { return s_current; }
+
+void eDVBStreamObservation::input(int len)
+{
+	if (len <= 0)
+		return;
+	m_input_ms.store(streamObservationNow());
+	m_bytes.fetch_add(len);
+}
+
+void eDVBStreamObservation::engine(uint64_t identity)
+{
+	if (m_engine.load() == identity)
+		return;
+	++m_sequence;
+	m_engine.store(identity);
+	m_waiting.store(false);
+	m_decoder_wait.store(false);
+	m_wait_start.store(0);
+	m_wait_end.store(0);
+	m_wait_total.store(0);
+	++m_sequence;
+}
+
+void eDVBStreamObservation::wait(bool active, bool decoder)
+{
+	const int64_t now = streamObservationNow();
+	++m_sequence;
+	if (active)
+	{
+		m_wait_start.store(now);
+		m_decoder_wait.store(decoder);
+	}
+	else
+	{
+		m_wait_total.fetch_add(now - m_wait_start.load());
+		m_wait_end.store(now);
+	}
+	m_waiting.store(active);
+	++m_sequence;
+}
+
+bool eDVBStreamObservation::snapshot(eDVBStreamHealth &health) const
+{
+	health = eDVBStreamHealth();
+	// Bounded reads, never wait for the recorder or its key/descrambler mutex.
+	for (int attempt = 0; attempt < 3; ++attempt)
+	{
+		unsigned sequence = m_sequence.load();
+		if (sequence & 1)
+			continue;
+		eDVBStreamHealth next;
+		next.input_bytes = m_bytes.load();
+		next.input_ms = m_input_ms.load();
+		next.engine = m_engine.load();
+		next.waiting = m_waiting.load();
+		next.decoder_wait = m_decoder_wait.load();
+		next.wait_start_ms = m_wait_start.load();
+		next.wait_end_ms = m_wait_end.load();
+		next.wait_total_ms = m_wait_total.load();
+		if (sequence == m_sequence.load())
+		{
+			health = next;
+			return true;
+		}
+	}
+	return false;
+}
 #include <lib/base/eerror.h>
 #include <dlfcn.h>
 #include <climits>
@@ -100,7 +181,8 @@ bool csa_load_library()
 }
 
 eDVBCSAEngine::eDVBCSAEngine()
-	: m_batch_size(0)
+	: m_observation_identity([] { static std::atomic<uint64_t> next{0}; return ++next; }())
+	, m_batch_size(0)
 {
 	for (int p = 0; p < 2; ++p)
 	{
@@ -241,6 +323,9 @@ void eDVBCSAEngine::checkKey(int parity, const dvbcsa_bs_key_t* key, const unsig
 void eDVBCSAEngine::waitForKey(int parity, unsigned gen_old, bool initial, bool video)
 {
 	const long long t0 = nowMs();
+	eDVBStreamObservation *observation = eDVBStreamObservationScope::current();
+	if (observation)
+		observation->wait(true);
 	bool came;
 	g_csa_counters.waiting_now.fetch_add(1, std::memory_order_relaxed);
 	{
@@ -252,6 +337,8 @@ void eDVBCSAEngine::waitForKey(int parity, unsigned gen_old, bool initial, bool 
 		});
 	}
 	const unsigned long long ms = (unsigned long long)(nowMs() - t0);
+	if (observation)
+		observation->wait(false);
 	g_csa_counters.wait_end_ms.store(nowMs(), std::memory_order_relaxed);
 	g_csa_counters.waiting_now.fetch_sub(1, std::memory_order_relaxed);
 	g_csa_counters.waits.fetch_add(1, std::memory_order_relaxed);
@@ -476,6 +563,9 @@ void eDVBCSAEngine::logBadPacket(const char* reason, const unsigned char* pkt, i
 // Descrambling
 void eDVBCSAEngine::descramble(unsigned char* packets, int len)
 {
+	eDVBStreamObservation *observation = eDVBStreamObservationScope::current();
+	if (observation)
+		observation->engine(m_observation_identity);
 	if (!packets || len <= 0)
 		return;
 	/* A cached CA request can answer before decoder preparation finishes.
@@ -486,11 +576,15 @@ void eDVBCSAEngine::descramble(unsigned char* packets, int len)
 	{
 		if (!m_output_wait_done.exchange(true, std::memory_order_acq_rel))
 		{
+			if (observation)
+				observation->wait(true, true);
 			std::unique_lock<std::mutex> lock(m_hold_mutex);
 			m_hold_cv.wait_for(lock, std::chrono::milliseconds(HOLD_MAX_MS), [this]() {
 				return m_output_ready.load(std::memory_order_acquire) ||
 					!m_holds_on.load(std::memory_order_acquire);
 			});
+			if (observation)
+				observation->wait(false);
 		}
 		if (!m_output_ready.load(std::memory_order_acquire))
 		{

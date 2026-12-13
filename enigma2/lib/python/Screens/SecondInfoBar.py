@@ -77,7 +77,10 @@ def _skinAre(ecran, widget):
 	"""Skinul activ are, in ecranul `ecran`, un widget cu numele `widget` (direct sau printr-un panou)."""
 	try:
 		import skin
-		el, cale = skin.lookupScreen(ecran, 0)
+		if ecran in getattr(skin, "_ecraneFaraTema", ()):
+			el, cale = skin.lookupScreen(ecran, 0, numaiHds=True)
+		else:
+			el, cale = skin.lookupScreen(ecran, 0)
 		if el is None:
 			return False
 		for copil, p in skin.expandPanels(el, cale, 0, ecran):
@@ -105,6 +108,7 @@ def _argumenteConvertor(r):
 
 
 class SecondInfoBar(Screen):
+	_hdsPaginaInchis = True
 	ALLOW_SUSPEND = True
 	skinName = "SecondInfoBar"
 
@@ -212,12 +216,175 @@ class SecondInfoBar(Screen):
 
 		self.onShow.append(self.__onShow)
 		self.onHide.append(self.__onHide)
+		self._hdsVizibilCeas = eTimer()
+		self._hdsVizibilCeas.callback.append(self._hdsVizibilTic)
+		self._hdsVizibilCoada = []
+		getattr(self, "onClose", []).append(self._hdsVizibilInchide)
+		from collections import OrderedDict
+		self._hdsPaginaCoada = OrderedDict()
+		self._hdsPaginaLegaturi = []
+		self._hdsPaginaPornit = False
+		self._hdsPaginaInchis = False
+		self._hdsPaginaCeas = eTimer()
+		self._hdsPaginaCeas.callback.append(self._hdsPaginaTic)
+		getattr(self, "onLayoutFinish", []).append(self._hdsPaginaLeaga)
+		getattr(self, "onClose", []).append(self._hdsPaginaInchide)
 		# (getattr: ecranele false ale probelor de pe PC nu au lista)
 		getattr(self, "onLayoutFinish", []).append(self._randuriTextMarit)
 		getattr(self, "onLayoutFinish", []).append(self._caseteMarite)
 
 	# randurile aliniate sus intr-o banda (pagina pistelor): numele convertorului HdsInfo
 	RANDURI_IN_BANDA = ("SelAudio", "SelSub", "SelExtra", "HbbtvRow")
+
+	def show(self):
+		import skin
+		if getattr(skin, "altSkinActiv", lambda: False)():
+			return Screen.show(self)
+		if (self.shown and self.already_shown) or not self.instance:
+			return
+		self.shown = self.already_shown = True
+		self.instance.show()
+		for functie in self.onShow:
+			functie()
+		self._hdsVizibilPregateste(True)
+
+	def hide(self):
+		import skin
+		if getattr(skin, "altSkinActiv", lambda: False)():
+			return Screen.hide(self)
+		if not self.shown or not self.instance:
+			return
+		self.shown = False
+		self.instance.hide()
+		for functie in self.onHide:
+			functie()
+		self._hdsVizibilPregateste(False)
+
+	def _hdsVizibilPregateste(self, arata):
+		from Components.GUIComponent import GUIComponent
+		from Components.Sources.Source import Source
+		self._hdsVizibilCeas.stop()
+		# O schimbare rapida arata/ascunde inlocuieste coada veche. Fiecare
+		# renderer ajunge la starea ceruta ultima data, inclusiv cel neactivat inca.
+		coada = []
+		for val in list(self.values()) + self.renderer:
+			if not isinstance(val, (GUIComponent, Source)):
+				continue
+			# Numai renderer-ele proprii cunoscute au notificarea mutata.
+			# Widgeturile adaugate de pluginuri isi pastreaza contractul sincron.
+			if type(val).__module__ in ("Components.Renderer.Label", "Components.Renderer.FixedLabel", "Components.Renderer.Progress", "Components.Renderer.Pixmap", "Components.Renderer.Picon"):
+				coada.append(val)
+			elif arata:
+				val.onShow()
+			else:
+				val.onHide()
+		self._hdsVizibilCoada = coada
+		self._hdsVizibilArata = arata
+		self._hdsVizibilCeas.start(1, True)
+
+	def _hdsVizibilTic(self):
+		from Tools.HdsRaspunsTaste import cedeaza_interfata, limita_s
+		if cedeaza_interfata(self._hdsVizibilCeas):
+			return
+		inceput = time.monotonic()
+		for _i in range(4):
+			if not self._hdsVizibilCoada:
+				return
+			val = self._hdsVizibilCoada.pop(0)
+			if self._hdsVizibilArata:
+				val.onShow()
+			else:
+				val.onHide()
+			if time.monotonic() - inceput >= limita_s(.002, .006):
+				break
+		if self._hdsVizibilCoada:
+			self._hdsVizibilCeas.start(1, True)
+
+	def _hdsVizibilInchide(self):
+		self._hdsVizibilCeas.stop()
+		self._hdsVizibilCoada = []
+
+	def _hdsPaginaLeaga(self):
+		"""Notificarile paginilor proprii sunt desenare, nu schimbari ale serviciului.
+		Un convertor pe tic, inclusiv la page_start/page_stop, fara schimbarea API-ului comun.
+		"""
+		import skin
+		if self._hdsPaginaLegaturi:
+			self._hdsPaginaInchide()
+		if getattr(skin, "altSkinActiv", lambda: False)():
+			self._hdsPaginaInchide()
+			return
+		self._hdsPaginaInchis = False
+		vazute = set(id(c) for c, _n, _vechi, _nou in self._hdsPaginaLegaturi)
+		coada = list(self.renderer)
+		while coada:
+			conv = coada.pop()
+			if id(conv) in vazute:
+				continue
+			vazute.add(id(conv))
+			coada.extend(getattr(conv, "sources", ()) or ())
+			if type(conv).__module__ != "Components.Converter.HdsInfo" or getattr(conv, "_fn", None) == "PageTick":
+				continue
+			# Titlurile statice nu citesc serviciul si se arata in primul cadru.
+			if getattr(conv, "_label", None) is not None and not getattr(conv, "_filters", ()) and getattr(conv, "_ifvalue", None) is None:
+				continue
+			if getattr(conv, "_hdsPaginaProprietar", None) is not None:
+				continue
+			for nume in ("_on_page", "_on_refresh"):
+				vechi = getattr(conv, nume, None)
+				if not callable(vechi) or getattr(vechi, "__module__", None) != "Components.Converter.HdsInfo":
+					continue
+				conv._hdsPaginaProprietar = self
+				def amana(*args, _conv=conv, _vechi=vechi):
+					if self._hdsPaginaInchis:
+						return _vechi(*args)
+					# Ultima schimbare a aceluiasi convertor castiga. Datele paginii
+					# au fost deja schimbate sincron in HdsCommon.
+					self._hdsPaginaCoada[id(_conv)] = (_vechi, args)
+					if not self._hdsPaginaPornit:
+						self._hdsPaginaPornit = True
+						self._hdsPaginaCeas.start(1, True)
+				setattr(conv, nume, amana)
+				self._hdsPaginaLegaturi.append((conv, nume, vechi, amana))
+				if nume == "_on_page":
+					amana()
+
+	def _hdsPaginaTic(self):
+		self._hdsPaginaPornit = False
+		if self._hdsPaginaInchis or not self._hdsPaginaCoada:
+			return
+		from Tools.HdsRaspunsTaste import cedeaza_interfata
+		if cedeaza_interfata(self._hdsPaginaCeas):
+			self._hdsPaginaPornit = True
+			return
+		_cheie, (functie, args) = self._hdsPaginaCoada.popitem(last=False)
+		try:
+			functie(*args)
+		except Exception as eroare:
+			print("[SecondInfoBar] notificarea paginii: %s" % type(eroare).__name__)
+		finally:
+			if not self._hdsPaginaInchis and self._hdsPaginaCoada:
+				self._hdsPaginaPornit = True
+				self._hdsPaginaCeas.start(1, True)
+
+	def _hdsPaginaServiciu(self):
+		# EvStart poate veni dupa o notificare a serviciului nou. Inlocuim
+		# toate fotografiile cu o cerere care citeste serviciul actual la tic.
+		self._hdsPaginaCoada.clear()
+		for conv, nume, _vechi, nou in self._hdsPaginaLegaturi:
+			if nume == "_on_page" and getattr(conv, nume, None) is nou:
+				nou()
+
+	def _hdsPaginaInchide(self):
+		self._hdsPaginaInchis = True
+		self._hdsPaginaCeas.stop()
+		self._hdsPaginaCoada.clear()
+		for conv, nume, vechi, nou in self._hdsPaginaLegaturi:
+			if getattr(conv, nume, None) is nou:
+				setattr(conv, nume, vechi)
+			if getattr(conv, "_hdsPaginaProprietar", None) is self:
+				del conv._hdsPaginaProprietar
+		self._hdsPaginaLegaturi = []
 
 	def _randuriTextMarit(self):
 		"""Textul marit (Marimea textului peste 100 %): randurile listelor de pe pagina pistelor (SelAudio, SelSub,
@@ -351,6 +518,9 @@ class SecondInfoBar(Screen):
 				pass
 
 	def __evStart(self):
+		# O notificare de ghid pregatita pentru serviciul anterior nu trebuie
+		# sa suprascrie datele primite sincron de la noul serviciu.
+		self._hdsPaginaServiciu()
 		self._descriereInchide()
 
 	# Pagina se schimba doar din tastele de mai sus (stanga / dreapta si celelalte puse pe prevPage / nextPage) si

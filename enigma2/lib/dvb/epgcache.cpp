@@ -162,11 +162,14 @@ const eit_event_struct* eventData::get() const
 	int tmp = ByteSize-10;
 	memcpy(data, EITdata, 10);
 	int descriptors_length=0;
-	__u32 *p = (__u32*)(EITdata+10);
+	const __u8 *p = EITdata+10;
 	while(tmp>3)
 	{
+		__u32 crc;
+		memcpy(&crc, p, sizeof(crc));
+		p += sizeof(crc);
 		descriptorMap::iterator it =
-			descriptors.find(*p++);
+			descriptors.find(crc);
 		if ( it != descriptors.end() )
 		{
 			int b = it->second.second[1]+2;
@@ -175,7 +178,7 @@ const eit_event_struct* eventData::get() const
 			descriptors_length += b;
 		}
 		else
-			eFatal("LINE %d descriptor not found in descriptor cache %08x!!!!!!", __LINE__, *(p-1));
+			eFatal("LINE %d descriptor not found in descriptor cache %08x!!!!!!", __LINE__, crc);
 		tmp-=4;
 	}
 	ASSERT(pos <= 4108);
@@ -199,12 +202,15 @@ eventData::~eventData()
 	if ( ByteSize )
 	{
 		CacheSize -= ByteSize;
-		__u32 *d = (__u32*)(EITdata+10);
+		const __u8 *d = EITdata+10;
 		ByteSize -= 10;
 		while(ByteSize>3)
 		{
+			__u32 crc;
+			memcpy(&crc, d, sizeof(crc));
+			d += sizeof(crc);
 			descriptorMap::iterator it =
-				descriptors.find(*d++);
+				descriptors.find(crc);
 			if ( it != descriptors.end() )
 			{
 				descriptorPair &p = it->second;
@@ -216,7 +222,7 @@ eventData::~eventData()
 				}
 			}
 			else
-				eFatal("LINE %d descriptor not found in descriptor cache %08x!!!!!!", __LINE__, *(d-1));
+				eFatal("LINE %d descriptor not found in descriptor cache %08x!!!!!!", __LINE__, crc);
 			ByteSize -= 4;
 		}
 		delete [] EITdata;
@@ -3369,11 +3375,13 @@ PyObject *eEPGCache::search(ePyObject arg)
 						{
 							__u8 *data = evData->EITdata;
 							int tmp = evData->ByteSize-10;
-							__u32 *p = (__u32*)(data+10);
+							const __u8 *p = data+10;
 								// search short and extended event descriptors
 							while(tmp>3)
 							{
-								__u32 crc = *p++;
+								__u32 crc;
+								memcpy(&crc, p, sizeof(crc));
+								p += sizeof(crc);
 								descriptorMap::iterator it =
 									eventData::descriptors.find(crc);
 								if (it != eventData::descriptors.end())
@@ -3591,12 +3599,14 @@ PyObject *eEPGCache::search(ePyObject arg)
 					continue;
 				__u8 *data = evit->second->EITdata;
 				int tmp = evit->second->ByteSize-10;
-				__u32 *p = (__u32*)(data+10);
+				const __u8 *p = data+10;
 				// check if any of our descriptor used by this event
 				int cnt=-1;
 				while(tmp>3)
 				{
-					__u32 crc32 = *p++;
+					__u32 crc32;
+					memcpy(&crc32, p, sizeof(crc32));
+					p += sizeof(crc32);
 					for ( int i=0; i <= descridx; ++i)
 					{
 						if (descr[i] == crc32)  // found...

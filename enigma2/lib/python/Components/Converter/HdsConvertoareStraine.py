@@ -32,12 +32,8 @@ from Components.Converter.ClockToText import ClockToText as _ClockToText, dataTe
 from Components.Converter.ServiceName import ServiceName as _ServiceName
 from Components.Converter.ConditionalShowHide import ConditionalShowHide as _ConditionalShowHide
 from Components.Converter.FrontendInfo import FrontendInfo as _FrontendInfo
-from Components.Converter.RdsInfo import RdsInfo as _RdsInfo
-from Components.Converter.MovieInfo import MovieInfo as _MovieInfo
-from Components.Converter.TunerInfo import TunerInfo as _TunerInfo
 from Components.Converter.StringList import StringList
 from Components.Converter.TemplatedMultiContent import TemplatedMultiContent as _TemplatedMultiContent
-from Components.Converter.ServicePosition import ServicePosition as _ServicePosition
 
 try:
 	from Components.Converter import HdsCommon as C
@@ -1881,90 +1877,10 @@ class StreamInfo(Converter, object):
 	boolean = property(getBoolean)
 
 
-class RdsInfo(_RdsInfo):
-	"""Textul radio si piesa numai cand emisiunea nu are nume (RadioTextIfNoEvent, RtpTextIfNoEvent)."""
-
-	def __init__(self, type):
-		self.hdsFaraEmisiune = type in ("RadioTextIfNoEvent", "RtpTextIfNoEvent")
-		_RdsInfo.__init__(self, {"RadioTextIfNoEvent": "RadioText", "RtpTextIfNoEvent": "RtpText"}.get(type, type))
-
-	@cached
-	def getText(self):
-		if self.hdsFaraEmisiune:
-			try:
-				service = self.source.navcore.getCurrentService()
-				info = service and service.info()
-				if info and info.getEvent(0):
-					return ""
-			except Exception:
-				pass
-		return _RdsInfo.getText(self)
-
-	text = property(getText)
 
 
-class MovieInfo(_MovieInfo):
-	"""RecordServiceRef, Reference, Name, FullDescription si listele de campuri nu le are convertorul imaginii."""
-
-	def __init__(self, type):
-		a = (type or "").split(",")[0].strip()
-		self.hdsFel = a if a in ("RecordServiceRef", "Reference", "Name", "FullDescription") else None
-		self.hdsCampuri = ("," in (type or "") and not self.hdsFel) and type or None
-		if self.hdsFel or self.hdsCampuri:
-			Converter.__init__(self, type)
-			self.type = self.MOVIE_REC_SERVICE_NAME
-		else:
-			_MovieInfo.__init__(self, type)
-
-	@cached
-	def getText(self):
-		if not (self.hdsFel or self.hdsCampuri):
-			return _MovieInfo.getText(self)
-		service = self.source.service
-		info = self.source.info
-		if not (info and service):
-			return ""
-		try:
-			if self.hdsFel in ("RecordServiceRef", "Reference"):
-				return info.getInfoString(service, iServiceInformation.sServiceref) or ""
-			if self.hdsFel == "Name":
-				return info.getName(service) or ""
-			if self.hdsFel == "FullDescription":
-				ev = self.source.event
-				return (ev.getExtendedDescription() or ev.getShortDescription() or "") if ev else ""
-		except Exception:
-			return ""
-		# "x,RECSERVICE,...": numai numele canalului de pe care s-a inregistrat, pe care il stim sigur
-		return _MovieInfo.getText(self)
-
-	text = property(getText)
 
 
-class TunerInfo(_TunerInfo):
-	"""TunerAvailable: cati tuneri are receptorul."""
-
-	def __init__(self, type):
-		self.hdsTuneri = type == "TunerAvailable"
-		_TunerInfo.__init__(self, "TunerUseMask" if self.hdsTuneri else type)
-
-	def _numar(self):
-		try:
-			from Components.NimManager import nimmanager
-			return len(nimmanager.nim_slots)
-		except Exception:
-			return 0
-
-	@cached
-	def getBoolean(self):
-		return self._numar() > 0 if self.hdsTuneri else _TunerInfo.getBoolean(self)
-
-	boolean = property(getBoolean)
-
-	@cached
-	def getText(self):
-		return str(self._numar()) if self.hdsTuneri else _TunerInfo.getText(self)
-
-	text = property(getText)
 
 
 class RouteInfo(Poll, Converter):
@@ -2127,14 +2043,6 @@ class PliExtraInfo(Poll, Converter, object):
 		return HdsInfoTehnice(cls.TIPURI.get(nume, arg))
 
 
-class SCServicePosition(_ServicePosition):
-	"""Pozitia redarii, ca ServicePosition (Length, Position, Remaining, Gauge, EndTime, cu Negate, Detailed, ShowHours,
-	ShowNoSeconds); textul se reciteste o data pe secunda."""
-
-	def __init__(self, type):
-		_ServicePosition.__init__(self, type)
-		if not self.detailed:
-			self.poll_interval = 1000
 
 
 class AnalogClock(Converter, object):
@@ -2367,7 +2275,7 @@ class TemplatedMultiContent(_TemplatedMultiContent):
 			l.setdefault("f", _FactorSkin(1.0))
 
 		self.active_style = None
-		self.template = sablonCurat(eval(args, {}, l))
+		self.template = sablonCurat(eval(args, l, l))
 		self.hdsPoze = indexuriPoze(self.template, (eListboxPythonMultiContent.TYPE_PIXMAP,
 			eListboxPythonMultiContent.TYPE_PIXMAP_ALPHATEST, eListboxPythonMultiContent.TYPE_PIXMAP_ALPHABLEND))
 
@@ -2991,7 +2899,7 @@ def sablonCurat(sablon):
 	return sablon
 
 
-_CLASE_AMANATE = ("ExtraInfo", "AglareServiceInfoEX", "NitroBase", "AccesTema", "NitroAccess", "E2MDBEventInfo", "qatAccess", "qatEcmInfo", "eCryptoInfo")
+_CLASE_AMANATE = ('SCServicePosition', 'TunerInfo', 'RdsInfo', 'MovieInfo') + ("ExtraInfo", "AglareServiceInfoEX", "NitroBase", "AccesTema", "NitroAccess", "E2MDBEventInfo", "qatAccess", "qatEcmInfo", "eCryptoInfo")
 _lacatClase = _RLock()
 
 
@@ -3167,7 +3075,115 @@ def __getattr__(nume):
 	with _lacatClase:
 		if nume in globals():
 			return globals()[nume]
-		if nume in ("ExtraInfo", "AglareServiceInfoEX", "NitroBase"):
+		if nume == "RdsInfo":
+			from Components.Converter.RdsInfo import RdsInfo as _RdsInfo
+			class RdsInfo(_RdsInfo):
+				"""Textul radio si piesa numai cand emisiunea nu are nume (RadioTextIfNoEvent, RtpTextIfNoEvent)."""
+
+				def __init__(self, type):
+					self.hdsFaraEmisiune = type in ("RadioTextIfNoEvent", "RtpTextIfNoEvent")
+					_RdsInfo.__init__(self, {"RadioTextIfNoEvent": "RadioText", "RtpTextIfNoEvent": "RtpText"}.get(type, type))
+
+				@cached
+				def getText(self):
+					if self.hdsFaraEmisiune:
+						try:
+							service = self.source.navcore.getCurrentService()
+							info = service and service.info()
+							if info and info.getEvent(0):
+								return ""
+						except Exception:
+							pass
+					return _RdsInfo.getText(self)
+
+				text = property(getText)
+
+			RdsInfo.__qualname__ = "RdsInfo"
+			globals()[nume] = RdsInfo
+		elif nume == "MovieInfo":
+			from Components.Converter.MovieInfo import MovieInfo as _MovieInfo
+			class MovieInfo(_MovieInfo):
+				"""RecordServiceRef, Reference, Name, FullDescription si listele de campuri nu le are convertorul imaginii."""
+
+				def __init__(self, type):
+					a = (type or "").split(",")[0].strip()
+					self.hdsFel = a if a in ("RecordServiceRef", "Reference", "Name", "FullDescription") else None
+					self.hdsCampuri = ("," in (type or "") and not self.hdsFel) and type or None
+					if self.hdsFel or self.hdsCampuri:
+						Converter.__init__(self, type)
+						self.type = self.MOVIE_REC_SERVICE_NAME
+					else:
+						_MovieInfo.__init__(self, type)
+
+				@cached
+				def getText(self):
+					if not (self.hdsFel or self.hdsCampuri):
+						return _MovieInfo.getText(self)
+					service = self.source.service
+					info = self.source.info
+					if not (info and service):
+						return ""
+					try:
+						if self.hdsFel in ("RecordServiceRef", "Reference"):
+							return info.getInfoString(service, iServiceInformation.sServiceref) or ""
+						if self.hdsFel == "Name":
+							return info.getName(service) or ""
+						if self.hdsFel == "FullDescription":
+							ev = self.source.event
+							return (ev.getExtendedDescription() or ev.getShortDescription() or "") if ev else ""
+					except Exception:
+						return ""
+					# "x,RECSERVICE,...": numai numele canalului de pe care s-a inregistrat, pe care il stim sigur
+					return _MovieInfo.getText(self)
+
+				text = property(getText)
+
+			MovieInfo.__qualname__ = "MovieInfo"
+			globals()[nume] = MovieInfo
+		elif nume == "TunerInfo":
+			from Components.Converter.TunerInfo import TunerInfo as _TunerInfo
+			class TunerInfo(_TunerInfo):
+				"""TunerAvailable: cati tuneri are receptorul."""
+
+				def __init__(self, type):
+					self.hdsTuneri = type == "TunerAvailable"
+					_TunerInfo.__init__(self, "TunerUseMask" if self.hdsTuneri else type)
+
+				def _numar(self):
+					try:
+						from Components.NimManager import nimmanager
+						return len(nimmanager.nim_slots)
+					except Exception:
+						return 0
+
+				@cached
+				def getBoolean(self):
+					return self._numar() > 0 if self.hdsTuneri else _TunerInfo.getBoolean(self)
+
+				boolean = property(getBoolean)
+
+				@cached
+				def getText(self):
+					return str(self._numar()) if self.hdsTuneri else _TunerInfo.getText(self)
+
+				text = property(getText)
+
+			TunerInfo.__qualname__ = "TunerInfo"
+			globals()[nume] = TunerInfo
+		elif nume == "SCServicePosition":
+			from Components.Converter.ServicePosition import ServicePosition as _ServicePosition
+			class SCServicePosition(_ServicePosition):
+				"""Pozitia redarii, ca ServicePosition (Length, Position, Remaining, Gauge, EndTime, cu Negate, Detailed, ShowHours,
+				ShowNoSeconds); textul se reciteste o data pe secunda."""
+
+				def __init__(self, type):
+					_ServicePosition.__init__(self, type)
+					if not self.detailed:
+						self.poll_interval = 1000
+
+			SCServicePosition.__qualname__ = "SCServicePosition"
+			globals()[nume] = SCServicePosition
+		elif nume in ("ExtraInfo", "AglareServiceInfoEX", "NitroBase"):
 			from Components.Converter.HdsInfo import HdsInfo as _HdsInfo
 			class AglareServiceInfoEX(_HdsInfo):
 				"""Informatiile media ale temei din aceleasi date ca bara imaginii."""

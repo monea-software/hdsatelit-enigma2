@@ -8,7 +8,7 @@ from collections import OrderedDict
 from copy import copy
 from errno import ENOENT
 from hashlib import sha256
-from threading import RLock
+from threading import Condition, Event, RLock, Thread, current_thread
 from time import monotonic
 
 _CATALOAGE = {"barryallen": "Plugins.Extensions.BarryAllen"}
@@ -20,6 +20,12 @@ _generatie = 0
 _TERMEN = 5.0
 _MAX_CATALOAGE = 64
 _PARAMETRI = ("localedir", "languages", "class_", "fallback")
+_GNU_STANDARD = gettext.GNUTranslations
+_conditie = Condition(_lacat)
+_pregatiri = OrderedDict()
+_erori = OrderedDict()
+_inLucru = None
+_fir = None
 
 
 def invalideaza():
@@ -28,6 +34,92 @@ def invalideaza():
 	with _lacat:
 		_generatie += 1
 		_cataloage.clear()
+		_erori.clear()
+		for lucrare in _pregatiri.values():
+			lucrare["gata"].set()
+		_pregatiri.clear()
+		_conditie.notify_all()
+
+
+def pregateste(domain, *args, **kwargs):
+	"""Programeaza contextul cunoscut, fara I/O pe apelant; Event semnaleaza sfarsitul.
+
+	Un context atipic nu este mutat pe alt fir (None). Semnalul nu garanteaza
+	succesul: traducere pastreaza exceptia, fallbackul si verificarea apelantului.
+	"""
+	context = _context(domain, args, kwargs)
+	if context is None or context[0][3] is not _GNU_STANDARD:
+		return None
+	return _programeaza(context[0], monotonic())
+
+
+def _programeaza(cheie, cand, generatie=None):
+	global _fir
+	with _conditie:
+		if generatie is not None and generatie != _generatie:
+			return None
+		if _inLucru is not None and _inLucru["cheie"] == cheie and _inLucru["generatie"] == _generatie:
+			return _inLucru["gata"]
+		lucrare = _pregatiri.get(cheie)
+		if lucrare is None:
+			lucrare = dict(cheie=cheie, generatie=_generatie, cand=cand, gata=Event())
+			_pregatiri[cheie] = lucrare
+		else:
+			lucrare["cand"] = min(cand, lucrare["cand"])
+			_pregatiri.move_to_end(cheie)
+		while len(_pregatiri) > _MAX_CATALOAGE:
+			_pregatiri.popitem(last=False)[1]["gata"].set()
+		if _fir is None:
+			_fir = Thread(target=_pregatesteFundal, name="HdsLocale", daemon=True)
+			try:
+				_fir.start()
+			except (RuntimeError, OSError):
+				_fir = None
+				for asteapta in _pregatiri.values():
+					asteapta["gata"].set()
+				_pregatiri.clear()
+				return None
+		_conditie.notify_all()
+		return lucrare["gata"]
+
+
+def _pregatesteFundal():
+	global _fir, _inLucru
+	try:
+		while True:
+			with _conditie:
+				if not _pregatiri:
+					return
+				cheie, lucrare = min(_pregatiri.items(), key=lambda item: item[1]["cand"])
+				pauza = lucrare["cand"] - monotonic()
+				if pauza > 0:
+					_conditie.wait(pauza)
+					continue
+				_pregatiri.pop(cheie)
+				_inLucru = lucrare
+				gasit = _cataloage.get(cheie)
+			try:
+				_incarca(cheie, lucrare["generatie"], gasit)
+			except Exception as eroare:
+				# Exceptia pregatirii se livreaza apelantului, niciodata catalogul expirat.
+				with _conditie:
+					if lucrare["generatie"] == _generatie and _cataloage.get(cheie) is gasit:
+						_cataloage.pop(cheie, None)
+						_erori[cheie] = (monotonic() + _TERMEN, eroare.with_traceback(None))
+						while len(_erori) > _MAX_CATALOAGE:
+							_erori.popitem(last=False)
+			finally:
+				with _conditie:
+					_inLucru = None
+					lucrare["gata"].set()
+					_conditie.notify_all()
+	finally:
+		with _conditie:
+			_fir = None
+			# O cerere poate sosi intre ultima verificare si iesirea firului.
+			if _pregatiri:
+				cheie, lucrare = next(iter(_pregatiri.items()))
+				_programeaza(cheie, lucrare["cand"])
 
 
 def _context(domain, args, kwargs):
@@ -87,19 +179,42 @@ def _copie(catalog):
 
 
 def _catalog(cheie):
-	acum = monotonic()
-	with _lacat:
-		gasit = _cataloage.get(cheie)
-		if gasit is not None and acum < gasit[0]:
-			_cataloage.move_to_end(cheie)
-			catalog = gasit[1]
-			generatie = None
-		else:
+	with _conditie:
+		while True:
+			acum = monotonic()
+			gasit = _cataloage.get(cheie)
+			if gasit is not None and acum < gasit[0]:
+				_cataloage.move_to_end(cheie)
+				catalog = gasit[1]
+				generatie = None
+				generatie_hit = _generatie
+				break
+			lucrare = _inLucru
+			if (lucrare is not None and lucrare["cheie"] == cheie and
+				lucrare["generatie"] == _generatie and current_thread() is not _fir):
+				# Daca pregatirea nu a terminat pana la termen, nu servim rezultatul vechi.
+				_conditie.wait()
+				continue
 			_cataloage.pop(cheie, None)
+			eroare = _erori.pop(cheie, None)
+			if eroare is not None and acum < eroare[0]:
+				raise eroare[1]
 			gasit = None
 			generatie = _generatie
+			break
 	if generatie is None:
+		if cheie[3] is _GNU_STANDARD:
+			_programeaza(cheie, gasit[0] - min(1.0, _TERMEN / 2), generatie_hit)
 		return _copie(catalog)
+	catalog = _incarca(cheie, generatie, gasit)
+	with _lacat:
+		actual = _cataloage.get(cheie)
+		if generatie == _generatie and actual is not None and cheie[3] is _GNU_STANDARD:
+			_programeaza(cheie, actual[0] - min(1.0, _TERMEN / 2))
+	return _copie(catalog)
+
+
+def _incarca(cheie, generatie, gasit):
 	domain, directory, languages, cls = cheie
 	cai = gettext.find(domain, directory, languages, all=True)
 	# Nu folosim memoria privata gettext: aceasta nu observa un MO inlocuit pe aceeasi cale.
@@ -113,11 +228,12 @@ def _catalog(cheie):
 	termen = monotonic() + _TERMEN
 	with _lacat:
 		if generatie == _generatie and _cataloage.get(cheie) is gasit:
+			_erori.pop(cheie, None)
 			_cataloage[cheie] = (termen, catalog)
 			_cataloage.move_to_end(cheie)
 			while len(_cataloage) > _MAX_CATALOAGE:
 				_cataloage.popitem(last=False)
-	return _copie(catalog)
+	return catalog
 
 
 def _fisier(cale, cls, generatie):

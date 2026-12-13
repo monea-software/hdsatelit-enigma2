@@ -425,7 +425,7 @@
    "package": "airdigital-libs-3798mv200",
    "source": "zgemma-libs-3798mv200-20260402.zip:hisilicon/libcrypto.so.1.0.0",
    "algorithm": "sha256",
-   "hash": "742a70ab66940dc166a4cc6c5571700621667723036b0d28af4ed972c620237b"
+   "hash": "ee447c66cc47d3b7f7fb94e0e42f770878aa101ce7a6a82f21a40d4cfae6ba3f"
   },
   {
    "path": "/usr/lib/hisilicon/libcutils.so",

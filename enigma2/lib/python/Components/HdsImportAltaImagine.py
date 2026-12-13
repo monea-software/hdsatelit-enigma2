@@ -172,10 +172,10 @@ def _rel(s):
 
 def sursa_potrivita(s):
 	"""O sursa pentru intrebarea primei porniri: pe un stick, un disc sau in alt loc al memoriei (MEDII_BUNE), cu lista
-	de canale (lamedb in formatul pe care il citeste imaginea), nu o copie HD Satelit."""
+	de canale (lamedb4 sau lamedb5 convertibil la import), nu o copie HD Satelit."""
 	if not isinstance(s, dict) or s.get("mediu") not in MEDII_BUNE or not s.get("canale"):
 		return False
-	if not s.get("lamedb", True):
+	if not s.get("lamedb", True) and not s.get("lamedb5"):
 		return False
 	return not _rel(s).lower().startswith(PREFIX_COPII_HDS)
 
@@ -321,6 +321,8 @@ def fa_rezumatul(rez, alegeri, sursa, dosar_etc=None):
 		"setari_antena": int(rez.get("setari_antena", setari) or 0) if setari else 0,
 		"setari_generale": int(rez.get("setari_generale") or 0) if setari else 0,
 		"note_tunere": [str(m)[:300] for m in (rez.get("note_tunere") or [])][:16] if setari else [],
+		"canale_aplicate": rez.get("canale_aplicate"),
+		"reincarcat": bool(rez.get("reincarcat")),
 		"picon": int(rez.get("picon") or 0),
 		"retea": bool(retea.get("adus")),
 		"retea_intoarsa": bool(retea.get("intors")),
@@ -343,12 +345,13 @@ def fa_rezumatul(rez, alegeri, sursa, dosar_etc=None):
 		"copia_acces": bool(sursa and sursa.get("acces")),
 		"mesaje": [str(m)[:300] for m in (rez.get("mesaje") or [])][:16],
 	}
-	if rez.get("canale"):
-		r["tv"], r["radio"] = numara_canale(os.path.join(dosar_etc, "lamedb"))
+	if rez.get("canale") and rez.get("canale_aplicate") is not False:
+		if rez.get("baza_canale") != "neschimbata":
+			r["tv"], r["radio"] = numara_canale(os.path.join(dosar_etc, "lamedb"))
 		r["buchete"] = numara_buchete(dosar_etc, rez.get("buchete_pastrate"))
 	if rez.get("temporizatoare") and alegeri.get("temporizatoare"):
 		r["temporizatoare"] = numara_temporizatoare(os.path.join(dosar_etc, "timers.xml"))
-	r["repornire"] = r["setari"] > 0
+	r["repornire"] = r["setari"] > 0 and r["ok"] and rez.get("canale_aplicate") is not False
 	return r
 
 
@@ -447,7 +450,8 @@ def text_rezumat(r):
 			"oricând din Meniu, Scanare, Import canale și setări.")
 	adus, neadus = parti_rezumat(r)
 	if not r.get("ok") or not adus:
-		randuri = [_("Nu am adus nimic din copia altei imagini.")]
+		randuri = [_("Fișierele copiei sunt pregătite, dar canalele nu au intrat în memoria receptorului.")
+			if r.get("canale_aplicate") is False else _("Nu am adus nimic din copia altei imagini.")]
 		randuri += [m for m in r.get("mesaje") or [] if m][-2:]
 		randuri.append(_("Canalele se pot aduce oricând din Meniu, Scanare, Import canale și setări."))
 		return "\n".join(randuri)
@@ -470,7 +474,14 @@ def fereastra_rezumat(r):
 
 
 def text_repornire():
+	"""textul vechi al intrebarii (pana la ANT0712A); nimic nu il mai pune"""
 	return _("Setările antenei intră după repornirea interfeței. Repornesc acum?")
+
+
+def text_repornire_acum():
+	"""ANT0712A (cererea, fara intrebari): omul a cerut importul setarilor, deci interfata reporneste singura;
+	randul acesta spune ce se intampla (acelasi text ca butonul din pagina web)"""
+	return _("Interfața repornește acum, ca să intre setările antenei.")
 
 
 def banda_panou(rad=None):
@@ -811,9 +822,10 @@ def _arata_rezumatul(rad=None):
 	from Screens.MessageBox import MessageBox
 
 	def repornire(*_a):
+		# ANT0712A: fara intrebarea "Repornesc acum?": un rand de cateva secunde, apoi interfata reporneste singura
 		if r.get("repornire") and r.get("ok"):
-			Notifications.AddNotificationWithCallback(_dupa_intrebarea_repornirii, MessageBox, text_repornire(),
-				type=MessageBox.TYPE_YESNO, default=True)
+			Notifications.AddNotificationWithCallback(_reporneste_dupa_rand, MessageBox, text_repornire_acum(),
+				type=MessageBox.TYPE_INFO, timeout=5)
 
 	def dupa_oferta(da=False):
 		if da and _SESIUNE:
@@ -841,6 +853,11 @@ def _dupa_intrebarea_repornirii(da=False):
 		return
 	from Screens.Standby import TryQuitMainloop
 	_SESIUNE[0].open(TryQuitMainloop, 3)
+
+
+def _reporneste_dupa_rand(*_a):
+	"""dupa randul "Interfața repornește acum" (OK sau cele 5 s): repornirea interfetei, fara intrebare (ANT0712A)"""
+	_dupa_intrebarea_repornirii(True)
 
 
 def ascunde_rezumatul_web(rad=None):

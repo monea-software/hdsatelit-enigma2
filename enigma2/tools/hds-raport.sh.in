@@ -96,6 +96,14 @@ MAX_OCTETI=716800
 
 # ---------------------------------------------------------------- small helpers
 
+# Prima valoare in secunde, cu fractiunea pastrata; 0 daca nu poate fi citita.
+rp_uptime() {
+	rp_up=""
+	IFS=' 	' read -r rp_up rp_up_rest 2>/dev/null < "$R/proc/uptime" || :
+	case $rp_up in ''|*[!0-9.]*|.*|*.|*.*.*) rp_up=0 ;; esac
+	printf '%s\n' "$rp_up"
+}
+
 # the seconds since boot, digits only (0 when unreadable)
 rp_acum() {
 	rp_u=""

@@ -20,6 +20,24 @@
 #    Ramane functie in feed daca WPE se construieste pentru sh4 (neprobat: JavaScriptCore fara JIT pe SH4, CLoop).
 # Kodi nu e in hdsatelit-base, deci nu e nimic de scos. WireGuard iese singur: HDS_WIREGUARD da gol sub nucleul 3.10
 # (PREFERRED_VERSION_linux-spark-bin din spark.conf), cum e scris in hdsatelit-base.bb.
-RDEPENDS:${PN}:remove:spark = "glibc-gconv-cp1250 glibc-gconv-iso8859-15 glibc-gconv-iso8859-16 glibc-gconv-iso8859-2 glibc-gconv-utf-16 rt8188fu firmware-rt8188fu"
+# 4. hdsatelit-bluetooth-usb (SPK0712A, 07.12.2026): cere cu RDEPENDS kernel-module-btusb, -hidp, -uhid si -hid-generic, iar
+#    nucleul binar spark NU are Bluetooth deloc: modules.builtin al receptorului testerului (135 de module, lista in
+#    recipes-spark/linux/linux-spark-bin-module-in-nucleu.inc) si cele 44 de .ko ale lui n-au nimic din bluetooth/btusb/hci/
+#    hidp/l2cap/rfcomm, iar in uImage nu e niciun sir "Bluetooth"; uhid (3.6) si hid-generic (3.5) nici nu exista in 2.6.32.
+#    Fara pachetele acestea pachetul nu se poate instala (RDEPENDS tari), iar regula udev a lui (tastaturi Bluetooth) n-ar
+#    avea ce prinde (si oricum pe spark nu e udev: VIRTUAL-RUNTIME_dev_manager = busybox-mdev). Pe celelalte masini ramane. Se pune la loc daca apare un nucleu spark cu Bluetooth (CONFIG_BT).
+# 5. RST0812A (08.12.2026), marimea radacinii JFFS2 (136 MiB fata de pragul de 104, coada 08.12 18:56), ce nu foloseste nimic pe placa:
+#    - openssl3-compat (libssl3, libcrypto3; ~2,3 MiB): e pentru modulele altora compilate pe OpenSSL 3 pentru ARM/MIPS (OSCam-ul
+#      lui Levi45); pentru SH4 nu exista asemenea binare, iar programele imaginii folosesc OpenSSL 4;
+#    - python3-mutagen (~0,4 MiB): numai pentru pluginurile altora (codul imaginii nu-l importa); un plugin care il cere il aduce
+#      din feed.
+# 6. RST0812A (08.12.2026), runda 2 a marimii (114 MiB dupa runda 1):
+#    - ofgwrite (~1,8 MiB, cel mai mare program din imagine): pe spark nu are ce scrie. Instalarea imaginii din mers
+#      (Components/HdsImagineOnline.py) cauta in arhiva kernel.bin + rootfs.tar.bz2, iar imaginea spark e uImage + e2jffs2.img
+#      (enigma2/, scrisa de incarcatorul placii de pe stick); ofgwrite nu scrie radacini JFFS2 pe NAND (numai UBI si eMMC).
+#      Fara /usr/bin/ofgwrite ramura aceea nu porneste; copia imaginii (HdsCopieImagine) nu-l foloseste;
+#    - gstreamer1.0-plugin-hds-mpegh (decodorul MPEG-H 3D Audio, ~0,35 MiB cu libmpeghdec): MPEG-H se emite numai in
+#      Coreea de Sud si in Brazilia (TV 3.0), nu pe satelitii europeni, si nu s-ar decoda in timp real pe SH4 la 450 MHz.
+RDEPENDS:${PN}:remove:spark = "glibc-gconv-cp1250 glibc-gconv-iso8859-15 glibc-gconv-iso8859-16 glibc-gconv-iso8859-2 glibc-gconv-utf-16 rt8188fu firmware-rt8188fu hdsatelit-bluetooth-usb openssl3-compat python3-mutagen ofgwrite gstreamer1.0-plugin-hds-mpegh"
 RRECOMMENDS:${PN}:remove:spark = "hds-navigator"
-PR:append:spark = ".spark1"
+PR:append:spark = ".spark3"

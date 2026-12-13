@@ -38,6 +38,7 @@ public:
 	int start();
 	void stop();
 	bool isRunning() const { return m_running; }
+	std::shared_ptr<HdsVorbireTs> speechAudio() { return m_record ? m_record->speechAudio() : nullptr; }
 
 	// the playback demux fed by the loop: eDVBServicePlay takes its decoder from here
 	ePtr<iDVBDemux> getDecodeDemux() { return m_decode_demux; }
@@ -84,6 +85,19 @@ private:
 	bool m_stream_stalled;
 	int64_t m_last_health_check;
 	void streamHealthCheck();
+	uint64_t m_service_generation = 1, m_health_generation = 0, m_record_generation = 0;
+	uint64_t m_writer_generation = 0;
+	sigc::connection m_health_connection, m_writer_connection;
+	int64_t m_stall_since = -1;
+	bool m_have_pts = false;
+	const char *m_health_reason = "idle";
+	void armHealthTimer(bool new_service);
+	void healthTimeout(uint64_t service, uint64_t callback);
+	const char *m_writer_reason = "idle";
+	void scheduleWriterRestart(const char *reason);
+	void writerTimeout(uint64_t service, uint64_t recorder, uint64_t callback);
+	void recordEventFor(int event, uint64_t service, uint64_t recorder);
+	void healthReason(const char *reason);
 
 	// Writer restart: the record thread exits on write errors
 	static const int MAX_WRITER_RESTARTS = 5;

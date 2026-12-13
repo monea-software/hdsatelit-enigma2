@@ -213,18 +213,12 @@ _pmCand = 0
 SystemInfo["HdsMultibootCitire"] = False
 
 
-def _sloturiCompatPornireMultipla():
-	"""Inventarul cerut de extensii, numai din fisierele STARTUP deja accesibile."""
-	dosar = _pornireMultipla.dosarBoot()
-	if not dosar:
-		return {}
-	rez = {}
-	for loc, nume, date in _pornireMultipla.startupuri(dosar):
-		startup = _pornireMultipla.citesteStartup(date) or {}
-		parametri = startup.get("p") or {}
-		rez[loc] = {"startupfile": nume, "device": parametri.get("root", ""),
-			"rootsubdir": parametri.get("rootsubdir", "")}
-	return rez
+def _sloturiCompatPornireMultipla(dupa=0):
+	"""Numai pe fir: acelasi inventar ro ca Tools, None cand citirea nu e dovedita."""
+	from Tools.MultiBoot import MultiBoot
+	rez = MultiBoot._citesteInventar(dupa=dupa)
+	sloturi = rez["sloturi"]
+	return None if sloturi is None else dict((loc, dict(date)) for loc, date in sloturi.items())
 
 
 def recitestePornireMultipla(porneste=True, proaspat=False):
@@ -247,6 +241,7 @@ def recitestePornireMultipla(porneste=True, proaspat=False):
 		if not porneste or (not proaspat and _pmTime.monotonic() - _pmCand < 2):
 			return False
 		_pmCitire = citire = {}
+		cerut = _pmTime.monotonic()
 		SystemInfo["HdsMultibootCitire"] = True
 		# An old false result cannot prove that installing Kexec is safe now.
 		SystemInfo["HdsKexecInstalabil"] = False
@@ -257,10 +252,14 @@ def recitestePornireMultipla(porneste=True, proaspat=False):
 				instalabil = bool(_pornireMultipla.kexecInstalabil())
 				rezultat = {"HdsMultiboot": disponibil, "HdsKexecInstalabil": instalabil, "HdsMultibootEroare": ""}
 				try:
-					rezultat["canMultiBoot"] = _sloturiCompatPornireMultipla() if disponibil else {}
-				except Exception:
+					sloturi = _sloturiCompatPornireMultipla(dupa=cerut) if disponibil else {}
+					rezultat["canMultiBoot"] = sloturi or {}
+					if sloturi is None:
+						rezultat["HdsMultibootEroare"] = "OSError"
+				except Exception as eroare:
 					# O lista necitita nu anuleaza capacitatea aparatului deja verificata.
 					rezultat["canMultiBoot"] = {}
+					rezultat["HdsMultibootEroare"] = type(eroare).__name__
 			except Exception as eroare:
 				# Read failure is distinct from a successful unsupported result.
 				print("[SystemInfo] HdsMultiboot: %s" % type(eroare).__name__)
@@ -284,20 +283,32 @@ def _pornesteSloturiCompat():
 	if not SystemInfo.get("HdsMultiboot"):
 		return
 	vechi = SystemInfo.get("canMultiBoot")
+	with _pmZavor:
+		if _pmCitire is None:
+			SystemInfo["HdsMultibootCitire"] = True
 	def citeste():
 		try:
 			sloturi = _sloturiCompatPornireMultipla()
 		except Exception as eroare:
 			print("[SystemInfo] inventarul locurilor: %s" % type(eroare).__name__)
+			with _pmZavor:
+				if SystemInfo.get("canMultiBoot") is vechi and _pmCitire is None:
+					SystemInfo["HdsMultibootEroare"] = type(eroare).__name__
+					SystemInfo["HdsMultibootCitire"] = False
 			return
 		with _pmZavor:
 			if SystemInfo.get("canMultiBoot") is vechi and _pmCitire is None:
-				SystemInfo["canMultiBoot"] = sloturi
+				SystemInfo["canMultiBoot"] = sloturi or {}
+				SystemInfo["HdsMultibootEroare"] = "OSError" if sloturi is None else ""
+				SystemInfo["HdsMultibootCitire"] = False
 	fir = _pmThreading.Thread(target=citeste, name="HdsMultiboot-inventar", daemon=True)
 	try:
 		fir.start()
 	except RuntimeError:
-		pass
+		with _pmZavor:
+			if SystemInfo.get("canMultiBoot") is vechi and _pmCitire is None:
+				SystemInfo["HdsMultibootEroare"] = "RuntimeError"
+				SystemInfo["HdsMultibootCitire"] = False
 
 
 class BoxInfoClass:

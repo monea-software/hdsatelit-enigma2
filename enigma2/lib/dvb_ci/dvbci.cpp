@@ -1495,8 +1495,8 @@ void eDVBCISlot::readCIPlusSettings()
 	}
 }
 
-/* HD Satelit: felul dispozitivului caN care a primit cheia CI+; scris pe disc numai cand se schimba, ca la urmatoarea
-   pornire sa fie incercat intai */
+/* HD Satelit: felul dispozitivului caN (sau /dev/ciplus_ca0, CIP0812A) care a primit cheia CI+; scris pe disc numai cand
+   se schimba, ca la urmatoarea pornire sa fie incercat intai */
 void eDVBCISlot::setCaAles(int fel)
 {
 	if (fel < 0 || fel >= HDS_CA_FELURI || fel == m_ca_ales)
@@ -1512,7 +1512,8 @@ void eDVBCISlot::setCaAles(int fel)
 		fclose(f);
 	}
 	hdsjurnal::scrief("ci", hdsjurnal::INFO, "slot", "CI%d CI+: dispozitivul de descifrare tinut minte: felul %d (%s)", slotid, fel,
-		fel == HDS_CA_DATE ? "ca<demux>" : fel == HDS_CA_DATE_PLUS1 ? "ca<demux+1>" : "ca<demuxul decodorului>");
+		fel == HDS_CA_DATE ? "ca<demux>" : fel == HDS_CA_DATE_PLUS1 ? "ca<demux+1>" : fel == HDS_CA_CIPLUS ? HDS_CA_CALE_CIPLUS :
+		"ca<demuxul decodorului>");
 }
 
 /* HD Satelit: cheia CI+ refuzata pe toate dispozitivele (sau primita din nou): starea CI+ a slotului se schimba, iar

@@ -1,6 +1,11 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 RDEPENDS:${PN}:append = "${HDS_XBOX_IN_IMAGINE}"
+#
+# TRP1112A (11.12.2026, Eduard 21:36): pluginul tunerului din retea (HdsTunerRetea 0.1.4) in imaginea si in feedul TUTUROR masinilor:
+# fara el HD Satelit OS / Windows / Linux nu merg cu tunerele receptorului prin retea. Pachet "all" (recipes-local/hdstunerretea);
+# pe DM500HD nand-mica iese cu enigma2-plugin-extensions-* si se ia din feed.
+RDEPENDS:${PN}:append = " enigma2-plugin-extensions-hdstunerretea"
 PR:append = "${@'.1' if d.getVar('HDS_XBOX_DISPONIBIL') == '1' else ''}"
 #
 # Octagon SF8008 (masina sf8008, lotul imagine-060-sf8008): nucleul lui (linux-octagon 4.4.35, defconfig sf8008 din
@@ -9,6 +14,12 @@ PR:append = "${@'.1' if d.getVar('HDS_XBOX_DISPONIBIL') == '1' else ''}"
 # OpenVPN merge la fel ca pe V20 (unde tun e modul). Numai pe sf8008: pe celelalte masini lista ramane neschimbata,
 # iar hdsatelit-base.bb nu se atinge (verificarile lui fata de 0.5.0 raman aceleasi).
 RDEPENDS:${PN}:remove:sf8008 = "kernel-module-tun"
+#
+# Dreambox One si Dreambox Two (masinile dreamone si dreamtwo, nucleul linux-meson64 4.9.269): CONFIG_TUN=y, la fel ca pe
+# SF8008, deci pachetul kernel-module-tun nu se face si cererea din hdsatelit-base.bb oprea constructia la do_package_qa
+# (build-deps, 07.12.2026 20:18). /dev/net/tun exista oricum, OpenVPN merge.
+RDEPENDS:${PN}:remove:dreamone = "kernel-module-tun"
+RDEPENDS:${PN}:remove:dreamtwo = "kernel-module-tun"
 #
 # Octagon SF8008: load-ul producatorului incarca rtk_8822cbtusb.ko pe orice placa sf8008, iar placile cu cipul 8822C
 # (Supreme, V3 Supreme) ii cer firmware-ul; imaginile facute pentru masina il au in /lib/firmware (rtl8822cu_fw si
@@ -75,8 +86,8 @@ PR:append:hdsusb = ".1"
 RDEPENDS:${PN}:remove:vusolose = "rt8188fu firmware-rt8188fu ${@' '.join(p for p in d.getVar('HDS_FUNCTII_MIPS_IN_ASTEPTARE').split() if p not in (d.getVar('HDS_FUNCTII_MIPS_PREGATITE') or '').split())}"
 RDEPENDS:${PN}:append:vusolose = " hdsatelit-radacina-usb"
 # Zgemma Star S (MSS, 12.11.2026; masina sh1, MIPS, NAND): aceeasi imagine mica si aceleasi limite ca Solo SE
-RDEPENDS:${PN}:remove:sh1 = "rt8188fu firmware-rt8188fu ${@' '.join(p for p in d.getVar('HDS_FUNCTII_MIPS_IN_ASTEPTARE').split() if p not in (d.getVar('HDS_FUNCTII_MIPS_PREGATITE') or '').split())}"
-RDEPENDS:${PN}:append:sh1 = " hdsatelit-radacina-usb"
+RDEPENDS:${PN}:remove:hdszss = "rt8188fu firmware-rt8188fu ${@' '.join(p for p in d.getVar('HDS_FUNCTII_MIPS_IN_ASTEPTARE').split() if p not in (d.getVar('HDS_FUNCTII_MIPS_PREGATITE') or '').split())}"
+RDEPENDS:${PN}:append:hdszss = " hdsatelit-radacina-usb"
 # Vu+ Solo2 (MS2, 12.11.2026): aceeasi imagine mica, aceleasi limite (nucleul 3.13.5, MIPS)
 RDEPENDS:${PN}:remove:vusolo2 = "rt8188fu firmware-rt8188fu ${@' '.join(p for p in d.getVar('HDS_FUNCTII_MIPS_IN_ASTEPTARE').split() if p not in (d.getVar('HDS_FUNCTII_MIPS_PREGATITE') or '').split())}"
 RDEPENDS:${PN}:append:vusolo2 = " hdsatelit-radacina-usb"
@@ -312,7 +323,7 @@ RDEPENDS:${PN}:append:vuuno4k = " libfaad2 twolame"
 RDEPENDS:${PN}:append:vuultimo4k = " libfaad2 twolame"
 RDEPENDS:${PN}:append:vusolose = " libfaad2 twolame"
 # Zgemma Star S (MSS): tot Broadcom (BCM7358), aceeasi cale de sunet DAB+ ca Solo SE
-RDEPENDS:${PN}:append:sh1 = " libfaad2 twolame"
+RDEPENDS:${PN}:append:hdszss = " libfaad2 twolame"
 RDEPENDS:${PN}:append:vusolo2 = " libfaad2 twolame"
 RDEPENDS:${PN}:append:vuduo2 = " libfaad2 twolame"
 RDEPENDS:${PN}:append:vuzero = " libfaad2 twolame"
@@ -385,7 +396,7 @@ RDEPENDS:${PN}:append:dm920 = " ${HDS_WIFI_VANDUTE} rt8821cu"
 # completari de pe stick. De confirmat de coordonator la constructia comuna (limita 150 MiB, verifica-model-nand-070.py).
 RDEPENDS:${PN}:append:vusolose = " rtl8821au"
 # Zgemma Star S (MSS): ca Solo SE, numai rtl8821au in imagine (se construieste pe 4.10.12, vezi randul ax51)
-RDEPENDS:${PN}:append:sh1 = " rtl8821au"
+RDEPENDS:${PN}:append:hdszss = " rtl8821au"
 RDEPENDS:${PN}:append:vusolo2 = " rtl8821au"
 RDEPENDS:${PN}:append:vuduo2 = " rtl8821au"
 RDEPENDS:${PN}:append:vuzero = " rtl8821au"
@@ -469,8 +480,18 @@ RDEPENDS:${PN}:append:vusolo4k = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:vuuno4k = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:vuultimo4k = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:vusolose = " gstreamer1.0-plugins-bad-faad"
-RDEPENDS:${PN}:append:sh1 = " gstreamer1.0-plugins-bad-faad"
+RDEPENDS:${PN}:append:hdszss = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:vusolo2 = " gstreamer1.0-plugins-bad-faad"
+# Galaxy Innovations ET11000 (ETX0412A, 04.12.2026; masina et1x000, linux-etxx00 4.1.37). Modulele de mai jos sunt dovedite pe
+# .config-ul REZOLVAT (make olddefconfig pe sursa fixata linux-4.1.37-20170227 cu defconfig-ul et1x000 al retetei; ETX0412A/
+# config-et1x000-olddefconfig.txt), nu numai pe defconfig: toate cele 10 module Wi-Fi din HDS_WIFI_USB sunt =m (CONFIG_WLAN=m
+# din defconfig e invalid si ramane y); din HDS_RETEA_USB r8152 e in nucleu (CONFIG_USB_RTL8152=y, fara pachet), iar cdc-ether
+# e modul (CONFIG_USB_USBNET=m il coboara de la y la m), deci lista fara r8152; MT7601U si AX88179 lipsesc (in feed, driverele
+# din afara); masina are omb si CONFIG_MTD_NAND_NANDSIM=m; seriale USB si USB_ACM =m; Broadcom (bcm7251s), deci aceeasi cale de
+# sunet DAB+ si faad ca AX HD51 si SF4008; driverele vandute din afara nucleului merg pe 4.1 (Duo 4K Lite, Quad 4K Pro, X3 4K).
+RDEPENDS:${PN}:append:et1x000 = " ${HDS_WIFI_USB} kernel-module-asix kernel-module-cdc-ether kernel-module-cdc-ncm \
+    kernel-module-rndis-host kernel-module-smsc95xx kernel-module-dm9601 kernel-module-sr9700 kernel-module-nandsim \
+    libfaad2 twolame ${HDS_WIFI_VANDUTE} rt8821cu gstreamer1.0-plugins-bad-faad ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:vuduo2 = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:vuzero = " gstreamer1.0-plugins-bad-faad"
 # Revizia urca peste ".1" de la SER, ca receptoarele de mai sus sa ia pluginul prin actualizarea din meniu.
@@ -582,3 +603,17 @@ RDEPENDS:${PN}:append:gbue4k = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:gbx34k = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:gbquad4k = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:gbue4k = " ${HDS_SERIAL_USB}"
+# Bibliotecile de redare a discurilor, fara eliminari globale pentru politica veche.
+# Flashul mic le primeste automat pe stick; dependintele aici folosesc numele retetelor.
+RDEPENDS:${PN}:append = " libdvdcss libaacs libbluray"
+RDEPENDS:${PN}:remove:hdsflashmic = "libdvdcss libaacs libbluray"
+PR:append = ".fnc1012a"
+# Vu+ Solo: baza compacta, extensiile mari in feed si pe mediul USB.
+RDEPENDS:${PN}:remove:vusolo = "rt8188fu firmware-rt8188fu hds-ocr hds-ocr-modele"
+RDEPENDS:${PN}:append:vusolo = " hdsatelit-radacina-usb libfaad2 twolame gstreamer1.0-plugins-bad-faad ${HDS_SERIAL_USB}"
+PR:append:vusolo = ".vum1"
+# Aceste module seriale sunt =m si in cele doua defconfig-uri 3.13.5.
+RDEPENDS:${PN}:append:vusolo2 = " ${HDS_SERIAL_USB}"
+RDEPENDS:${PN}:append:vuzero = " ${HDS_SERIAL_USB}"
+PR:append:vusolo2 = ".vum1"
+PR:append:vuzero = ".vum1"

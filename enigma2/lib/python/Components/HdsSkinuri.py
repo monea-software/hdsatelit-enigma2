@@ -60,6 +60,181 @@ import json
 import os
 import re
 
+
+def _amprentaFont(cale):
+	try:
+		s = os.stat(cale)
+		return (os.path.realpath(cale), s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+	except OSError:
+		return None
+
+
+def _coduriArabe():
+	return tuple(range(0x600, 0x700)) + tuple(range(0x750, 0x780)) + tuple(range(0x8a0, 0x900)) + tuple(range(0xfb50, 0xfe00)) + tuple(range(0xfe70, 0xff00))
+
+
+def _citesteGlifeFont(cale):
+	"""CMAP Unicode ales de FreeType, in biblioteca proprie, numai la evenimente.
+
+	Aceeasi selectie ca rendererul. Cost liniar, cel mult 65536 coduri; fonturile
+	cu o mapa mai mare raman pe lantul original, fara schimbare distructiva.
+	"""
+	try:
+		import ctypes as C
+	except ImportError:
+		return None
+	library = C.c_void_p()
+	face = C.c_void_p()
+	dll_dir = None
+	try:
+		if not 1024 <= os.path.getsize(cale) <= 64 * 1024 * 1024:
+			return None
+		if os.name == "nt":
+			from ctypes.util import find_library
+			nume = find_library("freetype")
+			if not nume:
+				return None
+			if os.path.isabs(nume):
+				dll_dir = os.add_dll_directory(os.path.dirname(nume))
+		else:
+			nume = "libfreetype.so.6"
+		f = C.CDLL(nume)
+		f.FT_Init_FreeType.argtypes = [C.POINTER(C.c_void_p)]
+		f.FT_New_Face.argtypes = [C.c_void_p, C.c_char_p, C.c_long, C.POINTER(C.c_void_p)]
+		f.FT_Select_Charmap.argtypes = [C.c_void_p, C.c_uint]
+		f.FT_Get_First_Char.argtypes = [C.c_void_p, C.POINTER(C.c_uint)]
+		f.FT_Get_Next_Char.argtypes = [C.c_void_p, C.c_ulong, C.POINTER(C.c_uint)]
+		f.FT_Get_First_Char.restype = f.FT_Get_Next_Char.restype = C.c_ulong
+		f.FT_Load_Glyph.argtypes = [C.c_void_p, C.c_uint, C.c_int32]
+		f.FT_Done_Face.argtypes = f.FT_Done_FreeType.argtypes = [C.c_void_p]
+		if f.FT_Init_FreeType(C.byref(library)) or f.FT_New_Face(library, os.fsencode(cale), 0, C.byref(face)):
+			return None
+		if f.FT_Select_Charmap(face, 0x756e6963):  # FT_ENCODING_UNICODE
+			return None
+		gasite = set()
+		gid = C.c_uint()
+		cp = f.FT_Get_First_Char(face, C.byref(gid))
+		while gid.value:
+			if cp > 0x10ffff or len(gasite) >= 65536:
+				return None
+			# Verifica si conturul, nu numai o intrare CMAP structural valida.
+			if f.FT_Load_Glyph(face, gid.value, 1):  # FT_LOAD_NO_SCALE
+				return None
+			gasite.add(cp)
+			urmator = f.FT_Get_Next_Char(face, cp, C.byref(gid))
+			if gid.value and urmator <= cp:
+				return None
+			cp = urmator
+		return frozenset(gasite)
+	except (OSError, ValueError, AttributeError):
+		return None
+	finally:
+		if face.value:
+			f.FT_Done_Face(face)
+		if library.value:
+			f.FT_Done_FreeType(library)
+		if dll_dir is not None:
+			dll_dir.close()
+
+
+class RezervaAraba:
+	"""Rezerva imaginii, separata de aliasurile temei si de Fallback pentru simboluri.
+
+	Se cheama numai la inregistrare sau schimbarea limbii. Desenarea ramane integral nativa.
+	"""
+	ALIAS = "HdsArabicFallback"
+
+	def __init__(self):
+		self.cache = {}
+		self.fonturi = {}
+		self.replacement = ""
+		self.fallback = "Fallback"
+		self.inregistrat = None
+		self.activ = ""
+		self.limitat = False
+		self.context = None
+
+	def glife(self, cale):
+		amprenta = _amprentaFont(cale)
+		if amprenta is None:
+			return None
+		vechi = self.cache.get(cale)
+		if vechi is None or vechi[0] != amprenta:
+			if len(self.cache) >= 64:
+				self.cache.clear()
+			coduri = _citesteGlifeFont(cale)
+			if _amprentaFont(cale) != amprenta:
+				return None
+			vechi = (amprenta, coduri)
+			self.cache[cale] = vechi
+		return vechi[1]
+
+	def inregistreaza(self, cale, nume, scala, rol, addFont, setter, dosar, setterArab=None):
+		addFont(cale, nume, scala, rol)
+		self.fonturi[nume] = (cale, scala)
+		if nume == self.ALIAS:
+			self.inregistrat = None
+		if rol == -1:
+			self.fallback = nume
+		elif rol:
+			self.replacement = nume
+			self.activ = nume
+		self.context = (addFont, setter, dosar, setterArab)
+		self.aplica()
+
+	def invalideaza(self):
+		self.cache.clear()
+		self.aplica()
+
+	def aplica(self):
+		if self.context is None or not self.replacement:
+			return
+		addFont, setter, dosar, setterArab = self.context
+		cale = os.path.join(dosar, "ae_AlMateen.ttf")
+		imagine = self.glife(cale)
+		if imagine is not None and not {0x627, 0x644, 0x64a, 0xfe8d, 0xfefb, 0xfdf2}.issubset(imagine):
+			imagine = None
+		arabe = (imagine or frozenset()).intersection(_coduriArabe())
+		if setterArab is not None:
+			# Capacitate nativa optionala: pastreaza integral toate celelalte fete.
+			if arabe:
+				amprenta = _amprentaFont(cale)
+				if self.cache.get(cale, (None,))[0] != amprenta:
+					return
+				if self.inregistrat != amprenta:
+					addFont(cale, self.ALIAS, 90, 0)
+					self.inregistrat = amprenta
+			setterArab(self.ALIAS if arabe else "")
+			if self.activ != self.replacement:
+				setter(self.replacement)
+				self.activ = self.replacement
+			self.limitat = False
+			return
+		repl = self.fonturi.get(self.replacement)
+		if not repl:
+			return
+		fb = self.fonturi.get(self.fallback, (os.path.join(dosar, "fallback.font"), 100))
+		original = self.glife(repl[0])
+		fallback = self.glife(fb[0])
+		acoperite = (original or frozenset()) | (fallback or frozenset())
+		# Fallbackul nativ nu primeste U+2000..U+218F. Nu pierdem niciun
+		# glyph al rezervei temei, inclusiv numele cerute direct de pluginuri.
+		pastrate = (imagine or frozenset()) | frozenset(cp for cp in (fallback or ()) if cp < 0x2000 or cp >= 0x2190)
+		sigur = original is not None and original.issubset(pastrate)
+		dorit = self.replacement
+		self.limitat = bool(arabe and not arabe.issubset(acoperite) and not sigur)
+		if sigur and arabe and not arabe.issubset(acoperite):
+			amprenta = _amprentaFont(cale)
+			if self.cache.get(cale, (None,))[0] != amprenta:
+				return
+			if self.inregistrat != amprenta:
+				addFont(cale, self.ALIAS, 90, 0)
+				self.inregistrat = amprenta
+			dorit = self.ALIAS
+		if self.activ != dorit:
+			setter(dorit)
+			self.activ = dorit
+
 IMPLICIT = "Default Skin"
 NUME_POZA = "prev.png"
 POZA_LIPSA = "SystemPlugins/SkinSelector/noprev.png"
@@ -486,6 +661,8 @@ def alege(nume, config=None, root=None, traducere=None, refuz=None):
 	din nou)."""
 	if root is None:
 		root = radacina()
+	if _restaurareNeconfirmata(nume, root):
+		return False, _t("Restaurarea nu este confirmată. Tema de rezervă rămâne activă.", traducere), ""
 	cale = caleSkin(root, nume)
 	if cale is None:
 		return False, _t("Tema nu există.", traducere), ""
@@ -635,6 +812,8 @@ def _refuzVechi(r, cale_skin):
 	(lipsa la pornire, pusa apoi de panou sau de un disc gata mai tarziu) sau cu FHD pus in setarile ei porneste la pornirea
 	urmatoare a interfetei, fara nicio realegere. Celelalte refuzuri (si cele fara amprenta, scrise de o imagine mai veche)
 	raman ca inainte: skin.py pune atunci alegerea inapoi pe HD Satelit, iar o tema care a cazut nu se reincarca singura."""
+	if r.get("motiv") == MOTIV_LIPSA and os.path.isfile(cale_skin):
+		return False
 	if "amprenta" not in r or not pastreazaAlegerea(r):
 		return True
 	return _amprenta(cale_skin) == r["amprenta"]
@@ -717,7 +896,7 @@ def diagnosticLipsa(root, valoare):
 		return ""
 
 
-def skinDePornit(valoare, mediu=None, root="/usr/share/enigma2", proba=None, refuz=None, caderi=None, uptime=None):
+def _skinDePornit(valoare, mediu=None, root="/usr/share/enigma2", proba=None, refuz=None, caderi=None, uptime=None):
 	"""Ce skin incarca skin.py: (valoarea de incarcat in plus fata de HDSatelit, sau None; refuzul, sau None).
 	None, None = numai HDSatelit, fara nimic de spus (skinul imaginii e cel ales sau modul sigur)."""
 	mediu = os.environ if mediu is None else mediu
@@ -727,6 +906,8 @@ def skinDePornit(valoare, mediu=None, root="/usr/share/enigma2", proba=None, ref
 		return None, None
 	if mediu.get("HDS_MOD_SIGUR") == "1":
 		return None, None
+	if _restaurareNeconfirmata(numeDinValoare(valoare), root):
+		return None, refuza(valoare, MOTIV_LIPSA, "restaurare neconfirmata", refuz, root)
 	cale = os.path.join(root, valoare)
 	r = citesteRefuz(refuz)
 	if r and r.get("skin") == valoare:
@@ -764,11 +945,44 @@ def skinDePornit(valoare, mediu=None, root="/usr/share/enigma2", proba=None, ref
 	return valoare, None
 
 
+def skinDePornit(valoare, mediu=None, root="/usr/share/enigma2", proba=None, refuz=None, caderi=None, uptime=None):
+	rezultat = _skinDePornit(valoare, mediu, root, proba, refuz, caderi, uptime)
+	if esteImaginii(valoare):
+		# Pastram si intoarcerea explicita la tema imaginii fara importul modulului extern.
+		cale = ACTIVARE + '.porniri'
+		istoric = _citesteJson(cale)
+		if istoric and isinstance(istoric.get('porniri'), list):
+			import time
+			istoric['porniri'] = istoric['porniri'][-1:] + [{'aleasa': valoare, 'incarcata': SKIN_IMAGINE,
+				'motiv': 'alegere_imagine', 'detaliu': '', 'ora': int(time.time()), 'pid': os.getpid()}]
+			try:
+				_scrieDurabilTema(cale, json.dumps(istoric, ensure_ascii=False).encode('utf-8'))
+			except OSError:
+				pass
+		return rezultat
+	T = _temaExterna()
+	if T is not None:
+		try:
+			T.noteazaPornire(valoare, rezultat[0] or SKIN_IMAGINE, rezultat[1],
+				(mediu if mediu is not None else os.environ).get("HDS_MOD_SIGUR") == "1")
+		except (AttributeError, OSError, ValueError):
+			pass
+	return rezultat
+
+
 def incarcareCazuta(valoare, eroare, proba=None, refuz=None):
-	"""skin.py: incarcarea temei alese a cazut: XML stricat sau o tema stricata (EroareTema, cu motivul ei)."""
-	_sterge(proba or PROBA)
+	"""skin.py: incarcarea temei alese a cazut, cu motivul efectiv al erorii."""
 	motiv = getattr(eroare, "motiv", None)
-	return refuza(valoare, motiv or MOTIV_XML, getattr(eroare, "detaliu", "") if motiv else str(eroare)[:200], refuz)
+	detaliu = getattr(eroare, "detaliu", "") if motiv else str(eroare)[:200]
+	motiv = motiv or MOTIV_XML
+	T = _temaExterna()
+	if T is not None:
+		try:
+			T.actualizeazaPornire(valoare, SKIN_IMAGINE, motiv, detaliu)
+		except (AttributeError, OSError, ValueError):
+			pass
+	_sterge(proba or PROBA)
+	return refuza(valoare, motiv, detaliu, refuz)
 
 
 def pornireReusita(proba=None):
@@ -1036,3 +1250,447 @@ def amintireSkinUser(cale_user, tema, cale_amintire=None):
 	except Exception as eroare:
 		_jurnal("amintirea lui skin_user.xml: %s" % eroare)
 		return None
+
+# Pachetul original este pastrat ca date. Numai instalatorul comun il poate instala.
+STOC_TEME_IPK = 'var/lib/hdsatelit/teme-ipk'
+MAX_IPK_TEMA = 64 * 1024 * 1024
+MAX_DATE_TEMA = 256 * 1024 * 1024
+
+
+def _caleIpkTema(radacina, relativa, creare=False):
+	import stat
+	parti = relativa.split('/')
+	if any(not p or p in ('.', '..') or '\\' in p or ':' in p or '\0' in p for p in parti):
+		raise ValueError(_t('Calea pachetului temei nu este sigură.'))
+	cale = os.path.abspath(radacina)
+	for i, p in enumerate(parti):
+		cale = os.path.join(cale, p)
+		try:
+			s = os.lstat(cale)
+		except FileNotFoundError:
+			if creare and i < len(parti) - 1:
+				os.mkdir(cale, 0o700)
+			continue
+		if stat.S_ISLNK(s.st_mode) or (i < len(parti)-1 and not stat.S_ISDIR(s.st_mode)):
+			raise ValueError(_t('Calea pachetului temei nu este sigură.'))
+	return cale
+
+
+def _citesteIpkTema(cale, maxim=MAX_IPK_TEMA):
+	import stat
+	with os.fdopen(os.open(cale, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)), 'rb') as f:
+		s = os.fstat(f.fileno())
+		if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1 or s.st_size > maxim:
+			raise ValueError(_t('Pachetul temei nu este un fișier obișnuit sau este prea mare.'))
+		date = f.read(maxim+1)
+		if len(date) > maxim:
+			raise ValueError(_t('Pachetul temei este prea mare.'))
+		return date
+
+
+def _shaTema(date):
+	import hashlib
+	return hashlib.sha256(date).hexdigest()
+
+
+def _numeArhivaTema(nume):
+	if nume.startswith('./'):
+		nume = nume[2:]
+	nume = nume.rstrip('/')
+	if nume in ('', '.'):
+		return ''
+	if any(not p or p in ('.', '..') or '\\' in p or ':' in p or any(ord(c) < 32 or ord(c) == 127 for c in p)
+			for p in nume.split('/')):
+		raise ValueError(_t('Arhiva temei conține căi nesigure.'))
+	return nume
+
+
+def _manifestIpkTema(date, nume):
+	import tarfile
+	try:
+		return _citesteManifestIpkTema(date, nume)
+	except (tarfile.TarError, UnicodeError, EOFError, OverflowError) as e:
+		raise ValueError(_t('Pachetul temei este corupt.')) from e
+
+
+def _citesteManifestIpkTema(date, nume):
+	"""Citeste octetii verificati, fara extractall, import sau executie de scripturi."""
+	import io
+	import tarfile
+	if nume is not None and (numeDinValoare(fisier(nume)) != nume or nume == DOSAR_IMAGINE or ':' in nume):
+		raise ValueError(_t('Numele temei nu este valid.'))
+	arhive = {}
+	if date.startswith(b'!<arch>\n'):
+		poz = 8
+		while poz < len(date):
+			antet = date[poz:poz+60]
+			if len(antet) != 60 or antet[58:] != b'`\n':
+				raise ValueError(_t('Pachetul temei este corupt.'))
+			n = antet[:16].decode('ascii').strip().rstrip('/')
+			marime = int(antet[48:58])
+			poz += 60
+			if marime < 0 or marime > MAX_IPK_TEMA or poz+marime > len(date) or n in arhive or len(arhive) >= 3:
+				raise ValueError(_t('Pachetul temei este corupt.'))
+			arhive[n] = date[poz:poz+marime]
+			poz += marime + marime % 2
+	else:
+		with tarfile.open(fileobj=io.BytesIO(date), mode='r:*') as t:
+			for m in t:
+				n = _numeArhivaTema(m.name)
+				if not n and m.isdir():
+					continue
+				if not m.isfile() or '/' in n or not n or n in arhive or len(arhive) >= 3 or m.size > MAX_IPK_TEMA:
+					raise ValueError(_t('Pachetul temei este corupt.'))
+				arhive[n] = t.extractfile(m).read(MAX_IPK_TEMA+1)
+	control = [n for n in arhive if n in ('control.tar.gz', 'control.tar.xz', 'control.tar.bz2', 'control.tar')]
+	payload = [n for n in arhive if n in ('data.tar.gz', 'data.tar.xz', 'data.tar.bz2', 'data.tar')]
+	if len(control) != 1 or len(payload) != 1 or set(arhive) != {'debian-binary', control[0], payload[0]} or arhive['debian-binary'] != b'2.0\n':
+		raise ValueError(_t('Pachetul temei este corupt.'))
+	campuri, inventar = {}, {}
+	for cheie in (control[0], payload[0]):
+		vazute, total = set(), 0
+		with tarfile.open(fileobj=io.BytesIO(arhive[cheie]), mode='r:*') as t:
+			for m in t:
+				n = _numeArhivaTema(m.name)
+				if not n and m.isdir():
+					continue
+				if not n or n in vazute or not (m.isfile() or m.isdir()) or m.size < 0:
+					raise ValueError(_t('Arhiva temei conține căi nesigure.'))
+				vazute.add(n)
+				total += m.size
+				if len(vazute) > 20000 or total > MAX_DATE_TEMA or (cheie == control[0] and total > 1024*1024):
+					raise ValueError(_t('Pachetul temei este prea mare.'))
+				continut = t.extractfile(m).read(m.size+1) if m.isfile() else b''
+				if m.isfile() and len(continut) != m.size:
+					raise ValueError(_t('Pachetul temei este corupt.'))
+				if cheie == control[0] and n == 'control' and m.isfile():
+					for rand in continut.decode('utf-8').splitlines():
+						if rand[:1].isspace():
+							continue
+						k, sep, v = rand.partition(':')
+						if sep:
+							k = k.lower()
+							if k in campuri:
+								raise ValueError(_t('Pachetul temei este corupt.'))
+							campuri[k] = v.strip()
+				if cheie == payload[0]:
+					inventar[n] = {'fel': 'fisier' if m.isfile() else 'dosar', 'marime': m.size,
+						'sha256': _shaTema(continut) if m.isfile() else ''}
+	pachet = campuri.get('package', '')
+	if not re.fullmatch(r'enigma2-plugin-skins-[a-z0-9][a-z0-9+.-]*', pachet) or not campuri.get('version') or not campuri.get('architecture'):
+		raise ValueError(_t('Identitatea pachetului temei nu este completă.'))
+	if nume is None:
+		teme = {n.split('/')[3] for n, v in inventar.items() if n.startswith('usr/share/enigma2/') and
+			len(n.split('/')) == 5 and n.endswith('/skin.xml') and v['fel'] == 'fisier'}
+		if len(teme) != 1 or DOSAR_IMAGINE in teme:
+			raise ValueError(_t('Pachetul nu identifică o singură temă externă.'))
+		nume = teme.pop()
+	baza = 'usr/share/enigma2/' + nume + '/'
+	if inventar.get(baza+'skin.xml', {}).get('fel') != 'fisier':
+		raise ValueError(_t('Pachetul nu conține fișierul original al temei alese.'))
+	for n in inventar:
+		parti = n.split('/')
+		if any(inventar.get('/'.join(parti[:i]), {}).get('fel') == 'fisier' for i in range(1, len(parti))):
+			raise ValueError(_t('Arhiva temei conține căi nesigure.'))
+	return {'schema': 1, 'tema': nume, 'package': pachet, 'version': campuri['version'],
+		'architecture': campuri['architecture'], 'sha256': _shaTema(date), 'inventar': inventar}
+
+
+def _scrieDurabilTema(cale, date):
+	import tempfile
+	fd, tmp = tempfile.mkstemp(prefix='.tema-', dir=os.path.dirname(cale))
+	try:
+		with os.fdopen(fd, 'wb') as f:
+			f.write(date)
+			f.flush()
+			os.fsync(f.fileno())
+		os.replace(tmp, cale)
+		if os.name != 'nt':
+			fd = os.open(os.path.dirname(cale), os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0))
+			try:
+				os.fsync(fd)
+			finally:
+				os.close(fd)
+	finally:
+		if os.path.exists(tmp):
+			os.unlink(tmp)
+
+
+class _ZavorTema:
+	def __init__(self, radacina):
+		cale = _caleIpkTema(radacina, STOC_TEME_IPK+'/restaurare.lock', True)
+		self.fd = os.open(cale, os.O_RDWR | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+		try:
+			if os.name == 'nt':
+				import msvcrt
+				# Byte-ul exista si cand procesul precedent s-a oprit neasteptat.
+				if os.fstat(self.fd).st_size == 0:
+					os.write(self.fd, b'0')
+				os.lseek(self.fd, 0, 0)
+				msvcrt.locking(self.fd, msvcrt.LK_NBLCK, 1)
+			else:
+				import fcntl
+				fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+		except OSError as e:
+			os.close(self.fd)
+			raise ValueError(_t('O restaurare este deja în curs. Încearcă din nou după încheierea ei.')) from e
+		except BaseException:
+			os.close(self.fd)
+			raise
+
+	def close(self):
+		if self.fd is not None:
+			os.close(self.fd)
+			self.fd = None
+
+
+def conservaIpkTema(cale, nume, radacina='/', sha256=None):
+	"""Inaintea instalarii locale: copie originala durabila si inventar SHA, fara executie.
+
+	SHA dat de sursa verificata este obligatoriu; simpla extensie .ipk nu certifica provenienta.
+	"""
+	date = _citesteIpkTema(cale)
+	if not sha256 or _shaTema(date) != sha256:
+		raise ValueError(_t('Amprenta pachetului temei nu corespunde copiei verificate.'))
+	manifest = _manifestIpkTema(date, nume)
+	try:
+		vechi, original = _originalTema(nume, radacina)
+		if vechi == manifest and original == date:
+			return manifest
+	except (OSError, ValueError):
+		pass
+	zavor = _ZavorTema(radacina)
+	try:
+		stoc = _caleIpkTema(radacina, STOC_TEME_IPK+'/'+manifest['sha256']+'.ipk', True)
+		import shutil
+		if shutil.disk_usage(os.path.dirname(stoc)).free < len(date)*2 + 1024*1024:
+			raise ValueError(_t('Nu este suficient spațiu pentru copia pachetului temei.'))
+		_scrieDurabilTema(stoc, date)
+		ref = _caleIpkTema(radacina, STOC_TEME_IPK+'/'+nume+'.json', True)
+		_scrieDurabilTema(ref, json.dumps(manifest, ensure_ascii=False, sort_keys=True).encode('utf-8'))
+		return manifest
+	finally:
+		zavor.close()
+
+
+def conservaIpkLocalTema(cale, radacina='/'):
+	"""Hook al instalatorului: originalul ales local, verificat structural inainte de scripturi."""
+	date = _citesteIpkTema(cale)
+	manifest = _manifestIpkTema(date, None)
+	return conservaIpkTema(cale, manifest['tema'], radacina, manifest['sha256'])
+
+
+def _originalTema(nume, radacina):
+	# Validam numele inainte sa compunem calea referintei.
+	if numeDinValoare(fisier(nume)) != nume or ':' in nume or nume == DOSAR_IMAGINE:
+		raise ValueError(_t('Numele temei nu este valid.'))
+	ref = _caleIpkTema(radacina, STOC_TEME_IPK+'/'+nume+'.json')
+	try:
+		manifest = json.loads(_citesteIpkTema(ref, 8*1024*1024).decode('utf-8'))
+	except (ValueError, UnicodeError) as e:
+		raise ValueError(_t('Referința pachetului temei este coruptă.')) from e
+	if not isinstance(manifest, dict):
+		raise ValueError(_t('Referința pachetului temei este coruptă.'))
+	sha = manifest.get('sha256', '')
+	if not re.fullmatch('[a-f0-9]{64}', sha):
+		raise ValueError(_t('Referința pachetului temei este coruptă.'))
+	cale = _caleIpkTema(radacina, STOC_TEME_IPK+'/'+sha+'.ipk')
+	date = _citesteIpkTema(cale)
+	if _manifestIpkTema(date, nume) != manifest:
+		raise ValueError(_t('Amprenta pachetului temei nu corespunde copiei verificate.'))
+	return manifest, date
+
+
+def _registruTema(manifest, radacina):
+	from Components import HdsPachete as P
+	conf = P.citeste_configurarea(radacina)
+	cale = _caleIpkTema(radacina, conf.status_file.lstrip('/'))
+	status = _citesteIpkTema(cale, 16*1024*1024).decode('utf-8')
+	gasite = []
+	for strofa in re.split(r'\r?\n\s*\r?\n', status):
+		campuri = dict((k.lower(), v.strip()) for k, sep, v in (r.partition(':') for r in strofa.splitlines()) if sep)
+		if campuri.get('package') == manifest['package']:
+			gasite.append(campuri)
+	if len(gasite) != 1 or any(gasite[0].get(k) != manifest[k] for k in ('package', 'version', 'architecture')) or gasite[0].get('status') != 'install ok installed':
+		raise ValueError(_t('Pachetul păstrat nu corespunde versiunii instalate a temei.'))
+	cale = _caleIpkTema(radacina, conf.info_dir.lstrip('/')+'/'+manifest['package']+'.list')
+	lista = _citesteIpkTema(cale, 8*1024*1024)
+	nume = [_numeArhivaTema(r.lstrip('/')) for r in lista.decode('utf-8').splitlines() if r.strip()]
+	inventar = manifest['inventar']
+	fisiere = {n for n, v in inventar.items() if v['fel'] == 'fisier'}
+	permise = set(inventar)
+	for n in inventar:
+		parti = n.split('/')
+		permise.update('/'.join(parti[:i]) for i in range(1, len(parti)))
+	if len(nume) != len(set(nume)) or not fisiere.issubset(nume) or not set(nume).issubset(permise | {''}):
+		raise ValueError(_t('Inventarul instalat al temei diferă de pachetul păstrat.'))
+	return _shaTema(json.dumps(gasite[0], sort_keys=True).encode('utf-8') + b'\0' + lista)
+
+
+def planRestaurareTema(nume, radacina='/'):
+	"""Plan verificabil; nu scrie tema si nu porneste instalatorul."""
+	manifest, date = _originalTema(nume, radacina)
+	registru = _registruTema(manifest, radacina)
+	lipsa = []
+	baza = 'usr/share/enigma2/'+nume+'/'
+	for n, v in manifest['inventar'].items():
+		cale = _caleIpkTema(radacina, n)
+		if v['fel'] == 'fisier' and n.startswith(baza) and not os.path.exists(cale):
+			lipsa.append(n)
+	semn = _caleIpkTema(radacina, STOC_TEME_IPK+'/'+nume+'.restaurare.json')
+	if not lipsa and not os.path.lexists(semn):
+		raise ValueError(_t('Fișierele originale ale temei sunt prezente.'))
+	return {'tema': nume, 'package': manifest['package'], 'version': manifest['version'],
+		'architecture': manifest['architecture'], 'sha256': manifest['sha256'], 'registru': registru,
+		'lipsa': sorted(lipsa), 'inventar': manifest['inventar']}
+
+
+def textRestaurareTema(plan, traducere=None):
+	return _t('Restaurezi fișierele lipsă ale temei %s din pachetul local verificat?\nPachet: %s\nVersiune: %s\nArhitectură: %s\nSHA256: %s\nFișiere lipsă: %d', traducere) % (
+		plan['tema'], plan['package'], plan['version'], plan['architecture'], plan['sha256'], len(plan['lipsa']))
+
+
+def _restaurareNeconfirmata(nume, root):
+	# Rootul standard si radacinile private au acelasi sufix. Nu cercetam alte discuri.
+	root = os.path.abspath(root)
+	if not nume or not root.replace('\\', '/').endswith('/usr/share/enigma2'):
+		return False
+	rad = os.path.dirname(os.path.dirname(os.path.dirname(root)))
+	try:
+		cale = _caleIpkTema(rad, STOC_TEME_IPK+'/'+nume+'.restaurare.json')
+		return os.path.lexists(cale)
+	except ValueError:
+		return True
+
+
+class RestaurareTema:
+	"""Pregatire si verificare pe lucrator; Lucrare si callbackuri pe firul interfetei."""
+	def __init__(self, plan, radacina, gata, instalator, pe_fir):
+		self.plan, self.radacina, self.gata = plan, radacina, gata
+		self.instalator, self.pe_fir = instalator, pe_fir
+		self.lucrare = None
+		self.zavor = self.tmp = self.manifest = self.semn = None
+		self.hdsTemaRestaurata = False
+		self.mesaj = ''
+		self.terminata = False
+		self.faza = 'pregatire'
+		self.pe_fir(self._pregateste, self._pregatit)
+
+	def _inchide(self):
+		try:
+			if self.tmp and os.path.exists(self.tmp):
+				os.unlink(self.tmp)
+		except OSError as e:
+			_jurnal('temporarul restaurarii: %s' % type(e).__name__)
+		finally:
+			if self.zavor:
+				self.zavor.close()
+
+	def _pregateste(self):
+		try:
+			self.zavor = _ZavorTema(self.radacina)
+			if planRestaurareTema(self.plan['tema'], self.radacina) != self.plan:
+				raise ValueError(_t('Starea temei s-a schimbat. Verifică din nou restaurarea.'))
+			if self.instalator is None:
+				from Components import HdsExtensiiLucru
+				self.instalator = HdsExtensiiLucru
+			if self.instalator.lucrareInCurs():
+				raise ValueError(_t('O instalare este deja în curs. Încearcă restaurarea după încheierea ei.'))
+			self.manifest, date = _originalTema(self.plan['tema'], self.radacina)
+			import shutil
+			import tempfile
+			necesar = len(date)*2 + sum(v['marime'] for v in self.manifest['inventar'].values())*2 + 4*1024*1024
+			for relativa in ('tmp/.hds-tema', 'usr/share/enigma2/.hds-tema'):
+				cale = _caleIpkTema(self.radacina, relativa)
+				if shutil.disk_usage(os.path.dirname(cale)).free < necesar:
+					raise ValueError(_t('Nu este suficient spațiu pentru restaurarea temei.'))
+			fd, self.tmp = tempfile.mkstemp(prefix='hds-tema-', suffix='.ipk', dir=os.path.dirname(_caleIpkTema(self.radacina, 'tmp/.hds-tema')))
+			with os.fdopen(fd, 'wb') as f:
+				f.write(date)
+				f.flush()
+				os.fsync(f.fileno())
+			from Components import HdsPachete as P
+			interior = '/'+os.path.relpath(self.tmp, self.radacina).replace(os.sep, '/')
+			catalog = P.incarca(self.radacina)
+			catalog.radacina = self.radacina
+			f = P.FisierIpk(interior, len(date), radacina=self.radacina)
+			ipkg_plan, eroare = self.instalator.planFisier(f, catalog=catalog)
+			if ipkg_plan is None:
+				raise ValueError(eroare[0])
+			ipkg_plan['hds_tema_restaurare'] = self.plan['sha256']
+			if _shaTema(_citesteIpkTema(self.tmp)) != self.plan['sha256'] or _registruTema(self.manifest, self.radacina) != self.plan['registru']:
+				raise ValueError(_t('Starea temei s-a schimbat. Verifică din nou restaurarea.'))
+			self.semn = _caleIpkTema(self.radacina, STOC_TEME_IPK+'/'+self.plan['tema']+'.restaurare.json')
+			_scrieDurabilTema(self.semn, json.dumps({'sha256': self.plan['sha256'], 'stare': 'neconfirmata'}).encode('utf-8'))
+			return ipkg_plan, ''
+		except Exception as e:
+			self._inchide()
+			return None, str(e)
+
+	def _pregatit(self, risultato, eroare):
+		plan, mesaj = risultato if risultato and not eroare else (None, _t('Pachetul local al temei nu a putut fi verificat.'))
+		if plan is None:
+			self._sfarsit(False, mesaj)
+			return
+		# Niciun alt opkg pornit intre pregatire si predarea pe firul interfetei.
+		if self.instalator.lucrareInCurs():
+			self._inchide()
+			self._sfarsit(False, _t('O instalare este deja în curs. Încearcă restaurarea după încheierea ei.'))
+			return
+		try:
+			self.lucrare = self.instalator.Lucrare(plan, din_web=False)
+			self.faza = 'instalare'
+			self.lucrare.radacina = self.radacina
+			self.lucrare.asculta(self._terminat)
+			self.lucrare.porneste()
+		except Exception:
+			self._inchide()
+			self._sfarsit(False, _t('Restaurarea nu este confirmată. Tema de rezervă rămâne activă.'))
+
+	def _terminat(self, *eveniment):
+		if not eveniment or eveniment[0] != 'gata':
+			return
+		self.lucrare.lasa(self._terminat)
+		self.faza = 'verificare'
+		cod = eveniment[1] if len(eveniment) > 1 else -1
+		def verifica():
+			try:
+				if cod != 0 or self.lucrare.oprit:
+					return False
+				_registruTema(self.manifest, self.radacina)
+				for n, v in self.manifest['inventar'].items():
+					if v['fel'] == 'fisier' and _shaTema(_citesteIpkTema(_caleIpkTema(self.radacina, n), MAX_DATE_TEMA)) != v['sha256']:
+						return False
+				os.unlink(self.semn)
+				return True
+			except (OSError, ValueError):
+				return False
+			finally:
+				self._inchide()
+		def verificat(bun, eroare):
+			bun = bun is True and not eroare
+			self._sfarsit(bun, _t('Fișierele temei au fost restaurate și verificate. Poți alege din nou tema.') if bun else
+				_t('Restaurarea nu este confirmată. Tema de rezervă rămâne activă.'))
+		self.pe_fir(verifica, verificat)
+
+	def _sfarsit(self, bun, mesaj):
+		self.hdsTemaRestaurata, self.mesaj = bun, mesaj
+		self.terminata, self.faza = True, 'gata'
+		if self.lucrare:
+			self.lucrare.hdsTemaRestaurata, self.lucrare.hdsTemaMesaj = bun, mesaj
+		if self.gata:
+			self.gata(bun, mesaj)
+
+
+def _peFirTema(lucru, apoi):
+	from Components.HdsImportSurse import Lucrare
+	return Lucrare(lucru, apoi)
+
+
+def restaureazaTema(plan, confirmat=False, radacina='/', gata=None, instalator=None, pe_fir=None):
+	"""Confirmarea explicita este obligatorie; nu schimba alegerea sau tema in uz."""
+	if confirmat is not True:
+		return None
+	# Fotografia confirmata nu poate fi schimbata de apelant cat lucreaza firul.
+	from copy import deepcopy
+	return RestaurareTema(deepcopy(plan), radacina, gata, instalator, pe_fir or _peFirTema)

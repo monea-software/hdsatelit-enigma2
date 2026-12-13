@@ -289,20 +289,20 @@ class Network:
 				os.unlink(temporary)
 		self.configuredInterfaces = configured
 		self.configuredNetworkAdapters = configured
-		self.writeNameserverConfig()
+		self.writeNameserverConfig(inregistreaza=False)
 
 	def _dnsLock(self):
 		if not hasattr(self, "_hdsDnsLacat"):
 			self._hdsDnsLacat = Lock()
 		return self._hdsDnsLacat
 
-	def writeNameserverConfig(self):
+	def writeNameserverConfig(self, inregistreaza=True):
 		self._hdsDnsGen = getattr(self, "_hdsDnsGen", 0) + 1
 		servere = [tuple(n) for n in self.nameservers]
 		with self._dnsLock():
-			with open('/etc/resolv.conf', 'w') as fp:
-				for nameserver in servere:
-					fp.write("nameserver %d.%d.%d.%d\n" % nameserver)
+			from Components.HdsRetea import scrieResolv, citesteDnsSalvat
+			# Salvarea placii nu fixeaza DNS-ul DHCP al vechiului router.
+			scrieResolv(servere if inregistreaza else citesteDnsSalvat())
 
 	def loadNetworkConfig(self,iface,callback = None):
 		interfaces = []

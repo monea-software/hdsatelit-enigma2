@@ -430,12 +430,17 @@ def jeton(ctx, nou=False, acum=None, doarme=None):
 			return _jeton["jeton"]
 	profil_facut = False
 	asteptari = 0
+	cu_amprenta = False
 	while True:
-		cod, raspuns = _cerereTesteri(ctx, "forum-jeton")
+		cod, raspuns = _cerereTesteri(ctx, "forum-jeton", cu_amprenta=cu_amprenta)
 		if 200 <= cod < 300 and raspuns.get("ok") is True and isinstance(raspuns.get("jeton"), str):
 			break
 		eroare = codDinRaspuns(cod, raspuns)
 		_jurnal("forum-jeton: %s %s" % (cod, eroare))
+		if eroare == "cheie" and not cu_amprenta:
+			# TAM1112A: cheia profilului s-a pierdut la o reinstalare; serverul o inlocuieste daca amprenta receptorului se potriveste
+			cu_amprenta = True
+			continue
 		if eroare == "cheie":
 			_marcheazaProfilRefuzat(ctx)
 		if eroare == "fara_profil" and not profil_facut:

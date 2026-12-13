@@ -16,8 +16,9 @@
 #     numele se pun la loc), dupa care discul se poate scoate; ramane demontat pana il scoti, pana la „Montează la loc” sau
 #     pana la repornire;
 #   - porneste(MONTARE, disc): montarea la loc a unui disc demontat de aici, pe locul ales.
-# Refuz (si pe televizor si in web) cat o inregistrare sau timeshift-ul scrie pe disc (Harddisk.mediaNameBusy) si, la
-# demontare, cat swap-ul e pornit pe el (HdsDiscuri.folosire). Lucrul cu discul merge pe un fir (HdsStocareDisc.cere, cu
+# Refuz (si pe televizor si in web) cat o inregistrare sau timeshift-ul scrie pe disc (Harddisk.mediaNameBusy). La
+# demontare, swap-ul pornit pe disc (HdsDiscuri.folosire) se opreste intai (SPK0912S, HdsSwap.opresteSwapDisc); refuz numai
+# daca nu se poate opri. Lucrul cu discul merge pe un fir (HdsStocareDisc.cere, cu
 # termen), iar ce tine de enigma2 (lista lui Harddisk, setarile, programarile) pe firul interfetei, cules de un eTimer.
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau managerul de discuri, firul si ceasul lor.
 
@@ -38,13 +39,16 @@ LOC = "loc"
 DEMONTARE = "demontare"
 MONTARE = "montare"
 SCHIMB_HDD = "schimb_hdd"
-FELURI = (LOC, DEMONTARE, MONTARE, SCHIMB_HDD)
+RECUPERARE = "recuperare"
+OPRESTE_RECUPERARE = "opreste_recuperare"
+FELURI = (LOC, DEMONTARE, MONTARE, SCHIMB_HDD, RECUPERARE, OPRESTE_RECUPERARE)
 
 IN_LUCRU = "in_lucru"
 GATA = "gata"
 EROARE = "eroare"
 
 TERMEN_FIR_S = 30
+TERMEN_DEMONTARE_S = 180
 TERMEN_UMOUNT_S = 20
 # dupa ce discul intra din nou in lista: cat se asteapta numele nou (scheduleMount + planul de montare)
 TERMEN_NUME_S = 20
@@ -114,6 +118,100 @@ def _hm(hm=None):
 def _H():
 	from Components import Harddisk
 	return Harddisk
+
+
+def _recuperare():
+	try:
+		from Components import HdsRecuperareDisc
+		return HdsRecuperareDisc
+	except ImportError:
+		import importlib.util
+		spec = importlib.util.spec_from_file_location("hds_recuperare_disc", os.path.join(os.path.dirname(__file__), "HdsRecuperareDisc.py"))
+		m = importlib.util.module_from_spec(spec)
+		spec.loader.exec_module(m)
+		return m
+
+
+def _diagnosticDisc(dispozitiv):
+	cale = "/dev/" + discul(dispozitiv)
+	if not os.path.exists(cale):
+		return None
+	try:
+		return _recuperare().verificaScriere(cale)
+	except (OSError, ValueError):
+		return {"suspect": True, "probleme": ["SOURCE_UNREADABLE"], "ext": []}
+
+
+def _pornesteRecuperare(dispozitiv, destinatie, hm):
+	if inLucru():
+		return False, _("Se lucrează deja la un disc. Așteaptă să se termine.")
+	parts = _partitiiAle(hm)
+	if (not dispozitivBun(dispozitiv) or estePornirea(dispozitiv, hm, parts.get(dispozitiv)) or
+		dispozitiv not in parts and (not _prezent(dispozitiv) or not any(_felFizic(dispozitiv)[:3]))):
+		return False, _("Discul ales nu mai este conectat. Alege din nou.")
+	if not dispozitivBun(destinatie) or destinatie not in parts or discul(destinatie) == discul(dispozitiv) or estePornirea(destinatie, hm, parts.get(destinatie)):
+		return False, _("Destinația este pe discul sursă. Alege alt suport.")
+	loc = getattr(parts[destinatie], "mountpoint", "")
+	if not loc:
+		return False, _("Alege un dosar de pe alt suport montat.")
+	l = {"fel": RECUPERARE, "dispozitiv": dispozitiv, "stare": IN_LUCRU,
+		"mesaj": _("Se recuperează numai prin citire. Poți opri și relua pe același suport."),
+		"oprire": threading.Event(), "sfarsit": None}
+	_stare["lucru"] = l
+	def lucru():
+		r = None
+		try:
+			R = _recuperare()
+			# Nu provocam niciun remount, sync, fsck sau replay de jurnal pe sursa.
+			with open("/proc/mounts", encoding="utf8") as mounts:
+				for line in mounts:
+					p = line.split()
+					if len(p) > 3 and p[0].startswith("/dev/") and discul(os.path.basename(os.path.realpath(p[0]))) == discul(dispozitiv) and "rw" in p[3].split(","):
+						raise ValueError(_("Originalul este montat cu scriere. Demontează-l înaintea recuperării."))
+			with R.Sursa("/dev/" + discul(dispozitiv)) as s:
+				R.altaDestinatie(s, loc)
+				reluare = None
+				for folder in sorted(os.listdir(loc)):
+					if not folder.startswith("HDS-recuperare-"):
+						continue
+					cale = os.path.join(loc, folder, "stare.json")
+					if os.path.islink(os.path.dirname(cale)):
+						continue
+					try:
+						with open(cale, encoding="utf8") as f:
+							d = json.load(f)
+					except (OSError, ValueError):
+						continue
+					if d.get("sursa") == s.cale:
+						reluare = os.path.dirname(cale)
+						break
+				r = R.Recuperare(s, loc, reluare)
+				r.stare["sursa"] = s.cale
+				r.retine()
+				l["dosar"] = r.dosar
+				# Fisierele accesibile acum se salveaza inaintea scanarii profunde.
+				l["mesaj"] = _("Se exportă fișierele cu lanțuri verificate, fără suprascriere.")
+				r.fisiere(l["oprire"])
+				while r.pas(l["oprire"]):
+					l["mesaj"] = _("Scanare numai pentru citire: %d / %d octeți. Exportul urmează; scanarea nu este o copie integrală.") % (r.stare["pozitie"], s.marime)
+				if not l["oprire"].is_set():
+					l["mesaj"] = _("Se exportă fișierele cu lanțuri verificate, fără suprascriere.")
+					r.fisiere(l["oprire"])
+				l["diagnostic"] = r.stare["diagnostic"]
+				l["mesaj"] = R.textDiagnostic(l["diagnostic"]) + " " + (_("Recuperarea a fost oprită. Poți relua pe același suport.") if l["oprire"].is_set() else
+					_("Scanare încheiată; fișiere exportate: %d. Urmele și structurile găsite nu dovedesc recuperarea dosarului căutat." ) % len(r.stare["exportate"]))
+				if r.stare["erori"]:
+					l["mesaj"] += " " + _("Unele lanțuri sunt invalide; detaliile și numele originale sunt în stare.json pe destinație.")
+				l["mesaj"] += " " + r.dosar
+				l.update(stare=GATA, sfarsit=time.time())
+		except Exception as e:
+			l.update(stare=EROARE, mesaj=str(e), sfarsit=time.time())
+		finally:
+			if r is not None:
+				r.close()
+	l["fir"] = threading.Thread(target=lucru, name="hds-recuperare-disc", daemon=True)
+	l["fir"].start()
+	return True, l["mesaj"]
 
 
 def dispozitivBun(dispozitiv):
@@ -287,6 +385,8 @@ def reparaNecunoscute(randuri, hm=None, acum=None):
 	acum = time.monotonic() if acum is None else acum
 	puse = []
 	for r in randuri or []:
+		if r.get("diagnostic", {}).get("suspect"):
+			continue
 		dev = r.get("dispozitiv")
 		if r.get("pornire"):
 			# discul de pornire iesit din manager: montat din nou pe drumul de la pornire (Harddisk.addSystemDisk)
@@ -425,6 +525,8 @@ def textPornire():
 def notaRand(rand, locInregistrari=None):
 	"""Nota unui rand, pe firul interfetei (ecranul si pagina web): la discul de pornire, de ce nu are alegeri si, cand e
 	cazul, ca inregistrarile se salveaza pe el; altfel sir gol."""
+	if (rand or {}).get("diagnostic"):
+		return _recuperare().textDiagnostic(rand["diagnostic"])
 	if not (rand or {}).get("pornire"):
 		return ""
 	text = textPornire()
@@ -504,9 +606,37 @@ def lista(hm=None):
 		rez.append({"dispozitiv": dev, "nume": _numele(None, dev, eticheta), "eticheta": eticheta, "marime": _marime(dev),
 			"sistem": H.deviceFsType(dev), "stare": "montat", "loc": loc, "locuri": locuri, "ales": "", "alegeri": [],
 			"sd": sd, "poate_demonta": False, "poate_monta": False, "necunoscut": True})
+	# Un FAT respins la montare poate lipsi din partitions si pending. Ramane
+	# vizibil pentru diagnostic/recuperare, fara a reintra automat la montare.
+	try:
+		blocuri = os.listdir(SYS_BLOCK)
+	except OSError:
+		blocuri = []
+	cunoscute = {r["dispozitiv"] for r in rez}
+	for dev in sorted(blocuri):
+		if dev in cunoscute or not dispozitivBun(dev) or estePornirea(dev, hm) or H.isBootSlot(dev):
+			continue
+		if not os.path.exists(_bloc(dev) + "/partition"):
+			continue
+		if not any(_felFizic(dev)[:3]):
+			continue
+		eticheta = H.deviceLabel(dev)
+		rez.append({"dispozitiv": dev, "nume": _numele(None, dev, eticheta), "eticheta": eticheta, "marime": _marime(dev),
+			"sistem": H.deviceFsType(dev), "stare": "demontat", "loc": "", "locuri": [], "ales": "", "alegeri": [],
+			"sd": _felFizic(dev)[2], "poate_demonta": False, "poate_monta": False})
 	_sfatDiscPrincipal(rez, hm, H)
 	for row in rez:
 		row["loc_afisat"] = getattr(H, "storagePathName", lambda p, d: p)(row.get("loc", ""), row.get("dispozitiv"))
+		if not row.get("pornire"):
+			d = _diagnosticDisc(row["dispozitiv"])
+			if d:
+				row["diagnostic"] = d
+				if d["suspect"]:
+					row.update(alegeri=[], poate_monta=False, schimb_hdd=False)
+			row["poate_recupera"] = True
+	for row in rez:
+		row["destinatii_recuperare"] = [[r["dispozitiv"], r["nume"]] for r in rez if r.get("loc") and
+			not r.get("pornire") and not r.get("diagnostic", {}).get("suspect") and discul(r["dispozitiv"]) != discul(row["dispozitiv"])]
 	return rez
 
 
@@ -600,6 +730,11 @@ def motivRefuz(dispozitiv, fel, hm=None, folosire=None):
 def _citesteFolosire(dispozitiv, inregistrari):
 	from Components import HdsDiscuri
 	return HdsDiscuri.folosire(discul(dispozitiv), inregistrari)
+
+
+def _opresteSwap(dispozitiv):
+	from Components import HdsSwap
+	return HdsSwap.opresteSwapDisc(dispozitiv)
 
 
 def _inregistrari():
@@ -715,6 +850,14 @@ def porneste(fel, dispozitiv, nume=None, hm=None, cere=None, ceas=None, oferta=N
 	"""Porneste lucrarea (pe firul interfetei). -> (bun, mesaj): bun=False cu motivul cand nu porneste. Starea se
 	citeste cu stareLucru() (ecranul si pagina o urmaresc)."""
 	hm = _hm(hm)
+	if fel == OPRESTE_RECUPERARE:
+		l = stareLucru()
+		if l and l["fel"] == RECUPERARE and l["dispozitiv"] == dispozitiv and l["stare"] == IN_LUCRU:
+			l["oprire"].set()
+			return True, _("Oprirea recuperării a fost cerută. Starea rămâne pe destinație.")
+		return False, _("Nu rulează o recuperare pentru acest disc.")
+	if fel == RECUPERARE:
+		return _pornesteRecuperare(dispozitiv, nume, hm)
 	if fel == SCHIMB_HDD:
 		return _pornesteSchimb(dispozitiv, hm)
 	if fel not in FELURI or not dispozitivBun(dispozitiv):
@@ -750,15 +893,32 @@ def porneste(fel, dispozitiv, nume=None, hm=None, cere=None, ceas=None, oferta=N
 		def functie():
 			# pe fir: nimic din enigma2 (mediaNameBusy s-a intrebat mai sus, pe firul interfetei)
 			folosire = _citesteFolosire(dispozitiv, inregistrari)
-			refuz = next((text for cheie, text in folosire if cheie in ("swap", "inregistrare", "timeshift")), "")
+			refuz = next((text for cheie, text in folosire if cheie in ("inregistrare", "timeshift")), "")
 			if refuz:
 				return {"refuz": refuz}
-			return demonteazaPeFir(dispozitiv)
+			if any(cheie == "swap" for cheie, _text in folosire):
+				# SPK0912S (09.12.2026, GI S 8120: stickul scos cu swap-ul pornit pe el = Kernel panic): „Demontează” opreste
+				# intai swap-ul de pe disc (swapoff cat stickul e inca in receptor), apoi demonteaza; daca nu se poate opri,
+				# refuzul de pana acum, cu motivul
+				oprit = _opresteSwap(dispozitiv)
+				if not oprit.get("bun"):
+					return {"refuz": oprit.get("text") or next(text for cheie, text in folosire if cheie == "swap")}
+			rez = demonteazaPeFir(dispozitiv)
+			rez["diagnostic"] = _diagnosticDisc(dispozitiv)
+			return rez
 	else:
 		functie = lambda: None
+	if fel in (LOC, MONTARE):
+		initiala = functie
+		def functie():
+			d = _diagnosticDisc(dispozitiv)
+			if d and d["suspect"]:
+				return {"refuz_structuri": _recuperare().textDiagnostic(d)}
+			return initiala()
 	l["cheie"] = cheie
 	l["cere"] = cere
-	cere(cheie, functie, termen=TERMEN_FIR_S, varsta=VARSTA_LUCRU_S)
+	# SPK0912S: la demontare swapoff-ul muta inapoi in memorie ce era pe stick (de pe un stick lent poate dura)
+	cere(cheie, functie, termen=TERMEN_DEMONTARE_S if fel == DEMONTARE else TERMEN_FIR_S, varsta=VARSTA_LUCRU_S)
 	if ceas is None:
 		ceas = _ceasNou(lambda: pas(hm))
 	_stare["ceas"] = ceas
@@ -825,6 +985,9 @@ def _reintra(hm, dispozitiv, p):
 
 def _dupaFir(l, valoare, hm, acum):
 	dispozitiv = l["dispozitiv"]
+	if isinstance(valoare, dict) and valoare.get("refuz_structuri"):
+		_termina(l, False, valoare["refuz_structuri"])
+		return
 	if l["fel"] == LOC:
 		valoare = valoare or {}
 		if not valoare.get("result"):
@@ -861,7 +1024,7 @@ def _dupaFir(l, valoare, hm, acum):
 		p = _partitiaListata(hm, dispozitiv) or _partitiiAle(hm).get(dispozitiv)
 		if not valoare.get("bun"):
 			# un fisier deschis: numele care apucasera sa se demonteze se pun la loc
-			if valoare.get("demontate"):
+			if valoare.get("demontate") and not (valoare.get("diagnostic") or {}).get("suspect"):
 				_reintra(hm, dispozitiv, p)
 			_termina(l, False, _("Discul e folosit de un program și nu s-a putut demonta. Oprește redarea sau "
 				"pluginul care îl folosește și încearcă din nou."))
@@ -1313,6 +1476,9 @@ def recupereazaHdd(io=None, jurnal=None, doar_verifica=False):
 
 
 def _planSchimb(hm, dispozitiv, io):
+	d = _diagnosticDisc(dispozitiv)
+	if d and d["suspect"]:
+		raise RefuzSchimb(_recuperare().textDiagnostic(d))
 	H = _H()
 	p = _partitiaListata(hm, dispozitiv)
 	if p is None or estePornirea(dispozitiv, hm, p):

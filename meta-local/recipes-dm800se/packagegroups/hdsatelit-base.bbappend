@@ -7,4 +7,6 @@ RDEPENDS:${PN}:append:dm800se = " tpmd wdog"
 # hdsatelit-radacina-usb: pe varianta A radacina e radacina.ext4 prin loop, iar swap-ul il porneste pornirea mica
 # (hds-pornire-stick) inainte de sistem; pe varianta B radacina e unionfs-ul din NAND.
 RDEPENDS:${PN}:remove:dm800se = "rt8188fu firmware-rt8188fu ${@' '.join(p for p in d.getVar('HDS_FUNCTII_MIPS_IN_ASTEPTARE').split() if p not in (d.getVar('HDS_FUNCTII_MIPS_PREGATITE') or '').split())}"
-PR:append:dm800se = ".dm800se1"
+# NFV1112A (11.12.2026): zram (modul al nucleului 3.2, linux-dreambox_3.2.bbappend) pentru swap-ul in memorie al lui HdsSwap.py
+RDEPENDS:${PN}:append:dm800se = " kernel-module-zram"
+PR:append:dm800se = ".dm800se1.nfv1"

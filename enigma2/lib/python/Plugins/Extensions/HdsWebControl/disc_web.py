@@ -39,6 +39,8 @@
 #   GET  /api/swap                                      discurile montate, swap-urile active, lucrarea de acum
 #   POST /api/swap-enable?punct=<punct de montare>&pas=intreaba | &cod= | &pas=renunta
 #   POST /api/swap-stop?punct=<punct de montare>&pas=intreaba | &cod= | &pas=renunta
+#   POST /api/swap-usb?valoare=da|nu                  SPK0912S: „Swap automat pe stick” (Da/Nu), ca tasta albastra din
+#                                                       Swap File; GET /api/swap spune si zram-ul si setarea
 #   GET  /recording-locations, /disks, /swap          paginile
 # Actiunile cu confirmare nu se fac cu ?token= (numai din browserul conectat). Un disc, un dosar sau un punct de
 # montare se ia numai din lista de acum (sau, la dosare, numai sub discurile montate, fara dosarele sistemului si fara
@@ -441,7 +443,34 @@ def stareSwap(S=None, hm=None, reface=False):
 		"marime_mb": S.MARIME_MB_IMPLICITA,
 		"fisier": S.CALE_SWAPFILE,
 		"lucru": _lucruSwap(S),
+		# SPK0912S: zram-ul si setarea „Swap automat pe stick”, aceleasi fraze ca pe televizor (Screens/SwapManager.py)
+		"zram": S.textZram(active) if hasattr(S, "textZram") else "",
+		"usb_automat": bool(S.usbAutomat()) if hasattr(S, "usbAutomat") else True,
+		"text_usb": S.textUsb() if hasattr(S, "textUsb") else "",
+		"text_usb_explicatie": S.textUsbExplicatie() if hasattr(S, "textUsbExplicatie") else "",
 	}
+
+
+def schimbaUsb(argumente, S=None, hm=None):
+	"""POST /api/swap-usb?valoare=da|nu: setarea „Swap automat pe stick” (tasta albastra din Swap File), fara intrebare:
+	nu se pierde nimic, iar schimbarea se vede pe loc in pagina si pe televizor."""
+	S = _s(S)
+	valoare = argumente.get("valoare")
+	if valoare not in ("da", "nu"):
+		return {"result": False, "message": _t("Alege Da sau Nu.")}
+	el = S.setareUsb() if hasattr(S, "setareUsb") else None
+	if el is None:
+		return {"result": False, "message": _t("Setarea nu se poate schimba acum. Încearcă din nou.")}
+	el.value = valoare == "da"
+	el.save()
+	try:
+		from Components.config import configfile
+		configfile.save()
+	except Exception as e:
+		print("[HdsWebControl] swap-usb: %r" % (e,))
+	rez = stareSwap(S, hm)
+	rez.update({"result": True, "message": S.textUsb()})
+	return rez
 
 
 def activeazaSwap(argumente, S=None, hm=None, consola=None):
@@ -678,6 +707,15 @@ def rute(baza, resource, H=None, D=None, S=None, config=None, configfile=None, h
 		def render_GET(self, request):
 			return self.render_POST(request)
 
+	class SwapUsb(baza):
+		schimbaCeva = True
+
+		def render_POST(self, request):
+			return _refuz(self, request) or _apara(self, request, lambda: schimbaUsb(argumente(request), S, hm))
+
+		def render_GET(self, request):
+			return self.render_POST(request)
+
 	def _pagina(functie):
 		class Pagina(resource.Resource):
 			isLeaf = True
@@ -706,6 +744,7 @@ def rute(baza, resource, H=None, D=None, S=None, config=None, configfile=None, h
 		b"swap": Swap(),
 		b"swap-enable": SwapActiveaza(),
 		b"swap-stop": SwapOpreste(),
+		b"swap-usb": SwapUsb(),
 	}
 	pagini = {
 		b"recording-locations": _pagina(pagina_locuri),
@@ -1097,6 +1136,13 @@ PAGINA_SWAP = """<!DOCTYPE html>
   </section>
   <p class="nota">Activarea face în rădăcina discului ales fișierul <span id="fisier"></span> de <span id="marime"></span> MB și îl pornește ca memorie virtuală.</p>
   <p class="nota">O partiție de swap de pe un stick sau un disc și fișierul de swap făcut aici pornesc singure la fiecare pornire a receptorului, dacă nu e alt swap pornit. Oprit de aici, swap-ul rămâne oprit până la următoarea pornire.</p>
+  <section class="card">
+    <h2>Swap automat pe stick</h2>
+    <p class="nota" id="zram"></p>
+    <p class="intrebare" id="usbText"></p>
+    <p class="nota" id="usbExplicatie"></p>
+    <div class="actiuni"><button type="button" id="usbDa">Da</button> <button type="button" id="usbNu">Nu</button></div>
+  </section>
   <p class="nota legaturi">Discurile conectate și locul înregistrărilor sunt în <a data-cale="/storage" href="/storage">Locul înregistrărilor</a>.</p>
   <p class="mesaj" id="mesaj"></p>
   <div id="confirmare" class="card ascuns"></div>
@@ -1134,8 +1180,17 @@ function arata(d){
   $("tabel").classList.toggle("ascuns", !are); $("gol").classList.toggle("ascuns", are);
   $("active").textContent = d.text_active || "";
   $("fisier").textContent = d.fisier; $("marime").textContent = d.marime_mb;
+  $("zram").textContent = d.zram || ""; $("usbText").textContent = d.text_usb || "";
+  $("usbExplicatie").textContent = d.text_usb_explicatie || "";
+  $("usbDa").disabled = d.usb_automat === true; $("usbNu").disabled = d.usb_automat === false;
   programeaza(citeste, ocupat || d.cauta ? 1000 : 3000);
 }
+function schimbaUsb(valoare){
+  var q = new URLSearchParams(); q.set("valoare", valoare);
+  cerere("/api/swap-usb", "POST", q).then(function(d){ mesaj(d.message, !d.result); if(d.discuri){ arata(d); } }).catch(nimicNuRaspunde);
+}
+$("usbDa").addEventListener("click", function(){ schimbaUsb("da"); });
+$("usbNu").addEventListener("click", function(){ schimbaUsb("nu"); });
 function citeste(reface){
   if(document.hidden){ programeaza(citeste, 3000); return; }
   return cerere("/api/swap" + (reface === true ? "?pas=cauta" : "")).then(function(d){
@@ -1221,6 +1276,10 @@ TEXTE_PAGINA = {
 			"pornire."),
 		N_("Discurile conectate și locul înregistrărilor sunt în <a data-cale=\"/storage\" "
 			"href=\"/storage\">Locul înregistrărilor</a>."),
+		# SPK0912S: cardul „Swap automat pe stick” (frazele din el vin de la HdsSwap, deja traduse pe receptor)
+		N_("Swap automat pe stick"),
+		N_("Da"),
+		N_("Nu"),
 		# 0.7.5 (traducerile TR5): butonul paginii; era in lista js, unde nu se folosea
 		N_("Oprește verificarea"),
 	),

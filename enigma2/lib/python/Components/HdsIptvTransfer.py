@@ -230,6 +230,9 @@ def _m3uCanale(canale, epg=''):
 			v = str(c.get(camp) or '').replace('\n', '').replace('\r', '').replace('"', '')
 			if v:
 				atribute.append('%s="%s"' % (k, v))
+		ident = I.identitateEpg(c.get('epg_ref'))
+		if ident:
+			atribute.append('hds-epg-ref="%s"' % ident)
 		noi = ['#EXTINF:-1 %s,%s' % (' '.join(atribute), I.numeCurat(c.get('nume'), I.gazdaAdresei(c['adresa'])))]
 		if c.get('antete'):
 			noi.append('#EXTHTTP:' + json.dumps(c['antete'], ensure_ascii=False))
@@ -899,6 +902,8 @@ def _cheieCanale(canale, epg=''):
 	for c in canale:
 		d = dict(adresa=c['adresa'], antete=C.anteteCurate(c.get('antete')),
 			**{k:c.get(k) or '' for k in ('nume', 'grupa', 'tvg_id', 'logo')})
+		if I.identitateEpg(c.get('epg_ref')):
+			d['epg_ref'] = I.identitateEpg(c['epg_ref'])
 		h.update(b'\n')
 		h.update(json.dumps(d, ensure_ascii=False, sort_keys=True).encode('utf-8'))
 	return 'content2:' + h.hexdigest()
@@ -1517,6 +1522,9 @@ def _adaugaExact(p):
 					I._scrie(I._caleSurse(), raw, 0o600)
 					I._stare_piconuri = I._starePiconuri(d['surse'] + noi)
 					I._versiune_piconuri += 1
+				# Copia exacta a publicat direct fisierele canalelor, ocolind scrieCanale.
+				for s in d['surse'] + noi:
+					I.invalideazaIdentitatiEpg(s['id'])
 				return dict(rez, adaugate=len(noi))
 		finally:
 			with I._LACAT:
