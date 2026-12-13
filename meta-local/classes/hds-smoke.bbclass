@@ -57,11 +57,22 @@ python hds_smoke_final() {
     source = root / 'usr/share/hdsatelit/enigma-source'
     pc = d.getVar('HDS_PC_SMOKE_ENIGMA') or ''
     qemu = shutil.which(qemu_target_binary(d))
-    if not source.is_file() or not archive.is_file() or not pc or not qemu:
+    # VSU1312A (13.12.2026): mesajul spune care din cele patru lipseste si unde a cautat
+    lipsa = []
+    if not source.is_file():
+        lipsa.append('sursa %s' % source)
+    if not archive.is_file():
+        lipsa.append('arhiva exacta %s' % archive)
+    if not pc:
+        lipsa.append('emulatorul PC HDS_PC_SMOKE_ENIGMA')
+    if not qemu:
+        lipsa.append('qemu-native %s' % qemu_target_binary(d))
+    if lipsa:
         # A missing prerequisite cannot leave an earlier successful report usable.
         if report.exists():
             report.unlink()
-        bb.fatal('smoke PC/QEMU: lipseste sursa, arhiva exacta, emulatorul PC HDS_PC_SMOKE_ENIGMA sau qemu-native')
+        bb.fatal('smoke PC/QEMU: lipseste sursa, arhiva exacta, emulatorul PC HDS_PC_SMOKE_ENIGMA sau qemu-native: %s'
+                 % '; '.join(lipsa))
     spec = importlib.util.spec_from_file_location('hds_smoke_gate', d.getVar('HDS_SMOKE_TOOL'))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
