@@ -255,6 +255,7 @@ contact@hdsatelit.com
 | `dm520` | `dm520` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `dm800` | `dm800` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
 | `dm800se` | `dm800se` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
+| `dm800se-nand` | `dm800se-nand` | `v0.8.1-dm800se-nand` | `918694ffb307` | `5703f7863651` |
 | `dm800sev2` | `dm800sev2` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
 | `dm900` | `dm900` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `dm920` | `dm920` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
