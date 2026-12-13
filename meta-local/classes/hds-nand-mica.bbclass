@@ -131,7 +131,7 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
     z.write(sys.argv[4], "imageversion")' ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}_nand.zip $W/${IMAGE_NAME}.nfi ${IMAGE_NAME}.nfi $W/imageversion \
 		|| bbfatal "DM500HD nand-mica: arhiva nu s-a facut"
 	grep -v '^#' ${HDS_DM500HD_MODEL} > $W/model
-	$P $S seal ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}_nand.zip ${IMGDEPLOYDIR}/${IMAGE_NAME}.rootfs.jffs2 $W/boot-size.json $W/model ${DISTRO_VERSION} \
+	$P $S seal ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}_nand.zip ${IMGDEPLOYDIR}/${IMAGE_NAME}.rootfs.jffs2 $W/boot-size.json $W/model \
 		> ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}_nand.zip.hds-flash-size.json \
 		|| bbfatal "DM500HD nand-mica: arhiva NFI sau marimea ei nu trece verificarea"
 	rm -f $W/${IMAGE_NAME}.nfi $W/boot.jffs2

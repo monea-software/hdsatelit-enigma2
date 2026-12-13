@@ -31,12 +31,6 @@ IMAGE_FSTYPES:hdsusb = "tar.bz2"
 IMAGE_ROOTFS_MAXSIZE:hdsusb = ""
 IMAGE_POSTPROCESS_COMMAND:append:hdsusb = " hds_usb_transport "
 ROOTFS_POSTPROCESS_COMMAND:append:hdsusb = " hds_usb_marcaj_rootfs "
-# VSU1312A (13.12.2026): portile smoke si vendor leaga raportul de DEPLOY_DIR_IMAGE/HDS_MARCAJ_ZIP. Pe vusolose, h8 si h8se
-# arhiva variantei usb e ${IMAGE_NAME}_multiboot.zip (hds_usb_transport, mai jos), nu _usb.zip-ul NAND din hdsatelit-image.bb
-# (HDS_MARCAJ_ZIP:vusolose), si nici _mmc.zip-ul implicit; ca HDS_MARCAJ_ZIP:vusolo:hdsusb din recipes-vusolo.
-HDS_MARCAJ_ZIP:vusolose:hdsusb = "${IMAGE_NAME}_multiboot.zip"
-HDS_MARCAJ_ZIP:h8:hdsusb = "${IMAGE_NAME}_multiboot.zip"
-HDS_MARCAJ_ZIP:h8se:hdsusb = "${IMAGE_NAME}_multiboot.zip"
 
 python () {
     varianta = d.getVar('HDS_VARIANTA') or 'nand'
@@ -142,11 +136,7 @@ python hds_usb_transport() {
     # Formatul propriu comun cu verificatorul de publicare HD Satelit.
     versiune = '%s-%s.%s\n' % (d.getVar('DISTRO_NAME'),
                                d.getVar('DISTRO_VERSION'), d.getVar('DATE'))
-    # VSU1312A (13.12.2026): direct in DEPLOY_DIR_IMAGE, ca _stick.zip din hds_usb_stick_propriu: portile smoke si vendor
-    # (postfunctii ale lui do_image_complete) ruleaza inaintea copierii sstate din IMGDEPLOYDIR si cauta acolo
-    # HDS_MARCAJ_ZIP (mai sus, :<masina>:hdsusb). In IMGDEPLOYDIR poarta nu o vedea (vusolose-usb 0.8.1, 13.12 03:05).
-    os.makedirs(d.getVar('DEPLOY_DIR_IMAGE'), exist_ok=True)
-    iesire = os.path.join(d.getVar('DEPLOY_DIR_IMAGE'), nume + '_multiboot.zip')
+    iesire = os.path.join(deploy, nume + '_multiboot.zip')
     temporar = iesire + '.partial'
     if masina == 'vusolose':
         # Nucleul din aceeasi constructie, comprimat ca kernel_cfe_auto.bin din arhiva NAND.

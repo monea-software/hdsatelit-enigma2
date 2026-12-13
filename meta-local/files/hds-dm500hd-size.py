@@ -9,7 +9,6 @@ dreambox-part-64mb din OE-Alliance). Modelul vine din marcaj (machine=); antetul
 import hashlib
 import json
 from pathlib import Path
-import re
 import sys
 import struct
 import zipfile
@@ -105,11 +104,7 @@ def nfi_info(archive, proofs=None, model='dm500hd'):
     return {'name': nfi[0], 'bytes': archive.getinfo(nfi[0]).file_size, 'sha256': digest.hexdigest(), 'loader': loader_info}
 
 
-def seal(archive, rootfs, boot_proof, marker, distro_version):
-    # SER1212A (12.12.2026): versiunea arhivei se compara cu DISTRO_VERSION al constructiei (dat de reteta), nu cu un numar scris
-    # de mana (era „0.8.0”, iar 0.8.1 a cazut aici pe pornirea mica DM500HD/DM800SE si pe nand-mica).
-    if not re.fullmatch(r'\d+\.\d+\.\d+', distro_version or ''):
-        raise ValueError('Dreambox 64 MB: versiunea constructiei lipseste sau nu e x.y.z: %r' % distro_version)
+def seal(archive, rootfs, boot_proof, marker):
     root = check(rootfs, 'rootfs')
     boot = json.loads(Path(boot_proof).read_text())
     if boot.get('kind') != 'boot' or boot.get('limit') != LIMITS['boot'] or not 0 < boot['bytes'] <= LIMITS['boot']:
@@ -127,8 +122,8 @@ def seal(archive, rootfs, boot_proof, marker, distro_version):
         if set(z.namelist()) != {nfi['name'], 'imageversion'}:
             raise ValueError(m + ': arhiva initiala trebuie sa contina numai NFI si imageversion')
         version = z.read('imageversion').decode().splitlines()[0]
-        if not version.startswith('hdsatelit-' + distro_version + '.'):
-            raise ValueError(m + ': versiunea arhivei (%s) nu este %s' % (version, distro_version))
+        if not version.startswith('hdsatelit-0.8.0.'):
+            raise ValueError(m + ': versiunea arhivei nu este 0.8.0')
     proof = {'format': 1, 'model': model, 'nfi': nfi, 'rootfs': root, 'boot': boot,
              'root_partition_bytes': 0x3c00000, 'reserved_root_bytes': 8 * 1024 * 1024}
     with zipfile.ZipFile(archive, 'a', compression=zipfile.ZIP_DEFLATED) as z:
@@ -141,11 +136,10 @@ if __name__ == '__main__':
     try:
         if len(sys.argv) == 4 and sys.argv[1] == 'check':
             result = check(sys.argv[3], sys.argv[2])
-        elif len(sys.argv) == 7 and sys.argv[1] == 'seal':
+        elif len(sys.argv) == 6 and sys.argv[1] == 'seal':
             result = seal(*sys.argv[2:])
         else:
-            raise ValueError('folosire: check <boot|rootfs|secondstage> <fisier> sau seal <zip> <rootfs.jffs2> <boot.json> <marcaj> '
-                             '<DISTRO_VERSION>')
+            raise ValueError('folosire: check <boot|rootfs|secondstage> <fisier> sau seal <zip> <rootfs.jffs2> <boot.json> <marcaj>')
         print(json.dumps(result, indent=1))
     except (ValueError, OSError, KeyError, zipfile.BadZipFile) as error:
         sys.exit(str(error))

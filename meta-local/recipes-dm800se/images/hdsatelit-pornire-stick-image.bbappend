@@ -26,6 +26,6 @@ hds_dm800se_final() {
     ${PYTHON} ${HDS_DM800SE_SIZE} seal \
         ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}_web.zip \
         ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}.rootfs.jffs2 \
-        ${WORKDIR}/dm800se-boot-size.json ${WORKDIR}/dm800se-model ${DISTRO_VERSION} \
+        ${WORKDIR}/dm800se-boot-size.json ${WORKDIR}/dm800se-model \
         || bbfatal "DM800SE: arhiva NFI a pornirii mici sau marimea ei nu trece verificarea"
 }

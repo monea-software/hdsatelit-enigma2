@@ -52,8 +52,11 @@ PV = "0.8.1+git${SRCPV}"
 # comuna din staging pastreaza constructia reproductibila si permite Python
 # sa verifice numai data/marimea; o sursa editata pe receptor se recompileaza.
 SRC_URI += " file://hds-pyc-pornire.py"
+HDS_PYC_ARGUMENTE ?= ""
+HDS_PYC_ARGUMENTE:hdsflashmic = "-X no_debug_ranges"
+PR:append:hdsflashmic = ".vzm1212a"
 do_install:append() {
-    ${PYTHON} ${UNPACKDIR}/hds-pyc-pornire.py ${D} ${libdir}/enigma2/python ${SOURCE_DATE_EPOCH} ${PYTHON_BASEVERSION}
+    ${PYTHON} ${HDS_PYC_ARGUMENTE} ${UNPACKDIR}/hds-pyc-pornire.py ${D} ${libdir}/enigma2/python ${SOURCE_DATE_EPOCH} ${PYTHON_BASEVERSION}
 }
 
 # Orice cale persistenta noua trebuie acoperita de copia setarilor sau motivata in inventar.
