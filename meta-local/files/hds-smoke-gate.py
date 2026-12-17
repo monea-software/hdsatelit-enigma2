@@ -39,7 +39,7 @@ MAX_ENTRY = 4 * 1024 * 1024
 # SMK1212B (12.12.2026): varianta nand-mica a placilor Dreambox V1 (clasa hds-nand-mica) livreaza un .nfi cu radacina JFFS2 care
 # are hds/sistem.sqsh, iar sursa .py a fiecarui modul e inlocuita cu acest cap (programul sta in .pyc-ul de alaturi).
 # Identic cu CAP_PY din files/hds-nand-mica.py (probat in teste/test_smk1212b_smoke_nfi.py).
-NAND_CAP_HEAD = (b'# HD Satelit, DM500HD varianta B (tot sistemul in memoria interna): programul acestui fisier e in fisierul\n'
+NAND_CAP_HEAD = (b'# HD Satelit, varianta pentru memoria interna: programul acestui fisier e in fisierul\n'
                  b'# compilat de alaturi (acelasi nume, .pyc); fisierul ramane ca sa mearga si pornirea si incarcarea lui dupa cale.\n'
                  b'import marshal as _hds_m\n'
                  b'with open(__file__ + "c", "rb") as _hds_f:\n'
