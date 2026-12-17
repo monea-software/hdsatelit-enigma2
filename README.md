@@ -279,13 +279,13 @@ contact@hdsatelit.com
 | `h9combose` | `h9combose` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `h9se` | `h9se` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `hd51` | `hd51` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
-| `multibox` | `multibox` | `v0.8.1-a36-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
+| `multibox` | `multibox` | `v0.8.1-strat-0d46d39453ad` | `f378e3981e2e` | `0d46d39453ad` |
 | `multiboxpro` | `multiboxpro` | `v0.8.1-a36-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
-| `multiboxse` | `multiboxse` | `v0.8.1-a36-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
+| `multiboxse` | `multiboxse` | `v0.8.1-strat-0d46d39453ad` | `f378e3981e2e` | `0d46d39453ad` |
 | `mutant51` | `mutant51` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
-| `novaler4k` | `novaler4k` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
+| `novaler4k` | `novaler4k` | `v0.8.1-strat-0d46d39453ad` | `f378e3981e2e` | `0d46d39453ad` |
 | `novaler4kpro` | `novaler4kpro` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
-| `novaler4kse` | `novaler4kse` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
+| `novaler4kse` | `novaler4kse` | `v0.8.1-strat-0d46d39453ad` | `f378e3981e2e` | `0d46d39453ad` |
 | `protek4kx2` | `protek4kx2` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `pulse4k` | `pulse4k` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `pulse4kmini` | `pulse4kmini` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
@@ -330,7 +330,7 @@ contact@hdsatelit.com
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
 | `enigma2` | `cbe6a12c431b516cb964a8cf402869898f23628b` |
-| `meta-local` | `9dad6d00c238698e72cd277712b014f7775cbc89` |
+| `meta-local` | `aae196382b29ff594b4ed8bc0ee8941e4c3fe986` |
 | `skin/usr` | `3c04ab6f6565f91321efe1261d72d49f1ddf5cf2` |
 
 `git rev-parse HEAD:enigma2`
