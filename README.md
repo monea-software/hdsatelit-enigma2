@@ -251,33 +251,33 @@ contact@hdsatelit.com
 |---|---|---|---|---|
 | `ax51` | `ax51` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `dagsmv200` | `dagsmv200` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `dm500hd` | `dm500hd` | `v0.8.1-a36-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
+| `dm500hd` | `dm500hd` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `dm500hd-nand` | `dm500hd-nand` | `v0.8.1-dm500hd-nand` | `918694ffb307` | `5703f7863651` |
-| `dm520` | `dm520` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `dm800` | `dm800` | `v0.8.1-a36-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
-| `dm800se` | `dm800se` | `v0.8.1-a36-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
+| `dm520` | `dm520` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `dm800` | `dm800` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `dm800se` | `dm800se` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `dm800se-nand` | `dm800se-nand` | `v0.8.1-dm800se-nand` | `918694ffb307` | `5703f7863651` |
-| `dm800sev2` | `dm800sev2` | `v0.8.1-a36-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
-| `dm900` | `dm900` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `dm920` | `dm920` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `dreamone` | `dreamone` | `v0.8.1-a36-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
-| `dreamtwo` | `dreamtwo` | `v0.8.1-a36-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
+| `dm800sev2` | `dm800sev2` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `dm900` | `dm900` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `dm920` | `dm920` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `dreamone` | `dreamone` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `dreamtwo` | `dreamtwo` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `et1x000` | `et1x000` | `v0.8.1-strat-21c4f8bb8394` | `f378e3981e2e` | `21c4f8bb8394` |
-| `gb7252` | `gb7252` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `gb72604` | `gb72604` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `gbmv200` | `gbmv200` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `gbquad4kpro` | `gbquad4kpro` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `gbtrio4k` | `gbtrio4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `gbx34k` | `gbx34k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `gb7252` | `gb7252` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `gb72604` | `gb72604` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `gbmv200` | `gbmv200` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `gbquad4kpro` | `gbquad4kpro` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `gbtrio4k` | `gbtrio4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `gbx34k` | `gbx34k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `gi11000` | `gi11000` | `v0.8.1-strat-21c4f8bb8394` | `f378e3981e2e` | `21c4f8bb8394` |
-| `gis8120` | `gis8120` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
-| `h17` | `h17` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `h7` | `h7` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `gis8120` | `gis8120` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `h17` | `h17` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `h7` | `h7` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `h8` | `h8` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `h8se` | `h8se` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
-| `h9combo` | `h9combo` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `h9combose` | `h9combose` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `h9se` | `h9se` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `h9combo` | `h9combo` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `h9combose` | `h9combose` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `h9se` | `h9se` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `hd51` | `hd51` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `multibox` | `multibox` | `v0.8.1-strat-0d46d39453ad` | `f378e3981e2e` | `0d46d39453ad` |
 | `multiboxpro` | `multiboxpro` | `v0.8.1-strat-2156a1c69741` | `f378e3981e2e` | `2156a1c69741` |
@@ -286,40 +286,40 @@ contact@hdsatelit.com
 | `novaler4k` | `novaler4k` | `v0.8.1-strat-0d46d39453ad` | `f378e3981e2e` | `0d46d39453ad` |
 | `novaler4kpro` | `novaler4kpro` | `v0.8.1-strat-2156a1c69741` | `f378e3981e2e` | `2156a1c69741` |
 | `novaler4kse` | `novaler4kse` | `v0.8.1-strat-0d46d39453ad` | `f378e3981e2e` | `0d46d39453ad` |
-| `protek4kx2` | `protek4kx2` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `pulse4k` | `pulse4k` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `pulse4kmini` | `pulse4kmini` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `protek4kx2` | `protek4kx2` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `pulse4k` | `pulse4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `pulse4kmini` | `pulse4kmini` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `sf8008` | `sf8008` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `sf8008m` | `sf8008m` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
-| `spark` | `spark` | `v0.8.1-a36-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
-| `u57` | `u57` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
-| `u571` | `u571` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `spark` | `spark` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `u57` | `u57` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `u571` | `u571` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `ustym4kpro` | `ustym4kpro` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `viper4k` | `viper4k` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `viper4kv20` | `viper4kv20` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
-| `viper4kv30` | `viper4kv30` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `viper4kv40` | `viper4kv40` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vuduo2` | `vuduo2` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vuduo4k` | `vuduo4k` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vuduo4klite` | `vuduo4klite` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `viper4kv30` | `viper4kv30` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `viper4kv40` | `viper4kv40` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `vuduo2` | `vuduo2` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `vuduo4k` | `vuduo4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `vuduo4klite` | `vuduo4klite` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `vuduo4kse` | `vuduo4kse` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vusolo` | `vusolo` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vusolo` | `vusolo` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `vusolo2` | `vusolo2` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vusolo4k` | `vusolo4k` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vusolose` | `vusolose` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vusolose-usb` | `vusolose-usb` | `v0.8.1-strat-9fb5733e046c` | `918694ffb307` | `9fb5733e046c` |
-| `vuultimo4k` | `vuultimo4k` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vuuno4k` | `vuuno4k` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vuuno4kse` | `vuuno4kse` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vusolo4k` | `vusolo4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `vusolose` | `vusolose` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `vusolose-usb` | `vusolose-usb` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `vuultimo4k` | `vuultimo4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `vuuno4k` | `vuuno4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `vuuno4kse` | `vuuno4kse` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `vuzero` | `vuzero` | `v0.8.1-strat-a68fa8887758` | `918694ffb307` | `a68fa8887758` |
-| `vuzero4k` | `vuzero4k` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `zgemmah17combo` | `zgemmah17combo` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `zgemmah7` | `zgemmah7` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuzero4k` | `vuzero4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `zgemmah17combo` | `zgemmah17combo` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `zgemmah7` | `zgemmah7` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `zgemmah82hplus` | `zgemmah82hplus` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `zgemmah8se` | `zgemmah8se` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
-| `zgemmah92hse` | `zgemmah92hse` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `zgemmah9combo` | `zgemmah9combo` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `zgemmah9twinse` | `zgemmah9twinse` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `zgemmah92hse` | `zgemmah92hse` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `zgemmah9combo` | `zgemmah9combo` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `zgemmah9twinse` | `zgemmah9twinse` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 
 <!-- HDS-MODELE:sfarsit -->
 
@@ -330,7 +330,7 @@ contact@hdsatelit.com
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
 | `enigma2` | `cbe6a12c431b516cb964a8cf402869898f23628b` |
-| `meta-local` | `d4ad9a475b2c4055c3fe984600c0ce08de734f42` |
+| `meta-local` | `2e2ce7b90600df27c165425e16cea144520be1af` |
 | `skin/usr` | `3c04ab6f6565f91321efe1261d72d49f1ddf5cf2` |
 
 `git rev-parse HEAD:enigma2`
