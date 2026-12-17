@@ -19,3 +19,8 @@ do_configure:append() {
         bbfatal "Depanarea rtl8192fu a ramas activa"
     fi
 }
+
+# NOK1212A: module recompilate pentru ABI-ul Novaler 4.4.176.
+PR:append:multibox = ".nok44176"
+PR:append:multiboxpro = ".nok44176"
+PR:append:multiboxse = ".nok44176"

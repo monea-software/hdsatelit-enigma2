@@ -7,6 +7,8 @@ import hashlib
 import importlib.util
 import io
 import json
+import gzip
+import lzma
 import marshal
 import os
 from pathlib import Path, PurePosixPath
@@ -397,6 +399,45 @@ def check_plugins(root, artifact, revision, source_repo=None, pyc_python=None,
     return dict(result='BUN', payload=payload, entries=rows, source_checked=source_repo is not None)
 
 
+NOVALER_MACHINES = {'novaler4k': 'multibox', 'novaler4kpro': 'multiboxpro',
+                    'novaler4kse': 'multiboxse'}
+
+
+def check_novaler_kernel(root, model):
+    """NOK1212A: aceeasi versiune in toate modulele instalate, inclusiv Wi-Fi USB."""
+    if model not in NOVALER_MACHINES:
+        return None
+    root = Path(root).resolve()
+    base = root / 'lib/modules'
+    required = {NOVALER_MACHINES[model] + '_%d.ko' % i for i in range(1, 5)}
+    found, count = set(), 0
+    for path in sorted(base.rglob('*.ko*')):
+        if not path.resolve().is_relative_to(root):
+            raise ValueError('modul Novaler in afara radacinii: ' + path.name)
+        relative = path.relative_to(base)
+        if relative.parts[0] != '4.4.176':
+            raise ValueError('modul Novaler pentru alt nucleu: ' + relative.as_posix())
+        if path.name.startswith('tntfs.ko'):
+            raise ValueError('TNTFS prezent in imaginea Novaler')
+        raw = path.read_bytes()
+        if path.suffix == '.xz':
+            raw = lzma.decompress(raw)
+        elif path.suffix == '.gz':
+            raw = gzip.decompress(raw)
+        versions = re.findall(rb'vermagic=([^\x00]+)', raw)
+        if (not raw.startswith(b'\x7fELF') or not versions
+                or any(not v.startswith(b'4.4.176 ') for v in versions)):
+            raise ValueError('ABI Novaler incorect: ' + relative.as_posix())
+        count += 1
+        if relative.parent.as_posix() == '4.4.176/extra':
+            found.add(path.name.removesuffix('.xz').removesuffix('.gz'))
+    if not required <= found:
+        raise ValueError('module DVB Novaler lipsa: ' + ', '.join(sorted(required - found)))
+    if (root / 'etc/modules-load.d/tntfs.conf').exists():
+        raise ValueError('incarcare TNTFS prezenta in imaginea Novaler')
+    return dict(release='4.4.176', modules=count, result='BUN')
+
+
 def digest(path):
     h = hashlib.sha256()
     with Path(path).open('rb') as stream:
@@ -442,6 +483,8 @@ def verify(report, artifact, revision, model):
             or len(data.get('checks', [])) != 2 or any(c.get('exit') != 0 for c in data.get('checks', []))
             or {c.get('kind') for c in data.get('checks', [])} != {'pc', 'qemu'}):
         raise ValueError('smoke report does not attest this artifact')
+    if model in NOVALER_MACHINES and data.get('kernel', {}).get('release') != '4.4.176':
+        raise ValueError('smoke report does not attest the Novaler kernel ABI')
     return data
 
 
@@ -456,6 +499,9 @@ def run(root, artifact, pc_enigma, qemu, revision, model, report, timeout=90, so
             raise ValueError('lipseste depozitul comiterii exacte a sursei')
         if not re.fullmatch('[a-f0-9]{40}', revision) or not re.fullmatch('[a-zA-Z0-9_-]{1,64}', model):
             raise ValueError('invalid source revision or model')
+        kernel = check_novaler_kernel(root, model)
+        if kernel is not None:
+            result['kernel'] = kernel
         target = root / 'usr/bin/enigma2'
         if not target.resolve().is_relative_to(root):
             raise ValueError('target executable leaves the rootfs')

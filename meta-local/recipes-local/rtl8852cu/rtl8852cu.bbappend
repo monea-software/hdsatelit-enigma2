@@ -13,3 +13,8 @@ KCFLAGS:append:u53 = " -mlong-calls"
 # ZER1: fara depanare in driverul Wi-Fi livrat.
 PR:append = ".hdszer1"
 EXTRA_OEMAKE:append = " CONFIG_RTW_DEBUG=n"
+
+# NOK1212A: module recompilate pentru ABI-ul Novaler 4.4.176.
+PR:append:multibox = ".nok44176"
+PR:append:multiboxpro = ".nok44176"
+PR:append:multiboxse = ".nok44176"

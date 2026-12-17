@@ -262,14 +262,14 @@ contact@hdsatelit.com
 | `dm920` | `dm920` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `dreamone` | `dreamone` | `v0.8.1-a36-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
 | `dreamtwo` | `dreamtwo` | `v0.8.1-a36-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
-| `et1x000` | `et1x000` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `et1x000` | `et1x000` | `v0.8.1-strat-21c4f8bb8394` | `f378e3981e2e` | `21c4f8bb8394` |
 | `gb7252` | `gb7252` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `gb72604` | `gb72604` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `gbmv200` | `gbmv200` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `gbquad4kpro` | `gbquad4kpro` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `gbtrio4k` | `gbtrio4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `gbx34k` | `gbx34k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `gi11000` | `gi11000` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `gi11000` | `gi11000` | `v0.8.1-strat-21c4f8bb8394` | `f378e3981e2e` | `21c4f8bb8394` |
 | `gis8120` | `gis8120` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
 | `h17` | `h17` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `h7` | `h7` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
@@ -330,7 +330,7 @@ contact@hdsatelit.com
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
 | `enigma2` | `cbe6a12c431b516cb964a8cf402869898f23628b` |
-| `meta-local` | `f98a67d53d6a45851b6668c5c12305c7f2d64eaa` |
+| `meta-local` | `d4ad9a475b2c4055c3fe984600c0ce08de734f42` |
 | `skin/usr` | `3c04ab6f6565f91321efe1261d72d49f1ddf5cf2` |
 
 `git rev-parse HEAD:enigma2`
