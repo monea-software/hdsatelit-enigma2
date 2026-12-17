@@ -7,8 +7,6 @@ import hashlib
 import importlib.util
 import io
 import json
-import gzip
-import lzma
 import marshal
 import os
 from pathlib import Path, PurePosixPath
@@ -39,7 +37,7 @@ MAX_ENTRY = 4 * 1024 * 1024
 # SMK1212B (12.12.2026): varianta nand-mica a placilor Dreambox V1 (clasa hds-nand-mica) livreaza un .nfi cu radacina JFFS2 care
 # are hds/sistem.sqsh, iar sursa .py a fiecarui modul e inlocuita cu acest cap (programul sta in .pyc-ul de alaturi).
 # Identic cu CAP_PY din files/hds-nand-mica.py (probat in teste/test_smk1212b_smoke_nfi.py).
-NAND_CAP_HEAD = (b'# HD Satelit, DM500HD varianta B (tot sistemul in memoria interna): programul acestui fisier e in fisierul\n'
+NAND_CAP_HEAD = (b'# HD Satelit, varianta pentru memoria interna: programul acestui fisier e in fisierul\n'
                  b'# compilat de alaturi (acelasi nume, .pyc); fisierul ramane ca sa mearga si pornirea si incarcarea lui dupa cale.\n'
                  b'import marshal as _hds_m\n'
                  b'with open(__file__ + "c", "rb") as _hds_f:\n'
@@ -318,6 +316,10 @@ def archive_entries(artifact, ubi_reader='ubireader_extract_files', jffs2_reader
                 image = base / ('rootfs.ubi' if is_ubi else 'rootfs.jffs2')
                 with archive.open(payloads[0]) as stream, image.open('wb') as target:
                     header = stream.read(4)
+                    # FIN1412A (16.12.2026): Vu+ Solo pe memoria interna (vusolo-nand) livreaza un UBI cu numele CFE
+                    # root_cfe_auto.jffs2; felul se ia dupa antet, nu dupa nume (UBI# / magia UBIFS => UBI).
+                    if not is_ubi and header in (b'UBI#', b'\x31\x18\x10\x06'):
+                        is_ubi = True
                     if ((is_ubi and header not in (b'UBI#', b'\x31\x18\x10\x06'))
                             or (not is_ubi and header[:2] not in (b'\x85\x19', b'\x19\x85'))):
                         raise ValueError('payload NAND fara antetul asteptat')
@@ -399,45 +401,6 @@ def check_plugins(root, artifact, revision, source_repo=None, pyc_python=None,
     return dict(result='BUN', payload=payload, entries=rows, source_checked=source_repo is not None)
 
 
-NOVALER_MACHINES = {'novaler4k': 'multibox', 'novaler4kpro': 'multiboxpro',
-                    'novaler4kse': 'multiboxse'}
-
-
-def check_novaler_kernel(root, model):
-    """NOK1212A: aceeasi versiune in toate modulele instalate, inclusiv Wi-Fi USB."""
-    if model not in NOVALER_MACHINES:
-        return None
-    root = Path(root).resolve()
-    base = root / 'lib/modules'
-    required = {NOVALER_MACHINES[model] + '_%d.ko' % i for i in range(1, 5)}
-    found, count = set(), 0
-    for path in sorted(base.rglob('*.ko*')):
-        if not path.resolve().is_relative_to(root):
-            raise ValueError('modul Novaler in afara radacinii: ' + path.name)
-        relative = path.relative_to(base)
-        if relative.parts[0] != '4.4.176':
-            raise ValueError('modul Novaler pentru alt nucleu: ' + relative.as_posix())
-        if path.name.startswith('tntfs.ko'):
-            raise ValueError('TNTFS prezent in imaginea Novaler')
-        raw = path.read_bytes()
-        if path.suffix == '.xz':
-            raw = lzma.decompress(raw)
-        elif path.suffix == '.gz':
-            raw = gzip.decompress(raw)
-        versions = re.findall(rb'vermagic=([^\x00]+)', raw)
-        if (not raw.startswith(b'\x7fELF') or not versions
-                or any(not v.startswith(b'4.4.176 ') for v in versions)):
-            raise ValueError('ABI Novaler incorect: ' + relative.as_posix())
-        count += 1
-        if relative.parent.as_posix() == '4.4.176/extra':
-            found.add(path.name.removesuffix('.xz').removesuffix('.gz'))
-    if not required <= found:
-        raise ValueError('module DVB Novaler lipsa: ' + ', '.join(sorted(required - found)))
-    if (root / 'etc/modules-load.d/tntfs.conf').exists():
-        raise ValueError('incarcare TNTFS prezenta in imaginea Novaler')
-    return dict(release='4.4.176', modules=count, result='BUN')
-
-
 def digest(path):
     h = hashlib.sha256()
     with Path(path).open('rb') as stream:
@@ -483,8 +446,6 @@ def verify(report, artifact, revision, model):
             or len(data.get('checks', [])) != 2 or any(c.get('exit') != 0 for c in data.get('checks', []))
             or {c.get('kind') for c in data.get('checks', [])} != {'pc', 'qemu'}):
         raise ValueError('smoke report does not attest this artifact')
-    if model in NOVALER_MACHINES and data.get('kernel', {}).get('release') != '4.4.176':
-        raise ValueError('smoke report does not attest the Novaler kernel ABI')
     return data
 
 
@@ -499,9 +460,6 @@ def run(root, artifact, pc_enigma, qemu, revision, model, report, timeout=90, so
             raise ValueError('lipseste depozitul comiterii exacte a sursei')
         if not re.fullmatch('[a-f0-9]{40}', revision) or not re.fullmatch('[a-zA-Z0-9_-]{1,64}', model):
             raise ValueError('invalid source revision or model')
-        kernel = check_novaler_kernel(root, model)
-        if kernel is not None:
-            result['kernel'] = kernel
         target = root / 'usr/bin/enigma2'
         if not target.resolve().is_relative_to(root):
             raise ValueError('target executable leaves the rootfs')

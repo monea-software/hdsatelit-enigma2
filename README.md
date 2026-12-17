@@ -332,7 +332,7 @@ contact@hdsatelit.com
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
 | `enigma2` | `cbe6a12c431b516cb964a8cf402869898f23628b` |
-| `meta-local` | `a05223bdd45e5cb6eee13cd8ca0239f450711681` |
+| `meta-local` | `505a3d1018fa90afc1e067e6bed86dc6b5ae862c` |
 | `skin/usr` | `3c04ab6f6565f91321efe1261d72d49f1ddf5cf2` |
 
 `git rev-parse HEAD:enigma2`
