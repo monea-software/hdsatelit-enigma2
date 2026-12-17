@@ -181,6 +181,13 @@ PyObject *eComponentScan::getFoundServices()
 	return m_scan->getFoundServices();
 }
 
+PyObject *eComponentScan::getScrambledServiceKeys()
+{
+	if (!m_scan)
+		return PySet_New(nullptr);
+	return m_scan->getScrambledServiceKeys();
+}
+
 PyObject *eComponentScan::getScannedTransponders()
 {
 	if (!m_scan)

@@ -49,6 +49,51 @@ MAX_INCERCARI = 20000
 _CACHE = {}
 _SCRIERE = threading.RLock()
 _fotografii = None
+_vederi = {}
+
+
+def _nu_modifica(*args, **kwargs):
+	raise TypeError("fotografie DVB-I doar pentru citire")
+
+
+class _DictionarCitire(dict):
+	__setitem__ = __delitem__ = clear = pop = popitem = setdefault = update = __ior__ = _nu_modifica
+
+	def __deepcopy__(self, memo):
+		return copy.deepcopy(dict(self), memo)
+
+
+class _ListaCitire(list):
+	__setitem__ = __delitem__ = append = extend = insert = pop = remove = clear = sort = reverse = __iadd__ = __imul__ = _nu_modifica
+
+	def __deepcopy__(self, memo):
+		return copy.deepcopy(list(self), memo)
+
+
+def _ingheata(date):
+	if isinstance(date, (_DictionarCitire, _ListaCitire)):
+		return date
+	if isinstance(date, dict):
+		return _DictionarCitire((k, _ingheata(v)) for k, v in date.items())
+	if isinstance(date, list):
+		return _ListaCitire(_ingheata(v) for v in date)
+	return date
+
+
+_GOL_LISTA = _ListaCitire()
+_GOL_DICT = _DictionarCitire()
+
+
+def _vedere(cale):
+	if _peInterfata() and cale in _fotografii.cai:
+		return _fotografii.date.get(cale, _GOL_DICT)
+	with _SCRIERE:
+		date = _dateCititor(cale)
+		veche = _vederi.get(cale)
+		if veche is None or veche[0] is not date:
+			veche = (date, _ingheata(date))
+			_vederi[cale] = veche
+		return veche[1]
 
 
 def _semn(cale):
@@ -132,7 +177,8 @@ class _Fotografii(object):
 								any(not isinstance(l, dict) for l in legaturi.values())):
 							raise ValueError("forma starii")
 						urluri = dict((c.get("url"), c) for c in canale)
-						self.publica(self._instaleaza, generatie, semne, date, urluri)
+						# Pregatirea recursiva ramane pe lucrator, niciodata la fiecare eveniment GUI.
+						self.publica(self._instaleaza, generatie, semne, _ingheata(date), urluri)
 						self.pregatita = marca
 			except (IOError, OSError, ValueError, TypeError):
 				# Fotografia buna ramane pentru afisare; rezerva asteapta date certe.
@@ -242,7 +288,7 @@ def scrieJson(cale, date):
 
 # ------------------------------------------------------------------ starea listelor
 def stare(cale=None):
-	return copy.deepcopy(_dateCititor(cale or CALE_STARE))
+	return _vedere(cale or CALE_STARE)
 
 
 def aplicatiiHbbtv(sursa, cale=None):
@@ -255,7 +301,7 @@ def aplicatiiHbbtv(sursa, cale=None):
 
 
 def canale(cale=None):
-	return copy.deepcopy(_dateCititor(cale or CALE_STARE).get("canale") or [])
+	return stare(cale).get("canale", _GOL_LISTA)
 
 
 def canal(id_canal, cale=None):
@@ -266,7 +312,7 @@ def canal(id_canal, cale=None):
 
 
 def legaturi(cale=None):
-	return copy.deepcopy(_dateCititor(cale or CALE_STARE).get("legaturi") or {})
+	return stare(cale).get("legaturi", _GOL_DICT)
 
 
 def _cheieRef(ref):

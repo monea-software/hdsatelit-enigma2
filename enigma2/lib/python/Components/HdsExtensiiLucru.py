@@ -64,7 +64,7 @@ STARE = {'ultima_descarcare': 0, 'descarcare': None, 'lucrare': None}
 _descarcari = []
 # catalogul paginii web: tinut minte, citit din nou dupa o schimbare (lucrare, lista, sursa) sau cand fisierele opkg
 # s-au schimbat de altundeva
-_CATALOG = {'catalog': None, 'semn': None, 'vechi': True}
+_CATALOG = {'catalog': None, 'semn': None, 'vechi': True, 'generatie': None}
 
 
 def _jurnal(text):
@@ -579,6 +579,8 @@ def _deschideYouTube(session):
 
 def descrierePachet(p, scurta=False):
 	"""Textul aplicatiei proprii, tradus la afisare, fara a schimba catalogul opkg."""
+	if getattr(p, 'incomplet', False):
+		return _t('Instalare incompletă')
 	if P.esteLimba(p.nume):
 		return P.descriereLimba(p.nume)
 	if p.nume == PACHET_YOUTUBE:
@@ -732,7 +734,7 @@ def randuriInstalate(catalog, pluginuri, plugins):
 	for p in dupaRepornire(catalog, plugins):
 		rez.append(('pachet', p, 'repornire'))
 		vazute.add(p.nume)
-	restul = [p for p in catalog.pachete.values() if p.instalat and p.nume not in vazute and extensieVizibila(p)]
+	restul = [p for p in catalog.pachete.values() if (p.instalat or getattr(p, 'incomplet', False)) and p.nume not in vazute and extensieVizibila(p)]
 	restul.sort(key=lambda p: (titluPachet(p).lower(), p.nume))
 	# in fila asta „Instalat” pe rand nu spune nimic (Eduard, 04.11.2026), deci randul nu poarta insigna
 	rez += [('pachet', p, 'in-instalate') for p in restul]
@@ -1557,6 +1559,8 @@ def descriereRand(catalog, fel, obj, extra):
 				'bun' if p.instalat else 'eticheta', P.marime_text(p.marime or p.marime_instalat))
 		if extra == 'repornire':
 			insigna, culoare = _t('După repornire'), 'chihlimbar'
+		elif getattr(p, 'incomplet', False):
+			insigna, culoare = _t('Instalare incompletă'), 'rau'
 		elif p.actualizare:
 			insigna, culoare = _t('De actualizat'), 'chihlimbar'
 		elif p.instalat and extra != 'in-instalate':
@@ -1711,7 +1715,9 @@ def detalii(catalog, fel, obj, extra):
 	elif fel == 'pachet':
 		p = obj
 		s, adresa, hds = sursaPachet(catalog, p)
-		if p.actualizare:
+		if getattr(p, 'incomplet', False):
+			d.update(insigna=_t('Instalare incompletă'), culoare='rau')
+		elif p.actualizare:
 			d.update(insigna=_t('Actualizare de la %s la %s') % (p.versiune_instalata, p.versiune), culoare='chihlimbar')
 		elif p.instalat:
 			d.update(insigna=_t('Instalat, versiunea %s') % p.versiune_instalata, culoare='bun')
@@ -1742,6 +1748,9 @@ def detalii(catalog, fel, obj, extra):
 		if extra == 'repornire':
 			d.update(insigna=_t('Pornește după repornire'), culoare='chihlimbar',
 				indiciu=_t('OK repornește interfața acum'))
+		elif getattr(p, 'incomplet', False):
+			d['indiciu'] = ' · '.join(([_t('OK instalează')] if p.se_poate_instala else []) +
+				([_t('Roșu șterge')] if p.se_poate_sterge else []))
 		elif p.actualizare:
 			d['indiciu'] = _t('OK actualizează · Roșu șterge')
 		elif p.instalat:
@@ -2218,6 +2227,40 @@ TEXT_FARA_PERECHE = N_('fără pereche pentru Python 3: %s')
 OPKG_INFO = '/var/lib/opkg/info'
 
 
+def dependinteNeinstalate(nume, radacina='/'):
+	"""PKG1412A: din numele `nume` (Depends ale unui .ipk), cele pe care nu le are niciun pachet instalat, nici prin Provides
+	(enigma2, python3 si altele virtuale), din statusul opkg; [] la orice eroare de citire"""
+	try:
+		conf = P.citeste_configurarea(radacina)
+		are = set()
+		for s in P.citeste_strofe(P._cale(radacina, conf.status_file)):
+			if 'installed' not in s.get('status', '').split():
+				continue
+			are.add(s.get('package', ''))
+			for parte in (s.get('provides') or '').split(','):
+				n = parte.strip().split(' ', 1)[0].split('(', 1)[0].strip()
+				if n:
+					are.add(n)
+	except Exception:
+		return []
+	return [n for n in nume if P.nume_valid(n) and n not in are]
+
+
+def versiuneInstalata(nume, radacina='/'):
+	"""PKG1412A: versiunea pachetului `nume` instalat (campul Version din OPKG_INFO/<nume>.control), '' cand nu e instalat
+	sau nu se poate citi"""
+	if not P.nume_valid(nume or ''):
+		return ''
+	try:
+		with open(P._cale(radacina, '%s/%s.control' % (OPKG_INFO, nume)), 'rb') as fis:
+			for rand in fis.read(64 * 1024).decode('utf-8', 'replace').splitlines():
+				if rand.lower().startswith('version:'):
+					return rand.split(':', 1)[1].strip()
+	except (OSError, IOError):
+		pass
+	return ''
+
+
 def perechiPython3(catalog, dependinte, radacina='/'):
 	"""(de instalat, fara pereche) pentru pachetele Python 2 `dependinte`: perechile python3 care nu sunt inca instalate (din
 	feedurile noastre) si numele Python 2 fara pereche. Fara catalog se socotesc numai pachetele instalate."""
@@ -2548,11 +2591,15 @@ def planInstalare(catalog, p, argumente=None, nota=None):
 	py2 = dependintePython2([p] + dep)
 	perechi, fara = perechiPython3(catalog, py2)
 	optiuni = optiuniTema(p.nume, ('--force-depends',) if py2 else (), instalat=_temaInregistrata(catalog, p.nume))
-	nume = list(dict.fromkeys((perechi if py2 else []) + [p.nume] + [d.nume for d in noi]))
+	if getattr(p, 'incomplet', False) and '--force-reinstall' not in optiuni:
+		optiuni += ('--force-reinstall',)
+	# LMB1312A: traducerea extensiei in limba meniului vine singura, fara rand in Limbi si fara pas pentru om
+	trad = traduceriNoi(catalog, [p.nume] + [d.nume for d in dep])
+	nume = list(dict.fromkeys((perechi if py2 else []) + [p.nume] + [d.nume for d in noi] + [n for n, _m in trad]))
 	a = (argumente or opkgArguments)('install', nume, optiuni)
 	if a is None:
 		return None, (_t('Numele extensiei nu este valid. Nu se instalează.'), 'rau')
-	total = p.marime + sum(d.marime for d in dep)
+	total = p.marime + sum(d.marime for d in dep) + sum(m for _n, m in trad)
 	s, _hds = randSursa(catalog, p)
 	rand = [(_t('Versiune'), p.versiune), (_t('Mărime'), P.marime_text(total) or _t('necunoscută')), (_t('Feed'), s)]
 	if dep:
@@ -2573,6 +2620,48 @@ def planInstalare(catalog, p, argumente=None, nota=None):
 		from Components import HdsCalibrareMedia
 		return HdsCalibrareMedia.placePlan(catalog, plan, [p] + dep)
 	return cuLocStick(catalog, plan, [p] + dep)
+
+
+def traduceriNoi(catalog, nume):
+	"""LMB1312A (Eduard 13.12.2026 04:51): [(nume, octeti)] traducerile neinstalate ale pachetelor `nume` (extensia si
+	dependintele ei), in limba meniului, din listele feedului. Nu apar ca limbi in fila Limbi; se pun odata cu extensia."""
+	try:
+		rad = getattr(catalog, 'radacina', None) or '/'
+		conf = catalog.configurare
+		try:
+			from Components import HdsLimbiFeed as LF
+		except ImportError:
+			import HdsLimbiFeed as LF
+		cod = LF.cod(LF.activa() or LF.aleasa(rad))
+		strofe = []
+		dosar = P._cale(rad, conf.lists_dir)
+		for sursa, _adresa in conf.surse:
+			strofe += [s for s in P.citeste_strofe(os.path.join(dosar, sursa))
+				if not conf.arhitecturi or s.get('architecture', '') in conf.arhitecturi]
+		if not strofe:
+			return []
+		instalate = set()
+		for s in P.citeste_strofe(P._cale(rad, conf.status_file)):
+			st = s.get('status', '').split()
+			if 'installed' in st and 'not-installed' not in st:
+				instalate.add(s.get('package', ''))
+		marimi, depinde = {}, {}
+		for s in strofe:
+			n = s.get('package', '')
+			if n not in marimi:
+				marimi[n] = P._int(s.get('size'))
+				depinde[n] = [_numeDependinta(a) for d in s.get('depends', '').split(',') for a in d.split('|') if a.strip()]
+		# extensia si tot ce cere ea din feed (si bibliotecile deja instalate: libfontconfig1 -> libfontconfig-locale-de)
+		toate, coada = [], list(nume)
+		while coada:
+			n = coada.pop(0)
+			if n and n not in toate:
+				toate.append(n)
+				coada += depinde.get(n, [])
+		return [(n, marimi.get(n, 0)) for n in P.traduceriPentru(strofe, toate, cod) if n not in instalate]
+	except Exception as error:
+		scrieJurnal('traducerile extensiei: %s' % type(error).__name__)
+		return []
 
 
 def _stickAplicatii():
@@ -2643,12 +2732,37 @@ def dependinteNoi(catalog, nume):
 	return total, noi
 
 
+def memorieOpkg(radacina='/'):
+	"""Memoria vazuta inainte de instalare pe H7, fara prag sau refuz nou."""
+	try:
+		with open(P._cale(radacina, '/etc/hdsatelit-model')) as f:
+			model = dict(r.strip().split('=', 1) for r in f.read(4096).splitlines() if '=' in r)
+		if model.get('machinebuild', model.get('machine')) != 'zgemmah7':
+			return None
+		with open(P._cale(radacina, '/proc/meminfo')) as f:
+			date = {}
+			for rand in f.read(8192).splitlines():
+				c = rand.split()
+				if len(c) == 3 and c[0] in ('MemTotal:', 'MemAvailable:', 'MemFree:') and c[1].isdigit() and c[2] == 'kB':
+					date[c[0][:-1]] = int(c[1])
+		cheie = 'MemAvailable' if 'MemAvailable' in date else 'MemFree'
+		if cheie not in date or not date.get('MemTotal'):
+			return None
+		eticheta = _t('RAM disponibilă') if cheie == 'MemAvailable' else _t('RAM liberă')
+		return eticheta, '%d / %d MiB' % (date[cheie] // 1024, date['MemTotal'] // 1024)
+	except (OSError, ValueError):
+		return None
+
+
 def cuLocStick(catalog, plan, pachete):
 	"""STK0512A (Eduard 05.12.2026 08:47): locul pachetului si al dependentelor lui noi (HdsAplicatiiStick.planPachet).
 	In memoria interna cand incape, ca pana acum (planul ramane neatins); altfel pe stickul ext4 legat sau pe primul stick
 	bun: --dest=hdsstick, tintele cu destinatia lor si randul „Locul instalării” in fereastra de confirmare; fara loc
 	nicaieri: (None, (mesaj, 'rau')), fara opkg. Stickul se leaga abia dupa confirmare (Lucrare._instaleaza)."""
 	rad = getattr(catalog, 'radacina', None) or '/'
+	memorie = memorieOpkg(rad)
+	if memorie is not None:
+		plan.setdefault('randuri', []).append(memorie)
 	try:
 		S = _stickAplicatii()
 		if any(S.pachetPeStickLipsa(x.nume, rad) for x in pachete[:1]):
@@ -2664,7 +2778,7 @@ def cuLocStick(catalog, plan, pachete):
 		# drivere/firmware (fisiere in /lib), modulele de acces (pornesc la inceput si copia setarilor nu urmeaza
 		# legaturile) si limbile (HdsLimbaRestaurare le cauta in memoria interna) raman interne cat incap
 		loc = S.planPachet(nevoie, rad, liber_intern=liber,
-			numai_intern=any(S.numaiIntern(n) or P.esteLimba(n) for n in noi + [x.nume for x in pachete]) or
+			numai_intern=any(S.numaiIntern(n) or P.esteLimba(n) or P.esteTraducere(n) for n in noi + [x.nume for x in pachete]) or
 				any(getattr(x, 'categorie', '') == 'acces' for x in pachete))
 		if loc['unde'] == S.INTERN:
 			return plan, None
@@ -3052,6 +3166,13 @@ def planFisier(f, argumente=None, catalog=None):
 		catalog = incarcaCatalog()
 	optiuni = optiuniTema(getattr(f, 'nume', '') or '', ('--force-depends',) if py2 else (),
 		instalat=_temaInregistrata(catalog, getattr(f, 'nume', '')))
+	# PKG1412A (FEX1412E, jamp): cu aceeasi versiune deja instalata opkg 0.10 refuza fisierul („Refusing to load file ... as it
+	# matches the installed version”, apoi „No candidates to install <cale>”), iar ecranul spunea „nu se mai află în feed”.
+	# Omul care pune din nou fisierul vrea sa-l reinstaleze: --force-reinstall (probat pe opkg-ul imaginii, cod 0).
+	radacina = getattr(catalog, 'radacina', None) or '/'
+	reinstalare = bool(f.nume and f.versiune) and versiuneInstalata(f.nume, radacina) == f.versiune
+	if reinstalare and '--force-reinstall' not in optiuni:
+		optiuni = tuple(optiuni) + ('--force-reinstall',)
 	if not cale:
 		a = None
 	else:
@@ -3063,6 +3184,8 @@ def planFisier(f, argumente=None, catalog=None):
 		(_t('Mărime'), P.marime_text(f.marime + sum(p.marime for p in noi))), (_t('Fișierul'), f.cale_text)]
 	if noi:
 		rand.append((_t('Se mai instalează'), ', '.join(p.titlu for p in noi)))
+	if reinstalare:
+		rand.append((_t('Instalat'), _t('Aceeași versiune; se instalează din nou.')))
 	if py2:
 		rand.append(randPython2(perechi, fara))
 	plan = {'fel': 'fisier', 'titlu': _t('Instalezi %s?') % f.titlu, 'nume': f.titlu, 'subtitlu': f.rezumat,
@@ -3073,6 +3196,8 @@ def planFisier(f, argumente=None, catalog=None):
 			P.scurt_mijloc(f.cale_text, 70)),
 		'externe': [], 'buton': N_('Instalează'), 'argumente': a, 'repornire': True, 'pachete': [f.nume or f.cale],
 		'cale_fisier': cale, 'teme': '--force-overwrite' in optiuni, 'inventar': True,
+		# PKG1412A: dependintele fisierului neinstalate: listele opkg se descarca din nou daca au peste o ora (Lucrare)
+		'dependinte_fisier': dependinteNeinstalate(getattr(f, 'depinde', None) or (), radacina),
 		'tinte': [{'nume': f.nume, 'titlu': f.titlu, 'la': f.versiune or '', 'de': '', 'acces': False}]
 			if P.nume_valid(f.nume or '') else []}
 	_tinteCompat(plan, compat)
@@ -3084,9 +3209,12 @@ def planFisier(f, argumente=None, catalog=None):
 LISTE_VECHI_S = 3 * 24 * 3600
 
 
-def listeLipsesc(radacina='/', acum=None):
-	"""True cand dosarul listelor opkg exista, dar nicio lista a surselor nu e descarcata sau cea mai noua are peste 3 zile;
+def listeLipsesc(radacina='/', acum=None, secunde=None):
+	"""True cand dosarul listelor opkg exista, dar nicio lista a surselor nu e descarcata sau cea mai noua are peste 3 zile
+	(`secunde`, daca e dat: PKG1412A, un fisier cu dependinte neinstalate le cauta in liste de cel mult LISTE_PROASPETE_S);
 	fara dosar (probe, imagini fara opkg) sau la orice eroare False, ca pana acum."""
+	if secunde is None:
+		secunde = LISTE_VECHI_S
 	try:
 		conf = P.citeste_configurarea(radacina)
 		dosar = P._cale(radacina, conf.lists_dir)
@@ -3099,7 +3227,7 @@ def listeLipsesc(radacina='/', acum=None):
 				timpuri.append(os.path.getmtime(f))
 		if not timpuri:
 			return True
-		return (time.time() if acum is None else acum) - max(timpuri) > LISTE_VECHI_S
+		return (time.time() if acum is None else acum) - max(timpuri) > secunde
 	except Exception:
 		return False
 
@@ -3294,7 +3422,10 @@ def scrieJurnal(linie, sincron=False):
 	interna (ramane dupa repornire), cel mult P.MARIME_JURNAL plus o copie veche (.1); fara a urma o legatura simbolica
 	pusa in locul fisierului; numele si parola din adresele surselor nu se scriu (P.fara_parola). sincron (fsync):
 	numai randurile de rezumat (inceputul si sfarsitul lucrarii, avertismentele), ca sa ramana si dupa o repornire dura"""
-	P.scrie_jurnal_fundal(JURNAL_OPKG, '%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'),
+	# Dupa actualizare, apelantul nou poate intalni modulul vechi deja incarcat.
+	# Foloseste atunci scriitorul lui, fara reimport si fara pierderea randului.
+	scriitor = getattr(P, 'scrie_jurnal_fundal', None) or P.scrie_jurnal_rotit
+	scriitor(JURNAL_OPKG, '%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'),
 		P._curat(P.fara_parola(linie), 400)), P.MARIME_JURNAL, sincron)
 
 
@@ -3435,6 +3566,52 @@ def pazesteListeleHds():
 	return list(sterse) + puse
 
 
+def stareListe(radacina='/'):
+	"""PLG1512A (15.12.2026, Eduard 11:29: lista de pluginuri in minute): pe firul de lucru de la sfarsitul lui opkg
+	update, dupa paza listelor: sha256 al fiecarei liste (HdsPachete.amprente_liste), semnul stat al fisierelor opkg (_semn)
+	si ora celei mai noi liste. None la orice eroare: atunci catalogul se citeste din nou, ca inainte."""
+	try:
+		c = P.Catalog()
+		c.configurare = P.citeste_configurarea(radacina)
+		dosar = P._cale(radacina, c.configurare.lists_dir)
+		varsta = 0
+		for sursa, _adresa in c.configurare.surse:
+			try:
+				varsta = max(varsta, int(os.path.getmtime(os.path.join(dosar, sursa))))
+			except OSError:
+				pass
+		return {'amprente': P.amprente_liste(radacina, c.configurare), 'semn': _semn(c), 'varsta': varsta}
+	except Exception as e:
+		_jurnal('starea listelor dupa descarcare: %s' % e)
+		return None
+
+
+def _numeListe(semn):
+	return [x[0] for x in (semn or ())[3:] if isinstance(x, tuple)]
+
+
+def listeNeschimbate(catalog, semnVechi, dupa=None):
+	"""PLG1512A: dupa un opkg update, starea listelor (stareListe) cand catalogul `catalog` (citit cu semnul `semnVechi`)
+	a fost citit chiar din aceleasi liste, octet cu octet, iar configurarea (/etc/opkg) si starea pachetelor (status) nu
+	s-au schimbat; atunci catalogul ramane bun si nu se mai citeste a doua oara (pe Zgemma H8.2H: 8-20 s). None in orice
+	alt caz (o lista noua sau stearsa de paza, alta sursa, o instalare, starea necunoscuta): catalogul se citeste din nou."""
+	dupa = dupa if dupa is not None else STARE.get('dupa_descarcare')
+	if catalog is None or not dupa or not semnVechi:
+		return None
+	vechi = getattr(catalog, 'amprente_liste', None)
+	noi = dupa.get('amprente')
+	if not vechi or not noi or vechi != noi or any(v is None for v in noi.values()):
+		return None
+	if set(noi) != set(getattr(catalog, 'surse_cu_lista', ()) or ()):
+		return None
+	semnNou = dupa.get('semn')
+	if not semnNou or len(semnNou) < 3 or len(semnVechi) < 3 or tuple(semnNou[:2]) != tuple(semnVechi[:2]):
+		return None
+	if _numeListe(semnNou) != _numeListe(semnVechi):
+		return None
+	return dupa
+
+
 def pastreazaListeleHds():
 	"""chiar inainte de opkg update: copia listelor HD Satelit (Components/HdsActualizari.pastreaza_listele)"""
 	try:
@@ -3488,6 +3665,8 @@ def pornesteDescarcarea(ipkg=None, inainte=None, rezerva=False, reincercare=Fals
 	# OPK1: notes of the image during this download (a dead foreign source skipped, waiting for another opkg),
 	# for the web page while it runs and with the result
 	note = STARE['note_descarcare'] = []
+	# PLG1512A: starea listelor dupa descarcare (stareListe, pe firul de lucru de la sfarsit), pentru listeNeschimbate
+	STARE['dupa_descarcare'] = None
 
 	def eveniment(e, parametru):
 		if e == IpkgComponent.EVENT_LINE:
@@ -3502,12 +3681,36 @@ def pornesteDescarcarea(ipkg=None, inainte=None, rezerva=False, reincercare=Fals
 			STARE['descarcare'] = {'cod': parametru, 'motiv': '' if parametru == 0 else P.motiv_eroare(linii),
 				'cand': time.time(), 'inainte': inainte, 'note': [n for n in note if n != _textAsteptare()],
 				'rezerva': rezerva}
-			catalogVechi()
+			# PLG1512A: listele au iesit octet cu octet aceleasi (feedul nu s-a schimbat): catalogul paginii ramane, numai
+			# ora listei si semnul fisierelor se iau din nou; altfel se citeste din nou, ca inainte
+			try:
+				c = _CATALOG.get('catalog')
+				dupa = listeNeschimbate(c, _CATALOG.get('semn'))
+				if dupa is not None and not _CATALOG.get('vechi', True):
+					_CATALOG['semn'] = dupa['semn']
+					c.varsta_liste = dupa['varsta']
+					# catalogul tinut minte (FIR1512A: catalogPublicat, pentru urmatoarea deschidere a ecranului) e bun si
+					# pentru generatia citirilor de dupa acest opkg update: nimic nu s-a schimbat
+					if 'generatie' in _CATALOG:
+						_CATALOG['generatie'] = P._generatie_strofe
+				else:
+					dupa = None
+			except Exception as eroare:  # orice neprevazut: ca inainte, catalogul se citeste din nou
+				print('[HdsExtensii] listele de dupa descarcare: %r' % (eroare,))
+				dupa = None
+			if dupa is None:
+				catalogVechi()
 	d.addCallback(eveniment)
 	pazite = {'gata': False, 'liste': []}
 	def verificaListele():
 		pazite['liste'] = pazesteListeleHds()
 		pazite['gata'] = True
+		# PLG1512A: dupa paza (care poate sterge sau pune la loc liste), pe acelasi fir de lucru; o greseala aici nu strica
+		# descarcarea (fara stare, catalogul se citeste din nou, ca inainte)
+		try:
+			STARE['dupa_descarcare'] = stareListe()
+		except Exception as eroare:
+			print('[HdsExtensii] starea listelor dupa descarcare: %r' % (eroare,))
 	# Ipkg tine descarcarea ocupata si amana toate callbackurile pana se termina paza.
 	# Implementarile de proba care nu au aceasta poarta pastreaza ordinea sincrona.
 	pregateste = getattr(d, 'pregatesteFinalulInFundal', None)
@@ -3518,7 +3721,9 @@ def pornesteDescarcarea(ipkg=None, inainte=None, rezerva=False, reincercare=Fals
 		if e == IpkgComponent.EVENT_DONE:
 			d.removeCallback(paza)
 			liste = pazite['liste'] if pazite['gata'] else pazesteListeleHds()
-			if liste and not reincercare:
+			# PLG1512A: reincercarea dupa 45 s e pentru feedul republicat in timpul unei descarcari reusite; dupa o
+			# descarcare cazuta (fara retea: wget 4) ar mai tine opkg ocupat inca un lant de incercari, degeaba
+			if liste and not reincercare and parametru == 0:
 				reincearcaListele()
 			if parametru != 0:
 				treciPeRezerva(linii)
@@ -4910,10 +5115,9 @@ class RecuperareRegistru(object):
 			self._atomic(self.status, rest, raw)
 			self.plan['inventar'] = True
 			# Dupa detasare este prima instalare, inclusiv pentru tema.
-			if TS.eTema(nume):
-				for k in ('argumente', 'verifica'):
-					if self.plan.get(k):
-						self.plan[k] = [a for a in self.plan[k] if a != '--force-reinstall']
+			for k in ('argumente', 'verifica'):
+				if self.plan.get(k):
+					self.plan[k] = [a for a in self.plan[k] if a != '--force-reinstall']
 
 	def _setari(self, date):
 		if date['setari'] is None:
@@ -5255,7 +5459,7 @@ class Lucrare(object):
 			# opkg separata (biblioteciPentruFisier); un preinst care cauta OpenSSL 1.x nu mai cade
 			self._scrie('pas', _t(TEXT_VERIFICARE))
 			cale = self.plan.get('cale_fisier')
-			if listeLipsesc(self.radacina):
+			if listeLipsesc(self.radacina, secunde=LISTE_PROASPETE_S if self.plan.get('dependinte_fisier') else None):
 				# TDN2011 (TODO 20.11 18:20, tfrc, tema Aglare 7.3): cu listele opkg goale sau vechi dependintele fisierului nu se
 				# gasesc si opkg cere --force-depends; intai se pun la zi listele, apoi se pleaca mai departe ca pana acum
 				self.etapa = 'liste'
@@ -5924,7 +6128,7 @@ class Lucrare(object):
 			self.intrebatOprire = False
 			self.linii.append(parametru)
 			scrieJurnal(parametru)
-			fel, text = P.linie_jurnal(parametru, self.plan.get('titluri'))
+			fel, text = P.linie_jurnal(parametru, self.plan.get('titluri'), fisier=bool(self.plan.get('cale_fisier')))
 			if fel:
 				self._scrie(fel, text)
 		elif eveniment in (IpkgComponent.EVENT_INSTALL, IpkgComponent.EVENT_UPGRADE, IpkgComponent.EVENT_REMOVE,
@@ -6295,7 +6499,7 @@ class Lucrare(object):
 				stare = _t('Extensia e pusă, dar scriptul ei a scris o eroare: poate nu merge.')
 				culoare = 'chihlimbar'
 		else:
-			motiv = P.motiv_eroare(self.linii)
+			motiv = P.motiv_eroare(self.linii, fisier=bool(self.plan.get('cale_fisier')))
 			detaliu = P.detaliu_descarcare(self.linii, getattr(self.plan.get('catalog'), 'configurare', None))
 			if detaliu:
 				motiv += '\n' + detaliu
@@ -6411,6 +6615,65 @@ def semnCatalog(catalog):
 	return _semn(catalog)
 
 
+# PLG1512A (15.12.2026; Eduard 11:29: lista de pluginuri in minute; Eduard 14.12 20:32: pornirea pregateste tot inainte de
+# interfata): pe Zgemma H8.2H Plus prima deschidere a Extensiilor dupa pornire astepta ~27 s prima citire a catalogului
+# („Se incarca lista de extensii...”), din 58 s cat a tinut pana la lista. Acum citirea porneste in etapa pornirii
+# (Components/HdsEtapaPornire: „extensii_pornire”, apoi „extensii” la capat, care o asteapta), pe un fir, si catalogul
+# se tine minte pentru ecran si pagina (publicaCatalog al lui FIR1512A, cand exista; altfel _CATALOG, ca pagina web).
+# Prima deschidere il arata pe loc (HdsExtensii: catalogPublicat), apoi il verifica pe un fir, ca la a doua deschidere.
+_PREGATIRE = {'pornit': False, 'gata': False, 'inceput': 0.0, 'durata': None, 'publicat': False}
+
+
+def pregatesteCatalogul(incarca=None):
+	"""PLG1512A: porneste o singura data citirea catalogului pe un fir (HdsPachete.incarca, numai fisiere) si il tine minte
+	la sfarsit, numai daca fisierele opkg nu s-au schimbat cat a citit (acelasi semn inainte si dupa) si nicio comanda
+	opkg n-a pornit intre timp (aceeasi generatie). Intoarce imediat; False cand era deja pornita."""
+	if _PREGATIRE['pornit']:
+		return False
+	_PREGATIRE['pornit'] = True
+	_PREGATIRE['inceput'] = time.time()
+	generatie = P._generatie_strofe
+
+	def fa():
+		try:
+			c0 = P.Catalog()
+			c0.configurare = P.citeste_configurarea()
+			inainte = _semn(c0)
+			c = (incarca or P.incarca)()
+			dupa = _semn(c)
+			if inainte == dupa and generatie == P._generatie_strofe:
+				publica = globals().get('publicaCatalog')
+				if publica is not None:
+					_PREGATIRE['publicat'] = bool(publica(c, dupa, generatie))
+				else:
+					# generatia citirii, ca la publicaCatalog: prima deschidere il ia numai daca n-a pornit nicio comanda opkg
+					_CATALOG.update(catalog=c, semn=dupa, vechi=False, generatie=generatie)
+					_PREGATIRE['publicat'] = True
+		except Exception as eroare:
+			_jurnal('catalogul pregatit la pornire: %r' % (eroare,))
+		finally:
+			_PREGATIRE['durata'] = time.time() - _PREGATIRE['inceput']
+			_PREGATIRE['gata'] = True
+			_jurnal('catalogul pregatit la pornire: %s in %.1f s' % ('tinut minte' if _PREGATIRE['publicat'] else 'netinut',
+				_PREGATIRE['durata']))
+	try:
+		P._fire.start_new_thread(fa, ())
+	except Exception as eroare:
+		_jurnal('catalogul pregatit la pornire: firul nu a pornit: %r' % (eroare,))
+		_PREGATIRE['gata'] = True
+	return True
+
+
+def asteaptaCatalogul(termen):
+	"""PLG1512A: etapa pornirii (firul principal, cand nimeni nu apasa taste) asteapta citirea pornita de
+	pregatesteCatalogul cel mult `termen` secunde, dormind (firul de citire are tot procesorul); True cand e gata. Ce nu se
+	termina pana atunci continua pe fir si se tine minte cand e gata."""
+	sfarsit = time.time() + max(0.0, termen)
+	while _PREGATIRE['pornit'] and not _PREGATIRE['gata'] and time.time() < sfarsit:
+		time.sleep(0.02)
+	return _PREGATIRE['gata']
+
+
 def catalogLaZi():
 	"""catalogul tinut minte daca e inca la zi, altfel None (pagina il citeste din nou cu incarcaCatalog, pe un fir)"""
 	c = _CATALOG['catalog']
@@ -6424,10 +6687,37 @@ def catalogLaZi():
 def incarcaCatalog(incarca=None):
 	"""citeste catalogul (HdsPachete.incarca: numai fisiere, se poate pe un fir separat) si il tine minte"""
 	_CATALOG['vechi'] = False
+	generatie = P._generatie_strofe
+	# catalogPublicat nu da catalogul vechi cat se citeste cel nou (generatia lui se pune odata cu el)
+	_CATALOG['generatie'] = None
 	c = (incarca or P.incarca)()
 	_CATALOG['semn'] = _semn(c)
 	_CATALOG['catalog'] = c
+	_CATALOG['generatie'] = generatie
 	return c
+
+
+def publicaCatalog(catalog, semn, generatie):
+	"""FIR1512A (15.12.2026): catalogul citit de ecranul Extensii pe un lucrator (semnul fisierelor neschimbat in timpul
+	citirii) ramane tinut minte pentru pagina web (catalogLaZi) si pentru urmatoarea deschidere a ecranului
+	(catalogPublicat). Nu, daca intre timp a pornit o comanda opkg (alta generatie). Se cheama de pe lucrator: numai
+	atribuiri, fara disc."""
+	if catalog is None or semn is None or generatie != P._generatie_strofe:
+		return False
+	_CATALOG.update(catalog=catalog, semn=semn, generatie=generatie, vechi=False)
+	return True
+
+
+def catalogPublicat():
+	"""FIR1512A: (catalog, semn) tinute minte, fara nicio citire de disc (pentru firul interfetei), sau None cand nu e
+	niciunul sau cand o lucrare opkg l-a facut vechi. Cine il arata ii verifica semnul pe un fir (HdsExtensii
+	_pornesteSemnFir), iar cand fisierele s-au schimbat il citeste din nou tot pe fir."""
+	c = _CATALOG['catalog']
+	if c is None or _CATALOG['vechi'] or _CATALOG['semn'] is None:
+		return None
+	if _CATALOG.get('generatie') != P._generatie_strofe:
+		return None
+	return c, _CATALOG['semn']
 
 
 def _pluginuri(n):

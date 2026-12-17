@@ -273,6 +273,23 @@ def grupa_buchete_arhiva(ce):
 	return U.Grupa('buchete', _('Buchete'), '', randuri)
 
 
+def _actiuniStanga(screen):
+	"""Expose the visible shortcuts through a plain arrow/OK menu."""
+	from Screens.ChoiceBox import ChoiceBox
+	actions = screen['actiuni'].actions
+	items = []
+	for key in ('green', 'yellow', 'blue', 'red'):
+		name = 'key_' + key
+		if key in actions and name in screen and screen[name].getText():
+			items.append((screen[name].getText(), key))
+
+	def chosen(row):
+		if row:
+			actions[row[1]]()
+	screen.session.openWithCallback(chosen, ChoiceBox, title=_('Acțiuni'), list=items,
+		skin_name='HdsEditorOptiuni', keys=[])
+
+
 class HdsEditorCanaleBife(Screen):
 	skin = """
 	<screen name="HdsEditorCanaleBife" position="center,center" size="1240,700" title="Canale de test">
@@ -315,7 +332,7 @@ class HdsEditorCanaleBife(Screen):
 			'ok': self.keyOk, 'cancel': self.keyExit,
 			'red': self.keyActiune, 'green': self.keyGrupa, 'yellow': self.keyRestrange, 'blue': self.keyDetalii,
 			'up': boundFunction(self._muta, 'up'), 'down': boundFunction(self._muta, 'down'),
-			'left': boundFunction(self._muta, 'pageUp'), 'right': boundFunction(self._muta, 'pageDown'),
+			'left': boundFunction(_actiuniStanga, self), 'right': boundFunction(self._muta, 'pageDown'),
 			'paginaSus': boundFunction(self._muta, 'pageUp'), 'paginaJos': boundFunction(self._muta, 'pageDown'),
 			'info': self.keyDetalii,
 			# tastele editorului care nu au ce face aici: legate, ca jurnalul sa nu scrie unknown action
@@ -447,9 +464,9 @@ class HdsEditorCanaleBife(Screen):
 		if self.lucru:
 			self['indiciu'].setText(self.lucru)
 		elif n:
-			self['indiciu'].setText(L.text_bifate(n) + u' · ' + _('OK bifează sau debifează'))
+			self['indiciu'].setText(L.text_bifate(n) + u' · ' + _('OK bifează sau debifează') + '    ← ' + _('Acțiuni'))
 		else:
-			self['indiciu'].setText(_('OK bifează sau debifează · pe titlul grupei: toată grupa'))
+			self['indiciu'].setText(_('OK bifează sau debifează · pe titlul grupei: toată grupa') + '    ← ' + _('Acțiuni'))
 
 	def _curent(self):
 		if not self.randuri:
@@ -515,7 +532,6 @@ class HdsEditorCanaleBife(Screen):
 			self.bife.add(cheie)
 		i = self['lista'].getSelectionIndex()
 		self['lista'].l.invalidateEntry(i)
-		self['lista'].down()
 		self._arata()
 
 	def keyGrupa(self):
@@ -719,14 +735,14 @@ class HdsEditorCanaleFiltre(Screen):
 		self.c = _culori()
 		self.f = _factor()
 		self['lista'] = MenuList([], content=eListboxPythonMultiContent)
-		self['indiciu'] = Label(_('Sus / Jos: grupul · Stânga / Dreapta: opțiunea · OK o pornește sau o oprește'))
+		self['indiciu'] = Label(_('Sus / Jos: grupul · Stânga / Dreapta: opțiunea · OK o pornește sau o oprește') + '    ← ' + _('Acțiuni'))
 		self['numar'] = Label('')
 		self['key_red'] = Button(_('Șterge filtrele'))
 		self['key_green'] = Button(_('Gata'))
 		self['actiuni'] = ActionMap(['OkCancelActions', 'ColorActions', 'DirectionActions'], {
 			'ok': self.keyOk, 'cancel': self.keyGata, 'green': self.keyGata, 'red': self.keySterge,
 			'up': boundFunction(self.keyRand, -1), 'down': boundFunction(self.keyRand, 1),
-			'left': boundFunction(self.keyOptiune, -1), 'right': boundFunction(self.keyOptiune, 1),
+			'left': self._left, 'right': boundFunction(self.keyOptiune, 1),
 			'upRepeated': boundFunction(self.keyRand, -1), 'downRepeated': boundFunction(self.keyRand, 1),
 			'leftRepeated': boundFunction(self.keyOptiune, -1), 'rightRepeated': boundFunction(self.keyOptiune, 1),
 		}, -1)
@@ -828,6 +844,12 @@ class HdsEditorCanaleFiltre(Screen):
 			self.rand = max(0, min(self.rand + pas, len(self.grupuri) - 1))
 			self._deseneaza()
 
+	def _left(self):
+		if self.grupuri and self.coloana.get(self.grupuri[self.rand], 0):
+			self.keyOptiune(-1)
+		else:
+			_actiuniStanga(self)
+
 	def keyOptiune(self, pas):
 		if not self.grupuri:
 			return
@@ -886,14 +908,14 @@ class HdsEditorCanaleCopii(Screen):
 			'Întoarcerea pune întâi lista de acum într-o copie nouă.'))
 		self['lista'] = MenuList([], content=eListboxPythonMultiContent)
 		self['gol'] = Label('')
-		self['indiciu'] = Label(_('OK: întoarce lista la copia aleasă'))
+		self['indiciu'] = Label(_('OK: întoarce lista la copia aleasă') + '    ← ' + _('Acțiuni'))
 		self['key_red'] = Button(_('Înapoi'))
 		self['key_green'] = Button(_('Întoarce la această copie'))
 		self['key_yellow'] = Button(_('Compară cu lista de acum') if s.are('compara') else '')
 		self['actiuni'] = ActionMap(['OkCancelActions', 'ColorActions', 'DirectionActions'], {
 			'ok': self.keyIntoarce, 'green': self.keyIntoarce, 'cancel': self.keyExit, 'red': self.keyExit,
 			'yellow': self.keyCompara,
-			'up': self['lista'].up, 'down': self['lista'].down, 'left': self['lista'].pageUp,
+			'up': self['lista'].up, 'down': self['lista'].down, 'left': boundFunction(_actiuniStanga, self),
 			'right': self['lista'].pageDown,
 		}, -1)
 		self.onLayoutFinish.append(self._pregateste)
@@ -1028,12 +1050,13 @@ class HdsEditorCanaleFisier(Screen):
 				'intră în dosar sau alege fișierul; galben ia lista din dosarul de acum.')
 		self['lista'] = self.lista
 		self.panou = HdsPanouFisiere(self, self.lista, details=False)
-		self['explicatie'] = Label(explicatie)
+		self['explicatie'] = Label('← ' + _('Acțiuni') + '    ' + explicatie)
 		self['key_red'] = Button(_('Înapoi'))
 		self['key_green'] = Button(_('Scrie aici') if fel == 'dosar' else _('Alege'))
 		if fel == 'import':
 			self['key_yellow'] = Button(_('Lista din acest dosar'))
-		self['actiuni'] = ActionMap(['OkCancelActions', 'ColorActions'], {
+		self['actiuni'] = ActionMap(['OkCancelActions', 'ColorActions', 'DirectionActions'], {
+			'left': boundFunction(_actiuniStanga, self),
 			'ok': self.keyOk, 'green': self.keyVerde, 'yellow': self.keyGalben,
 			'cancel': self.keyExit, 'red': self.keyExit,
 		}, -1)
@@ -1177,21 +1200,6 @@ class HdsEditorCanaleDetalii(Screen):
 # ---------------------------------------------------------------- ajutorul
 
 AJUTOR = (
-	(N_('Cum arată'),
-		N_('În stânga e SURSA: de unde iei canalele (toate, pe sateliți, pe furnizori, pe transpondere sau '
-		'căutarea). În dreapta e BUCHETUL: lista buchetelor, iar cu OK pe unul, canalele lui. Sus vezi modul de acum '
-		'(Răsfoire, Mută, Copiază, Selectează) și câte schimbări nu sunt salvate. Jos, fiecare tastă colorată are '
-		'scris ce face acum.')),
-	(N_('Adaugă canale'),
-		N_('Stânga / Dreapta trec dintr-o coloană în alta. În sursă, OK pe un canal îl adaugă la sfârșitul '
-		'buchetului din dreapta (pe un satelit sau furnizor, OK îl deschide). Cifrele scriu numele canalului ca la '
-		'SMS; TEXT deschide tastatura de pe ecran. Albastru: filtrele (HD, FTA, limba sunetului, subtitrări...).')),
-	(N_('Mută'),
-		N_('În buchet, OK pe un rând îl ia: Sus / Jos îl duc, cifrele îl duc la poziția scrisă, OK îl lasă, EXIT îl '
-		'pune înapoi. Galben îl duce la început sau la sfârșit, albastru în alt buchet.')),
-	(N_('Mai multe deodată'),
-		N_('Galben: Selectează. OK bifează rândul și trece mai jos; galben pe un marcaj bifează toată '
-		'grupa lui. Tastele colorate lucrează apoi pe toate cele bifate: Șterge, Mută, Copiază în...')),
 	(N_('Anulează și salvează'),
 		N_('Tasta < anulează ultima schimbare, tasta > o reface (și din MENU). Nimic nu se scrie '
 		'până nu salvezi: MENU > Salvează acum, sau la ieșire. Înainte de fiecare salvare se face singură o copie de '
@@ -1213,11 +1221,7 @@ AJUTOR = (
 		'programele de pe calculator), un dosar cu lista sau un fișier m3u cu fluxuri; lista din arhivă înlocuiește '
 		'lista de acum sau adaugă numai ce lipsește. MENU > Scrie lista pe stick face o arhivă tar.gz; în buchet, MENU > '
 		'Scrie buchetul ca m3u. Ca orice schimbare, importul se poate anula și nu se scrie până nu salvezi.')),
-	(N_('Mouse și tastatură'),
-		N_('Clic alege rândul, dublu clic face OK, Ctrl + clic bifează, Shift + clic bifează până '
-		'acolo, tras cu mouse-ul mută sau adaugă, rotița derulează. Tastatura: Ctrl+Z / Ctrl+Y anulează / refac, '
-		'Ctrl+C / Ctrl+X / Ctrl+V copiază, taie, lipesc, Delete șterge, F2 redenumește, Ctrl+S salvează, Ctrl+A '
-		'selectează tot; literele scrise în sursă caută.')),
+
 )
 
 
@@ -1253,7 +1257,19 @@ def pune_sfaturi_vazute(da):
 
 
 def text_ajutor():
-	return '\n\n'.join(u'%s\n%s' % (_(t).upper(), _(c)) for t, c in AJUTOR)
+	comenzi = [
+		_('OK bifează sau debifează'),
+		'← %s    |    %s →' % (_('Sursa'), _('Buchetele')),
+		'%s ←   /   %s →   /   MENU   /   OK %s = %s' % (
+			_('Sursa'), _('Buchetele'), _('(apăsare lungă)'), _('Acțiuni')),
+		'%s → %s' % (_('Acțiuni'), _('Adaugă în buchet')),
+		'%s → %s → ↑ ↓ → OK = %s' % (_('Acțiuni'), _('Mută'), _('Lasă aici')),
+		'%s → %s / %s' % (_('Acțiuni'), _('Mută în…'), _('Copiază în…')),
+		'%s → %s → %s' % (_('Acțiuni'), _('Mai mult'), _('Avansat')),
+		_('Mouse și tastatură'),
+		'Enter = OK   ·   Ctrl / Shift + %s   ·   Delete = %s   ·   F2 = %s' % (
+			_('Selectează'), _('Șterge'), _('Redenumește'))]
+	return '\n'.join(comenzi) + '\n\n' + '\n\n'.join(u'%s\n%s' % (_(t).upper(), _(c)) for t, c in AJUTOR)
 
 
 class HdsEditorCanaleAjutor(Screen):
@@ -1267,14 +1283,14 @@ class HdsEditorCanaleAjutor(Screen):
 	def __init__(self, session):
 		Screen.__init__(self, session)
 		self.setTitle(_('Ajutorul editorului'))
-		self['text'] = ScrollLabel(text_ajutor())
+		self['text'] = ScrollLabel('← ' + _('Acțiuni') + '\n\n' + text_ajutor())
 		self['key_green'] = Button(_('Lista tastelor'))
 		self['key_yellow'] = Button(_('Sfaturile, din nou la deschidere') if sfaturi_vazute() else '')
 		self['actiuni'] = ActionMap(['OkCancelActions', 'DirectionActions', 'ColorActions', 'HelpActions'], {
 			'ok': self.keyExit, 'cancel': self.keyExit, 'green': self.keyTaste, 'displayHelp': self.keyExit,
 			'yellow': self.keySfaturi,
 			'up': self['text'].pageUp, 'down': self['text'].pageDown,
-			'left': self['text'].pageUp, 'right': self['text'].pageDown,
+			'left': boundFunction(_actiuniStanga, self), 'right': self['text'].pageDown,
 		}, -1)
 
 	def keySfaturi(self):

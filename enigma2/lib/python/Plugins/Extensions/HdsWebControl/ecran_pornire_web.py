@@ -17,7 +17,7 @@
 # ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
 #   GET  /api/screens                                  grupele, ecranele, pozele proprii, ecranul pus acum
 #   GET  /api/screens?comunitate=1                     completeaza lista de pe server, pe fir separat
-#   GET  /api/screen-photo?sursa=galerie|propriu&id=..  poza mica a unui ecran (JPG, 480x270)
+#   GET  /api/screen-photo?sursa=galerie|propriu|comunitate&id=..  thumbnail
 #   POST /api/screen-select?sursa=..&id=..              pune ecranul (fir separat)
 #   POST /api/screen-delete?sursa=galerie|propriu&id=..  sterge un ecran din galerie sau o poza proprie (fara sursa:
 #                                                     poza proprie cu acel id, altfel ecranul din galerie)
@@ -32,6 +32,7 @@
 # altfel o a doua cerere ar porni a doua conversie langa prima. Fisierul nu importa nimic din enigma2 la incarcare:
 # probele de pe PC dau furnizori falsi.
 
+import hashlib
 import json
 import threading
 import time
@@ -108,10 +109,11 @@ class _Stare(object):
 	conversie = [False]
 	punere = [False]
 	ceasuri = []
-	legaturi = []
+	legaturi = {}
+	poze = threading.BoundedSemaphore(4)
 
 
-def porneste_pe_fir(request, lucru, steag, timeout_s, fabrica_ceas=None):
+def porneste_pe_fir(request, lucru, steag, timeout_s, fabrica_ceas=None, jpeg=False):
 	"""`lucru` (fara parametri, pregatit pe firul reactorului) ruleaza pe un fir separat; raspunsul il trimite un
 	eTimer pe firul enigma2. `lucru` intoarce corpul raspunsului sau (corp, cod_http). `steag` e [bool], pus pe True
 	cat merge firul. Intoarce NOT_DONE_YET."""
@@ -122,18 +124,41 @@ def porneste_pe_fir(request, lucru, steag, timeout_s, fabrica_ceas=None):
 
 	def fir():
 		try:
-			rezultat["gata"] = lucru()
+			corp = lucru()
+			cod = 200
+			if isinstance(corp, tuple):
+				corp, cod = corp
+			if jpeg and isinstance(corp, bytes):
+				rezultat["gata"] = (corp, cod)
+				return
+			# Galeria poate fi mare; codarea ei face parte din lucrarea de
+			# fundal. Obiectul request ramane exclusiv pe firul reactorului.
+			codor = json.JSONEncoder(ensure_ascii=False)
+			corp = b"".join(parte.encode("utf-8", "replace") for parte in codor.iterencode(corp))
+			rezultat["gata"] = (corp, cod)
 		except Exception as eroare:
 			rezultat["eroare"] = str(eroare)
 		finally:
+			if jpeg:
+				_Stare.poze.release()
 			steag[0] = False        # lucrarea s-a terminat de-adevaratelea
 
 	def trimite(corp, cod=200):
 		try:
+			if jpeg and cod == 200:
+				tag = b'"' + hashlib.sha256(corp).hexdigest().encode("ascii") + b'"'
+				request.setHeader(b"etag", tag)
+				request.setHeader(b"content-type", b"image/jpeg")
+				request.setHeader(b"cache-control", b"private, max-age=86400")
+				request.setHeader(b"x-content-type-options", b"nosniff")
+				if request.getHeader(b"if-none-match") == tag:
+					cod, corp = 304, b""
+			else:
+				request.setHeader(b"content-type", b"application/json; charset=utf-8")
+				request.setHeader(b"cache-control", b"no-store")
 			request.setResponseCode(cod)
-			request.setHeader(b"content-type", b"application/json; charset=utf-8")
-			request.setHeader(b"cache-control", b"no-store")
-			request.write(json.dumps(corp, ensure_ascii=False).encode("utf-8", "replace"))
+			request.write(corp if isinstance(corp, bytes) else
+				json.dumps(corp, ensure_ascii=False).encode("utf-8", "replace"))
 			request.finish()
 		except Exception as eroare:
 			_jurnal("ecran de pornire: nu am putut trimite raspunsul (client plecat?): %s" % eroare)
@@ -147,6 +172,7 @@ def porneste_pe_fir(request, lucru, steag, timeout_s, fabrica_ceas=None):
 		except Exception:
 			pass
 		try:
+			_Stare.legaturi.pop(id(ceas), None)
 			_Stare.ceasuri.remove(ceas)
 		except ValueError:
 			pass
@@ -170,12 +196,12 @@ def porneste_pe_fir(request, lucru, steag, timeout_s, fabrica_ceas=None):
 	try:
 		ceas.callback.append(verifica)
 	except AttributeError:
-		_Stare.legaturi.append(ceas.timeout.connect(verifica))
+		_Stare.legaturi[id(ceas)] = ceas.timeout.connect(verifica)
 	steag[0] = True
 	t = threading.Thread(target=fir)
 	t.daemon = True
 	t.start()
-	ceas.start(150, False)
+	ceas.start(40 if jpeg else 150, False)
 	return NOT_DONE_YET
 
 
@@ -221,7 +247,20 @@ def rute(baza, resource, ep=None, fabrica_ceas=None, sigla=None):
 
 		def render_GET(self, request):
 			M = m()
-			cale = M.caleMic(_arg(request, b"sursa", b"galerie"), _arg(request, b"id"))
+			source, ident = _arg(request, b"sursa", b"galerie"), _arg(request, b"id")
+			if source == "comunitate":
+				if not _Stare.poze.acquire(False):
+					return self._eroare(request, _t("A durat prea mult."), 503)
+
+				def photo():
+					result = M.previzualizareComunitate(ident)
+					if not result.get("ok"):
+						return {"result": False}, 404
+					with open(result["path"], "rb") as stream:
+						return stream.read(512 * 1024)
+
+				return porneste_pe_fir(request, photo, [False], 100, fabrica_ceas, jpeg=True)
+			cale = M.caleMic(source, ident)
 			if cale is None:
 				return self._eroare(request, _t("Previzualizarea cerută nu există."), 404)
 			tip = M.tipulPozei(cale)
@@ -508,7 +547,54 @@ var CONTRIBUTOR = "";
 var LISTA_GENERATIE = 0;
 var COMUNITATE_CERUTA = false;
 var COMUNITATE_LUCRU = false;
-var POZE_GENERATIE = 0;
+var pozePagina = [], inTransfer = 0, cadruPoze = 0;
+
+function programeazaPoze(){
+  if(!cadruPoze){ cadruPoze = requestAnimationFrame(actualizeazaPoze); }
+}
+
+function actualizeazaPoze(){
+  cadruPoze = 0;
+  var h = window.innerHeight, vizibile = [], vecine = [];
+  pozePagina.forEach(function(p){
+    var r = p.box.getBoundingClientRect();
+    if(r.bottom <= 0 || r.top >= h * 2){
+      if(!p.busy && p.img.hasAttribute("src")){
+        p.img.style.visibility = "hidden";
+        p.img.removeAttribute("src");
+      }
+    } else if(!p.busy && !p.img.hasAttribute("src") && !p.wait){
+      (r.top < h ? vizibile : vecine).push(p);
+    }
+  });
+  vizibile.concat(vecine).slice(0, 2 - inTransfer).forEach(function(p){
+    inTransfer++;
+    p.busy = true;
+    function gata(ok){
+      p.img.onload = p.img.onerror = null;
+      p.busy = false;
+      inTransfer--;
+      if(ok){
+        p.img.style.visibility = "";
+      } else {
+        p.img.removeAttribute("src");
+        p.wait = true;
+        if(!p.retry){
+          p.retry = true;
+          setTimeout(function(){ p.wait = false; programeazaPoze(); }, 2000);
+        } else {
+          p.img.replaceWith(document.createTextNode("fără previzualizare"));
+        }
+      }
+      programeazaPoze();
+    }
+    p.img.onload = function(){ gata(true); };
+    p.img.onerror = function(){ gata(false); };
+    p.img.src = p.url;
+  });
+}
+window.addEventListener("scroll", programeazaPoze, {passive:true, capture:true});
+window.addEventListener("resize", programeazaPoze);
 
 function adresa(cale){
   if(!CFG.jeton){ return cale; }
@@ -624,7 +710,7 @@ function deseneazaGrupe(){
 function deseneazaEcrane(){
   var cutie = document.getElementById("ecrane");
   cutie.textContent = "";
-  var generatie = ++POZE_GENERATIE, coadaPoze = [];
+  pozePagina = [];
   var vizibile = toateEcranele().filter(function(x){
     return (GRUP === "toate" || x.grup === GRUP) &&
       (!CONTRIBUTOR || (x.contributor && x.contributor.id === CONTRIBUTOR));
@@ -638,20 +724,22 @@ function deseneazaEcrane(){
     var b = document.createElement("button");
     b.type = "button";
     b.className = "alege";
-    b.onclick = function(){ ALES = {sursa: x.sursa, id: x.id, nume: x.nume}; deseneazaEcrane(); potrivesteBara(); };
+    b.onclick = function(){
+      ALES = {sursa: x.sursa, id: x.id, nume: x.nume};
+      var vechi = cutie.querySelector(".ales");
+      if(vechi){ vechi.classList.remove("ales"); }
+      carte.classList.add("ales");
+      potrivesteBara(); };
 
     var poza = document.createElement("span");
     poza.className = "poza";
     if(x.are_poza){
       var img = document.createElement("img");
-      img.loading = "lazy";
+      img.decoding = "async";
       img.alt = x.nume;
-      if(x.sursa === "comunitate"){
-        img.style.visibility = "hidden";
-        coadaPoze.push({img: img, id: x.id});
-      } else {
-        img.src = pozaUrl(x.sursa, x.id);
-      }
+      img.style.visibility = "hidden";
+      pozePagina.push({img: img, box: poza, url: pozaUrl(x.sursa, x.id) +
+        "&v=" + encodeURIComponent(x.preview_tag || x.cand || 0)});
       poza.appendChild(img);
     } else {
       var gol = document.createElement("span");
@@ -694,23 +782,7 @@ function deseneazaEcrane(){
       "Nu este niciun ecran în această grupă.";
     cutie.appendChild(p);
   }
-  async function urmatoareaPoza(){
-    while(coadaPoze.length && generatie === POZE_GENERATIE){
-      var poza = coadaPoze.shift();
-      try {
-        var d = await cerere("/api/logos-photo?id=" + encodeURIComponent(poza.id));
-        if(generatie !== POZE_GENERATIE){ return; }
-        if(d.result){
-          poza.img.src = "data:" + d.mime + ";base64," + d.data;
-          poza.img.style.visibility = "";
-        }
-        else { poza.img.replaceWith(document.createTextNode("fără previzualizare")); }
-      } catch(e){
-        poza.img.replaceWith(document.createTextNode("fără previzualizare"));
-      }
-    }
-  }
-  urmatoareaPoza(); urmatoareaPoza();
+  programeazaPoze();
   potrivesteBara();
 }
 

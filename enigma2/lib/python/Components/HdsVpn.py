@@ -976,16 +976,15 @@ def _desparteEndpoint(text):
 # numele fisierului (fr1167.nordvpn.com.conf, fr1167-nordvpn.conf). Cu numele orasului strangerea de mana reuseste numai
 # cand rotatia nimereste acel server, altfel serverul tace. La pornire se foloseste <server>.nordvpn.com (fisierul ramane
 # neschimbat); daca acel nume nu se rezolva, ramane numele din fisier.
-_NORD_SERVER = re.compile(r"(?i)^([a-z]{2}(?:-[a-z]{2})?\d+)[-_.]nordvpn")
+_NORD_SERVER = re.compile(r"(?i)^(?:([a-z]{2}(?:-[a-z]{2})?\d+)[-_.]nordvpn|nordvpn[-_.]([a-z]{2}(?:-[a-z]{2})?\d+)(?=[-_.]|$))")
 
 
 def gazdaNordvpn(gazda, nume_fisier):
-	"""<server>.nordvpn.com cand `gazda` e un nume NordVPN de oras (*.nordhold.net) si numele fisierului incepe cu
-	serverul; altfel None."""
+	"""<server>.nordvpn.com pentru numele de oras si fisier <server>-nordvpn sau nordvpn-<server>; altfel None."""
 	if not str(gazda).lower().endswith(".nordhold.net"):
 		return None
 	m = _NORD_SERVER.match(os.path.basename(str(nume_fisier or "")))
-	return (m.group(1).lower() + ".nordvpn.com") if m else None
+	return ((m.group(1) or m.group(2)).lower() + ".nordvpn.com") if m else None
 
 
 def rezolvaWg(gazda, p):
@@ -2587,7 +2586,7 @@ def adaugaDePeStick(grup=None):
 
 SETARI_IMPLICITE = {"furnizor": "hma", "profil": "", "mod": "navigator", "oprire_totala": False, "la_pornire": False,
 	"pornit": False, "iptv": True, "adrese": [], "iconita_bara": False, "favorite": [], "recomandate": False, "pastreaza_tunel": False,
-	"dns_tunel": False, "fixeaza_gazde": False}
+	"dns_tunel": False, "fixeaza_gazde": False, "program": False, "program_ora": "03:00", "program_minute": 60}
 _ICONITA_BARA = False
 # Bars that show the VPN badge register a callback here; it is called on the main loop when the option changes.
 _OBSERVATORI_ICONITA = []
@@ -2642,9 +2641,13 @@ def setari():
 		s["profil"] = date["profil"]
 	if date.get("mod") in MODURI:
 		s["mod"] = date["mod"]
-	for k in ("oprire_totala", "la_pornire", "pornit", "iptv", "iconita_bara", "recomandate", "pastreaza_tunel", "dns_tunel", "fixeaza_gazde"):
+	for k in ("oprire_totala", "la_pornire", "pornit", "iptv", "iconita_bara", "recomandate", "pastreaza_tunel", "dns_tunel", "fixeaza_gazde", "program"):
 		if isinstance(date.get(k), bool):
 			s[k] = date[k]
+	if isinstance(date.get("program_ora"), str) and re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", date["program_ora"]):
+		s["program_ora"] = date["program_ora"]
+	if type(date.get("program_minute")) is int and 1 <= date["program_minute"] <= 1440:
+		s["program_minute"] = date["program_minute"]
 	if isinstance(date.get("adrese"), list):
 		s["adrese"] = [a for a in date["adrese"] if isinstance(a, str) and adresaBuna(a)][:MAX_ADRESE]
 	if isinstance(date.get("favorite"), list):
@@ -2886,6 +2889,36 @@ def _dnsRamas():
 	return not os.path.exists(_cale(CALE_RESOLV_INAINTE)) and _textResolv(CALE_RESOLV).startswith(TEXT_RESOLV)
 
 
+def _dnsProfilSelectat():
+	"""DNS declarat de profilul WireGuard ales, fara rezolvari sau mesaje cu configuratia lui."""
+	p = profil(setari().get("profil"))
+	if p and p.get("fel") in ("wireguard", "amneziawg"):
+		return analizeazaWg(textProfil(p)).get("dns") or []
+	return []
+
+
+def _dnsDinainte(text, dns_vpn):
+	"""Retrage din copia de acasa DNS privat cunoscut numai din tunel; pastreaza DHCP/setarile legitime."""
+	candidati = {s for s in dns_vpn if _ipv4(s) and ipaddress.ip_address(s).is_private and
+		not ipaddress.ip_address(s).is_loopback}
+	if not candidati.intersection(serverePeDns(text)):
+		return text
+	acasa = _dnsRetea()
+	moarte = candidati.difference(acasa)
+	if not moarte.intersection(serverePeDns(text)):
+		return text
+	randuri = [r for r in text.splitlines(True) if not moarte.intersection(serverePeDns(r))]
+	rez = "".join(randuri)
+	if serverePeDns(rez):
+		return rez
+	if rez and not rez.endswith("\n"):
+		rez += "\n"
+	if acasa:
+		return rez + "".join("nameserver %s\n" % s for s in acasa)
+	# DHCP poate veni mai tarziu. Antetul pastreaza cererea de refacere pentru paza existenta.
+	return TEXT_RESOLV + rez
+
+
 def aplicaDns(servere):
 	"""Pune DNS-ul VPN-ului in resolv.conf; pe cel de dinainte il pastreaza (o data). True daca a scris."""
 	servere = [s for s in servere if s][:3] or list(DNS_REZERVA)
@@ -2901,7 +2934,7 @@ def aplicaDns(servere):
 		actual = ""
 	if not actual.startswith(TEXT_RESOLV):
 		_dosar(DOSAR_RULARE)
-		_scrieAtomic(CALE_RESOLV_INAINTE, actual, 0o600)
+		_scrieAtomic(CALE_RESOLV_INAINTE, _dnsDinainte(actual, servere), 0o600)
 	_scrieAtomic(_caleResolv(), nou, 0o644, fara_radacina=True)
 	return True
 
@@ -2916,6 +2949,13 @@ def refaDns():
 		if inainte is None:
 			return False
 		actual = TEXT_RESOLV
+	if inainte is not None:
+		inainte = _dnsDinainte(inainte, serverePeDns(actual) if actual.startswith(TEXT_RESOLV) else _dnsProfilSelectat())
+	elif not actual.startswith(TEXT_RESOLV) and not vpnViu():
+		refait = _dnsDinainte(actual, _dnsProfilSelectat())
+		if refait != actual:
+			_scrieAtomic(_caleResolv(), refait, 0o644, fara_radacina=True)
+			return bool(serverePeDns(refait))
 	if inainte is None:
 		if not actual.startswith(TEXT_RESOLV) or vpnViu():
 			return False
@@ -5674,7 +5714,11 @@ def testViteza():
 
 
 def pornesteVpn():
-	return LUCRARI.porneste(LUCRARE_PORNESTE, _jobPorneste)
+	numar = LUCRARI.porneste(LUCRARE_PORNESTE, _jobPorneste)
+	if numar is not None:
+		from Components import HdsVpnProgram
+		HdsVpnProgram.manual()
+	return numar
 
 
 def pornesteRepornirea():
@@ -5691,9 +5735,12 @@ def pornesteDns():
 
 def opresteVpn():
 	numar = LUCRARI.cereOprireWg()
+	if numar is None:
+		numar = LUCRARI.porneste(LUCRARE_OPRESTE, _jobOpreste)
 	if numar is not None:
-		return numar
-	return LUCRARI.porneste(LUCRARE_OPRESTE, _jobOpreste)
+		from Components import HdsVpnProgram
+		HdsVpnProgram.manual()
+	return numar
 
 
 def pornesteStick():
@@ -5712,6 +5759,18 @@ def schimba(**schimbari):
 	"""Schimba setarile din ecran sau din pagina: (reusit, mesaj, numarul lucrarii de repornire sau None). Cu VPN-ul
 	pornit, o schimbare a serverului, a modului, a opririi totale sau a adreselor il reporneste."""
 	s = setari()
+	if "program_ora" in schimbari and not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", str(schimbari["program_ora"])):
+		return False, _("Scrie ora în forma 03:00."), None
+	if "program_minute" in schimbari:
+		try:
+			minute = int(schimbari["program_minute"])
+			if not 1 <= minute <= 1440:
+				raise ValueError()
+		except (ValueError, TypeError):
+			return False, _("Alege între 1 și 1440 de minute."), None
+		schimbari["program_minute"] = minute
+	if "program" in schimbari:
+		schimbari["program"] = bool(schimbari["program"])
 	if "masoara" in schimbari:
 		if len(schimbari) != 1:
 			return False, _("Choose one VPN action at a time."), None
@@ -6101,7 +6160,7 @@ def _jobLaPornire():
 	return reusit, mesaj
 
 
-def porneste():
+def _pornesteFaraProgram():
 	"""Din mytest.py, la pornirea interfetei: urmareste un VPN care merge (repornirea interfetei nu il opreste),
 	porneste VPN-ul daca omul a cerut asta la pornirea receptorului, altfel scoate ce a ramas."""
 	global _ICONITA_BARA
@@ -6137,6 +6196,13 @@ def porneste():
 			_sterge(CALE_PLAN)
 	except Exception as eroare:
 		jurnal("pornirea: %r" % (eroare,))
+
+
+def porneste():
+	_pornesteFaraProgram()
+	from Components import HdsVpnProgram
+	import sys
+	HdsVpnProgram.instaleaza(sys.modules[__name__])
 
 
 # ---------------------------------------------------------------- starea si textele
@@ -6281,6 +6347,7 @@ def stare():
 	return {
 		"furnizor": s["furnizor"], "fel": fel, "mod": mod if mod in moduri else moduri[0],
 		"oprire_totala": s["oprire_totala"], "la_pornire": s["la_pornire"], "pornit": s["pornit"], "iptv": s["iptv"],
+		"program": s["program"], "program_ora": s["program_ora"], "program_minute": s["program_minute"],
 		"adrese": list(s["adrese"]), "iconita_bara": s["iconita_bara"],
 		"recomandate": s["recomandate"], "favorit_curent": bool(p and p["id"] in s["favorite"]), "pastreaza_tunel": s["pastreaza_tunel"],
 		"profil": ({"id": p["id"], "titlu": p["titlu"], "fel": p["fel"], "gazde": list(p.get("gazde") or []),

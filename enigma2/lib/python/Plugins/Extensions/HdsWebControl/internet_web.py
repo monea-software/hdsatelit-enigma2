@@ -8,8 +8,7 @@
 #   /dvb-i          DVB-I Setup (Screens/HdsDvbI.py HdsDvbISetup): DVB-I activ, listele predefinite bifate, adresele
 #                   proprii (adaugare, stergere cu confirmare); /dvb-i?f=reincarca = DVB-I Reload Now (HdsDvbIReloadNow):
 #                   reincarcarea porneste singura, cu starea si rezultatul ca pe televizor. Logica: Components/HdsDvbISetari.
-#   /mabr           DVB-MABR (Screens/HdsDvbMABR.py, in lucru): activ, autodiscover, grupurile multicast (adaugare,
-#                   stergere cu confirmare), cautarea SAP. Logica: Components/HdsMabrSetari.
+#   DVB-MABR retains its configuration API for existing clients. No setup page is registered.
 #   /iptv           IPTV (Screens/IptvSetup.py): listele si conturile omului, adaugare (playlist, cont, portal, lista demo),
 #                   actualizare, stergere cu confirmare. Parola merge numai de la browser la receptor, niciodata inapoi.
 #                   Parola Xtream numai se scrie sau se sterge, nu se trimite inapoi, si se primeste numai din corpul
@@ -29,6 +28,7 @@
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
 #   GET  /api/dvb-i                 starea
+#   GET  /api/dvb-i-logo?id=        sigla din lista, prin receptor, pe fire proprii, cache mic in /tmp
 #   POST /api/dvb-i-set         activ=0|1 | predefinita=<cheie>&bifata=0|1 | adauga_url=<adresa>
 #   POST /api/dvb-i-delete          index=N, in doi pasi (pas=intreaba, cod=..., pas=renunta)
 #   POST /api/dvb-i-reload       reincarcarea acum
@@ -59,13 +59,141 @@
 #   GET  /api/interface-web-details pornirea, portul, browserele (fara cheie)
 #   POST /api/interface-web-action fapta=activ&valoare=0|1 | fapta=port&valoare=N | fapta=deconecteaza |
 #                                   fapta=cheie; cele periculoase in doi pasi (browser_nou, codul de pe televizor, s-a scos)
-#   GET  /dvb-i, /mabr, /iptv, /interface-web   paginile
+#   GET  /dvb-i, /iptv, /interface-web   pages
 # Actiunile in doi pasi se refuza cand vin cu ?token= (meniu_comun_web.numaiBrowser).
 #
 # FIRUL: totul ruleaza pe firul enigma2 si e scurt (fisiere mici); reincarcarea DVB-I si cautarea SAP merg pe firele
 # lor (Components), iar pagina citeste starea din nou. Fisierul nu importa nimic din enigma2 la incarcare.
 
+import os
 import time
+
+
+SIGLE_FIRE = 3
+MAX_SIGLE = 64
+MAX_OCTETI_SIGLA = 2 * 1024 * 1024
+MAX_OCTETI_SIGLE = 4 * 1024 * 1024
+VALABIL_SIGLA = 24 * 3600
+_adreseSigle = {}  # numai siglele ultimei liste de canale publicate, fara plafon de canale
+_sigle = {"cache": None, "fire": None}
+
+
+def siglaDvbiWeb(adresa):
+	"""Identitate locala pentru sigla data de lista; browserul nu cere gazda externa."""
+	import hashlib
+	if not isinstance(adresa, str) or not adresa.lower().startswith(("http://", "https://")):
+		return ""
+	cheie = hashlib.sha256(adresa.encode("utf-8")).hexdigest()
+	_adreseSigle[cheie] = adresa
+	return "/api/dvb-i-logo?id=" + cheie
+
+
+def _tipSigla(date):
+	if date.startswith(b"\x89PNG\r\n\x1a\n"):
+		return b"image/png"
+	if date.startswith(b"\xff\xd8\xff"):
+		return b"image/jpeg"
+	if date[:6] in (b"GIF87a", b"GIF89a"):
+		return b"image/gif"
+	if date[:4] == b"RIFF" and date[8:12] == b"WEBP":
+		return b"image/webp"
+	return None
+
+
+def _aduceSigla(adresa):
+	"""Numai pe lucrator: citire mica, inclusiv cand serverul nu da Content-Length."""
+	from urllib.request import Request, urlopen
+	inceput = time.monotonic()
+	with urlopen(Request(adresa, headers={"User-Agent": "HdsWebControl"}), timeout=5) as r:
+		lung = r.headers.get("Content-Length")
+		if lung and int(lung) > MAX_OCTETI_SIGLA:
+			return b""
+		bucati, n = [], 0
+		citeste = getattr(r, "read1", r.read)
+		while n <= MAX_OCTETI_SIGLA and time.monotonic() - inceput < 8:
+			b = citeste(min(16384, MAX_OCTETI_SIGLA + 1 - n))
+			if not b:
+				return b"".join(bucati)
+			bucati.append(b)
+			n += len(b)
+	return b""
+
+
+class CacheSigleDvbi(object):
+	"""Cache mic in /tmp, separat de piconurile utilizatorului; toate operatiile pe fire."""
+	def __init__(self, dosar=None, http=None):
+		import tempfile
+		import threading
+		self.dosar = dosar or os.path.join(tempfile.gettempdir(), "hds-dvbi-web")
+		self.http = http or _aduceSigla
+		self.lacat = threading.Lock()
+		self.lucrari = [threading.Lock() for _i in range(16)]
+		self.ratate = {}
+
+	def poza(self, adresa):
+		import hashlib
+		cheie = hashlib.sha256(adresa.encode("utf-8")).hexdigest()
+		# Cererile simultane pentru aceeasi sigla descarca o singura data.
+		with self.lucrari[int(cheie[:2], 16) % len(self.lucrari)]:
+			try:
+				with self.lacat:
+					cale = os.path.join(self.dosar, cheie + ".img")
+					try:
+						if 0 <= time.time() - os.stat(cale).st_mtime < VALABIL_SIGLA:
+							with open(cale, "rb") as f:
+								date = f.read(MAX_OCTETI_SIGLA + 1)
+							if len(date) <= MAX_OCTETI_SIGLA and _tipSigla(date):
+								return date, _tipSigla(date)
+					except OSError:
+						pass
+					if time.monotonic() - self.ratate.get(cheie, -60) < 60:
+						return None
+				date = self.http(adresa)
+				tip = _tipSigla(date)
+				if not tip or len(date) > MAX_OCTETI_SIGLA:
+					raise ValueError("sigla lipsa")
+				with self.lacat:
+					os.makedirs(self.dosar, exist_ok=True)
+					with open(cale, "wb") as f:
+						f.write(date)
+					self._curata()
+				return date, tip
+			except Exception:
+				with self.lacat:
+					self.ratate[cheie] = time.monotonic()
+					while len(self.ratate) > MAX_SIGLE:
+						self.ratate.pop(next(iter(self.ratate)))
+				return None
+
+	def _curata(self):
+		fisiere = sorted((f.stat().st_mtime, f.stat().st_size, f.path)
+			for f in os.scandir(self.dosar) if f.name.endswith(".img") and f.is_file())
+		total = sum(f[1] for f in fisiere)
+		n = len(fisiere)
+		for ora, marime, cale in fisiere:
+			if n <= MAX_SIGLE and total <= MAX_OCTETI_SIGLE and time.time() - ora < VALABIL_SIGLA:
+				break
+			os.unlink(cale)
+			n -= 1
+			total -= marime
+
+
+def _cacheSigle():
+	if _sigle["cache"] is None:
+		_sigle["cache"] = CacheSigleDvbi()
+	return _sigle["cache"]
+
+
+def _fireSigle():
+	if _sigle["fire"] is None:
+		from twisted.internet import reactor
+		from twisted.python.threadpool import ThreadPool
+		fire = ThreadPool(0, SIGLE_FIRE, "HdsDvbIWebSigle")
+		fire.start()
+		reactor.addSystemEventTrigger("during", "shutdown", fire.stop)
+		_sigle["fire"] = fire
+	return _sigle["fire"]
+
 
 MAX_TEXT = 512
 
@@ -175,6 +303,8 @@ def _vpnDvbi():
 
 def _canaleDvbi(DD):
 	"""randurile tabelului de canale din pagina: numarul din lista (LCN), locul din buchet, starea incercarii din casa"""
+	# Fotografia curenta; nu retinem adrese iesite din liste. Listele mari isi pastreaza toate siglele.
+	_adreseSigle.clear()
 	if DD is None:
 		return [], {}
 	rez = []
@@ -188,7 +318,8 @@ def _canaleDvbi(DD):
 		rez.append({"id": c.get("id"), "nr": c.get("nr"), "lcn": c.get("lcn"), "nume": c.get("nume", ""),
 			"tip": c.get("tip", "tv"), "url": c.get("url", ""), "sat": bool(c.get("sat")), "stare": st, "cod": cod,
 			"ora": ora, "ascuns": bool(c.get("ascuns")),
-			"logo": c.get("logo", ""), "picon": "/picon/" + "_".join(c.get("ref", "").split(":")[:10]) + ".png",
+			"logo": c.get("logo", ""), "logo_web": siglaDvbiWeb(c.get("logo", "")),
+			"picon": "/picon/" + "_".join(c.get("ref", "").split(":")[:10]) + ".png",
 			"eticheta": _t(DD.T_ACCES_REFUZAT) if DD.accesRefuzat(c.get("url", ""), cod) else ((_t(DD.T_DOAR_IN) % tara) if tara else "")})
 	return rez, n
 
@@ -759,7 +890,7 @@ def N_(text):
 
 
 # XTP0 (0.8.0): "player" (4097/5001/5002) se alege si la adaugare, ca pe televizor (HdsIptvClient.verificaOptiuni)
-CHEI_IPTV = ("epg_personal", "fel", "nume", "adresa", "server", "utilizator", "parola", "portal", "mac", "user_agent", "referer", "x_user_agent", "stb_type",
+CHEI_IPTV = ("epg_personal", "fel", "tara", "nume", "adresa", "server", "utilizator", "parola", "portal", "mac", "user_agent", "referer", "x_user_agent", "stb_type",
 	"player")
 
 
@@ -1371,6 +1502,34 @@ def rute(baza, resource, D=None, S=None, I=None, P=None, config=None, configfile
 	def dvbi(request):
 		return stareDvbi(D, cale_dvbi)
 
+	class SiglaResource(baza):
+		def render_GET(self, request):
+			from twisted.internet import reactor
+			from twisted.internet.threads import deferToThreadPool
+			from twisted.web.server import NOT_DONE_YET
+			cheie = _argumente(request, ("id",), 64).get("id", "")
+			adresa = _adreseSigle.get(cheie)
+			request.setHeader(b"cache-control", b"private, no-store")
+			if not adresa:
+				request.setResponseCode(404)
+				return b""
+			inchis = [False]
+			def deconectat(eroare):
+				inchis[0] = True
+			request.notifyFinish().addErrback(deconectat)
+			def gata(rez):
+				if inchis[0] or request.finished:
+					return
+				if rez:
+					request.setHeader(b"content-type", rez[1])
+					request.setHeader(b"cache-control", b"private, max-age=3600")
+					request.write(rez[0])
+				else:
+					request.setResponseCode(404)
+				request.finish()
+			deferToThreadPool(reactor, _fireSigle(), _cacheSigle().poza, adresa).addCallbacks(gata, lambda e: gata(None))
+			return NOT_DONE_YET
+
 	def dvbi_seteaza(request):
 		return seteazaDvbi(_argumente(request, ("activ", "predefinita", "bifata", "adauga_url", "tara", "regiune", "lista",
 			"rezerva", "toate_tarile", "liste_proba", "in_lista", "rtl_italia", "mediaset_locale", "liste_publice"), 1024), D, cale_dvbi)
@@ -1576,6 +1735,7 @@ def rute(baza, resource, D=None, S=None, I=None, P=None, config=None, configfile
 
 	api = {
 		b"dvb-i": _citire(dvbi),
+		b"dvb-i-logo": SiglaResource(),
 		b"dvb-i-set": _schimbare(dvbi_seteaza),
 		b"dvb-i-delete": _schimbare(dvbi_sterge, True),
 		b"dvb-i-reload": _schimbare(dvbi_reincarca),
@@ -1623,7 +1783,7 @@ def rute(baza, resource, D=None, S=None, I=None, P=None, config=None, configfile
 	pagini = {
 		b"dvb-i": _pagina(pagina_dvbi),
 		b"dvb-i-watch": _pagina(pagina_dvbi_priveste, False),
-		b"mabr": _pagina(pagina_mabr),
+		# Keep the manual configuration API compatible, without advertising an unfinished receiver service.
 		b"iptv": _pagina(pagina_iptv),
 		b"interface-web": _pagina(pagina_interfata_web),
 		b"iptv-4k": _pagina(pagina_iptv_4k),
@@ -1945,8 +2105,9 @@ function arataCanale(d){
     var nr = document.createElement("span"); nr.className = "dvbi-nr"; nr.textContent = String(x.lcn || x.nr || ""); r.appendChild(nr);
     var nm = document.createElement("span"); nm.className = "dvbi-nume"; nm.textContent = x.nume + (x.tip === "radio" ? " (radio)" : ""); r.appendChild(nm);
     var im = document.createElement("img"); im.loading = "lazy"; im.alt = ""; im.width = 60; im.height = 36; im.style.objectFit = "contain";
-    im.referrerPolicy = "no-referrer"; im.src = x.logo || adresa(x.picon);
-    im.onerror = function(){ if(x.logo){ x.logo = ""; im.src = adresa(x.picon); } else { im.hidden = true; } }; nm.prepend(im);
+    var rezervaSigla = false;
+    im.onerror = function(){ if(x.logo_web && !rezervaSigla){ rezervaSigla = true; im.src = adresa(x.picon); } else { im.hidden = true; } };
+    im.src = adresa(x.logo_web || x.picon); nm.prepend(im);
     var sat = document.createElement("span"); sat.className = "dvbi-sat";
     if(x.sat){ sat.appendChild(insigna("și pe satelit", "albastru")); }
     r.appendChild(sat);
@@ -2204,7 +2365,10 @@ PAGINA_IPTV = "<!DOCTYPE html>" + _CAP + "IPTV" + _STIL + """<h1>IPTV</h1>
   <section class="card" id="adaugaCont">
     <h2>Adaugă ce ți-a dat furnizorul</h2>
     <div class="rand"><label for="fel">Ce ai primit</label>
-      <select id="fel"><option value="m3u">Playlist: o adresă sau un fișier de pe stick</option><option value="xtream">Cont: server, utilizator și parolă</option><option value="stalker">Portal: adresa portalului și adresa MAC</option><option value="demo">Listă demo: canale gratuite care permit asta</option></select></div>
+      <select id="fel"><option value="m3u">Playlist: o adresă sau un fișier de pe stick</option><option value="publica">Listă publică pe țară</option><option value="xtream">Cont: server, utilizator și parolă</option><option value="stalker">Portal: adresa portalului și adresa MAC</option><option value="demo">Listă demo: canale gratuite care permit asta</option></select></div>
+    <div class="rand camp" data-fel="publica"><label for="tara">Codul țării (ro, dz...)</label>
+      <input id="tara" type="text" maxlength="2" placeholder="dz" autocomplete="off" />
+      <p class="nota">Canale din iptv-org, adăugate ca sursă separată.</p></div>
     <div class="rand camp" data-fel="m3u"><label for="adresa">Adresa listei</label>
       <input type="text" inputmode="url" id="adresa" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://"></div>
     <div class="rand camp" data-fel="xtream"><label for="server">Server</label>
@@ -3337,6 +3501,8 @@ TEXTE_PAGINA = {
 		N_("Cont: server, utilizator și parolă"),
 		N_("Portal: adresa portalului și adresa MAC"),
 		N_("Listă demo: canale gratuite care permit asta"),
+		N_("Listă publică pe țară"), N_("Codul țării (ro, dz...)"),
+		N_("Canale din iptv-org, adăugate ca sursă separată."),
 		N_("Adresa listei"),
 		N_("Server"),
 		N_("Utilizator"),

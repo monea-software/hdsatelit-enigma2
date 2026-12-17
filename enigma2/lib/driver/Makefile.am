@@ -23,3 +23,6 @@ endif
 lib_driver_libenigma_driver_a_CPPFLAGS = -I$(top_builddir)/lib/driver -I$(top_srcdir)/lib/driver $(hds_lib_driver_AM_CPPFLAGS)
 lib_driver_libenigma_driver_a_CXXFLAGS = $(hds_lib_driver_AM_CXXFLAGS)
 lib_driver_libenigma_driver_a_CFLAGS = $(hds_lib_driver_AM_CFLAGS)
+
+noinst_HEADERS += lib/driver/hdsentrari.h
+noinst_HEADERS += lib/driver/hdstaste.h

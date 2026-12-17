@@ -34,10 +34,12 @@ import threading
 import uuid
 
 try:
-	from Components.HdsInterfeteCam import CATEGORIE_ACCES, DOSAR_SCRIPTURI, SCRIPT_MAXIM, Sistem, e_script_modul, feluri
+	from Components.HdsInterfeteCam import CATEGORIE_ACCES, DOSAR_SCRIPTURI, SCRIPT_MAXIM, Sistem, e_script_modul, feluri, \
+		_CALE_ABSOLUTA, _desface, variabile_script
 	from Components.HdsPachete import categorie_din_nume, citeste_configurarea, nume_valid, strofe_din_text
 except ImportError:  # probe pe PC: modulul incarcat din dosarul Components
-	from HdsInterfeteCam import CATEGORIE_ACCES, DOSAR_SCRIPTURI, SCRIPT_MAXIM, Sistem, e_script_modul, feluri
+	from HdsInterfeteCam import CATEGORIE_ACCES, DOSAR_SCRIPTURI, SCRIPT_MAXIM, Sistem, e_script_modul, feluri, \
+		_CALE_ABSOLUTA, _desface, variabile_script
 	from HdsPachete import categorie_din_nume, citeste_configurarea, nume_valid, strofe_din_text
 
 COPII = '/var/lib/hds-scripturi-module'
@@ -395,7 +397,8 @@ def _drept_script(sistem, cale):
 
 
 def _drepturi_scripturi(sistem):
-	"""Dreptul de rulare pentru scripturile modulelor din /etc/init.d care nu il au (pachetele altora uita uneori chmod)."""
+	"""Dreptul de rulare pentru scripturile modulelor din /etc/init.d care nu il au (pachetele altora uita uneori chmod) si,
+	CAM0612A, pentru programele scrise in ele (_drepturi_programe)."""
 	if opkg_lucreaza(sistem):
 		return []
 	try:
@@ -405,11 +408,79 @@ def _drepturi_scripturi(sistem):
 		for nume in sorted(os.listdir(dosar)):
 			if not _NUME_SCRIPT.fullmatch(nume) or nume.lower().endswith(_DATE_ACCES):
 				continue
-			if e_script_modul(nume, feluri_) and _drept_script(sistem, os.path.join(dosar, nume)):
-				facute.append(('drept de rulare', DOSAR_SCRIPTURI + '/' + nume))
+			if e_script_modul(nume, feluri_):
+				if _drept_script(sistem, os.path.join(dosar, nume)):
+					facute.append(('drept de rulare', DOSAR_SCRIPTURI + '/' + nume))
+				facute.extend(_drepturi_programe(sistem, DOSAR_SCRIPTURI + '/' + nume))
+		for fel in feluri_:
+			facute.extend(_drepturi_dosar(sistem, '/usr/' + fel + 's'))
 		return facute
 	except (OSError, IOError):
 		return []
+
+
+# CAM0612A (06.12.2026, forum 789 #6239, stora1976, Vu+ Duo 4K 0.8.0; randurile JAKITAKI din 18.11, Satedu p190564): pachetele
+# de module ale altor autori isi pun uneori PROGRAMUL fara drept de rulare (copiat din /tmp in postinst, fara chmod), iar
+# scriptul lor de pornire iese fara sa porneasca nimic; managerii de module ai altor imagini fac chmod 755 pe programele
+# modulelor inainte de pornire. Aici, la fel ca la scripturi: un fisier obisnuit (nu legatura), nescris de opkg chiar acum,
+# negol, fara niciun drept de rulare, care e un program (antet ELF sau „#!”) si e scris in scriptul unui modul sau sta in
+# dosarul programelor felului (/usr/<fel>s), primeste dreptul de rulare (chmod +x). Configurarile si cheile (text fara „#!”)
+# nu se ating niciodata: nu au antetul unui program.
+_ANTET_PROGRAM = (b'\x7fELF', b'#!')
+_PROGRAME_MAXIM = 64
+_FARA_DREPT = ('/etc/', '/proc/', '/sys/', '/dev/')
+
+
+def _e_program_fara_drept(cale):
+	try:
+		st = os.stat(cale, follow_symlinks=False)
+		if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o111 or st.st_size < 4:
+			return False
+		with open(cale, 'rb') as fh:
+			antet = fh.read(4)
+		return antet.startswith(_ANTET_PROGRAM)
+	except (OSError, IOError):
+		return False
+
+
+def _da_drept(sistem, p):
+	c = sistem.cale(p)
+	if not _e_program_fara_drept(c):
+		return False
+	try:
+		os.chmod(c, stat.S_IMODE(os.stat(c, follow_symlinks=False).st_mode) | 0o111)
+		return True
+	except OSError:
+		return False
+
+
+def _drepturi_programe(sistem, script):
+	"""[('drept de rulare', cale)] pentru programele fara drept scrise in `script` (caile absolute, cu variabilele simple
+	desfacute, ca la citirea listei)."""
+	try:
+		text = sistem.citeste(script, SCRIPT_MAXIM)
+	except (OSError, IOError):
+		return []
+	facute, vazute = [], set()
+	for m in _CALE_ABSOLUTA.finditer(_desface(text, variabile_script(text, posixpath.basename(script).split('.', 1)[-1]))):
+		p = m.group(1).rstrip('/')
+		if not p or p in vazute or p.startswith(_FARA_DREPT):
+			continue
+		vazute.add(p)
+		if len(vazute) > _PROGRAME_MAXIM * 4:
+			break
+		if _da_drept(sistem, p):
+			facute.append(('drept de rulare', p))
+	return facute
+
+
+def _drepturi_dosar(sistem, dosar):
+	"""[('drept de rulare', cale)] pentru programele fara drept din dosarul programelor unui fel (/usr/<fel>s)."""
+	try:
+		nume = sorted(os.listdir(sistem.cale(dosar)))[:_PROGRAME_MAXIM]
+	except OSError:
+		return []
+	return [('drept de rulare', dosar + '/' + n) for n in nume if _da_drept(sistem, dosar + '/' + n)]
 
 
 def _jurnal(text):
@@ -695,6 +766,7 @@ def _dupa_reinstalare(rezultat, eroare, sistem=None, dupa=None):
 				from Components import HdsModuleAcces as H
 			except ImportError:
 				import HdsModuleAcces as H
+			H.uita_esecurile()     # CAM0612A: pauza de dupa un esec nu tine modulul reparat acum
 			dupa = H.dupa_pornirea_interfetei
 		dupa()
 	except Exception as e:

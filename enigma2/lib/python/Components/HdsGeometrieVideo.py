@@ -8,6 +8,27 @@ NAMES = ('left', 'top', 'width', 'height')
 BASE = 'proc/stb/vmpeg/0/dst_'
 _applied = False
 _error = None
+# FLK1312A: (wanted rectangle, what the driver read right after writing it); a driver with its own form is not written again
+_readback = None
+
+
+def number(value):
+    """A dst_* value as a number in any form a driver reads it back ("000002d0", "2d0", "2D0", "0x2d0")."""
+    text = (value or '').strip().lower().replace(' ', '')
+    if text.startswith('0x'):
+        text = text[2:]
+    try:
+        return int(text, 16) & 0xffffffff
+    except ValueError:
+        return text
+
+
+def _read_numbers(root):
+    result = []
+    for name in NAMES:
+        with open(os.path.join(root, BASE + name)) as stream:
+            result.append(number(stream.read()))
+    return tuple(result)
 
 
 def supported(root='/'):
@@ -60,7 +81,7 @@ def compose(window, base=None):
 
 
 def apply(root='/', wide_film=False):
-    global _applied, _error
+    global _applied, _error, _readback
     if wide_film or not supported(root):
         return False
     base = settings()
@@ -69,19 +90,32 @@ def apply(root='/', wide_film=False):
     rectangle = base or (0, 0, 0, 0)
     # Driver coordinates are 32-bit hexadecimal, including negative translations.
     values = tuple('%08x' % (value & 0xffffffff) for value in rectangle)
+    wanted = tuple(value & 0xffffffff for value in rectangle)
     current = []
     try:
         for name in NAMES:
             with open(os.path.join(root, BASE + name)) as stream:
                 current.append(stream.read().strip().lower())
-        if tuple(current) != values:
-            for name, value in zip(NAMES, values):
-                with open(os.path.join(root, BASE + name), 'w') as stream:
-                    stream.write(value)
-            commit = os.path.join(root, BASE + 'apply')
-            if os.path.exists(commit):
-                with open(commit, 'w') as stream:
-                    stream.write('1')
+        # FLK1312A: compared as numbers; what the driver read right after our write of this rectangle counts as done
+        read = tuple(number(value) for value in current)
+        if read != wanted and _readback != (wanted, read):
+            # A driver may refuse a value on the first pass (DM920: top while the old
+            # height still fills the screen); one more pass, never more.
+            for attempt in (0, 1):
+                for name, value in zip(NAMES, values):
+                    with open(os.path.join(root, BASE + name), 'w') as stream:
+                        stream.write(value)
+                commit = os.path.join(root, BASE + 'apply')
+                if os.path.exists(commit):
+                    with open(commit, 'w') as stream:
+                        stream.write('1')
+                try:
+                    _readback = (wanted, _read_numbers(root))
+                except OSError:
+                    _readback = None
+                    break
+                if attempt or wanted == (0, 0, 0, 0) or _readback[1] == wanted:
+                    break
         _applied, _error = base is not None, None
         return True
     except OSError as error:

@@ -202,9 +202,9 @@ def tp_din_ok(ok, ton, lo_khz, if_start, if_stop, pol_ceruta=None):
 def lo_trecere_khz(a, pol, ton):
     """LOF dupa H/V numai la marcajul explicit; tonul pastreaza contractul programului vendor."""
     if a.get('lo_polarizare'):
-        if pol not in ('H', 'V'):
+        if pol not in (('H', 'V', 'L', 'R') if a.get('lo_polarizare') == 2 else ('H', 'V')):
             raise ValueError('polarizare')
-        return a['lo_jos' if pol == 'V' else 'lo_sus'] * 1000
+        return a['lo_jos' if pol in ('V', 'R') else 'lo_sus'] * 1000
     return (a['lo_sus'] if ton else a['lo_jos']) * 1000
 
 
@@ -218,7 +218,7 @@ def argumente(argv):
         if k == '--trecere':
             pol, ton, start, stop = v.split(',')
             a['treceri'].append((pol, int(ton), int(start), int(stop)))
-        elif k in ('--tuner', '--lo-jos', '--lo-sus', '--lo-polarizare', '--timp-max', '--i2c', '--rata-min', '--standard'):
+        elif k in ('--tuner', '--lo-jos', '--lo-sus', '--lo-polarizare', '--lo-circular', '--timp-max', '--i2c', '--rata-min', '--rata-max', '--pas-khz', '--standard'):
             a[k[2:].replace('-', '_')] = int(v)
         elif k == '--rate':
             a['rate'] = [int(x) for x in v.split(',')]
@@ -234,13 +234,17 @@ def argumente(argv):
         i += 2
     if a.get('lo_polarizare', 0) not in (0, 1):
         raise ValueError('lo-polarizare')
+    if a.get('lo_circular'):
+        if a['lo_circular'] != 1:
+            raise ValueError('lo-circular')
+        a['lo_polarizare'] = 2
     if a.get('lo_polarizare'):
         if not (0 < a['lo_jos'] < 30000 and 0 < a['lo_sus'] < 30000):
             raise ValueError('lo-polarizare')
         if (a['lo_jos'] < 7500) != (a['lo_sus'] < 7500):
             raise ValueError('lo-amestecat')
         for pol, ton, start, stop in a['treceri']:
-            if pol not in ('H', 'V') or ton not in (0, 1) or not 950000 <= start < stop <= 2150000:
+            if pol not in (('H', 'V', 'L', 'R') if a.get('lo_polarizare') == 2 else ('H', 'V')) or ton not in (0, 1) or not 950000 <= start < stop <= 2150000:
                 raise ValueError('trecere')
     return a
 
@@ -500,16 +504,17 @@ def plan_standard(a, rate):
         pol, ton, start, stop = t
         lo = lo_trecere_khz(a, pol, ton)
         cun = [(abs(f - lo), r) for f, r, p in a.get('cunoscute', [])[:4096]
-               if p == pol and start <= abs(f - lo) <= stop and 1000 <= r <= 45000]
+               if p == pol and start <= abs(f - lo) <= stop and 100 <= r <= a.get('rata_max',45000)]
         if cun:
             yield nr, t, cun
     for grup in range(0, len(rate), 3):
-        for pas in (24000, 12000, 6000, 3000, 1500, 750):
+        for pas in ((a['pas_khz'],) if a.get('pas_khz') else (24000, 12000, 6000, 3000, 1500, 750)):
             for nr, t in enumerate(treceri, 1):
                 start, stop = t[2:]
                 # Numai punctele noi la injumatatirea pasului, fara lista de banda pastrata in memorie.
-                offset = 0 if pas == 24000 else pas
-                frecvente = range(start + offset, stop + 1, pas if pas == 24000 else 2 * pas)
+                primul = bool(a.get('pas_khz')) or pas == 24000
+                offset = 0 if primul else pas
+                frecvente = range(start + offset, stop + 1, pas if primul else 2 * pas)
                 puncte = [(f, r) for f in frecvente for r in rate[grup:grup + 3]]
                 if pas == 24000 and (stop - start) % pas:
                     puncte.extend((stop, r) for r in rate[grup:grup + 3])
@@ -576,8 +581,9 @@ def ruleaza_standard(a, frontend=FrontendStandard, ceas=time.monotonic, dormi=ti
             lo = lo_trecere_khz(a, pol, ton)
 
             for f, r in puncte:
-                if r < max(1000, a['rata_min']) or not caps['rata_min'] <= r * 1000 <= caps['rata_max']:
+                if r < max(100, a['rata_min']) or r > a.get('rata_max',45000) or not caps['rata_min'] <= r * 1000 <= caps['rata_max']:
                     continue
+                _iesire('FRECVENTA %d' % real_din_if(f, lo))
                 if any(p == pol and abs(ik - f) <= max(1000, sr // 2500) for p, ik, sr in gasite):
                     continue
                 for sistem, modulatie in ((5, 0), (6, 0), (6, 9)):
@@ -678,7 +684,7 @@ def ruleaza(a, porneste=subprocess.Popen, ceas=time.time):
             lnb(fd, pol, ton)
             time.sleep(PAUZA_LNB_S)
             lo = lo_trecere_khz(a, pol, ton)
-            cmd = [a['program'], str(start // 1000), str((stop + 999) // 1000), str(rata_min), str(RATA_MAX_MSYM),
+            cmd = [a['program'], str(start // 1000), str((stop + 999) // 1000), str(rata_min), str((a.get('rata_max', RATA_MAX_MSYM*1000)+999)//1000),
                    '1' if pol in ('V', 'R') else '0', '1' if ton else '0', str(a['tuner']), str(a['i2c'])]
             _iesire('JURNAL program %s' % ' '.join(cmd[1:]))
             p = porneste(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

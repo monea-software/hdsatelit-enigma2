@@ -61,15 +61,14 @@ _TASTE_MUTA = (('pune_inapoi', N_('Pune înapoi')), ('lasa', N_('Lasă aici')),
 _TASTE_COPIAZA = (('pune_inapoi', N_('Renunță')), ('lasa', N_('Lasă aici')),
 	('capat', N_('La început / la sfârșit')), ('alt_buchet', N_('Copiază în…')))
 _TASTE_SELECTIE_SURSA = (('debifeaza_tot', N_('Deselectează tot')), ('adauga', N_('Adaugă')),
-	('gata', N_('Gata cu selecția')), ('bifeaza_tot', N_('Selectează tot')))
+	('gata', N_('Acțiuni')), ('bifeaza_tot', N_('Selectează tot')))
 _TASTE_SELECTIE_BUCHET = (('scoate', N_('Șterge')), ('muta', N_('Mută')),
-	('gata', N_('Gata cu selecția')), ('copiaza', N_('Copiază în…')))
-_TASTE_SURSA = (('sursa', N_('Sursa')), ('adauga', N_('Adaugă')),
+	('gata', N_('Acțiuni')), ('copiaza', N_('Copiază în…')))
+_TASTE_SURSA = (('sursa', N_('Sursa')), ('buchetele', N_('Buchetele')),
 	('selecteaza', N_('Selectează')), ('filtre', N_('Filtre')))
-_TASTE_RADACINA = (('sterge_buchet', N_('Șterge')), ('muta', N_('Mută')),
-	('selecteaza', N_('Selectează')), ('buchet_nou', N_('Buchet nou')))
-_TASTE_BUCHET = (('scoate', N_('Șterge')), ('muta', N_('Mută')),
-	('selecteaza', N_('Selectează')), ('buchetele', N_('Buchetele')))
+_TASTE_RADACINA = (('sursa', N_('Sursa')), ('buchet_nou', N_('Buchet nou')),
+	('selecteaza', N_('Selectează')), ('filtre', N_('Filtre')))
+_TASTE_BUCHET = _TASTE_SURSA
 _TASTE_CITIRE = (('', ''), ('', ''), ('', ''), ('', ''))
 
 
@@ -103,16 +102,16 @@ def indiciu(mod, coloana, pe_dosar=False, radacina=False, cifre='', numai_citire
 	if mod == COPIAZA:
 		return N_('Sus / Jos alege locul · cifrele: poziția · OK pune copia aici · EXIT renunță')
 	if mod == SELECTEAZA:
-		return N_('OK bifează și trece mai jos · tastele colorate lucrează pe rândurile bifate')
+		return N_('Selectează')
 	if coloana == SURSA:
 		if pe_dosar:
 			return N_('OK deschide · Stânga / Dreapta: coloana · cifrele scriu numele · HELP ajutor')
-		return N_('OK adaugă canalul în buchetul din dreapta · cifrele scriu numele · HELP ajutor')
+		return N_('OK bifează sau debifează')
 	if radacina:
 		return N_('OK deschide buchetul · Stânga / Dreapta: coloana · < anulează · > refă · HELP ajutor')
 	if pe_dosar:
 		return N_('OK deschide · cifrele: poziția · < anulează · > refă · HELP ajutor')
-	return N_('OK ia rândul ca să-l muți · cifrele: poziția · < anulează · > refă · HELP ajutor')
+	return N_('OK bifează sau debifează')
 
 
 # ---------------------------------------------------------------- cifrele pentru pozitie

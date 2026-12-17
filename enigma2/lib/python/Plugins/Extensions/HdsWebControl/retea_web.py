@@ -771,6 +771,8 @@ def conecteazaWifi(request):
 	if securitate not in T.SUPPORTED_SECURITY:
 		return {"result": False, "message": W.reasonText(_t("This kind of network security is not supported"))}
 	parola = "" if securitate in (T.SECURITY_OPEN, T.SECURITY_OWE) else _parola(request)
+	if parola == "" and securitate not in (T.SECURITY_OPEN, T.SECURITY_OWE):
+		parola = T.savedPasswords().get(ssid, "")
 	motiv = T.checkPassword(securitate, parola)
 	if motiv:
 		return {"result": False, "message": W.reasonText(motiv)}
@@ -1117,6 +1119,7 @@ __STIL_PAGINI__
       <div class="rand" id="randParola">
         <label for="parola">Parola rețelei</label>
         <input id="parola" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64">
+        <p class="nota ascuns" id="parolaPastrata">Parola este salvată. Lasă câmpul gol și apasă Conectează pentru a o păstra.</p>
       </div>
       <div class="butoane">
         <button type="button" class="principal" id="conecteaza">Conectează</button>
@@ -1303,6 +1306,7 @@ function deschideForm(n, ascunsa){
 function parolaVizibila(){
   var cere = ASCUNSA ? ["open", "owe"].indexOf($("securitate").value) === -1 : !!(RETEA && RETEA.parola);
   $("randParola").classList.toggle("ascuns", !cere);
+  $("parolaPastrata").classList.toggle("ascuns", !cere || ASCUNSA || !(RETEA && RETEA.parola_salvata));
 }
 function arata(){
   if(!ALEASA || !placa(ALEASA)){
@@ -1684,6 +1688,7 @@ TEXTE_PAGINA = {
 		N_("Numele rețelei ascunse"),
 		N_("Securitatea rețelei ascunse"),
 		N_("Parola rețelei"),
+		N_("Parola este salvată. Lasă câmpul gol și apasă Conectează pentru a o păstra."),
 		N_("Conectează"),
 		N_("Înapoi"),
 		N_("Oprește conectarea"),

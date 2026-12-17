@@ -261,14 +261,14 @@ public:
 				m_lof_threshold;	// for 2 band universal lnb 11750 Mhz (band switch frequency)
 
 	bool m_increased_voltage; // use increased voltage ( 14/18V )
-	bool m_lof_by_polarisation;
+	int m_lof_by_polarisation; // 0 banda, 1 H/V, 2 H/L si V/R
 	int hdsLof(unsigned int frequency, int polarisation) const
 	{
 		if (m_lof_by_polarisation)
 		{
-			if (polarisation != 0 && polarisation != 1)
+			if (polarisation < 0 || polarisation > (m_lof_by_polarisation == 2 ? 3 : 1))
 				return -1;
-			return polarisation == 1 ? m_lof_lo : m_lof_hi;
+			return (polarisation & 1) ? m_lof_lo : m_lof_hi;
 		}
 		return frequency > m_lof_threshold ? m_lof_hi : m_lof_lo;
 	}
@@ -394,6 +394,7 @@ public:
 	RESULT setLNBLOFH(int lofh);
 	RESULT setLNBThreshold(int threshold);
 	RESULT setLNBLofByPolarisation(bool enabled);
+	RESULT setLNBLofByPolarisationMode(int mode);
 	RESULT setLNBIncreasedVoltage(bool onoff);
 	RESULT setLNBPrio(int prio);
 	RESULT setLNBNum(int LNBNum);
@@ -440,6 +441,8 @@ public:
 	void setSlotNotLinked(int tuner_no);
 	/* HDSatelit: pozitia (zecimi de grad) e setata la vreun LNB? (cautarea rapida FastScan sare sateliti nesetati) */
 	bool isOrbitalPositionConfigured(int orbital_position);
+	/* VSZ1412A: vreun LNB are macar un satelit? (fara niciunul, configurarea tunerelor lipseste de tot) */
+	bool hdsVreunSatelitSetat();
 
 	void setRotorMoving(int, bool); // called from the frontend's
 	bool isRotorMoving();

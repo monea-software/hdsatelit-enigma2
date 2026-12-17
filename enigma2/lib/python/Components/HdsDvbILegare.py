@@ -52,8 +52,18 @@ def _url(inst):
 		if n in ("DASHDeliveryParameters", "OtherDeliveryParameters"):
 			for u in c.iter():
 				if _local(u.tag) == "URI" and _text(u).startswith(("http://", "https://")):
-					return _text(u)
+					return _clar(_text(u))
 	return ""
+
+
+def _clar(url):
+	"""DRM0612A: adresa clara a postului in locul celei protejate (Components/HdsDvbIClar), ca si trecerea satelit ->
+	internet sa porneasca acelasi flux ca buchetul DVB-I"""
+	try:
+		from Components.HdsDvbIClar import clar
+	except ImportError:
+		return url
+	return clar(url)
 
 
 def legaturi(xml_bytes):

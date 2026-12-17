@@ -378,9 +378,21 @@ def _desface(text, valori):
 	return _VARIABILA.sub(lambda m: valori.get(m.group(1) or m.group(2), m.group(0)), text)
 
 
-def variabile_script(text):
-	"""atribuirile simple din script (VAR=valoare, fara $( ) si fara `), cu variabilele de dinainte desfacute"""
+# CAM0612A (AS545, Novaler 4K PRO 0.8.0): multe scripturi de module ale altor autori isi iau numele modulului din numele lor
+# (CAM=$(basename $0 | sed s#^softcam\.##), sau prin readlink $0), apoi DAEMON=/usr/bin/$CAM. Fara numele acesta calea
+# programului ramanea „/usr/bin/$CAM”, deci ecranul modulelor nu putea spune ca programul lipseste. Variabila luata din
+# numele scriptului primeste sufixul scriptului (<fel>.<sufix>), iar atribuirile simple de dupa ea se desfac cu el.
+_NUME_DIN_SCRIPT = re.compile(r'''(?:^|&&|\|\||;)[ \t]*(?:export[ \t]+|local[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=["']?(?:\$\(|`)'''
+	r'''[^\n]*(?:\$0|\$\{0\}|basename)''', re.M)
+
+
+def variabile_script(text, sufix=None):
+	"""atribuirile simple din script (VAR=valoare, fara $( ) si fara `), cu variabilele de dinainte desfacute; cu `sufix`
+	(CAM0612A), si variabilele luate din numele scriptului (_NUME_DIN_SCRIPT) primesc sufixul"""
 	valori = {}
+	if sufix:
+		for m in _NUME_DIN_SCRIPT.finditer(text):
+			valori.setdefault(m.group(1), sufix)
 	for m in _ATRIBUIRE.finditer(text):
 		v = m.group(2)
 		simplu = v[:1] == "'"
@@ -434,7 +446,7 @@ def _citeste_script(sistem, nume, dependente=None):
 	for m in _ANTET.finditer(text):
 		if m.group(2).strip():
 			antet.setdefault(m.group(1), m.group(2).strip())
-	valori = variabile_script(text)
+	valori = variabile_script(text, s.sufix)
 	s.descriere = antet.get('Short-Description') or antet.get('Description') or valori.get('DESC', '')
 	cai = set()
 	for m in _CALE_ABSOLUTA.finditer(_desface(text, valori)):

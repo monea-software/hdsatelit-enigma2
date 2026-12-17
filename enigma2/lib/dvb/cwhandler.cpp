@@ -191,6 +191,16 @@ int eDVBCWHandler::addConnection(int softcam_fd)
 		return -1;
 	}
 
+#ifdef _WIN32
+	// Windows socketpair() emulates a TCP pair; flags in its type are zero.
+	// Both ends must preserve the nonblocking contract of the CW proxy.
+	if (fcntl(pair[0], F_SETFL, O_NONBLOCK) < 0 || fcntl(pair[1], F_SETFL, O_NONBLOCK) < 0)
+	{
+		::close(pair[0]);
+		::close(pair[1]);
+		return -1;
+	}
+#endif
 	// Set softcam_fd to non-blocking for our poll loop
 	int flags = fcntl(softcam_fd, F_GETFL, 0);
 	if (flags >= 0)

@@ -159,6 +159,7 @@ TEXTE_MOTIV = {
 	"wav-refuzat": N_("fișierul probei nu s-a putut scrie"),
 	"tv-fara-ceas": N_("receptorul nu a dat ceasul imaginii"),
 	"tv-nepotrivit": N_("sunetul nu s-a putut potrivi cu imaginea"),
+	"meson-daemon": N_("ieșirea de sunet este folosită de serviciul audio al receptorului"),
 }
 MOTIV_NECUNOSCUT = N_("o eroare neașteptată")
 TEXT_ESUAT = N_("Egalizatorul nu a putut porni la acest post (%s). Sunetul merge prin placa de sunet.")

@@ -13,7 +13,7 @@ SRCREV = "9f3351763cd8e02f03f49e66ef24aaf7eb5db74a"
 PV = "5.0.43+git"
 # Pastreaza ordinea versiunilor pentru cei care au deja pluginul instalat.
 PKGV = "V${GITPKGVTAG}"
-PR = "r2.hds1"
+PR = "r3.hds1"
 
 # Importurile obligatorii, inclusiv cele pentru ramele USB. Integrarile cu alte
 # pluginuri sunt optionale in sursa si nu instaleaza acele pluginuri.
@@ -41,3 +41,13 @@ do_install:append() {
     install -m 0644 ${COMMON_LICENSE_DIR}/NPOSL-3.0 ${D}${datadir}/licenses/${PN}/NPOSL-3.0.txt
 }
 FILES:${PN} += "${datadir}/licenses/${PN}"
+
+# LCD1412A: the disk of a Samsung SPF photo frame (Mass Storage, before LCD4linux switches it to Mini Monitor) is not
+# mounted by udev; enigma2 leaves it alone too (Components/Harddisk.isPhotoFrameStorage, with LCD4linux installed).
+FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+SRC_URI:append = " file://zz-hds-rame-foto.rules"
+do_install:append() {
+    install -d ${D}${sysconfdir}/udev/rules.d
+    install -m 0644 ${UNPACKDIR}/zz-hds-rame-foto.rules ${D}${sysconfdir}/udev/rules.d/zz-hds-rame-foto.rules
+}
+FILES:${PN} += "${sysconfdir}/udev/rules.d/zz-hds-rame-foto.rules"

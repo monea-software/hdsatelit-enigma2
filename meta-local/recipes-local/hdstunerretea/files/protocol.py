@@ -16,7 +16,7 @@ import json
 import os
 import struct
 
-VERSIUNE_PLUGIN = '0.1.4'
+VERSIUNE_PLUGIN = '0.1.5'
 PROTO_MIN = 1
 PROTO_MAX = 1
 PORT = 39715

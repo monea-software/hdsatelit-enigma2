@@ -265,16 +265,26 @@ class choicesList(object): # XXX: we might want a better name for this
 	LIST_TYPE_DICT = 2
 
 	def __init__(self, choices, type = None):
-		self.choices = choices
 		if type is None:
 			if isinstance(choices, list):
-				self.type = choicesList.LIST_TYPE_LIST
+				type = choicesList.LIST_TYPE_LIST
 			elif isinstance(choices, dict):
-				self.type = choicesList.LIST_TYPE_DICT
+				type = choicesList.LIST_TYPE_DICT
+			elif hasattr(choices, "keys") and hasattr(choices, "__getitem__"):
+				# RPC1312A: alt fel de dictionar (OrderedDict din alt modul, un Mapping): ca un dict
+				choices = dict(choices)
+				type = choicesList.LIST_TYPE_DICT
 			else:
-				assert False, "choices must be dict or list!"
-		else:
-			self.type = type
+				# RPC1312A (13.12.2026, paznicul rapoartelor: 37 de receptoare, 142 de pachete, „'choicesList' object has no
+				# attribute 'type'”): enigma2 ruleaza cu python -O, deci assert-ul de aici disparea si un tuplu, un range
+				# sau un generator lasa obiectul fara .type; prima citire a setarii oprea interfata. O secventa e o lista.
+				try:
+					choices = list(choices)
+				except TypeError:
+					choices = []
+				type = choicesList.LIST_TYPE_LIST
+		self.choices = choices
+		self.type = type
 
 	def __list__(self):
 		if self.type == choicesList.LIST_TYPE_LIST:

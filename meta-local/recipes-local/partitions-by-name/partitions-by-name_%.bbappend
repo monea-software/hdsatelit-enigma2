@@ -71,3 +71,17 @@ do_install:append:et1x000() {
         bbfatal "HDSatelit: partitions-by-name pe et1x000 scrie force_ro in alte locuri decat ramurile dm* si beyonwizu4"
     fi
 }
+
+# Keep the model-specific tail after the existing boot area checks.
+FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+SRC_URI += "file://hds-partitions.sh"
+PR:append = ".ofg1"
+hds_partition_links() {
+    f=${D}${sysconfdir}/init.d/partitions-by-name
+    grep -q '^if .*"/dev/block/by-name/flag"' "$f" || bbfatal "Unknown partitions-by-name layout"
+    install -m 0755 ${UNPACKDIR}/hds-partitions.sh "$f.new"
+    sed -n '/^if .*"\/dev\/block\/by-name\/flag"/,$p' "$f" >> "$f.new"
+    sh -n "$f.new" || bbfatal "Invalid partitions-by-name script"
+    mv "$f.new" "$f"
+}
+do_install[postfuncs] += " hds_partition_links"

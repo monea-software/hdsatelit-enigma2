@@ -8,6 +8,7 @@ Restul operatiilor raman pe apelant, cu timeout si termen pentru citire.
 Firele de lucru si conexiunile fara un apelant extern nu sunt schimbate.
 """
 import _thread
+import errno
 import functools
 from collections import OrderedDict
 import socket
@@ -19,14 +20,21 @@ import weakref
 N_ = lambda text: text
 
 TERMEN_S = 1.0
-# LST0912A (09.12.2026, dovedit pe Zgemma H8.2H Plus; unit in A7 de UNI0912A): curl/wget pornite de pluginuri pentru o
-# descarcare (listele Levi45, SimpleZOOMPanel) aveau tot 1 s si pierdeau sursele care raspund in 1,2-4,4 s (3 din 12).
-# Clientul de descarcare are termen propriu, mai mare; socket-urile si DNS-ul raman la TERMEN_S.
-TERMEN_CLIENT_S = 15.0
+# Descarcarile cerute de utilizator au timp separat de citirile repetate ale temei.
+TERMEN_CLIENT_S = 30.0
 DNS_MEMORARE_S = 60.0
 DNS_EROARE_S = 2.0
 MAX_DNS = 128
 MAX_FIRE_DNS = 4
+# RPC1312A (13.12.2026, paznicul rapoartelor): PosterX/MXPosterX/PremiumPosterX intCheck si alte verificari de internet
+# deschid la fiecare desenare o conexiune spre aceeasi adresa; fara internet fiecare astepta termenul de 1 s, iar firul
+# interfetei ramanea ocupat 11-28 s (84 de receptoare, 346 de pachete de jurnal 05-12.12). Dupa un termen depasit la
+# conectare, aceeasi adresa raspunde pe loc cu acelasi termen depasit NEGATIV_S secunde, numai pe firul interfetei si
+# numai pentru componentele temei din _COMPONENTE (desenarea); actiunile omului (pluginuri, „Incearca din nou”) incearca
+# de fiecare data (LST0912A: 1 s pierde uneori servere bune).
+NEGATIV_S = 30.0
+MAX_NEGATIV = 64
+_negativ = OrderedDict()
 _dns = OrderedDict()
 _lacat = threading.Lock()
 _dnsActive = 0
@@ -121,7 +129,12 @@ def _getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
 				_dnsActive -= 1
 				raise socket.gaierror(socket.EAI_AGAIN, _mesaj())
 		_dns.move_to_end(args)
-	if not stare['gata'].wait(TERMEN_S):
+		# RCZ1412A (14.12.2026, rapoartele receptoarelor 0.8.0: firul interfetei in threading.wait <- _getaddrinfo, 3,2 s
+		# mediu, 6 receptoare): un plugin care cere din nou acelasi nume (bucla de adrese, reincercari) astepta inca TERMEN_S
+		# la fiecare cerere, cat rezolvarea depasita inca astepta serverul. Depasita o data, raspunde pe loc pana soseste.
+		depasita = stare.get('depasita') and not stare['gata'].is_set()
+	if depasita or not stare['gata'].wait(TERMEN_S):
+		stare['depasita'] = True
 		raise socket.gaierror(socket.EAI_AGAIN, _mesaj())
 	if 'eroare' in stare:
 		raise stare['eroare']
@@ -152,10 +165,71 @@ def _settimeout(sock, valoare):
 	return _originale['settimeout'](sock, valoare)
 
 
-def _operatie(original, nou=False):
+def _adresa(args, kwargs):
+	adresa = args[0] if args else kwargs.get('address')
+	try:
+		hash(adresa)
+		return adresa
+	except TypeError:
+		return None
+
+
+def _dinComponenta():
+	"""Conectarea vine dintr-o componenta a temei din _COMPONENTE (Components.Renderer/Converter.<nume>)?"""
+	try:
+		cadru = sys._getframe(2)
+	except ValueError:
+		return False
+	try:
+		for _ in range(48):
+			if cadru is None:
+				break
+			parti = cadru.f_globals.get('__name__', '').split('.')
+			if len(parti) >= 3 and parti[0] == 'Components' and parti[1] in ('Renderer', 'Converter') and parti[2] in _COMPONENTE:
+				return True
+			cadru = cadru.f_back
+	finally:
+		del cadru
+	return False
+
+
+def _negativa(adresa):
+	"""Adresa la care conectarea de pe interfata a depasit termenul acum cel mult NEGATIV_S secunde?"""
+	if adresa is None:
+		return False
+	with _lacat:
+		pana = _negativ.get(adresa)
+		if pana is None:
+			return False
+		if pana <= time.monotonic():
+			_negativ.pop(adresa, None)
+			return False
+		return True
+
+
+def _tineMinte(adresa):
+	if adresa is None:
+		return
+	with _lacat:
+		_negativ[adresa] = time.monotonic() + NEGATIV_S
+		_negativ.move_to_end(adresa)
+		while len(_negativ) > MAX_NEGATIV:
+			_negativ.popitem(last=False)
+
+
+_ERRNO_TERMEN = frozenset(x for x in (getattr(errno, 'ETIMEDOUT', None), getattr(errno, 'EWOULDBLOCK', None),
+	getattr(errno, 'EAGAIN', None), getattr(errno, 'WSAETIMEDOUT', None), getattr(errno, 'WSAEWOULDBLOCK', None)) if x)
+
+
+def _operatie(original, nou=False, conectare=None):
 	def apel(sock, *args, **kwargs):
 		if not _externPeUi():
 			return original(sock, *args, **kwargs)
+		adresa = _adresa(args, kwargs) if conectare and _dinComponenta() else None
+		if adresa is not None and sock.gettimeout() != 0 and _negativa(adresa):
+			if conectare == 'connect_ex':
+				return errno.ETIMEDOUT
+			raise TimeoutError(_mesaj())
 		vechi = sock.gettimeout()
 		limitat = None
 		inceput = False
@@ -163,7 +237,14 @@ def _operatie(original, nou=False):
 			_limiteaza(sock, nou)
 			limitat = sock.gettimeout()
 			inceput = True
-			return original(sock, *args, **kwargs)
+			rezultat = original(sock, *args, **kwargs)
+			if adresa is not None and conectare == 'connect_ex' and rezultat in _ERRNO_TERMEN and limitat:
+				_tineMinte(adresa)
+			return rezultat
+		except TimeoutError:
+			if adresa is not None:
+				_tineMinte(adresa)
+			raise
 		finally:
 			try:
 				if not inceput or sock.gettimeout() == limitat:
@@ -209,11 +290,11 @@ def _plugin():
 	return None
 
 
-def _anunta(plugin, fel):
+def _anunta(plugin, fel, termen=TERMEN_S):
 	cheie = (plugin, fel)
 	if cheie not in _anuntate:
 		_anuntate.add(cheie)
-		print('[HdsTermenPluginuri] %s: %s are termen %.1f s pe firul principal' % (plugin, fel, TERMEN_S))
+		print('[HdsTermenPluginuri] %s: %s are termen %.1f s pe firul principal' % (plugin, fel, termen))
 
 
 def _clientCiteste(args):
@@ -268,6 +349,41 @@ def _clientCiteste(args):
 		return False
 
 
+def _clientRepetatPeUi():
+	"""Un plugin poate fi apelat si de un element repetitiv al temei."""
+	cadru = sys._getframe(1)
+	try:
+		for _ in range(48):
+			if cadru is None:
+				break
+			nume = cadru.f_globals.get('__name__', '')
+			if isinstance(nume, str) and nume.startswith(('Components.Renderer.', 'Components.Converter.')):
+				return True
+			cadru = cadru.f_back
+	finally:
+		del cadru
+	return False
+
+
+def _termenClient(args):
+	"""Nu scurta un termen total mai mare declarat chiar de curl."""
+	import math
+	import os
+	import shlex
+	args = shlex.split(args) if isinstance(args, str) else args
+	termen = TERMEN_CLIENT_S
+	if os.path.basename(args[0]) == 'curl':
+		for i, arg in enumerate(args[:-1]):
+			if arg in ('--max-time', '-m'):
+				try:
+					valoare = float(args[i + 1])
+				except (TypeError, ValueError):
+					continue
+				if math.isfinite(valoare):
+					termen = max(termen, valoare)
+	return termen
+
+
 def _comunica(functie):
 	@functools.wraps(functie)
 	def apel(self, input=None, timeout=None):
@@ -275,12 +391,16 @@ def _comunica(functie):
 		# Numai clientul de descarcare identificat fara shell compus. Nu limitam
 		# instalarea pachetelor, scripturile de acces sau alte operatii de sistem.
 		client = bool(plugin) and _clientCiteste(self.args)
-		if not plugin or not client or (timeout is not None and timeout <= TERMEN_CLIENT_S):
+		if not client:
 			return functie(self, input=input, timeout=timeout)
+		repetat = _clientRepetatPeUi()
+		if timeout is not None and (not repetat or timeout <= TERMEN_S):
+			return functie(self, input=input, timeout=timeout)
+		termen = TERMEN_S if repetat else _termenClient(self.args)
 		import subprocess
-		_anunta(plugin, 'clientul de descarcare')
+		_anunta(plugin, 'citirea repetata' if repetat else 'clientul de descarcare', termen)
 		try:
-			return functie(self, input=input, timeout=TERMEN_CLIENT_S)
+			return functie(self, input=input, timeout=termen)
 		except subprocess.TimeoutExpired:
 			self.kill()
 			try:
@@ -302,7 +422,8 @@ def instaleaza():
 	for nume in ('connect', 'connect_ex', 'send', 'sendall', 'recv', 'recv_into', 'recvfrom', 'recvfrom_into'):
 		original = getattr(socket.socket, nume)
 		_originale[nume] = original
-		setattr(socket.socket, nume, _operatie(original, nume in ('connect', 'connect_ex', 'send', 'sendall')))
+		setattr(socket.socket, nume, _operatie(original, nume in ('connect', 'connect_ex', 'send', 'sendall'),
+			nume if nume in ('connect', 'connect_ex') else None))
 	socket.getaddrinfo = _getaddrinfo
 	_instalat = True
 	sslImportat(sys.modules.get('ssl'))

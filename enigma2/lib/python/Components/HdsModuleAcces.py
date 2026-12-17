@@ -36,6 +36,7 @@ import json
 import os
 import posixpath
 import re
+import tempfile
 import threading
 import time
 
@@ -44,11 +45,11 @@ TEXT_CCCAM = "NCam și OSCam pot citi CCcam.cfg din dosarul lor de configurare."
 try:
 	from Components.HdsInterfeteCam import DOSAR_SCRIPTURI, FISIER_ECM, PROCESE_MAXIM, SUFIX_GOL, \
 		Proces, Sistem, _scriptul_porneste, citeste_scripturi, curata_nume, e_script_modul, feluri as _feluri, \
-		_CA, _CITITOR_CARD, _FRONTEND, citeste_proces, inode_decriptare, porturi_in_ascultare
+		_CA, _CITITOR_CARD, _FRONTEND, citeste_proces, inode_decriptare, porturi_in_ascultare, e_interpretor
 except ImportError:  # probe pe PC: modulul incarcat din dosarul Components
 	from HdsInterfeteCam import DOSAR_SCRIPTURI, FISIER_ECM, PROCESE_MAXIM, SUFIX_GOL, \
 		Proces, Sistem, _scriptul_porneste, citeste_scripturi, curata_nume, e_script_modul, feluri as _feluri, \
-		_CA, _CITITOR_CARD, _FRONTEND, citeste_proces, inode_decriptare, porturi_in_ascultare
+		_CA, _CITITOR_CARD, _FRONTEND, citeste_proces, inode_decriptare, porturi_in_ascultare, e_interpretor
 
 ACTIUNI = ('start', 'stop', 'restart')
 CERERI = ('alege', 'porneste', 'opreste', 'reporneste')
@@ -129,6 +130,14 @@ class SistemAcces(Sistem):
 
 # ---------------------------------------------------------------- citirea
 
+if os.name == 'nt':
+	try:
+		from Components.HdsAccesWindows import SistemWindows
+	except ImportError:
+		from HdsAccesWindows import SistemWindows
+	class SistemAcces(SistemWindows, SistemAcces):
+		pass
+
 # FEL6 (TODO 17.11 15:10, MG4): feluri() ruleaza pe firul enigma2 (Verde/Rosu din pagina web, Operatie.__init__,
 # pornirea), iar listarea lui /etc/init.d lasa si reia lacatul Python la fiecare intrare (80 de intrari: 0,2 ms singur,
 # 126 ms cat lucreaza alt fir Python, ~0,3 s pe receptorul de proba cat merge ghidul IPTV). Felurile se tin minte dupa (radacina,
@@ -197,7 +206,9 @@ class Emulator(object):
 		self.versiune = ''               # versiunea reala a modulului (versiune_modul), aratata langa nume
 		self.ales = bool(script.ales)
 		self.pids = []
-		self.verificabil = bool(script.cai)  # scriptul scrie un executabil: se poate vedea daca ruleaza
+		# scriptul scrie un executabil: se poate vedea daca ruleaza. CAM0612A: interpretoarele si uneltele cu mai multe nume
+		# (python3, sh, busybox) nu se socotesc, fiindca nu se potrivesc cu niciun proces (HdsInterfeteCam.e_interpretor)
+		self.verificabil = any(not e_interpretor(c, t) for c, t in script.cai.items())
 
 
 class Stare(object):
@@ -390,6 +401,7 @@ def pregateste_scripturi(sistem, reinstalare=True):
 	la loc din copia lor (Components/HdsPazaScripturi.py). `reinstalare`=False (pregatirea pe un fir, PSC6): fara
 	reinstalarea automata a pachetelor, care porneste numai de pe firul enigma2 (HdsPazaScripturi.reinstaleaza_daca_lipsesc).
 	Nu arunca."""
+	_reface_scriptul_gol(sistem)
 	for nume in ('HdsPazaScripturi', 'HdsAdaptorModule'):
 		try:
 			m = _modul_pregatire(nume)
@@ -399,6 +411,38 @@ def pregateste_scripturi(sistem, reinstalare=True):
 				m.sincronizeaza(sistem)
 		except Exception as e:
 			_jurnal("%s: %r" % (nume, e))
+
+
+def _reface_scriptul_gol(sistem):
+	"""Refacerea locului gol sters de un dezinstalator; alegerea existenta ramane."""
+	nou = None
+	try:
+		dosar = sistem.cale(DOSAR_SCRIPTURI)
+		os.makedirs(dosar, exist_ok=True)
+		gol = os.path.join(dosar, 'softcam.' + SUFIX_GOL)
+		if not os.path.lexists(gol):
+			fd, nou = tempfile.mkstemp(prefix='.hds-softcam-gol-', dir=dosar)
+			with os.fdopen(fd, 'w', encoding='ascii', newline='\n') as f:
+				f.write('#!/bin/sh\nexit 0\n')
+			os.chmod(nou, 0o755)
+			try:
+				os.link(nou, gol)
+			except FileExistsError:
+				pass
+		link = os.path.join(dosar, 'softcam')
+		if not os.path.lexists(link):
+			try:
+				os.symlink('softcam.' + SUFIX_GOL, link)
+			except FileExistsError:
+				pass
+	except OSError as e:
+		_jurnal('refacere script gol: errno=%s' % e.errno)
+	finally:
+		if nou is not None:
+			try:
+				os.unlink(nou)
+			except OSError:
+				pass
 
 
 def feluri_de_aratat(sistem=None, pregateste=True):
@@ -553,7 +597,28 @@ def _dosar_bun(dosar):
 	return dosar_configurare_web(['--config-dir', dosar]) if isinstance(dosar, str) else None
 
 
+_script_cache = {}
+_script_lock = threading.Lock()
+
+
 def _citeste_script_config(text):
+	# A poll may ask for the same script three times. Cache only the static
+	# directory hints. The live selection file is still read on each call.
+	import hashlib
+	key = hashlib.sha256(text[:SCRIPT_CONFIG_MAXIM].encode("utf-8", "surrogatepass")).digest()
+	with _script_lock:
+		hit = _script_cache.get(key)
+	if hit is None:
+		dirs, values = _analizeaza_script_config(text)
+		hit = frozenset(dirs), {k: values[k] for k in ("OWNDIR", "ORIGDIRS", "LASTDIR", "CONF") if k in values}
+		with _script_lock:
+			if len(_script_cache) >= 16:
+				_script_cache.pop(next(iter(_script_cache)))
+			_script_cache[key] = hit
+	return set(hit[0]), hit[1].copy()
+
+
+def _analizeaza_script_config(text):
 	"""(dosarele din pornirile scriptului, atribuirile simple de la nivelul de sus)"""
 	valori, dosare, nivel = {}, set(), 0
 	for linie in text[:SCRIPT_CONFIG_MAXIM].replace('\\\r\n', '').replace('\\\n', '').splitlines():
@@ -871,7 +936,7 @@ def interfata_modul(sistem, pids, cale_script=None, citite=None):
 	return None
 
 
-def interfete_web(sistem=None, stari=None):
+def interfete_web(sistem=None, stari=None, externe=True):
 	"""Modulele active care au interfata web: [{fel, sufix, versiune, eticheta, protocol, port}], portul/protocolul din
 	configurarea lor, fara conexiuni. Se cheama pe un fir separat. O singura sursa pentru ecran, pagina Acces
 	condiționat, prima pagina web si bara de sus (GET /api/conditional-access-interfaces); adresa o face fiecare din
@@ -889,6 +954,8 @@ def interfete_web(sistem=None, stari=None):
 			interfata = interfata_modul(sistem, e.pids, e.cale, citite)
 			if interfata:
 				rez.append(dict(interfata, fel=st.fel, sufix=e.sufix, versiune=e.versiune, eticheta=eticheta_modul(e)))
+	if not externe:
+		return rez
 	for a in pornite_de_alt_program(sistem, stari, descriptori=False):
 		interfata = interfata_modul(sistem, a['pids'], None, citite)
 		if interfata:
@@ -1074,6 +1141,57 @@ def _citeste_configurare(sistem, cale):
 			return f.read().split('\n')
 	except (OSError, IOError, ValueError):
 		return None
+
+
+def jurnale_de_pastrat(sistem, emulator):
+	"""Numai caile jurnalelor temporare ale modulului, aflate cat procesul inca ruleaza."""
+	loc = _loc_acces_local(sistem, emulator.cale, emulator.pids)
+	if loc is None:
+		return ()
+	randuri = _citeste_configurare(sistem, posixpath.join(loc[0], loc[1] + '.conf'))
+	sectiune, cai = '', []
+	for rand in randuri or ():
+		rand = rand.strip()
+		if not rand or rand.startswith(('#', ';')):
+			continue
+		if rand.startswith('['):
+			sectiune = rand.lower()
+		elif sectiune == '[global]' and '=' in rand:
+			cheie, valoare = rand.split('=', 1)
+			if cheie.strip().lower() == 'logfile':
+				for cale in valoare.split(';'):
+					cale = posixpath.normpath(cale.strip())
+					if cale.startswith('/tmp/') and cale not in cai:
+						cai.append(cale)
+	return tuple(cai)
+
+
+def pastreaza_jurnale(sistem, sufix, cai):
+	"""Dupa oprire: o singura copie, ultimii 512 KiB, inainte ca alt modul sa rescrie jurnalul."""
+	import stat
+	import tempfile
+	for cale in cai:
+		nou = None
+		try:
+			p = sistem.cale(cale)
+			if not stat.S_ISREG(os.stat(p).st_mode):
+				continue
+			with open(p, 'rb') as sursa:
+				sursa.seek(max(0, os.fstat(sursa.fileno()).st_size - 512 * 1024))
+				coada = sursa.read(512 * 1024)
+			fd, nou = tempfile.mkstemp(prefix='.hds-jurnal-', dir=os.path.dirname(p))
+			with os.fdopen(fd, 'wb') as copie:
+				copie.write(coada)
+			os.replace(nou, p + '.' + sufix + '-anterior')
+			nou = None
+		except (OSError, ValueError) as e:
+			_jurnal('jurnalul %s al %s nu a fost pastrat: %s' % (cale, sufix, type(e).__name__))
+		finally:
+			if nou is not None:
+				try:
+					os.unlink(nou)
+				except OSError:
+					pass
 
 
 _ACCES_LOCAL_REZULTATE = {}
@@ -1421,6 +1539,15 @@ def pcscd_ruleaza(sistem):
 	return False
 
 
+def _capeteSh():
+	"""scoaterea CRLF din /etc/opkg/*.conf, inaintea unui opkg update pornit din /bin/sh (RPA0612A)"""
+	try:
+		from Components.HdsSurseOpkg import CAPETE_SH
+	except ImportError:  # probe pe PC: modulul incarcat din dosarul Components
+		from HdsSurseOpkg import CAPETE_SH
+	return CAPETE_SH
+
+
 def comanda_pcsc(sistem):
 	"""Comanda (text pentru /bin/sh) care pune pcsc-lite si ccid si porneste pcscd, sau None cand nu e nevoie: fara
 	cititor USB de carduri, sau cu totul instalat si pcscd pornit."""
@@ -1436,7 +1563,8 @@ def comanda_pcsc(sistem):
 		return None
 	parti = ['r=0']
 	if lipsa:
-		parti.append('opkg update >/dev/null 2>&1; opkg install %s; r=$?' % ' '.join(lipsa))
+		# RPA0612A: un /etc/opkg/*.conf cu CRLF ar ascunde sursele de opkg (Components/HdsSurseOpkg.CAPETE_SH)
+		parti.append(_capeteSh() + '; opkg update >/dev/null 2>&1; opkg install %s; r=$?' % ' '.join(lipsa))
 	# iesirile lui pcscd departe de teava containerului (altfel pasul ar astepta pana la termen)
 	parti.append('if [ -x %s ]; then %s start >/dev/null 2>&1; else %s >/dev/null 2>&1; fi' % (PCSC_SCRIPT,
 		PCSC_SCRIPT, PCSCD))
@@ -1453,6 +1581,12 @@ def argv_script(sistem, fel, sufix, actiune):
 		return None
 	for s in scripturile(sistem, fel):
 		if s.nume == nume:
+			if os.name == 'nt' and getattr(sistem, 'acces_nativ', lambda: False)():
+				try:
+					from Components.HdsAccesWindows import argv
+				except ImportError:
+					from HdsAccesWindows import argv
+				return argv(sistem, sufix, actiune)
 			cale = sistem.cale(s.cale)
 			return (cale, cale, actiune)
 	return None
@@ -1526,6 +1660,32 @@ class Temporizator(object):
 		self.ceas.stop()
 
 
+def diagnostic_modul(sistem, fel, sufix):
+	"""CAM0612A: de ce nu poate porni <fel>.<sufix> (Components/HdsModulNepornit.diagnostic: {motiv, program, detaliu,
+	din_feed}), sau None. Numai citire: scriptul si antetul ELF al programelor lui. Nu arunca."""
+	if not fel or not _SUFIX_BUN.match(sufix or ''):
+		return None
+	try:
+		return _modul_pregatire('HdsModulNepornit').diagnostic(sistem, fel, sufix)
+	except Exception as e:
+		_jurnal('diagnosticul %s.%s: %r' % (fel, sufix, e))
+		return None
+
+
+def text_jurnal(rezultat):
+	"""CAM0612A: randul de jurnal al unei operatii terminate fara succes: motivul, codul si raspunsul scriptului si
+	diagnosticul, ca pachetul de jurnale trimis de receptor sa spuna singur de ce un modul nu a pornit."""
+	parti = [str(rezultat.get('motiv'))]
+	if rezultat.get('cod') is not None:
+		parti.append('codul %s' % rezultat.get('cod'))
+	if rezultat.get('raspuns'):
+		parti.append('raspunsul: %s' % rezultat.get('raspuns'))
+	d = rezultat.get('diagnostic')
+	if d:
+		parti.append('diagnostic: %s %s%s' % (d.get('motiv'), d.get('program'), (' (%s)' % d['detaliu']) if d.get('detaliu') else ''))
+	return '; '.join(parti)
+
+
 def raspuns_scurt(iesire):
 	"""ultimele randuri scrise de script, curatate, ca text de aratat (nu trece prin traducere)"""
 	randuri = [r for r in (curata_nume(x, DESCRIERE_MAXIM) for x in (iesire or '').splitlines()) if r]
@@ -1575,6 +1735,7 @@ class Operatie(object):
 		self.gata = False
 		self.rezultat = None
 		self._pasi = []
+		self._jurnale_oprite = {}
 		self._pas = None
 		self._ceas = None
 		self._ramase = 0
@@ -1586,6 +1747,7 @@ class Operatie(object):
 		self._citiri = 0
 		self._scrie_legatura = False
 		self._pas_pcsc = None
+		self._inceput = time.time()   # CAM0612A: ora operatiei, pentru refa_canalul_dupa_modul
 
 	# ------------------------------------------------ citirea pe un fir (0.7.7)
 	# Starea unui fel (citeste: legatura, scripturile, /proc pentru fiecare proces) si scriptul unui pas (argv_script) fac pe
@@ -1644,6 +1806,10 @@ class Operatie(object):
 	# ------------------------------------------------ planul
 	def _citeste_plan(self, sistem):
 		st = citeste(sistem, self.fel)
+		if self.cerere == 'alege' and st.ales != self.sufix:
+			for e in st.emulatoare:
+				if e.sufix != self.sufix and (e.ales or e.pids):
+					self._jurnale_oprite[e.sufix] = jurnale_de_pastrat(sistem, e)
 		if self.dupa_interfata:
 			# Rezultatul initial poate fi vechi cat GUI termina pornirea. Aceasta
 			# citire este proaspata, pe fir, inaintea oricarei comenzi de pornire.
@@ -1697,10 +1863,13 @@ class Operatie(object):
 			if tinta is None:
 				self._termina(False, 'necunoscut', nume=curata_nume(self.sufix or ''))
 				return False
-			if tinta.pids:
+			de_oprit = [e for e in st.pornite() if e is not tinta]
+			if tinta.pids and not de_oprit:
 				self._termina(True, 'ruleaza_deja', nume=tinta.sufix)
 				return False
-			self._pasi = [('script', tinta.sufix, 'start')]
+			self._pasi = [('script', e.sufix, 'stop') for e in de_oprit]
+			if not tinta.pids:
+				self._pasi.append(('script', tinta.sufix, 'start'))
 			self._final = ('pornit', tinta.sufix)
 			self._ramane_ales = tinta.ales
 			return True
@@ -1839,6 +2008,8 @@ class Operatie(object):
 		if self.la_pas is not None:
 			self.la_pas(actiune, sufix)
 		self._cod, self._iesire = None, ''
+		if actiune in ('start', 'restart'):
+			self._inceput = time.time()   # CAM0612A: ora pornirii modulului nou (modulul vechi mai putea scrie ecm.info)
 		self._ceas = self.temporizator(self.limita, self._termen)
 		pas = self._pas
 		if not self.executor.porneste(argv, lambda cod, iesire: self._script_gata(pas, cod, iesire)):
@@ -1870,11 +2041,17 @@ class Operatie(object):
 		asteptat = actiune != 'stop'
 		e = st.emulator(sufix)
 		if e is not None and not e.verificabil:
-			# scriptul nu scrie niciun executabil: nu se poate vedea procesul, ramane codul scriptului
-			ok = self._cod == 0
+			# scriptul nu scrie niciun executabil: nu se poate vedea procesul, ramane codul scriptului. CAM0612A: un script care
+			# iese cu 0 desi programul lui lipseste sau nu poate porni (diagnostic_modul) nu a pornit nimic
+			ok = self._cod == 0 and (not asteptat or diagnostic_modul(self.sistem, self.fel, sufix) is None)
 		else:
 			ok = bool(e is not None and e.pids) == asteptat
 		if ok:
+			if actiune == 'stop' and sufix in self._jurnale_oprite:
+				cai = self._jurnale_oprite.pop(sufix)
+				self._pe_fir(lambda s: pastreaza_jurnale(s, sufix, cai),
+					lambda _r: self._urmatorul(), sufix)
+				return
 			self._urmatorul()
 			return
 		if self._ramase > 0 and (e is None or e.verificabil):
@@ -1906,14 +2083,21 @@ class Operatie(object):
 		self.rezultat = {'ok': ok, 'motiv': motiv, 'fel': self.fel, 'nume': '', 'cod': None, 'raspuns': '',
 			'eroare': '', 'secunde': 0, 'ramane_ales': False}
 		self.rezultat.update(extra)
+		if motiv == 'nu_a_pornit' and 'diagnostic' not in extra:
+			# CAM0612A: de ce nu a pornit (programul lipsa, fara drept, alt procesor, o biblioteca), pentru mesaj si jurnal
+			self.rezultat['diagnostic'] = diagnostic_modul(self.sistem, self.fel, self.rezultat.get('nume') or '')
 		if _curenta[0] is self:
 			_curenta[0] = None
 		_generatie[0] += 1   # 0.7.7: o citire pornita inainte (ecranul, pagina web) e veche
 		tine_minte_oprirea(self.rezultat, self.sistem)   # 0.7.5: Rosu pe modulul ales nu e pornit din nou dupa interfata
+		if ok and motiv in ('ales', 'pornit', 'repornit'):
+			# CAM0612A: modulul pornit acum poate fi pornit iar dupa interfata, fara pauza (vezi _ESUATE_DUPA_INTERFATA)
+			_ESUATE_DUPA_INTERFATA.pop(_cheie_esec(self.sistem, self.fel, self.rezultat.get('nume')), None)
 		f = self.la_final
 		if f is not None:
 			f(self.rezultat)
 		_dupa_operatie(self.rezultat)
+		refa_canalul_dupa_modul(self.rezultat, self.sistem, self.temporizator, self._inceput)
 
 	def desprinde(self, la_final=None):
 		"""ecranul se inchide: pasii merg mai departe, rezultatul merge la `la_final` (sau nicaieri)"""
@@ -1940,6 +2124,116 @@ def _dupa_operatie(rezultat):
 		HdsPorturi.dupa_schimbare()
 	except Exception:
 		pass
+
+
+# ---------------------------------------------------------------- canalul codat refacut dupa modulul nou (CAM0612A)
+# AS548 (Novaler 4K PRO, Maroc, 06.12.2026): OSCam-emu ales cu un canal BISS deschis; primul ECM a plecat cat cititorul
+# emulatorului nu era gata („no suitable readers found”), a mers la cititoarele de retea si a expirat, iar dvbapi nu a mai
+# reincercat: ecran negru pana la un zap nou facut de om. Acum, dupa ce un modul a fost ales, pornit sau repornit cu succes:
+# peste REFA_CANAL_S secunde, daca e acelasi canal, canalul e codat (sIsCrypted sau CAID-uri in PMT) sau fluxul T2-MI pornit
+# e criptat (Hds.DabT2.pornire.flux_criptat), iar niciun modul nu a scris FISIER_ECM de la inceputul operatiei (deci nimic nu
+# s-a decriptat cu modulul nou), decodorul nu are imagine (sVideoHeight 0) si niciun modul CI nu e pregatit intr-un slot (un CI
+# decripteaza fara FISIER_ECM), canalul se reda o data din nou (ca un zap pe acelasi canal: enigma2 trimite CA PMT din nou).
+# Un canal care se vede nu se atinge; o singura incercare pe operatie. Regula 10: e o greseala (negru pana la un zap facut de
+# om dupa o alegere reusita), nu o purtare noua de ales, deci fara setare.
+REFA_CANAL_S = 8.0
+_refaceri = []      # ceasurile in asteptare (tinute in viata)
+
+
+def _jurnal_canal(text):
+	print("[HdsModuleAcces] %s" % text)
+
+
+def _canal_codat(nav):
+	"""True cand serviciul redat acum e codat (sIsCrypted sau CAID-uri in PMT) sau e fluxul T2-MI pornit, criptat. Nu arunca."""
+	try:
+		from enigma import iServiceInformation as I
+		s = nav.getCurrentService()
+		info = s and s.info()
+		if info is not None:
+			if info.getInfo(I.sIsCrypted) == 1:
+				return True
+			obiect = info.getInfoObject(I.sCAIDs)
+			if isinstance(obiect, (list, tuple)) and any(int(v) & 0xFFFF for v in obiect):
+				return True
+	except Exception:
+		pass
+	try:
+		import sys
+		t2 = sys.modules.get('Hds.DabT2.pornire')
+		return bool(t2 is not None and t2.flux_criptat())
+	except Exception:
+		return False
+
+
+def _are_imagine(nav):
+	"""True cand decodorul are imagine (sVideoHeight > 0); False cand nu sau cand nu se poate afla. Nu arunca."""
+	try:
+		from enigma import iServiceInformation as I
+		s = nav.getCurrentService()
+		info = s and s.info()
+		return bool(info is not None and int(info.getInfo(I.sVideoHeight)) > 0)
+	except Exception:
+		return False
+
+
+def _ci_pregatit():
+	"""True cand un modul CI e pregatit intr-un slot (sloturi_ci, starea 2): el poate decripta fara FISIER_ECM."""
+	return any(cod == 2 for _slot, cod, _nume in sloturi_ci())
+
+
+def ecm_dupa(sistem, inceput):
+	"""True cand FISIER_ECM a fost scris de la `inceput` (un modul a raspuns la un ECM). Numai ora fisierului."""
+	try:
+		return os.stat(sistem.cale(FISIER_ECM)).st_mtime >= inceput - 1
+	except (OSError, AttributeError):
+		return False
+
+
+def refa_canalul_dupa_modul(rezultat, sistem, temporizator=None, inceput=None, nav=None, codat=None, imagine=None, ci=None):
+	"""Vezi sus. Numai pe receptor (sistemul adevarat) sau cu `nav` dat (probele dau si `codat(nav)`, `imagine(nav)`, `ci()`).
+	Nu arunca."""
+	try:
+		if not rezultat.get('ok') or rezultat.get('motiv') not in ('ales', 'pornit', 'repornit'):
+			return
+		if nav is None:
+			if not citire_pe_fir(sistem):
+				return
+			import NavigationInstance
+			nav = NavigationInstance.instance
+		if nav is None:
+			return
+		ref = nav.getCurrentlyPlayingServiceReference()
+		text = ref.toString() if ref is not None else ''
+		if not text:
+			return
+		inceput = time.time() if inceput is None else inceput
+		codat = codat or _canal_codat
+		imagine = imagine or _are_imagine
+		ci = ci or _ci_pregatit
+		ceas = temporizator or Temporizator
+
+		def verifica():
+			if loc and loc[0] in _refaceri:
+				_refaceri.remove(loc[0])
+			try:
+				acum = nav.getCurrentlyPlayingServiceReference()
+				if acum is None or acum.toString() != text or not codat(nav) or ecm_dupa(sistem, inceput) or imagine(nav) or ci():
+					return
+				_jurnal_canal("%s.%s a pornit, canalul codat nu s-a decriptat in %d s: il redau o data din nou" %
+					(rezultat.get('fel'), rezultat.get('nume'), int(REFA_CANAL_S)))
+				nav.stopService()
+				try:
+					nav.playService(acum, checkParentalControl=False)
+				except TypeError:
+					nav.playService(acum)
+			except Exception as e:
+				_jurnal_canal("refacerea canalului: %r" % (e,))
+		loc = []
+		loc.append(ceas(REFA_CANAL_S, verifica))
+		_refaceri.append(loc[0])
+	except Exception as e:
+		_jurnal_canal("refacerea canalului: %r" % (e,))
 
 
 # ---------------------------------------------------------------- citirea pe un fir (0.7.7)
@@ -2590,6 +2884,12 @@ class PazaModule(object):
 				continue
 			lista.setdefault(fel, set()).update(gata)
 			schimbat = True
+			for nou in sorted(gata):
+				try:
+					from Components import HdsImportExtra
+					HdsImportExtra.ofera_cititoare_noi(fel, nou[len(fel) + 1:], self.sistem)
+				except (ImportError, AttributeError) as eroare:
+					_jurnal("oferta cititoare: %s" % type(eroare).__name__)
 			motiv = None
 			if f['ales'] is not None:
 				motiv = 'e ales %s.%s' % (fel, f['ales'])
@@ -2638,7 +2938,8 @@ class PazaModule(object):
 
 		def gata(rezultat):
 			self.in_lucru = False
-			_jurnal("paza: %s %s.%s: %s" % (cerere, fel, sufix, rezultat.get('motiv')))
+			_jurnal("paza: %s %s.%s: %s" % (cerere, fel, sufix,
+				text_jurnal(rezultat) if not rezultat.get('ok') else rezultat.get('motiv')))
 		try:
 			if not self.Op(cerere, fel=fel, sufix=sufix, sistem=self.sistem, la_final=gata).porneste():
 				self.in_lucru = False
@@ -2657,6 +2958,8 @@ def paza():
 			_paza[0] = PazaModule()
 			_paza[0].acum()
 		_paza[0].porneste()
+		from Components.HdsPazaCititoare import porneste as porneste_paza_cititoare
+		porneste_paza_cititoare()
 	except Exception as e:
 		_jurnal("paza: %r" % (e,))
 	return _paza[0]
@@ -2687,6 +2990,33 @@ def paza_acum():
 MARCAJ_OPRIT = '/tmp/.hds-modul-oprit.'   # + fel
 INTARZIERE_INTERFATA = 5.0                # secunde: modulul oprit de la vechea interfata a avut timp sa iasa de tot
 _SUFIX_FEL = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$')
+# CAM0612A (forum 789 #6239, stora1976, Vu+ Duo 4K): un modul ales care nu porneste (scriptul iese, programul nu apare) era
+# pornit din nou la fiecare verificare de dupa interfata, iar o a doua verificare pornita cat mergea prima dadea „ocupat” si
+# inca o reincercare peste 10 s, fara folos. Acum: modulul pornit chiar atunci de alta comanda (alta verificare, omul, paza)
+# nu se mai porneste o data si nici „ocupat”-ul lui nu aduce reincercarea; un modul care nu a pornit
+# (MOTIVE_FARA_REINCERCARE) nu mai e pornit singur PAUZA_DUPA_ESEC_S secunde (peste repornirea interfetei, in memoria
+# procesului enigma2 nu; un modul pornit cu succes de om sau de paza sterge pauza). Ecranul modulelor il porneste oricand.
+_ESUATE_DUPA_INTERFATA = {}     # (radacina, fel, sufix) -> ceasul monoton al esecului
+MOTIVE_FARA_REINCERCARE = ('nu_a_pornit', 'termen', 'necunoscut')
+PAUZA_DUPA_ESEC_S = 300.0
+
+
+def _cheie_esec(sistem, fel, sufix):
+	return (getattr(sistem, 'radacina', '/') if sistem is not None else '/', fel, sufix)
+
+
+def uita_esecurile():
+	"""CAM0612A: dupa o reparatie facuta de imagine (de pilda scripturile reinstalate de HdsPazaScripturi), modulele care nu
+	pornisera inainte se pot porni iar dupa interfata, fara pauza."""
+	_ESUATE_DUPA_INTERFATA.clear()
+
+
+def _porneste_acelasi(cheie):
+	"""True cand operatia in curs porneste sau alege chiar modulul `cheie` = (fel, sufix)"""
+	o = in_curs()
+	return o is not None and cheie is not None and o.cerere in ('porneste', 'alege') and (o.fel, o.sufix) == cheie
+
+
 _dupa_interfata = []                      # ceasurile in asteptare (tinute in viata)
 _citiri_dupa_interfata = []               # 0.7.7: citirile pe fir in curs (tinute in viata pana la apelul inapoi)
 
@@ -2914,24 +3244,44 @@ def dupa_pornirea_interfetei(sistem=None, operatie=None, temporizator=None, inta
 			elibereaza(incercari)
 
 	def porneste_pe_rand(ramase, incercari):
-		curent = ['']
+		curent = ['', None]
 
 		def urmatorul(rezultat=None):
 			if rezultat is not None:
-				_jurnal("%s: %s" % (curent[0], rezultat.get('motiv')))
-				if rezultat.get('motiv') == 'ocupat' and incercari > 1:
+				cheie = curent[1]
+				motiv = rezultat.get('motiv')
+				_jurnal("%s: %s" % (curent[0], text_jurnal(rezultat) if not rezultat.get('ok') else motiv))
+				if motiv in MOTIVE_FARA_REINCERCARE and cheie is not None:
+					_ESUATE_DUPA_INTERFATA[_cheie_esec(sistem, cheie[0], cheie[1])] = _ceas_monoton()
+				if motiv == 'ocupat' and incercari > 1 and not _porneste_acelasi(cheie):
 					elibereaza(incercari - 1, 10.0)
 					return
 			if not ramase:
 				elibereaza(incercari)
 				return
 			fel, sufix = ramase.pop(0)
-			curent[0] = fel + '.' + sufix
+			cheie = (fel, sufix)
+			curent[0], curent[1] = fel + '.' + sufix, cheie
+			if _porneste_acelasi(cheie):
+				# CAM0612A: acelasi modul e pornit chiar acum (de alta verificare, de om sau de paza): nu inca o data, fara „ocupat”
+				_jurnal("%s.%s e pornit chiar acum de alta comanda: nu il pornesc a doua oara" % (fel, sufix))
+				curent[1] = None
+				urmatorul()
+				return
+			t = _ESUATE_DUPA_INTERFATA.get(_cheie_esec(sistem, fel, sufix))
+			if t is not None and 0 <= _ceas_monoton() - t < PAUZA_DUPA_ESEC_S:
+				# CAM0612A (forum 789 #6239): nu a pornit acum cateva minute; pornit din nou ar da acelasi rezultat
+				_jurnal("%s.%s e ales, dar nu a pornit acum %d s: nu il mai pornesc singur (se porneste din ecranul modulelor)"
+					% (fel, sufix, int(_ceas_monoton() - t)))
+				curent[1] = None
+				urmatorul()
+				return
 			_jurnal("%s.%s e ales, dar nu ruleaza dupa pornirea interfetei: il pornesc din nou" % (fel, sufix))
 			try:
 				Op('porneste', fel=fel, sufix=sufix, sistem=sistem, la_final=urmatorul, dupa_interfata=True).porneste()
 			except Exception as e:
 				_jurnal("pornirea %s.%s: %r" % (fel, sufix, e))
+				curent[1] = None
 				urmatorul()
 		urmatorul()
 
@@ -2961,8 +3311,9 @@ def dupa_pornirea_interfetei(sistem=None, operatie=None, temporizator=None, inta
 # protocolul 3, care nu tin nicio cale vazuta in /proc/net/unix); altfel, numai cand nu ruleaza niciun modul din lista
 # si ceva decripteaza (soclul de decriptare sau FISIER_ECM), procesul care tine soclul (S1) ori un cititor de carduri /
 # un dispozitiv CA fara tuner (S2). Nimic nu se porneste, nu se opreste si nu se trimite procesului.
+# CAM0612A: si novacam (NovaCam Pro, pluginul producatorului Novaler, forum 789 #6239)
 NUME_MODULE_CUNOSCUTE = re.compile(r'^(oscam|ncam|cccam|mgcamd|wicardd|gbox|doscam|newcs|camd3|evocamd|rqcamd|mbox|'
-	r'softcam)', re.I)
+	r'softcam|novacam)', re.I)
 ALTE_MAXIM = 4
 # Citirea descriptorilor (cazul rar, fara nume cunoscut) se tine minte atat: /tmp/ecm.info ramane si dupa oprirea
 # modulului, iar ecranul si pagina web intreaba din 5 in 5 secunde.
@@ -3014,11 +3365,23 @@ def pornite_de_alt_program(sistem=None, stari=None, descriptori=True):
 			continue
 		exe = _exe_proces(sistem, pid)
 		if exe:
-			gasite.setdefault(exe, {'nume': curata_nume(comm), 'cale': curata_nume(exe, DESCRIERE_MAXIM), 'pids': []})
+			gasite.setdefault(exe, {'nume': curata_nume(comm), 'cale': curata_nume(exe, DESCRIERE_MAXIM), 'pids': [],
+				'sters': program_sters(sistem, pid)})
 			gasite[exe]['pids'].append(pid)
 	if descriptori and not gasite and not ale_noastre:
 		gasite = _dupa_descriptori(sistem, pids)
 	return sorted(gasite.values(), key=lambda a: (a['pids'][0], a['cale']))[:ALTE_MAXIM]
+
+
+def program_sters(sistem, pid):
+	"""CAM0612A (AS545, Novaler 4K PRO): True cand procesul ruleaza dintr-un program care nu mai e pe disc (nucleul scrie
+	„ (deleted)” dupa /proc/<pid>/exe) si nici calea lui nu mai exista: dupa o repornire modulul nu mai porneste. Dupa o
+	actualizare de pachet procesul vechi arata si el „ (deleted)”, dar programul nou sta la aceeasi cale: atunci False."""
+	try:
+		exe = sistem.legatura('/proc/%d' % pid + '/exe')
+	except (OSError, ValueError):
+		return False
+	return exe.endswith(_STERS) and not sistem.exista(exe[:-len(_STERS)])
 
 
 def _dupa_descriptori(sistem, pids):

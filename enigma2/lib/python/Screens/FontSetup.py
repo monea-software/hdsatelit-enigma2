@@ -39,6 +39,12 @@ def aplicaScalareFonturi():
 		HdsFontInterfata.aplicaLaPornire()
 	except Exception as e:
 		print("[FontSetup] fontul interfetei: %r" % (e,))
+	# literele limbii meniului pe care fonturile imaginii nu le au (chineza), din pachetul limbii
+	try:
+		from Components import HdsLimbaFont
+		HdsLimbaFont.pornire()
+	except Exception as e:
+		print("[FontSetup] fontul limbii: %r" % (e,))
 
 
 # Rezerva pe 1280 (cotele de 1920 x 2/3): fereastra 826 x 666 la 48,27, titlul si ceasul in ea, liniile, butoanele cu

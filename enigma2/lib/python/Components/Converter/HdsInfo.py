@@ -1082,6 +1082,14 @@ class HdsInfo(Converter):
 			("IfNumber" in self._opts or "IfNoNumber" in self._opts)))
 		self._setare_numar = None
 		self._setare_bitrate = None
+		self._setare_codec = None
+		if self._fn == "_video_codec_bar" or (self._fn == "_tech_right" and "CodecBar" in self._opts):
+			try:
+				from Components.config import config
+				self._setare_codec = config.usage.hds_codec_bara
+				self._setare_codec.addNotifier(self._numarSchimbat, initial_call=False)
+			except (ImportError, AttributeError):
+				pass
 		self._bitrate_visible = False
 		if self._fn == "_bitrate" and "FirstBar" in self._opts:
 			try:
@@ -1403,7 +1411,8 @@ class HdsInfo(Converter):
 				else:
 					t = C.tr(self._label)
 					if self._label in ETICHETE_IPTV and self._e_canal_iptv():
-						t = _(ETICHETE_IPTV[self._label])
+						flux = self._flux_iptv(C.Reader(self.source, None)) or {}
+						t = _("Tampon") if self._label == "signal" and flux.get("direct") else _(ETICHETE_IPTV[self._label])
 					if self._upper:
 						t = C.upper(t)
 					v = (C.out(C.ltr(t)), bool(t))
@@ -1450,6 +1459,9 @@ class HdsInfo(Converter):
 	range = 100
 
 	def destroy(self):
+		if getattr(self, "_setare_codec", None) is not None:
+			self._setare_codec.removeNotifier(self._numarSchimbat)
+			self._setare_codec = None
 		if getattr(self, "_setare_bitrate", None) is not None:
 			self._setare_bitrate.removeNotifier(self._bitrateSchimbat)
 			self._setare_bitrate = None
@@ -1537,14 +1549,7 @@ class HdsInfo(Converter):
 	# ------------------------------------------------------------ text
 
 	def _flux_iptv(self, r):
-		"""Starea fluxului, cand canalul redat e de internet (Components/HdsIptvAdrese.py), altfel None. {} = n-a pornit inca."""
-		if r.info() is None or SEMN_IPTV not in (r.sref() or u""):
-			return None
-		try:
-			from Components import HdsIptvAdrese
-			return HdsIptvAdrese.stareCale(r.sref())
-		except ImportError:
-			return None
+		return C.iptv_flux(r)
 
 	def _is_iptv(self, r):
 		return self._flux_iptv(r) is not None
@@ -1559,6 +1564,8 @@ class HdsInfo(Converter):
 		from Components.HdsIptvRedare import textTampon
 		if s:
 			return textTampon(s)
+		if "buffer_pct" in f:
+			return _("tampon %d%%") % f["buffer_pct"]
 		try:
 			serviciu = r.service()
 			st = serviciu and serviciu.streamed()
@@ -1574,6 +1581,8 @@ class HdsInfo(Converter):
 			return u""
 		self._due = C._now() + IPTV_PAS_S
 		from Components.HdsIptvRedare import T_INCARCARE, textRaspuns, textViteza
+		if f.get("direct"):
+			return C.join([textViteza(f.get("viteza")), self._iptv_tampon(r, f)] + self._iptv_video(r) + [r.ref()["host"]])
 		if not f.get("trimis"):
 			return C.join([_(T_INCARCARE), textViteza(f.get("viteza"))])
 		raspuns = textRaspuns(f.get("raspuns_ms"))
@@ -1652,7 +1661,11 @@ class HdsInfo(Converter):
 		if self._radio(r):
 			n, codec, lang = r.audio()
 			return C.join([codec, self._bitrate(r), access])
-		return C.join([self._resolution(r), self._video_codec(r), access])
+		codec = self._video_codec(r)
+		# Numai bara proprie declara eticheta separata; celelalte ecrane pastreaza codecul.
+		if "CodecBar" in self._opts and codec and self._video_codec_bar(r) == codec:
+			codec = u""
+		return C.join([self._resolution(r), codec, access])
 
 	def _satellite(self, r):
 		if self._is_iptv(r):
@@ -1837,7 +1850,9 @@ class HdsInfo(Converter):
 			return u""
 		fps = cadre_miimi(r.geti("sFrameRate"))
 		scan = self._scan(r, h, fps)
-		if "Short" in self._opts:
+		# OPT1412A (forum 531 #8859, DM920): cu „Rezoluția întreagă în bara canalului” (config.usage.hds_rezolutie_intreaga,
+		# Nu din fabrica) si forma scurta scrie latimea: 1920x1080i 50; cu Nu ramane 1080i 50, ca pana acum
+		if "Short" in self._opts and not C.optiune_usage("hds_rezolutie_intreaga", False):
 			text = u"%d%s" % (h, scan)  # Resolution,Short / Video,Short / TechRight,Short: 720p 50, 1080i 50
 		else:
 			text = u"%dx%d%s" % (w, h, scan)
@@ -1915,6 +1930,10 @@ class HdsInfo(Converter):
 		if C.isi("sVideoBitrate") is not None and kind in DVB_KINDS:
 			self._due = C._now() + BITRATE_PAS_S
 			v, a = r.geti("sVideoBitrate"), r.geti("sAudioBitrate")
+			if (v > 0 or a > 0) and "FirstBar" in self._opts and C.optiune_usage("hds_bara_bitrate_separat", False):
+				# OPT1412A: videoul si sunetul separat, „8.4M · 192k”: masurat cu PIL, „25.6M · 1536k” are 160 px in HdsCond 28
+				# (Clasic, caseta 216) si 183 px in HdsCond 32 (Pro, caseta 228); forma cu „ Mbps” ar fi avut 237 px in Pro
+				return C.join([self._mbps(v * 1000).replace(u" Mbps", u"M") if v > 0 else u"", (u"%dk" % a) if a > 0 else u""])
 			if v > 0 or a > 0:
 				return self._mbps((max(v, 0) + max(a, 0)) * 1000)
 			# Pana la prima masura DVB nu afisam un tag vechi sau nominal.
@@ -2375,6 +2394,8 @@ class HdsInfo(Converter):
 		"""« 2 / 6 » · Antenă și tuner (`PageTitle,Upper` cu majuscule)."""
 		pos, count = C.page_position()
 		t = C.tr(C.PAGE_KEYS.get(C.page_active(), "page_reception"))
+		if C.page_active() == 1 and self._is_iptv(r):
+			t = C.tr("rec_ip")
 		if "Upper" in self._opts:
 			t = C.upper(t)
 		if count > 1:
@@ -2736,9 +2757,9 @@ class HdsInfo(Converter):
 		return bool(self._memo_dvbi(r, "are", lambda: D.areDvbI(self._ref_dvbi(r))))
 
 	def _e_canal_iptv(self):
-		"""Canalul redat e de internet, de la furnizorul omului (Components/HdsIptvSurse.py): eticheta spune atunci altceva."""
+		"""Aceeasi receptie IP pentru etichete, valori si pagina tehnica."""
 		try:
-			return SEMN_IPTV in (C.Reader(self.source, None).sref() or "")
+			return C.iptv_flux(C.Reader(self.source, None)) is not None
 		except Exception:
 			return False
 

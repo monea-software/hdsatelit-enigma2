@@ -2,7 +2,7 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPornireStick.py: pornirea multipla de pe stick a receptoarelor ZGEMMA H8.2H Plus (h8) si H8.2H SE (h8se), fara ecran.
+# USB multiboot for H8, H8 SE and H9 NAND. Other boards use separate backends.
 # Il folosesc ecranul Screens/HdsPornireMultipla.HdsPornireStick (Meniu > Standby si repornire > Imagini pe stick) si
 # cardul "stick" din pagina web /power (HdsWebControl/alimentare_web.py), deci amandoua arata si fac la fel.
 # (MB1, 27.11.2026; Eduard 19:47: „sa il faci inainte de lansare”.)
@@ -12,8 +12,8 @@
 # "rootfs", citeste STARTUP de pe p1 (numai root=, rootsubdir= si rootfstype=) si porneste <p2>/linuxrootfsN. Cand
 # subdosarul lipseste sau n-are sbin/init, porneste singur memoria interna (ubi0:rootfs). Cand a pornit un loc, copiaza
 # el insusi STARTUP_N peste STARTUP. Nu stie de STARTUP_ONCE.
-#   p1 (FAT, "STARTUP"):  STARTUP, STARTUP_1..9 (root=UUID=<p2> rootsubdir=linuxrootfsN rootfstype=ext4), STARTUP_FLASH
-#   p2 (ext4, "rootfs"):  linuxrootfs1..9, cate o imagine in fiecare
+#   p1 (FAT, "STARTUP"): STARTUP, STARTUP_FLASH and one STARTUP_N per installed image.
+#   p2 (ext4, "rootfs"): linuxrootfsN directories, created on demand.
 #   p3 (swap):            pornit singur de Components/HdsSwap.py
 # Pe stick /proc/cmdline ramane root=ubi0:rootfs: locul pornit se citeste din /proc/self/mountinfo (randul radacinii are
 # campul root /linuxrootfsN pe partitia ext4), memoria interna din radacina ubifs.
@@ -40,9 +40,8 @@ import subprocess
 import threading
 import time
 
-MASINI = ("h8", "h8se")
+MASINI = ("h8", "h8se", "h9")
 FLASH = "flash"
-LOCURI_MAXIM = 9
 STARTUP = "STARTUP"
 STARTUP_FLASH = "STARTUP_FLASH"
 COPIE = "STARTUP.hds-inainte"
@@ -55,7 +54,7 @@ LEGATURA_O_DATA = "etc/rcS.d/S03hds-o-data"
 DOSAR_ZIP = "hdsatelit/imagini-stick"
 SWAP_MB = 1024
 MINIM_SWAP_GB = 8
-RX_LOC = re.compile(r"^linuxrootfs([1-9])$")
+RX_LOC = re.compile(r"linuxrootfs([1-9][0-9]*)\Z")
 RX_DISC = re.compile(r"^sd[a-d]$")
 RX_UUID = re.compile(r"^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
 RX_ADRESA = re.compile(r"^https?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?/\S*$")
@@ -81,25 +80,30 @@ CAUT = N_("Caut imaginile de pe stick...")
 FLASH_NUME = N_("Memoria internă")
 LOC_NUME = N_("Locul %s pe stick")
 ACUM = N_("pornită acum")
-IMPLICIT = N_("pornește de obicei")
+IMPLICIT = N_("imaginea implicită")
 O_DATA_SEMN = N_("pornește o dată la următoarea repornire")
 STRICAT = N_("nu poate porni")
 FARA_NUME = N_("Imagine fără nume")
-NOTA = N_("OK: pornește imaginea de acum înainte. GALBEN: o singură dată, apoi revine cea de obicei. ALBASTRU: șterge "
-	"locul. MENU: pune o imagine nouă sau pregătește stickul.")
+NOTA = N_("OK: Setează ca implicită și repornește. GALBEN: Pornește o singură dată, apoi revine imaginea implicită. ALBASTRU: Șterge locul. MENU: Pune o imagine nouă / Pregătește stickul.")
 FARA_STICK = N_("Nu e pus un stick pregătit pentru mai multe imagini. Pune stickul și apasă MENU > Pregătește stickul.")
-PREGATIT_INFO = N_("Pe stick: %(locuri)d locuri ocupate din %(maxim)d, %(liber)s liberi.")
-INTREBARE = N_("Receptorul repornește în %s. Continui?")
-INTREBARE_O_DATA = N_("Receptorul repornește o singură dată în %s, apoi revine la cea de obicei. Continui?")
+PREGATIT_INFO = N_("Imagini pe stick: %(locuri)d. Spațiu liber: %(liber)s.")
+INTREBARE = N_("Setez %s ca implicită și repornesc acum?")
+FARA_REPORNIRE = N_("Setez %s ca implicită fără repornire?")
+INTREBARE_O_DATA = N_("Pornesc %s o singură dată? La următoarea repornire revine imaginea implicită.")
+EXTENSIE = N_("Pentru a reveni, alege „Revino la HD Satelit” din meniul principal, din meniul de oprire sau din extensii.")
+SELECTOR = N_("Pentru a reveni, alege memoria internă din %s.")
+AVERTISMENT = N_("Nu am găsit un selector de imagini în %s. Poți alege „Pornește o singură dată”.")
+FARA_USB = N_("Pentru a reveni, oprește complet receptorul, scoate stickul și pornește receptorul.")
+PE_PC = N_("Pe PC, copiază STARTUP_FLASH peste STARTUP pe prima partiție a stickului, cu receptorul oprit.")
 INTREBARE_PREGATIRE = N_("Șterg TOT de pe stickul %(disc)s (%(marime)s) și îl pregătesc pentru mai multe imagini? Ce e "
 	"pe el se pierde.")
 DEJA = N_("Aceasta e imaginea pornită acum.")
 NU_PORNESTE = N_("Imaginea din locul %s nu poate porni (lipsește sistemul), deci nu o aleg.")
 NEGASIT = N_("Locul ales nu mai e pe stick. Deschide din nou lista.")
 EROARE = N_("Nu am putut scrie pe stick, deci receptorul rămâne cum era.")
-GATA_DE_ACUM = N_("Receptorul repornește în %s și o va porni de acum înainte.")
+GATA_DE_ACUM = N_("%s este imaginea implicită. Receptorul repornește acum.")
 GATA_O_DATA = N_("Receptorul repornește o singură dată în %s.")
-RAMANE = N_("%s pornește de acum înainte, și după repornire.")
+RAMANE = N_("%s este imaginea implicită.")
 OCUPAT = N_("Lucrez deja la stick. Așteaptă să termin.")
 PREGATESTE_DIN_FLASH = N_("Stickul se pregătește din imaginea din memoria internă. Pornește întâi memoria internă.")
 DISC_NECUNOSCUT = N_("Nu găsesc stickul ales. Pune-l din nou și încearcă iar.")
@@ -108,7 +112,6 @@ PREGATESC = N_("Pregătesc stickul...")
 PREGATIT = N_("Stickul e gata. Acum poți pune imagini pe el.")
 PREGATIRE_ESUATA = N_("Pregătirea stickului nu a reușit: %s")
 NICIUN_DISC = N_("Nu găsesc niciun stick pus în receptor.")
-FARA_LOC_LIBER = N_("Toate cele %d locuri de pe stick sunt ocupate. Șterge întâi un loc.")
 LOC_OCUPAT = N_("Locul %s e deja ocupat. Șterge-l întâi sau alege alt loc.")
 DESCARC = N_("Descarc imaginea... %s")
 DESPACHETEZ = N_("Pun imaginea în locul %(loc)s... %(cat)s")
@@ -183,10 +186,10 @@ def model(radacina=None):
 
 
 def disponibil(radacina=None):
-	"""ZGEMMA H8.2H Plus / H8.2H SE (memoria NAND cu ubi0:rootfs). Nu cere stickul: fara el ecranul arata Pregateste."""
+	"""NAND profiles use the USB-aware initramfs. eMMC models use their own selector."""
 	if model(radacina).get("machine") in ("ustym4kpro", "sf8008"):
 		return True
-	if model(radacina).get("machine") == "u57":
+	if model(radacina).get("machine", "").startswith(("u5", "viper4k")):
 		from Components import HdsUsbV20
 		return HdsUsbV20.disponibil(radacina)
 	if model(radacina).get("machine") not in MASINI:
@@ -208,8 +211,10 @@ def modulPentruModel(radacina=None):
 
 
 def _nucleu(radacina=None):
-	p = model(radacina).get("kernel_part", "mtd8")
-	return p if re.match(r"^mtd[0-9]{1,2}$", p) else "mtd8"
+	profile = model(radacina)
+	default = "mtd6" if profile.get("machine") == "h9" else "mtd8"
+	p = profile.get("kernel_part", default)
+	return p if re.fullmatch(r"mtd[0-9]{1,2}", p) else default
 
 
 def textFlash(radacina=None):
@@ -287,7 +292,7 @@ def pornitAcum(radacina=None):
 			continue
 		if fel == "ubifs":
 			return {"loc": FLASH, "dev": sursa}
-		m = re.match(r"^/linuxrootfs([1-9])$", root)
+		m = RX_LOC.fullmatch(root[1:]) if root.startswith("/") else None
 		if fel == "ext4" and m:
 			return {"loc": m.group(1), "dev": sursa}
 	return {"loc": "", "dev": ""}
@@ -386,7 +391,51 @@ def _citesteODate(p1):
 	return parti[1], parti[2], rest
 
 
-def locuri(radacina=None, monteaza=None):
+def primulLiber(nume):
+	"""Reserve every existing name, including incomplete installs and broken links."""
+	taken = set(nume)
+	n = 1
+	while "linuxrootfs%d" % n in taken:
+		n += 1
+	return str(n)
+
+
+def _revenire():
+	if __package__:
+		from . import HdsRevenireStick
+	else:
+		import HdsRevenireStick
+	return HdsRevenireStick
+
+
+def _instructiuni(p1):
+	_revenire().instructions(p1, "\n".join(_(x) for x in (EXTENSIE, FARA_USB, PE_PC)))
+
+
+def inventarWeb():
+	return locuri(verifica="*")
+
+
+def descopera(radacina=None, monteaza=None):
+	"""Provision only on explicit USB manager entry, never on a background inventory."""
+	return locuri(radacina, monteaza, pregatire=True)
+
+
+def intrebare(row, o_data=False):
+	name = row["imagine"]
+	if o_data:
+		return _(INTREBARE_O_DATA) % name
+	text = _(FARA_REPORNIRE if row["acum"] else INTREBARE) % name
+	if row["loc"] == FLASH:
+		return text
+	if row.get("plugin"):
+		return text + "\n" + _(EXTENSIE) + "\n" + _(FARA_USB)
+	selector = row.get("selector")
+	hint = _(SELECTOR) % selector if selector else _(AVERTISMENT) % name
+	return "\n".join((text, hint, _(FARA_USB)))
+
+
+def locuri(radacina=None, monteaza=None, pregatire=False, verifica=None):
 	"""{"stick": {...} sau None, "locuri": [...], "liber": "N" sau "", "acum", "implicit", "o_data", "eroare", "liber_octeti"}.
 	Fiecare loc: loc ("flash" sau "N"), imagine, acum, implicit, o_data, porneste (se poate alege), sterge, strica."""
 	acum = pornitAcum(radacina)["loc"]
@@ -395,10 +444,13 @@ def locuri(radacina=None, monteaza=None):
 	st = stickul(radacina)
 	rez["stick"] = st
 	implicit, o_data, nume_loc = FLASH, "", {}
+	reveniri = {}
 	if st:
 		p1, dem1 = _deschide(st["p1"], "vfat", radacina, monteaza)
 		if p1:
 			try:
+				if pregatire:
+					_instructiuni(p1)
 				implicit = _tintaStartup(_citeste(os.path.join(p1, STARTUP), 4096)) or FLASH
 				od = _citesteODate(p1)
 				if od:
@@ -413,15 +465,21 @@ def locuri(radacina=None, monteaza=None):
 		if p2:
 			try:
 				try:
-					nume = sorted(os.listdir(p2))
+					nume = os.listdir(p2)
+					rez["liber"] = primulLiber(nume)
 				except OSError:
+					rez["eroare"] = True
 					nume = []
 				for n in nume:
 					m = RX_LOC.match(n)
-					if m and os.path.isdir(os.path.join(p2, n)):
+					if m and not os.path.islink(os.path.join(p2, n)) and os.path.isdir(os.path.join(p2, n)):
 						dosar = os.path.join(p2, n)
 						nume_loc[m.group(1)] = (_numeImagine(dosar) if os.path.isdir(os.path.join(dosar, "etc"))
 							else _(FARA_NUME), _bun(dosar))
+						slot = m.group(1)
+						if nume_loc[slot][1] and (pregatire or verifica == slot or verifica == "*"):
+							reveniri[slot] = _revenire().inspect_slot(dosar, slot,
+								textFlash(radacina).encode("ascii"), pregatire)
 				try:
 					sv = os.statvfs(p2)
 					rez["liber_octeti"] = sv.f_bavail * sv.f_frsize
@@ -440,8 +498,14 @@ def locuri(radacina=None, monteaza=None):
 		imagine, bun = nume_loc[n]
 		rez["locuri"].append({"loc": n, "imagine": imagine, "acum": acum == n, "implicit": implicit == n,
 			"o_data": o_data == n, "porneste": bun and acum != n, "sterge": acum != n, "strica": not bun})
+		plugin, selector = reveniri.get(n, (False, ""))
+		rez["locuri"][-1].update(plugin=plugin, selector=selector)
 	if st:
-		rez["liber"] = next((str(i) for i in range(1, LOCURI_MAXIM + 1) if str(i) not in nume_loc), "")
+		import hashlib
+		for row in rez["locuri"]:
+			# Bind confirmation to the displayed disk, image and available return path.
+			values = (st["uuid"], row["loc"], row["imagine"], row["acum"], row.get("plugin"), row.get("selector"))
+			row["identitate"] = hashlib.sha256(repr(values).encode("utf-8")).hexdigest()
 	return rez
 
 
@@ -452,23 +516,26 @@ def randuri(stare):
 		cap = _(FLASH_NUME) if l["loc"] == FLASH else _(LOC_NUME) % l["loc"]
 		semne = [_(x) for k, x in (("acum", ACUM), ("o_data", O_DATA_SEMN), ("implicit", IMPLICIT), ("strica", STRICAT))
 			if l.get(k)]
-		rez.append("%s: %s%s" % (cap, l["imagine"], (" (" + ", ".join(semne) + ")") if semne else ""))
+		rez.append("%s: %s%s" % (cap, l["imagine"], (" (" + " · ".join(semne) + ")") if semne else ""))
 	return rez
+
+
+def spatiuStick(stare):
+	occupied = sum(1 for row in stare.get("locuri", []) if row["loc"] != FLASH and not row.get("zip"))
+	return _(PREGATIT_INFO) % {"locuri": occupied, "liber": _marimeText(stare.get("liber_octeti", 0))}
 
 
 def nota(stare):
 	if not stare.get("stick"):
 		return _(FARA_STICK)
-	ocupate = len([l for l in stare.get("locuri", []) if l["loc"] != FLASH])
-	info = _(PREGATIT_INFO) % {"locuri": ocupate, "maxim": LOCURI_MAXIM, "liber": _marimeText(stare.get("liber_octeti", 0))}
-	return "%s %s" % (_(NOTA), info)
+	return "%s %s" % (_(NOTA), spatiuStick(stare))
 
 
 def publice(stare):
 	"""Starea fara obiecte, pentru web."""
 	st = stare.get("stick")
 	return {"result": True, "stick": {"disc": st["disc"], "marime": _marimeText(st["marime"]), "nume": st["nume"]} if st else None,
-		"locuri": [dict(l) for l in stare.get("locuri", [])], "randuri": randuri(stare), "nota": nota(stare),
+		"locuri": [dict(l, intrebare=intrebare(l), odata=intrebare(l, True)) for l in stare.get("locuri", [])], "randuri": randuri(stare), "nota": nota(stare),
 		"liber": stare.get("liber", ""), "acum": stare.get("acum", ""), "eroare": stare.get("eroare", False),
 		"discuri": [{"disc": d["disc"], "marime": _marimeText(d["marime"]), "nume": d["nume"]}
 			for d in stare.get("discuri", [])],
@@ -540,21 +607,21 @@ def _scoateHookuri(p2):
 	except OSError:
 		return
 	for n in nume:
-		if RX_LOC.match(n):
+		if RX_LOC.fullmatch(n) and not os.path.islink(os.path.join(p2, n)):
 			_scoateHook(os.path.join(p2, n))
 
 
-def alege(loc, o_data=False, radacina=None, monteaza=None):
+def alege(loc, o_data=False, radacina=None, monteaza=None, identitate=None):
 	"""STARTUP = locul ales (o_data: numai pornirea urmatoare). (True, imaginea) sau (False, motivul)."""
 	loc = str(loc)
-	stare = locuri(radacina, monteaza)
+	stare = locuri(radacina, monteaza, verifica=loc)
 	gasit = [l for l in stare["locuri"] if l["loc"] == loc]
 	st = stare["stick"]
-	if not gasit or not st:
+	if not gasit or not st or (identitate is not None and gasit[0]["identitate"] != identitate):
 		return False, _(NEGASIT)
 	l = gasit[0]
 	if l["acum"]:
-		# imaginea pornita acum: "de acum" o face numai cea de obicei, fara repornire (reporneste)
+		# The running image can become the default without rebooting.
 		if o_data or l["implicit"]:
 			return False, _(DEJA)
 	elif not l["porneste"]:
@@ -689,12 +756,12 @@ def porneste():
 	t.start()
 
 
-def reporneste(sesiune, loc, o_data=False, dupa_ms=0, fabrica_ceas=None, radacina=None, monteaza=None, Standby=None):
+def reporneste(sesiune, loc, o_data=False, dupa_ms=0, fabrica_ceas=None, radacina=None, monteaza=None, Standby=None, identitate=None):
 	"""Scrie alegerea, apoi TryQuitMainloop(2). La Nu pe ecranul de repornire, inapoi(). (True, text) sau (False, motiv)."""
 	if sesiune is None:
 		return False, _(EROARE)
 	acum = pornitAcum(radacina)["loc"] == str(loc)
-	ok, imagine = alege(loc, o_data, radacina, monteaza)
+	ok, imagine = alege(loc, o_data, radacina, monteaza, identitate)
 	if not ok or acum:
 		return ok, (_(RAMANE) % imagine) if ok else imagine
 
@@ -862,7 +929,7 @@ def zipuri(radacina=None, monteaza=None):
 				if n.lower().endswith(".zip") and os.path.isfile(cale) and os.path.realpath(cale) not in vazute:
 					vazute.add(os.path.realpath(cale))
 					rez.append({"cale": cale, "nume": n, "marime": _marimeText(os.path.getsize(cale))})
-	return rez[:40]
+	return rez
 
 
 def alegeMembru(nume, masina=""):
@@ -1000,9 +1067,9 @@ def instaleaza(sursa, loc="", setari=True, radacina=None, monteaza=None, ruleaza
 	if not st:
 		return False, _(FARA_STICK)
 	loc = str(loc or stare["liber"])
-	if not loc:
-		return False, _(FARA_LOC_LIBER) % LOCURI_MAXIM
-	if not re.match(r"^[1-9]$", loc):
+	if stare["eroare"]:
+		return False, _(EROARE)
+	if not RX_LOC.fullmatch("linuxrootfs" + loc):
 		return False, _(NEGASIT)
 	if any(l["loc"] == loc for l in stare["locuri"]):
 		return False, _(LOC_OCUPAT) % loc
@@ -1059,9 +1126,10 @@ def instaleaza(sursa, loc="", setari=True, radacina=None, monteaza=None, ruleaza
 					return False, _(FARA_LOC_STICK)
 			except (AttributeError, OSError):
 				pass
-			if os.path.lexists(dosar):
-				shutil.rmtree(dosar, ignore_errors=True)
-			os.makedirs(dosar)
+			try:
+				os.mkdir(dosar)
+			except FileExistsError:
+				return False, _(LOC_OCUPAT) % loc
 			if e_ubi:
 				bun = _desfaUbi(z, membru, descarcari, dosar, loc, ruleaza_ubi)
 			else:
@@ -1075,6 +1143,7 @@ def instaleaza(sursa, loc="", setari=True, radacina=None, monteaza=None, ruleaza
 			copiazaSetari(dosar, radacina)
 		if not os.path.isfile(os.path.join(dosar, "etc", "hdsatelit-model")):
 			pregatesteStraina(dosar, setari, radacina)
+		_revenire().inspect_slot(dosar, loc, textFlash(radacina).encode("ascii"), True)
 		imagine = _numeImagine(dosar)
 	finally:
 		if dem2:
@@ -1084,6 +1153,7 @@ def instaleaza(sursa, loc="", setari=True, radacina=None, monteaza=None, ruleaza
 		return False, _(EROARE)
 	try:
 		flash = textFlash(radacina).encode("ascii")
+		_instructiuni(p1)
 		if _citeste(os.path.join(p1, STARTUP_FLASH), 4096) != flash:
 			_scrie(p1, STARTUP_FLASH, flash)
 		if not _scrie(p1, "STARTUP_" + loc, textLoc(st["uuid"], loc, radacina).encode("ascii")):
@@ -1156,15 +1226,14 @@ FARA_EXPERTI = ("config.misc.firstrun=false", "config.misc.languageselected=fals
 
 
 def pregatesteStraina(dosar, setari=True, radacina=None):
-	"""Imaginea altei echipe din `dosar`, inainte de prima pornire: driverele h8 in modules-load.d (unele imagini nu le
-	incarca singure), "hold" in opkg pe pachetele care pot scrie nucleul sau partitiile de pornire si, cu setarile,
-	tunerul, motorul, iesirea video si ora de acum (si in forma config.Nims.N.dvbs.* ceruta de imaginile OE-A noi),
-	fara expertii de la prima pornire. Lamedb5 al imaginii se scoate cand am pus canalele noastre (lamedb)."""
+	"""Prepare the USB guest for the host kernel and, optionally, copy the receiver settings.
+	Keep kernel and boot packages on hold. Do not retain both channel database formats."""
 	acum = _cale(radacina, "/")
-	# 1. driverele h8 (pe stick le pune initramfs-ul din memoria interna; imaginea trebuie sa le si incarce)
+	# Load the board modules supplied by the NAND initramfs.
+	driver = "h9" if model(radacina).get("machine") == "h9" else "h8"
 	ml = os.path.join(dosar, "etc", "modules-load.d")
 	try:
-		are = any(re.search(r"(?m)^h8_1\b", _text(os.path.join(ml, n)) or "") for n in os.listdir(ml))
+		are = any(re.search(r"(?m)^%s_1\b" % driver, _text(os.path.join(ml, n)) or "") for n in os.listdir(ml))
 	except OSError:
 		are = False
 	if not are:
@@ -1172,13 +1241,13 @@ def pregatesteStraina(dosar, setari=True, radacina=None):
 		try:
 			for n in sorted(os.listdir(os.path.join(acum, "etc", "modules-load.d"))):
 				for r in (_text(os.path.join(acum, "etc", "modules-load.d", n)) or "").splitlines():
-					if re.match(r"^h8_[0-9]+$", r.strip()) and r.strip() not in randuri:
+					if re.match(r"^%s_[0-9]+$" % driver, r.strip()) and r.strip() not in randuri:
 						randuri.append(r.strip())
 		except OSError:
 			pass
 		if randuri:
 			os.makedirs(ml, exist_ok=True)
-			_scrie(ml, "_hds-h8.conf",("\n".join(randuri) + "\n").encode("ascii"))
+			_scrie(ml, "_hds-%s.conf" % driver,("\n".join(randuri) + "\n").encode("ascii"))
 	# 2. hold in opkg
 	for rel in (("var", "lib", "opkg", "status"), ("usr", "lib", "opkg", "status")):
 		cale = os.path.join(dosar, *rel)

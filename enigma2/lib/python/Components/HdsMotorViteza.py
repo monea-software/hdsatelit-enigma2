@@ -248,6 +248,9 @@ class Calibrare(object):
 		except Exception as e:
 			jurnal("fisierul vitezei motorului e stricat, il ignor: %r" % (e,))
 			return {}
+		if not isinstance(date, dict) or not isinstance(date.get("sloturi", {}), dict):
+			jurnal("fisierul vitezei motorului are structura nepotrivita")
+			return {}
 		sloturi = {}
 		for cheie, valoare in (date.get("sloturi") or {}).items():
 			if isinstance(valoare, dict):
@@ -258,12 +261,16 @@ class Calibrare(object):
 	@staticmethod
 	def _curata(lista):
 		bune = []
+		if not isinstance(lista, (list, tuple)):
+			return bune
 		for e in lista or []:
+			if not isinstance(e, (list, tuple)) or len(e) != 3:
+				continue
 			try:
 				directie, grade, secunde = e[0], float(e[1]), float(e[2])
-			except (TypeError, ValueError, IndexError):
+			except (TypeError, ValueError, IndexError, OverflowError):
 				continue
-			if directie in ("est", "vest") and grade > 0 and secunde > 0:
+			if directie in ("est", "vest") and math.isfinite(grade) and math.isfinite(secunde) and grade > 0 and secunde > 0:
 				bune.append((directie, grade, secunde))
 		return bune[-ESANTIOANE_MAX:]
 
@@ -308,6 +315,10 @@ class Calibrare(object):
 
 	def invata(self, slot, directie, grade, secunde):
 		"""o mutare masurata; intoarce „invatata”, „respinsa” sau „reluata” (3 respinse la rand = alt motor)"""
+		curata = self._curata([(directie, grade, secunde)])
+		if not curata:
+			return "respinsa"
+		directie, grade, secunde = curata[0]
 		date = self._slot(slot)
 		model = self.model(slot)
 		if len(date["esantioane"]) >= 4:

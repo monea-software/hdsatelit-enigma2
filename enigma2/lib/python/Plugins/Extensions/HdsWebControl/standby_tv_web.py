@@ -39,6 +39,7 @@ T_HDMI_PORNITA_STANDBY = N_(u"pornită: în standby trimite imagine neagră (set
 T_HDMI_OPRITA_TREAZ = N_(u"oprită, deși receptorul nu e în standby")
 T_HDMI_RESCRISA = N_(u"Ultima oprire după aprinderea televizorului: %s.")
 T_CEC_NEPORNIT = N_(u"nu s-a putut porni")
+T_CEC_OPRIT_SETARE = N_(u"oprit din setări (HDMI-CEC pe Nu)")   # IRS1312A
 T_CEC_FARA_MESAJ = N_(u"pornit, niciun mesaj trimis încă")
 T_CEC_TRIMIS = N_(u"ultimul mesaj, la %s: %s")
 T_CEC_NU_RASPUNDE = N_(u"Televizorul nu răspunde la CEC. Pornește SIMPLINK (sau CEC) din setările televizorului.")
@@ -109,7 +110,7 @@ def textHdmi(s):
 
 def textCec(s):
 	if not s.get("cec_deschis"):
-		return _t(T_CEC_NEPORNIT)
+		return _t(T_CEC_OPRIT_SETARE if s.get("cec_pornit") is False else T_CEC_NEPORNIT)
 	u = s.get("cec_ultimul")
 	if not u:
 		return _t(T_CEC_FARA_MESAJ)
@@ -177,7 +178,8 @@ def stare(T=None, jurnal=False):
 			"primite": int(s.get("cec_primite") or 0), "nota": notaCec(s),
 			"telecomanda": bool(s.get("cec_telecomanda")), "activ": s.get("cec_activ"),
 			"ultima_tasta": s.get("cec_ultima_tasta"), "golite": int(s.get("cec_golite") or 0),
-			"trezire_cale": bool(s.get("cec_trezire_cale", True))},
+			"trezire_cale": bool(s.get("cec_trezire_cale", True)),
+			"setare_pornit": bool(s.get("cec_pornit", True))},
 		"ultima_trezire": s.get("ultima_trezire"),
 		"adresa_fizica": s.get("adresa_fizica"),
 	}

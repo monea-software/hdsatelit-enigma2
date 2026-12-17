@@ -185,7 +185,7 @@ STERGE_CONT = "sterge_cont"
 INCHIDE = "inchide"
 # randurile care pornesc o lucrare (cat merge alta, OK spune intai sa astepti)
 CU_LUCRARE = (COMUTA, INSTALEAZA, STICK, IP, ADAUGA, REPORNESTE, VITEZA, WARP, DNS_TEST)
-CU_SAGETI = (FURNIZOR, TARA, SERVER, MOD, OPRIRE, LA_PORNIRE, ICONITA_BARA, DNS_TUNEL, FIXEAZA)
+CU_SAGETI = ("program", "program_ora", "program_minute", FURNIZOR, TARA, SERVER, MOD, OPRIRE, LA_PORNIRE, ICONITA_BARA, DNS_TUNEL, FIXEAZA)
 
 
 def _da(v):
@@ -283,6 +283,10 @@ def randuri(s):
 			_("Dacă VPN-ul cade, receptorul nu mai iese în internet până revine. Rețeaua din casă merge.")))
 	r.append(("%s: %s" % (_("Pornește odată cu receptorul"), _da(s["la_pornire"])), LA_PORNIRE,
 		_("VPN-ul pornește singur după fiecare pornire a receptorului, dacă era pornit.")))
+	r.append(("%s: %s" % (_("Program zilnic VPN"), _da(s.get("program", False))), "program", _("Săgețile schimbă alegerea.")))
+	if s.get("program"):
+		r.append(("%s: %s" % (_("Pornește VPN la ora"), s.get("program_ora", "03:00")), "program_ora", _("Săgețile schimbă ora cu un minut.")))
+		r.append(("%s: %s" % (_("Oprește după (minute)"), s.get("program_minute", 60)), "program_minute", _("Săgețile schimbă durata cu un minut.")))
 	r.append((_("Verifică adresa văzută pe internet"), IP, _("Află adresa IP și țara pe care le văd site-urile acum.")))
 	v = s.get("viteza")
 	r.append(("%s: %s" % (_("Testează viteza"), V.textViteza(v, scurt=True)) if v else _("Testează viteza"), VITEZA,
@@ -550,7 +554,15 @@ class HdsVpn(Screen):
 			self["list"].pageUp() if pas < 0 else self["list"].pageDown()
 			return
 		a = r[1]
-		if a == FURNIZOR:
+		if a == "program":
+			self._schimba(program=not s.get("program", False))
+		elif a == "program_ora":
+			h, m = map(int, s.get("program_ora", "03:00").split(":"))
+			n = (h * 60 + m + pas) % 1440
+			self._schimba(program_ora="%02d:%02d" % divmod(n, 60))
+		elif a == "program_minute":
+			self._schimba(program_minute=max(1, min(1440, s.get("program_minute", 60) + pas)))
+		elif a == FURNIZOR:
 			lista = s.get("furnizori") or list(V.FURNIZORI)
 			i = lista.index(s["furnizor"]) if s["furnizor"] in lista else 0
 			self._schimba(furnizor=lista[(i + pas) % len(lista)])

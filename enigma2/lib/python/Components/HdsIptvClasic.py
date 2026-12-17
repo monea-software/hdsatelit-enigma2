@@ -5,13 +5,11 @@
 
 
 def alegere(config=None, dom_skins=None):
-	# THM0112A (Eduard 01.12.2026): cu tema Simplu lista e in stilul aplicatiei IPTV peste tot, fara alta setare. Se
-	# hotaraste la citire, dupa tema cu care a pornit interfata; valoarea aleasa de utilizator ramane neatinsa si revine
-	# la intoarcerea pe Clasic sau Pro.
+	# Cascade uses the native TV and radio dialogs, including their key maps.
 	try:
 		from Components.HdsTemaTv import esteSimplu
 		if esteSimplu(dom_skins):
-			return "toate"
+			return "e2"
 	except ImportError:
 		pass
 	if config is None:
@@ -22,8 +20,9 @@ def alegere(config=None, dom_skins=None):
 	return getattr(getattr(getattr(config, "usage", None), "hds_iptv_aspect", None), "value", "e2")
 
 
-def activ(config=None, ref=None):
-	mod = alegere(config)
+def activ(config=None, ref=None, mod=None):
+	if mod is None:
+		mod = alegere(config)
 	if ref is None:
 		return mod in ("iptv", "toate")
 	if not esteCanal(ref):
@@ -61,9 +60,11 @@ def esteIptv(ref):
 
 def deschide(bara, mini=False, sursa_id=None):
 	"""False lasa exact drumul anterior. Numai bara activa poate deschide prezentarea."""
-	if alegere() == "e2":
-		return False
 	lista = getattr(bara, "servicelist", None)
+	# The live dialog stays native even during a skin reload. This covers
+	# both OK on live TV and the full list opened with the arrow keys.
+	if getattr(lista, "hdsCascada", None) is not None or alegere() == "e2":
+		return False
 	if lista is None or getattr(lista, "mode", 0) == 1:
 		return False
 	ref = bara.session.nav.getCurrentlyPlayingServiceReference()
@@ -76,8 +77,8 @@ def deschide(bara, mini=False, sursa_id=None):
 	return True
 
 
-def grupe(lista, sursa_id=None, vedere="buchete"):
-	"""Identitatile buchetelor existente. Nicio cerere la furnizor, nicio copie a contului."""
+def grupe(lista, sursa_id=None, vedere="buchete", numere=None):
+	"""Read identities and counts without accessing the provider or storing credentials."""
 	from Components import HdsIptvSurse as I
 	from enigma import eServiceReference
 	rez, vazute = [], set()
@@ -94,9 +95,16 @@ def grupe(lista, sursa_id=None, vedere="buchete"):
 		if curent is not None and "FROM BOUQUET" not in curent.toString():
 			rez.append((_("Lista curentă"), curent, None))
 			vazute.add(curent.toString())
-	for fisier, sid, nume_sursa, nume in I.grupeLista():
+	surse = I.citesteSurse() if I.inLista() else ()
+	grupuri = I.grupeLista(surse)
+	if numere is not None:
+		numere.clear()
+		counts = I.numarDupaFisier(surse)
+	for fisier, sid, nume_sursa, nume in grupuri:
 		if sursa_id is None or sid == sursa_id:
 			ref = eServiceReference(I.refBuchetOm(fisier))
+			if numere is not None and fisier in counts:
+				numere[ref.toString()] = counts[fisier]
 			vazute.add(ref.toString())
 			rez.append((nume or nume_sursa, ref, sid))
 	if sursa_id is None:
@@ -107,15 +115,44 @@ def grupe(lista, sursa_id=None, vedere="buchete"):
 	return rez
 
 
+def _grupaLocala(ref):
+	"""Read generated rows without adding every visited group to the native DB."""
+	import os
+	import re
+	from Components import HdsIptvSurse as I
+	path = getattr(ref, "getPath", lambda: "")() or ""
+	match = re.search(r'FROM BOUQUET "(subbouquet\.hdsiptv_[A-Za-z0-9_-]+\.tv)"', path)
+	if not match:
+		return None
+	rows = []
+	try:
+		with open(os.path.join(I.DIRECTOR, match.group(1)), encoding="utf-8", errors="replace") as f:
+			for line in f:
+				if line.startswith("#SERVICE "):
+					service = line[9:].strip()
+					description = next(f, "")
+					if not description.startswith("#DESCRIPTION ") or "FROM BOUQUET" in service:
+						return None
+					rows.append((service, description[13:].strip()))
+				elif not line.startswith("#NAME ") and line.strip():
+					return None
+	except OSError:
+		return None
+	return rows
+
+
 def canale(ref, toate=False):
 	"""Doar canalele IPTV in direct; acelasi player si aceeasi ordine ca in buchet."""
 	from enigma import eServiceCenter, eServiceReference
-	centru = eServiceCenter.getInstance()
-	l = centru.list(ref)
+	rows = _grupaLocala(ref)
+	if rows is None:
+		l = eServiceCenter.getInstance().list(ref)
+		rows = (l.getContent("SN", False) or []) if l is not None else []
 	rez = []
-	for text, nume in (l.getContent("SN", False) or []) if l is not None else []:
+	mode = "toate" if toate else alegere()
+	for text, nume in rows:
 		r = eServiceReference(text)
-		if esteCanal(r) and (toate or activ(ref=r)):
+		if activ(ref=r, mod=mode):
 			r.setName(nume or r.getName() or "IPTV")
 			rez.append(r)
 	return rez

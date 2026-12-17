@@ -405,6 +405,8 @@ def folosesteRadacina(radacina=None):
 	if radacina is None:
 		radacina = os.environ.get("HDS_PROBA_STANDBY_TV") or ""
 	RADACINA = radacina.rstrip("/\\")
+	if "_TV_STINS" in globals():
+		_TV_STINS[:] = [None, False]
 
 	def p(rel):
 		return RADACINA + rel if RADACINA else rel
@@ -484,6 +486,9 @@ def camp(text, cheie):
 def iesirePornita(text=None):
 	"""True / False dupa PhyOutputEnable din hdmi0 (citit acum daca `text` e None); None fara fisier sau camp."""
 	if text is None:
+		if _mesonActiv():
+			from Components import HdsIesireMeson
+			return HdsIesireMeson.iesirePornita(RADACINA)
 		text = citeste(HDMI0)
 	v = camp(text, "PhyOutputEnable")
 	if v is None:
@@ -505,6 +510,8 @@ def tvPeIntrare(text=None):
 
 # tvStins: hdmi0 citit cel mult o data la atatea secunde; (ora ultimei citiri pe ceasul monoton, raspunsul)
 TV_STINS_S = 5.0
+TV_CEC_EXPIRA_S = 90.0
+TV_CEC_INTREABA_S = 30.0
 _TV_STINS = [None, False]
 
 
@@ -515,10 +522,19 @@ def tvStins(acum=None):
 	o data la TV_STINS_S secunde."""
 	if acum is None:
 		acum = time.monotonic()
+	# CEC poate confirma standby chiar cu Rsen YES; unele placi nu au deloc MSP.
+	# Folosim numai cititorul deja pornit, fara alt descriptor sau cerere din acest apel.
+	stins = None
+	cec = getattr(_tv, "cec", None)
+	if cec is not None and getattr(cec, "radacinaPutereTv", None) == RADACINA:
+		cec.putereTvConsumataLa = cec.ceasLucru()
+		cand = getattr(cec, "putereTvLa", None)
+		if cand is not None and 0 <= cec.ceasLucru() - cand < TV_CEC_EXPIRA_S:
+			stins = getattr(cec, "putereTvStinsa", None)
 	if _TV_STINS[0] is None or acum < _TV_STINS[0] or acum - _TV_STINS[0] >= TV_STINS_S:
 		_TV_STINS[0] = acum
 		_TV_STINS[1] = tvPeIntrare() is False
-	return _TV_STINS[1]
+	return _TV_STINS[1] or stins is True
 
 
 def contorHpd(text=None):
@@ -771,8 +787,20 @@ _disponibilitateDate = None
 _disponibilitateLa = -1000.0
 
 
+def _mesonActiv():
+	try:
+		from Components import HdsIesireMeson
+	except ImportError:
+		return False
+	return HdsIesireMeson.activ(RADACINA or "")
+
+
+def _areIesire():
+	return os.path.exists(IESIRE) or _mesonActiv()
+
+
 def _noduriDisponibile(cai):
-	return cai, (os.path.exists(cai[0]), os.path.exists(cai[1]))
+	return cai, (os.path.exists(cai[0]) or _mesonActiv(), os.path.exists(cai[1]))
 
 
 def _puneDisponibilitatea(date, eroare=None):
@@ -848,6 +876,12 @@ def initConfig():
 	if not hasattr(config.hds_standby, "cec_stinge_orice_sursa"):
 		from Components.config import ConfigYesNo
 		config.hds_standby.cec_stinge_orice_sursa = ConfigYesNo(default=False)
+	if not hasattr(config.hds_standby, "cec_pornit"):
+		# 0.8.2 IRS1312A (Emi2027, forum 683): "HDMI-CEC", Da din fabrica (purtarea de pana acum). Nu: nodul CEC nu se
+		# deschide, deci enigma2 nu mai trimite si nu mai raspunde nimic, ca imaginile cu HDMI-CEC oprit. Pe Octagon SF8008
+		# (.134) driverul arata si atunci CECEnable YES in /proc/msp/hdmi0 (pornit la pornire, nu de enigma2)
+		from Components.config import ConfigYesNo
+		config.hds_standby.cec_pornit = ConfigYesNo(default=True)
 	try:
 		from Components.SystemInfo import SystemInfo
 		_pregatesteDisponibilitatea()
@@ -900,6 +934,14 @@ def _cfg():
 	from Components.config import config
 	initConfig()
 	return config.hds_standby
+
+
+def cecPornit():
+	"""Setarea "HDMI-CEC" (IRS1312A): False = nodul CEC ramane inchis, receptorul nu trimite si nu raspunde nimic."""
+	try:
+		return bool(_cfg().cec_pornit.value)
+	except Exception:
+		return True
 
 
 def telecomandaPornita():
@@ -1054,6 +1096,8 @@ def vfdDorit():
 	Fara afisajul nostru: „1” (afisajul ramane cum l-a lasat driverul)."""
 	try:
 		from Components import HdsAfisaj
+		if HdsAfisaj.tineCipAprins():
+			return "1"
 		return "1" if HdsAfisaj.arataInAsteptare() else "0"
 	except Exception:
 		return "1"
@@ -1421,12 +1465,16 @@ class Cec(object):
 		self.codTv = None            # codul de producator al televizorului (3 octeti), cand se stie
 		self.codTvIntrebat = None    # cand l-am intrebat ultima oara
 		self.tastaTinuta = None      # tasta receptorului apasata acum de pe telecomanda televizorului
+		self.tvRidica = False        # SMG1512A: televizorul a trimis macar o data <User Control Released> (apasare)
 		self.okAsteapta = False      # OK apasat, inca nehotarat: scurt (OK) sau tinut (panoul)
 		self.okLung = False
 		self.timerOk = None
 		self.timerEliberare = None
 		self.ultimaTasta = None      # {"ui", "cod", "cand"}
 		self.stareTv = None          # ultimul <Report Power Status> al televizorului (0 pornit, 1 standby, 2/3 in trecere)
+		self.putereTvStinsa = None
+		self.radacinaPutereTv = RADACINA
+		self.putereTvLa = self.putereTvConsumataLa = self.putereTvIntrebataLa = None
 		self.tvPornitLa = None       # ceasul monoton al ultimului semn ca televizorul e pornit (stare, tasta, alegerea noastra)
 		self.tvNepornitLa = None     # ceasul monoton al ultimului <Report Power Status> „nu e pornit” (standby, in trecere)
 		self.altaSursaLa = None      # ceasul monoton al ultimului mesaj care a spus ca televizorul arata altceva (sau s-a stins)
@@ -1712,6 +1760,8 @@ class Cec(object):
 			_jurnal("citirea CEC: %r" % (e,), "cec-citire-timer")
 
 	def inchide(self):
+		self.putereTvStinsa = None
+		self.putereTvLa = self.putereTvConsumataLa = self.putereTvIntrebataLa = None
 		self._scriereOprita.set()
 		self._redeschideDupa = False
 		self.opresteTastele()
@@ -1988,6 +2038,14 @@ class Cec(object):
 
 	def _pasCitire(self):
 		try:
+			# Doar cat protectia are consumatori. Acelasi nod si acelasi lucrator
+			# confirma puterea; fara raspuns, observatia veche expira.
+			acum = self.ceasLucru()
+			if (self.fd is not None and self.putereTvConsumataLa is not None
+				and 0 <= acum - self.putereTvConsumataLa < TV_CEC_INTREABA_S
+				and (self.putereTvIntrebataLa is None or not 0 <= acum - self.putereTvIntrebataLa < TV_CEC_INTREABA_S)):
+				self.putereTvIntrebataLa = acum
+				self.trimite(CEC_TV, CEC_GIVE_DEVICE_POWER_STATUS)
 			if self.notificator is not None and self.fd is not None:
 				self._pasCuNotificator()
 			else:
@@ -2465,8 +2523,12 @@ class Cec(object):
 			self._codPrimit(bytes(bytearray(parametri)[:3]), dest)
 			return
 		if cod == CEC_REPORT_POWER_STATUS and parametri:
+			if self.inFir and dest != CEC_TV:
+				return
 			# raspunsul televizorului la <Give Device Power Status> (catre noi; pe libreader primul octet e televizorul)
 			self.stareTv = bytearray(parametri)[0]
+			self.putereTvStinsa = self.stareTv in (CEC_IN_STANDBY, 0x03) if self.stareTv in (0, 1, 2, 3) else None
+			self.putereTvLa = self.ceasLucru()
 			if self.stareTv == CEC_PORNIT:
 				self._tvPornit()
 			else:
@@ -2477,6 +2539,8 @@ class Cec(object):
 					pass
 			return
 		if cod == CEC_STANDBY:
+			if self.inFir and dest != CEC_TV:
+				return
 			# televizorul se stinge: catre toti (V20: primul octet 0x0F) sau, pe familia libreader, cu primul octet al
 			# celui care trimite (0); acelasi lucru si catre noi
 			self._tvStins()
@@ -2522,6 +2586,7 @@ class Cec(object):
 				self.activ = True
 				self.apasa(bytearray(parametri)[0])
 		elif cod == CEC_USER_CONTROL_RELEASED:
+			self.tvRidica = True
 			if self.telecomanda():
 				self.ridica()
 		elif cod == CEC_MENU_REQUEST and parametri:
@@ -2648,6 +2713,8 @@ class Cec(object):
 
 	def _tvPornit(self):
 		"""Un semn ca televizorul e pornit (starea lui, o tasta, alegerea intrarii noastre): aprinderea se poate opri."""
+		self.putereTvStinsa = False
+		self.putereTvLa = self.ceasLucru()
 		try:
 			self.tvPornitLa = self.ceasLucru()
 		except Exception:
@@ -2836,7 +2903,18 @@ class Cec(object):
 			return
 		if self.okAsteapta:
 			self._okGata()
-		if self.tastaTinuta == cod:
+		if self.tastaTinuta == cod and cod in T_CIFRE and not self.tvRidica:
+			# SMG1512A (forum 683): un televizor care nu trimite niciodata <User Control Released> trimite aceeasi cifra
+			# de doua ori la rand (2-2-0, 7-3-3) exact ca o cifra tinuta; ca repetare NumberZap o arunca (cifrele merg
+			# numai pe apasare), deci 220 ajungea 20. La el o cifra venita din nou e o apasare noua, ca in imaginile
+			# OE-Alliance (acolo orice <User Control Pressed> e apasare) si ca libcec cand aparatul nu ridica tastele.
+			# Televizoarele care trimit Released (tvRidica) raman ca inainte: aceeasi tasta fara Released = tinuta.
+			_jurnal("telecomanda televizorului: cifra %02x din nou fara <User Control Released>: apasare noua" % ui,
+				"cec-cifra-din-nou")
+			self._elibereaza()
+			self._tasta(cod, STEAG_APASARE)
+			self.tastaTinuta = cod
+		elif self.tastaTinuta == cod:
 			self._tasta(cod, STEAG_REPETARE)
 		else:
 			self._elibereaza()
@@ -2887,6 +2965,8 @@ class Cec(object):
 	def _tvStins(self):
 		"""<Standby> de la televizor: tastele oprite; cu „Stinge si televizorul (CEC)” aleasa, receptorul intra si el in
 		standby daca era pe ecran sau nu se stie (nu cand televizorul arata altceva), afara de cazurile din seStingeCuTv."""
+		self.putereTvStinsa = True
+		self.putereTvLa = self.ceasLucru()
 		era = self.activ
 		self.activ = False
 		self._altaSursa()
@@ -3157,6 +3237,7 @@ class StandbyTv(object):
 		c.nume_tv.addNotifier(self._laNume, initial_call=False, immediate_feedback=False)
 		c.nume_tv.callNotifiersOnSaveAndCancel = True
 		c.cec_telecomanda.addNotifier(self._laTelecomanda, initial_call=False)
+		c.cec_pornit.addNotifier(self._laCec, initial_call=False)
 		# tastele de volum: inaintea tuturor ecranelor (dupa pazitorul tastelor din ActionMap, care le lasa sa treaca);
 		# cu setarea pe Nu functia le lasa mai departe, deci volumul receptorului merge ca pana acum
 		try:
@@ -3221,8 +3302,14 @@ class StandbyTv(object):
 
 	def potrivesteCec(self):
 		"""Nodul CEC deschis pe orice receptor care il are, oricare ar fi setarile de standby: numele pe televizor vine
-		numai prin CEC. Setarile de standby hotarasc numai daca se trimit <Standby> / <Image View On>."""
+		numai prin CEC. Setarile de standby hotarasc numai daca se trimit <Standby> / <Image View On>.
+		IRS1312A: cu "HDMI-CEC" pe Nu nodul se inchide (si nu se deschide): enigma2 nu mai trimite si nu raspunde nimic."""
 		try:
+			if not cecPornit():
+				if self.cec.deschis() or getattr(self.cec, "_seDeschide", False) or getattr(self.cec, "_deschidereRestanta", False):
+					self.cec.inchide()
+					_jurnal("CEC oprit din setari (HDMI-CEC pe Nu)", "cec-oprit-setare")
+				return
 			self.cec.deschide(pe_fir=True) if isinstance(self.cec, Cec) else self.cec.deschide()
 		except Exception as e:
 			_jurnal("CEC: %r" % (e,), "cec-potriveste")
@@ -3231,6 +3318,9 @@ class StandbyTv(object):
 
 	def _opresteIesirea(self):
 		"""vfd dupa afisaj, apoi „off”; True daca „off” a ajuns la driver."""
+		if _mesonActiv():
+			from Components import HdsIesireMeson
+			return HdsIesireMeson.opreste(RADACINA)
 		from Components.HdsAfisajCompat import permite
 		vfd = os.path.exists(VFD) and permite("alimentare")
 		if vfd:
@@ -3255,6 +3345,12 @@ class StandbyTv(object):
 		return True
 
 	def _pornesteIesirea(self, motiv):
+		if _mesonActiv():
+			from Components import HdsIesireMeson
+			ok = HdsIesireMeson.porneste(RADACINA)
+			if ok:
+				self.oprit = False
+			return ok
 		ok = scrie(IESIRE, "on", "on")
 		try:
 			if os.path.exists(SEMN):
@@ -3318,7 +3414,7 @@ class StandbyTv(object):
 			HdsAfisaj.aplicaAfisajInAsteptare(forteaza=True)
 		except Exception as e:
 			_jurnal("afisajul in asteptare: %r" % (e,), "afisaj-asteptare")
-		if not c.hdmi_oprit.value or not os.path.exists(IESIRE):
+		if not c.hdmi_oprit.value or not _areIesire():
 			return
 		if trimisCec:
 			# 0.7.5 CEC2: iesirea HDMI se opreste numai dupa ce mesajul CEC a plecat (pe familia libreader il scrie firul
@@ -3396,7 +3492,7 @@ class StandbyTv(object):
 			return False
 		c = _cfg()
 		trimis = False
-		if (not final and desenatLa is not None and os.path.exists(IESIRE)
+		if (not final and desenatLa is not None and _areIesire()
 				and getattr(getattr(c, 'text_oprire_pana_iesire', None), 'value', False)):
 			self._oprire_amanata = desenatLa
 			return False
@@ -3430,7 +3526,7 @@ class StandbyTv(object):
 		hdmi = "neatins"
 		textul = "-"
 		try:
-			if c.hdmi_oprit.value and os.path.exists(IESIRE):
+			if c.hdmi_oprit.value and _areIesire():
 				if desenatLa is not None:
 					ramas = TEXT_OPRIRE_S - (time.monotonic() - desenatLa)
 					if ramas > 0:
@@ -3649,7 +3745,7 @@ class StandbyTv(object):
 			_jurnal("culorile HDMI: %r" % (e,), "culori")
 
 	def _citestePornire(self):
-		if not os.path.exists(IESIRE):
+		if not _areIesire():
 			return None
 		return (iesirePornita(), os.path.exists(SEMN))
 
@@ -3706,7 +3802,7 @@ class StandbyTv(object):
 		# O cerere deja acceptata ramane standby si daca semnul a disparut intre citire si consum.
 		self._stergeIntentiaStandby(cale)
 		if self._standbyPornire:
-			if _cfg().hdmi_oprit.value and os.path.exists(IESIRE):
+			if _cfg().hdmi_oprit.value and _areIesire():
 				self.oprit = self._opresteIesirea()
 				if self.oprit:
 					self._pornestePaza()
@@ -3774,7 +3870,7 @@ class StandbyTv(object):
 			return False
 		if pe_fir:
 			return self._pornirePeFir()
-		if not os.path.exists(IESIRE) or _inStandby():
+		if not _areIesire() or _inStandby():
 			return False
 		pornita = iesirePornita()
 		semn = os.path.exists(SEMN)
@@ -3812,7 +3908,7 @@ class StandbyTv(object):
 		acum = self.ceas()
 		pornita = iesirePornita()
 		return {
-			"hdmi_disponibil": os.path.exists(IESIRE),
+			"hdmi_disponibil": _areIesire(),
 			"hdmi_setare": bool(c.hdmi_oprit.value),
 			"in_standby": _inStandby(),
 			"oprita_de_noi": bool(self.oprit),
@@ -3840,6 +3936,7 @@ class StandbyTv(object):
 			"nume_trimis": dict(self.cec.numeTrimis) if self.cec.numeTrimis else None,
 			"nume_cerut": self.cec.numeCerut,
 			"cec_telecomanda": bool(c.cec_telecomanda.value),
+			"cec_pornit": bool(getattr(c, "cec_pornit", None) is None or c.cec_pornit.value),
 			"cec_trezire_cale": bool(c.cec_trezire_cale.value),
 			"ultima_trezire": dict(self.ultimaTrezire) if self.ultimaTrezire else None,
 			"cec_activ": self.cec.activ,          # True, False sau None (nu se stie)

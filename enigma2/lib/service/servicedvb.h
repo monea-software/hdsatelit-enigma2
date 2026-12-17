@@ -186,6 +186,8 @@ public:
 	RESULT setExternalSubtitleCues(int index, SWIG_PYOBJECT(ePyObject) cues);
 	RESULT setSubtitleDelay(int ms);
 	int getSubtitleDelay();
+	RESULT setNativeSubtitleDelay(int ms);
+	int getNativeSubtitleDelay();
 	RESULT setSubtitleSpeed(double factor);
 	double getSubtitleSpeed();
 	RESULT setSubtitleClockPaused(int paused);
@@ -310,6 +312,7 @@ protected:
 		/* the decoder of a recording or of the timeshift buffer paused (true) or playing (false): told to the playback
 		   channel (iDVBPVRChannel::setPlaybackPaused) */
 	void playbackPaused(bool paused);
+	void playbackTrick(bool trick);
 	
 		/* timeshift */
 	ePtr<iDVBTSRecorder> m_record;
@@ -408,13 +411,18 @@ protected:
 	ePtr<eDVBTeletextParser> m_teletext_parser;
 	void newSubtitlePage(const eDVBTeletextSubtitlePage &p);
 	ePtr<eConnection> m_new_subtitle_page_connection;
-	std::list<eDVBTeletextSubtitlePage> m_subtitle_pages;
+	template <class Page> struct NativePage: public Page
+	{
+		int64_t arrival_ms;
+		NativePage(const Page &p, int64_t now): Page(p), arrival_ms(now) {}
+	};
+	std::list<NativePage<eDVBTeletextSubtitlePage> > m_subtitle_pages;
 	
 		/* dvb subtitles */
 	ePtr<eDVBSubtitleParser> m_subtitle_parser;
 	void newDVBSubtitlePage(const eDVBSubtitlePage &p);
 	ePtr<eConnection> m_new_dvb_subtitle_page_connection;
-	std::list<eDVBSubtitlePage> m_dvb_subtitle_pages;
+	std::list<NativePage<eDVBSubtitlePage> > m_dvb_subtitle_pages;
 
 	ePtr<eTimer> m_subtitle_sync_timer;
 	void checkSubtitleTiming();
@@ -422,6 +430,7 @@ protected:
 		   a wider window, a quiet time after the decoder starts, a jump and PLAY, a short wait for a missing PTS) */
 	int64_t m_subtitle_liniste_pana_ms;
 	int64_t m_subtitle_fara_pts_de_la_ms;
+	int m_native_subtitle_delay_ms;
 		/* the decoder is paused (PAUSE), not fast forward or slow motion */
 	bool hdsRedareOprita() const { return m_is_paused && !m_fastforward && !m_slowmotion; }
 		/* a recording or the timeshift buffer is played (not a channel, not a network stream) */

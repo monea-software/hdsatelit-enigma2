@@ -61,7 +61,16 @@ class _CacheReferinte:
 		self.schimbat = False
 		try:
 			with open(self.cale, 'rb') as f:
-				date = f.read(_MAXIM_CACHE + 1)
+				continut = io.BytesIO()
+				ramas = _MAXIM_CACHE + 1
+				while ramas:
+					bloc = f.read(min(65536, ramas))
+					if not bloc:
+						break
+					continut.write(bloc)
+					ramas -= len(bloc)
+				date = continut.getvalue()
+				continut.close()
 			if len(date) > _MAXIM_CACHE:
 				return
 			date = json.loads(date)

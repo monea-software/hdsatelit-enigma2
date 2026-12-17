@@ -31,6 +31,7 @@
 #   POST /api/timers-add?ref=&zi=AAAA-LL-ZZ&inceput=HH:MM&sfarsit=HH:MM&nume=&descriere=&doar_comuta=0|1
 #        &repetare=o_data|zilnic|luni_vineri|zile&zile=0,1,..(0 = luni)&dupa=nimic|asteptare|oprire|automat&loc=
 #        &decodare=acum|maitarziu (numai cu programul de decodare pe receptor, DECODAREA mai jos)
+#        &dosar=<dosar ales navigand> (aceeasi validare ca /api/recording-locations-folders)
 #   POST /api/timers-edit?id=&... (aceleasi campuri; ref, nume, loc lipsa = neschimbate)
 #   POST /api/timers-delete?id=&confirmat=1            sterge una (Rosu)
 #   POST /api/timers-stop?id=&oprit=1|0             o opreste sau o porneste din nou (Galben)
@@ -403,6 +404,12 @@ def _campuri(argumente, t, acum, locuri):
 		if argumente["loc"] not in _locuri(t, locuri):
 			return None, _t("Alege locul din listă.")
 		campuri["dirname"] = argumente["loc"]
+	if argumente.get("dosar"):
+		from Components import HdsDosareInregistrari as Dosare
+		dosar = Dosare.dosarPermis(argumente["dosar"], Dosare.radacini())
+		if dosar is None:
+			return None, _t("Dosarul ales nu se poate folosi. Alege din nou.")
+		campuri["dirname"] = dosar
 	D = _decodare()
 	if D is not None and "decodare" in argumente:
 		mai_tarziu = D.dinCerere(argumente["decodare"])
@@ -861,6 +868,10 @@ PAGINA = """<!DOCTYPE html>
   button.galben{background:var(--galben);border-color:var(--galben);color:#241d00;}
   button.albastru{background:var(--albastru);border-color:var(--albastru);color:#fff;}
   button:disabled{opacity:.5;cursor:default;}
+  #selectorDosarTimer{width:min(560px,calc(100% - 48px));max-height:85vh;overflow:auto;background:var(--panou);color:var(--text);border:1px solid var(--bordura);border-radius:10px;}
+  #selectorDosarTimer::backdrop{background:#0009;}
+  #caleDosarTimer{overflow-wrap:anywhere;}
+  #selectorDosarTimer :focus-visible{outline:3px solid #65bfff;outline-offset:2px;}
   .butoane{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;}
   .mesaj{margin:10px 0 0;line-height:1.45;font-size:.92rem;min-height:1.3em;}
   .eroare{color:#ffb4a8;}
@@ -904,7 +915,9 @@ PAGINA = """<!DOCTYPE html>
       <div class="lat"><label for="nume">Numele (dacă îl lași gol, se ia din ghidul TV)</label><input type="text" id="nume" maxlength="120"></div>
       <div class="lat"><label for="descriere">Descrierea</label><input type="text" id="descriere" maxlength="120"></div>
       <div id="randDupa"><label for="dupa">După înregistrare</label><select id="dupa"><option value="automat">Revine cum era înainte</option><option value="nimic">Nu face nimic</option><option value="asteptare">Trece în așteptare</option><option value="oprire">Se oprește de tot</option></select></div>
-      <div id="randLoc"><label for="locAles">Locul înregistrării</label><select id="locAles"></select></div>
+      <div id="randLoc"><label for="locAles">Locul înregistrării</label><select id="locAles"></select>
+        <button type="button" id="arataDosareTimer">Dosare</button>
+      </div>
       <div id="randDecodare" class="ascuns"><label for="decodare">Decriptarea</label><select id="decodare"><option value="acum">Decriptează acum</option><option value="maitarziu">Decodează mai târziu</option></select></div>
     </div>
     <div class="butoane"><button type="button" class="verde" id="adauga">Adaugă</button><button type="button" class="ascuns" id="renunta">Renunță</button></div>
@@ -914,6 +927,20 @@ PAGINA = """<!DOCTYPE html>
   <p class="nota">Aceeași listă este pe televizor, la tasta TIMER sau în __DRUM_MENIU__.</p>
 </div>
 </main>
+<dialog id="selectorDosarTimer" aria-labelledby="titluDosarTimer">
+  <h2 id="titluDosarTimer">Locul înregistrării</h2>
+  <p id="caleDosarTimer" role="status"></p>
+  <p id="eroareDosarTimer" role="alert"></p>
+  <label for="listaDosareTimer">Dosare</label>
+  <select id="listaDosareTimer" size="6" style="width:100%"></select>
+  <div class="actiuni">
+    <button type="button" id="parinteDosarTimer">Dosarul de deasupra</button>
+    <button type="button" id="deschideDosarTimer">Deschide</button>
+    <button type="button" id="nouDosarTimer">Dosar nou</button>
+    <button type="button" id="alegeDosarTimer">Alege dosarul</button>
+    <button type="button" id="renuntaDosarTimer">Renunță</button>
+  </div>
+</dialog>
 <script>
 var CFG = __CONFIG__;
 var DATE = null;
@@ -1020,12 +1047,92 @@ function arataLista(d){
   });
 }
 function umpleLocuri(d, ales){
+  DOSAR_TIMER = "";
   var s = $("locAles"); s.textContent = "";
   var o = document.createElement("option"); o.value = ""; o.textContent = "Locul obișnuit"; s.appendChild(o);
   (d.locuri || []).forEach(function(x){ var p = document.createElement("option"); p.value = x; p.textContent = x; s.appendChild(p); });
   if(ales && (d.locuri || []).indexOf(ales) === -1){ var q = document.createElement("option"); q.value = ales; q.textContent = ales; s.appendChild(q); }
   s.value = ales || "";
 }
+var DOSAR_TIMER = "", NAV_TIMER = {generatie: 0, cale: "", parinte: ""};
+function inchideDosareTimer(){
+  NAV_TIMER.generatie++;
+  $("selectorDosarTimer").close();
+  $("arataDosareTimer").focus();
+}
+function citesteDosareTimer(cale){
+  var generatie = ++NAV_TIMER.generatie;
+  NAV_TIMER.cale = "";
+  $("alegeDosarTimer").disabled = true;
+  $("nouDosarTimer").disabled = true;
+  $("deschideDosarTimer").disabled = true;
+  $("listaDosareTimer").disabled = true;
+  $("eroareDosarTimer").textContent = "";
+  cerere("/api/recording-locations-folders?cale=" + encodeURIComponent(cale)).then(function(d){
+    if(generatie !== NAV_TIMER.generatie || !$("selectorDosarTimer").open){ return; }
+    var s = $("listaDosareTimer"); s.textContent = "";
+    if(!d.result){
+      $("eroareDosarTimer").textContent = d.message || "Receptorul nu răspunde.";
+      NAV_TIMER.parinte = ""; $("parinteDosarTimer").focus(); return;
+    }
+    NAV_TIMER.cale = d.cale || ""; NAV_TIMER.parinte = d.parinte || "";
+    $("caleDosarTimer").textContent = d.cale || "Discurile montate";
+    (d.dosare || []).forEach(function(x){
+      var o = document.createElement("option"); o.value = x.cale; o.textContent = x.nume; s.appendChild(o);
+    });
+    if(s.options.length){ s.selectedIndex = 0; }
+    s.disabled = !s.options.length;
+    $("deschideDosarTimer").disabled = s.disabled;
+    $("alegeDosarTimer").disabled = !d.cale;
+    $("nouDosarTimer").disabled = !d.cale;
+    if(!s.disabled){ s.focus(); } else { $("parinteDosarTimer").focus(); }
+  }).catch(function(){
+    if(generatie === NAV_TIMER.generatie && $("selectorDosarTimer").open){
+      $("eroareDosarTimer").textContent = "Receptorul nu răspunde.";
+      NAV_TIMER.parinte = ""; $("parinteDosarTimer").focus();
+    }
+  });
+}
+$("arataDosareTimer").addEventListener("click", function(){
+  $("selectorDosarTimer").showModal();
+  citesteDosareTimer($("locAles").value || "");
+});
+$("parinteDosarTimer").addEventListener("click", function(){ citesteDosareTimer(NAV_TIMER.parinte); });
+function deschideDosarTimer(){
+  if(!$("listaDosareTimer").disabled && $("listaDosareTimer").value){ citesteDosareTimer($("listaDosareTimer").value); }
+}
+$("deschideDosarTimer").addEventListener("click", deschideDosarTimer);
+$("listaDosareTimer").addEventListener("dblclick", deschideDosarTimer);
+$("listaDosareTimer").addEventListener("keydown", function(e){
+  if(e.key === "Enter"){ e.preventDefault(); deschideDosarTimer(); }
+});
+$("renuntaDosarTimer").addEventListener("click", inchideDosareTimer);
+$("selectorDosarTimer").addEventListener("cancel", function(e){ e.preventDefault(); inchideDosareTimer(); });
+$("alegeDosarTimer").addEventListener("click", function(){
+  if(!NAV_TIMER.cale){ return; }
+  var s = $("locAles"), o = document.createElement("option");
+  o.value = NAV_TIMER.cale; o.textContent = NAV_TIMER.cale; o.dataset.navigat = "1"; s.appendChild(o); s.value = o.value;
+  DOSAR_TIMER = o.value;
+  inchideDosareTimer(); s.focus();
+});
+$("locAles").addEventListener("change", function(){
+  var s = $("locAles"), o = s.options[s.selectedIndex];
+  DOSAR_TIMER = o && o.dataset.navigat === "1" ? o.value : "";
+});
+$("nouDosarTimer").addEventListener("click", function(){
+  if(!NAV_TIMER.cale){ return; }
+  var nume = prompt("Numele dosarului nou");
+  if(!nume){ return; }
+  var generatie = NAV_TIMER.generatie, q = new URLSearchParams();
+  q.set("parinte", NAV_TIMER.cale); q.set("nume", nume);
+  cerere("/api/recording-locations-folder-new", "POST", q).then(function(d){
+    if(generatie !== NAV_TIMER.generatie || !$("selectorDosarTimer").open){ return; }
+    if(d.result){ citesteDosareTimer(d.cale); }
+    else { $("eroareDosarTimer").textContent = d.message || "Receptorul nu răspunde."; }
+  }).catch(function(){
+    if(generatie === NAV_TIMER.generatie && $("selectorDosarTimer").open){ $("eroareDosarTimer").textContent = "Receptorul nu răspunde."; }
+  });
+});
 function citeste(){
   return cerere("/api/timers").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi lista."; return; }
@@ -1144,7 +1251,11 @@ $("adauga").addEventListener("click", function(){
   if($("repetare").value === "zile" && !zile.length){ mesaj("Alege cel puțin o zi.", true); return; }
   var v = {zi: $("zi").value, inceput: $("inceput").value, nume: $("nume").value, descriere: $("descriere").value,
     doar_comuta: $("ce").value, repetare: $("repetare").value, zile: zile.join(",")};
-  if(!zap){ v.sfarsit = $("sfarsit").value; v.dupa = $("dupa").value; if($("locAles").value){ v.loc = $("locAles").value; } }
+  if(!zap){
+    v.sfarsit = $("sfarsit").value; v.dupa = $("dupa").value;
+    if(DOSAR_TIMER && DOSAR_TIMER === $("locAles").value){ v.dosar = DOSAR_TIMER; }
+    else if($("locAles").value){ v.loc = $("locAles").value; }
+  }
   if(!zap && areDecodare()){ v.decodare = $("decodare").value; }
   if($("canal").value){ v.ref = $("canal").value; }
   if(EDITEZ){
@@ -1178,6 +1289,11 @@ def N_(text):
 
 TEXTE_PAGINA = {
 	"html": (
+		N_("Dosare"),
+		N_("Dosarul de deasupra"),
+		N_("Deschide"),
+		N_("Dosar nou"),
+		N_("Alege dosarul"),
 		N_("Înregistrări programate"),
 		N_("Se citește lista..."),
 		N_("Unde se salvează"),
@@ -1220,6 +1336,8 @@ TEXTE_PAGINA = {
 		N_("TV"),
 	),
 	"js": (
+		N_("Discurile montate"),
+		N_("Numele dosarului nou"),
 		N_("marți"),
 		N_("sâmbătă"),
 		N_("duminică"),

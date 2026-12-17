@@ -190,6 +190,7 @@ SIGTERM cand API-ul local nu mai raspunde, reprodus real cu bucla EBUSY pe dvb_a
 import errno
 import fcntl
 import http.client
+import json
 import os
 import signal
 import stat
@@ -268,6 +269,126 @@ OPKG_MAX_S = 3600
 OPKG_OCUPAT_S = 2 * PET_INTERVAL_S   # termenul pus in bataie; se reinnoieste la fiecare verificare cat opkg ruleaza
 _opkg_vazut = {}             # pid -> [ceasul monoton la care s-a vazut prima oara, termenul depasit deja anuntat]
 _opkg_familie = {}           # pid -> (inceputul din /proc/stat, primul ceas monoton al instalarii)
+
+# Doua recuperari intr-o jumatate de ora inchid recuperarea GUI pana la reboot.
+REPORNIRI_PATH = os.environ.get("HDS_WATCHDOG_REPORNIRI", STARE_PATH + ".reporniri")
+BOOT_ID_PATH = os.environ.get("HDS_WATCHDOG_BOOT_ID", "/proc/sys/kernel/random/boot_id")
+MEMINFO_PATH = os.environ.get("HDS_WATCHDOG_MEMINFO", "/proc/meminfo")
+_buget = None
+_limita_anuntata = False
+_mem_total = None
+_activitate = None
+
+
+def memorie_totala():
+    global _mem_total
+    if _mem_total is None:
+        _mem_total = 0
+        try:
+            with open(MEMINFO_PATH) as f:
+                for rand in f:
+                    if rand.startswith("MemTotal:"):
+                        _mem_total = int(rand.split()[1])
+                        break
+        except (OSError, ValueError):
+            pass
+    return _mem_total
+
+
+MODELE_RAM_PUTIN = frozenset(("dm800se", "dm800sev2", "dm800", "dm500hd",
+    "dm500hdv2", "dm7020hd", "dm7020hdv2", "vusolo", "vuduo"))
+_model = None
+
+
+def model_receptor():
+    global _model
+    if _model is None:
+        _model = ""
+        for cale in (os.environ.get("HDS_WATCHDOG_MODEL", "/proc/stb/info/model"), "/proc/stb/info/boxtype"):
+            try:
+                with open(cale) as f:
+                    _model = f.read(64).strip().lower().replace("-", "").replace(" ", "")
+                if _model:
+                    break
+            except OSError:
+                pass
+    return _model
+
+
+def prag_adaptat(asteptare, mem_kb, pornire, model=""):
+    if 0 < mem_kb < 300 * 1024 or model in MODELE_RAM_PUTIN:
+        asteptare = max(asteptare, 300)
+    if pornire is not None and pornire > 60:
+        asteptare = max(asteptare, 2 * pornire)
+    return asteptare
+
+
+def citeste_activitate(pid):
+    """Numai numaratori cumulative de procesor si I/O, fara datele procesului."""
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            camp = f.read(4096).rsplit(")", 1)[1].split()
+        rez = [int(camp[11]) + int(camp[12])]
+        try:
+            with open("/proc/%d/io" % pid) as f:
+                for rand in f:
+                    if rand.split(":", 1)[0] in ("read_bytes", "write_bytes", "rchar", "wchar"):
+                        rez.append(int(rand.split(":", 1)[1]))
+        except OSError:
+            pass
+        if len(camp) > 39:
+            rez.append(int(camp[39]))  # delayacct_blkio_ticks, cand nucleul il ofera
+        return tuple(rez)
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def lucreaza_la_pornire(acum, pid, bataie):
+    global _activitate
+    nou = citeste_activitate(pid) if pid is not None else None
+    vechi, _activitate = _activitate, (pid, nou)
+    progres = (vechi is not None and vechi[0] == pid and nou is not None and
+               vechi[1] is not None and len(nou) == len(vechi[1]) and
+               any(a > b for a, b in zip(nou, vechi[1])))
+    if not bataie or bataie["pid"] != pid:
+        return False
+    infobar = bataie.get("infobar", 0)
+    return progres and (not infobar or acum < infobar + 120)
+
+
+def buget_reporniri():
+    global _buget
+    if _buget is None:
+        try:
+            with open(BOOT_ID_PATH) as f:
+                boot = f.read(128).strip()
+        except OSError:
+            boot = "necunoscut"
+        _buget = {"boot": boot, "ore": [], "oprit": False}
+        try:
+            with open(REPORNIRI_PATH) as f:
+                vechi = json.loads(f.read(2048))
+            if vechi["boot"] == boot and isinstance(vechi["ore"], list):
+                ore = [float(t) for t in vechi["ore"]][-2:]
+                _buget.update(ore=ore, oprit=bool(vechi["oprit"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    return _buget
+
+
+def noteaza_repornire(acum):
+    b = buget_reporniri()
+    b["ore"] = [t for t in b["ore"] if 0 <= acum - t <= 1800] + [acum]
+    b["oprit"] = len(b["ore"]) >= 2
+    try:
+        with open(REPORNIRI_PATH + ".nou", "w") as f:
+            json.dump(b, f)
+        os.replace(REPORNIRI_PATH + ".nou", REPORNIRI_PATH)
+    except OSError as e:
+        log("buget reporniri: semnul nu s-a putut salva: %s" % type(e).__name__)
+    if b["oprit"]:
+        log("limita repornirilor GUI atinsa: 2 in 30 minute; numai jurnal pana la urmatoarea pornire a receptorului")
+
 
 # ---- jurnalele de cadere ale enigma2: aceeasi cale ca in main/bsod.cpp (CRASH_LOG_DIR) ----
 CRASH_LOG_DIR = os.environ.get("HDS_WATCHDOG_CRASH_DIR", "/home/root/logs")
@@ -560,26 +681,66 @@ def _citeste_proc(cale, maxim=4096):
 # repornirea, serviciile, demonul platformei) citeste /proc din nou, pe loc, ca inainte.
 _TABEL = [None, None]
 
+# r32 (RBT0412A, 04.12.2026, AS436: top arata paznicul la 73% intr-o clipa, media lui e ~2,1-3,2 %): pe HiSilicon ~100 din
+# ~150 de procese sunt fire ale nucleului, iar stat-ul si cmdline-ul lor se citeau la fiecare verificare (masurat pe SF8008
+# .100: _tabel_proc 0,13 s si cautarea instalarii 0,13 s din ~0,34 s de procesor pe pas). Un fir al nucleului (parintele
+# 2, kthreadd, sau chiar 2) nu e niciodata enigma2, opkg sau un script al instalarii, deci nu intra in tabel si se tine
+# minte dupa (pid, inode-ul dosarului lui din proc), luat din readdir, fara alt apel: un pid refolosit de alt proces are
+# alt dosar, deci alt inode, si se citeste din nou; un inode necunoscut (0 sau 1, rezerva nucleului pentru /proc) nu
+# se tine minte. Procesele obisnuite se
+# citesc ca inainte, la fiecare verificare.
+_FIRE_NUCLEU = {}   # {dosarul proc: {pid: inode}}
+
+
+def _fire_nucleu_stiute(proc):
+    """{pid: inode} al firelor nucleului vazute la trecerea de dinainte prin dosarul `proc` (r32)."""
+    return _FIRE_NUCLEU.get(proc) or {}
+
+
+def _intrari_proc(proc):
+    """[(nume, inode)] din dosarul proc (inode 0 cand nu se stie; 1 = rezerva nucleului, tot necunoscut). Arunca OSError
+    ca listdir."""
+    rez = []
+    with os.scandir(proc) as it:
+        for intrare in it:
+            try:
+                ino = intrare.inode()
+            except OSError:
+                ino = 0
+            rez.append((intrare.name, ino if ino > 1 else 0))
+    return rez
+
 
 def _tabel_proc(proc):
     """{pid: (nume, stare, parinte, inceput, tacuri)} din <proc>/<pid>/stat (numele = comm, intre paranteze); procesele
-    care dispar intre timp sau au stat stricat lipsesc. Nu arunca."""
+    care dispar intre timp sau au stat stricat lipsesc, firele nucleului (r32) la fel. Nu arunca."""
     rez = {}
     try:
-        intrari = os.listdir(proc)
+        intrari = _intrari_proc(proc)
     except OSError:
         return rez
-    for intrare in intrari:
+    stiute = _fire_nucleu_stiute(proc)
+    fire = {}
+    for intrare, ino in intrari:
         if not intrare.isdigit():
+            continue
+        pid = int(intrare)
+        if ino and stiute.get(pid) == ino:
+            fire[pid] = ino
             continue
         try:
             text = _citeste_proc(os.path.join(proc, intrare, "stat"), 4096)
             i, j = text.index("("), text.rindex(")")
             campuri = text[j + 2:].split()
-            rez[int(intrare)] = (text[i + 1:j], campuri[0], int(campuri[1]), int(campuri[19]),
-                                 int(campuri[11]) + int(campuri[12]))
+            parinte = int(campuri[1])
+            if parinte == 2 or pid == 2:
+                if ino:
+                    fire[pid] = ino
+                continue
+            rez[pid] = (text[i + 1:j], campuri[0], parinte, int(campuri[19]), int(campuri[11]) + int(campuri[12]))
         except (OSError, ValueError, IndexError):
             continue
+    _FIRE_NUCLEU[proc] = fire
     return rez
 
 
@@ -654,11 +815,12 @@ def find_target_pids(name):
         return [pid for pid, p in tabel.items() if p[0] == name]
     pids = []
     try:
-        entries = os.listdir(PROC_DIR)
+        entries = _intrari_proc(PROC_DIR)
     except OSError:
         return pids
-    for entry in entries:
-        if not entry.isdigit():
+    stiute = _fire_nucleu_stiute(PROC_DIR)   # r32: firele nucleului vazute de _tabel_proc nu se mai citesc
+    for entry, ino in entries:
+        if not entry.isdigit() or (ino and stiute.get(int(entry)) == ino):
             continue
         try:
             if _nume_proces(os.path.join(PROC_DIR, entry)) == name:
@@ -786,6 +948,12 @@ def citeste_bataie():
     except (KeyError, ValueError):
         return None
     # pentru nivelul 5 (Components/HdsPaznic.py, 05.10.2026): None = campul lipseste (imagine veche) sau nu se stie
+    try:
+        rez["infobar"] = max(0, float(d.get("infobar") or 0))
+        rez["pornire"] = max(0, float(d.get("pornire") or 0))
+    except ValueError:
+        rez["infobar"] = 0
+        rez["pornire"] = 0
     rez["redare"] = d.get("redare") or None
     try:
         rez["inregistrare"] = int(d["inregistrare"]) if int(d["inregistrare"]) in (0, 1) else None
@@ -1050,9 +1218,23 @@ def pas_blocaj_moale(acum, pid_enigma2, bataie):
     Intoarce (fel, detaliu, interfata_pornita, asteptare_s)."""
     global _fara_bataie_anuntat, _web_raspunde_anuntat, _ocupat_anuntat
     interfata, asteptare = setari_paznic()
+    proces = _viata_enigma2
+    pornire = proces.get("prima_bataie") if proces and proces["pid"] == pid_enigma2 else None
+    if bataie and bataie["pid"] == pid_enigma2:
+        pornire = max(pornire or 0, bataie.get("pornire", 0))
+    asteptare = prag_adaptat(asteptare, memorie_totala(), pornire, model_receptor())
+    lucreaza = lucreaza_la_pornire(acum, pid_enigma2, bataie)
     activ, port = webcontrol_activ_si_port()
     fel, detaliu = hotarare_blocaj_moale(acum, pid_enigma2, bataie, interfata, asteptare, activ,
                                          lambda: probeaza_webcontrol(port))
+    if fel == "blocat" and lucreaza:
+        fel, detaliu = "ocupat", "pornirea interfetei inca lucreaza (procesor sau I/O); astept InfoBar plus 120 s"
+    if fel == "blocat" and buget_reporniri()["oprit"] and not (_sigterm and _sigterm[0] == pid_enigma2):
+        global _limita_anuntata
+        fel, detaliu = "limita-reporniri", "2 reporniri in 30 minute; numai jurnal pana la urmatoarea pornire a receptorului"
+        if not _limita_anuntata:
+            log(detaliu)
+            _limita_anuntata = True
     if fel == "fara-bataie":
         if _fara_bataie_anuntat != pid_enigma2:
             _fara_bataie_anuntat = pid_enigma2
@@ -1136,6 +1318,7 @@ def scrie_stare_paznic(acum, fel, detaliu, interfata, asteptare, pid_enigma2, ba
                    varsta, _placa_secunde, _reporniri_interfata, ultima, int(_ultima_actiune[1]), acum, os.getpid(),
                    decodor or "", es_fel or "", es_cheie or "", _ng_scurt(es_detaliu or ""),
                    _srv_stare[0], _ng_scurt(_srv_stare[1] or ""), int(_srv_stare[2]), _srv_reporniri))
+    continut += "reporniri_oprite=%d\nreporniri_fereastra=1800\n" % bool(buget_reporniri()["oprit"])
     nou = STARE_PATH + ".nou"
     try:
         with open(nou, "w") as f:
@@ -1212,6 +1395,261 @@ def check_health(prag=None, pids=None):
     return True, "sanatos"
 
 
+# r32 (15.12.2026, USB1512A, gobi2000 forum 948, Amiko Viper 4K V10 0.8.0): nucleele receptoarelor pornesc cu
+# kernel.panic=0 (CONFIG_PANIC_TIMEOUT=0 pe viper4k si u57), dar cu softlockup_panic, hung_task_panic si hardlockup_panic
+# pe 1: un fir agatat in nucleu devine panica, iar placa ramane oprita pana la ceasul de garda (60 s dupa o pornire, vezi
+# si TIMEOUT_LUCRU_S) sau, unde ceasul de garda nu e al nostru, pana la priza. Paznicul pune
+# kernel.panic=PANICA_REPORNIRE_S cand gaseste 0: dupa o panica placa reporneste singura (probat pe .122 15.12: sysrq c ->
+# inapoi in ~17 s). O valoare nenula pusa de altcineva ramane neatinsa.
+PANICA_PATH = os.environ.get("HDS_WATCHDOG_PANICA", "/proc/sys/kernel/panic")
+PANICA_REPORNIRE_S = 10
+
+
+def panica_reporneste():
+    """kernel.panic = PANICA_REPORNIRE_S cand e 0. Intoarce valoarea de dupa, sau None cand nu se poate citi. Nu arunca."""
+    try:
+        with open(PANICA_PATH) as f:
+            valoare = int(f.read().strip() or "0")
+    except (OSError, ValueError) as e:
+        log("kernel.panic nu se poate citi (%s): raman la ce are nucleul" % (e,))
+        return None
+    if valoare != 0:
+        return valoare
+    try:
+        with open(PANICA_PATH, "w") as f:
+            f.write("%d\n" % PANICA_REPORNIRE_S)
+    except OSError as e:
+        log("kernel.panic ramane 0, nu se poate scrie (%s): dupa o panica repornirea vine numai de la ceasul de garda" % (e,))
+        return 0
+    log("kernel.panic 0 -> %d: dupa o panica a nucleului placa reporneste singura in %d s" % (
+        PANICA_REPORNIRE_S, PANICA_REPORNIRE_S))
+    return PANICA_REPORNIRE_S
+
+
+# r32 (USB1512A, masurat pe .122 15.12): la oprirea curata disarm_and_close pune placii timeout-ul cel mai mare primit
+# (TIMEOUT_OPRIRE_S, 3600 s; sp805 la 24 MHz il taie la 358 s), iar cand init porneste din nou paznicul FARA repornirea
+# placii (actualizarea pachetului: pkg_postinst trimite SIGTERM; schimbarea de nivel 3 -> 2 -> 3) paznicul nou gasea 358 s
+# si placa ramanea pana la urmatoarea pornire cu ~6 minute in loc de 60 s (jurnalul .122: 358 s dupa fiecare SIGTERM, 60 s
+# dupa fiecare pornire). Acum disarm_and_close tine minte in TIMEOUT_SALVAT_PATH (in /var/run, deci numai pana la
+# repornirea placii) timeout-ul de dinainte, iar paznicul nou il pune inapoi. Fara fisier (oprirea a facut-o un paznic
+# mai vechi) se pune 60 s numai cand driverul spune exact TIMEOUT_SP805_TAIAT, urma oprii curate pe sp805; orice alt
+# timeout (al altui driver, cu alt implicit) ramane cum e.
+TIMEOUT_SALVAT_PATH = os.environ.get("HDS_WATCHDOG_TIMEOUT_SALVAT", "/var/run/hds-paznic.timeout-placa")
+TIMEOUT_SP805_TAIAT = 358
+TIMEOUT_LUCRU_S = 60
+
+
+def timeout_salveaza(fd):
+    """Inainte de oprirea curata: timeout-ul de acum in TIMEOUT_SALVAT_PATH. Nu arunca."""
+    try:
+        buf = fcntl.ioctl(fd, WDIOC_GETTIMEOUT, struct.pack("I", 0))
+        (t,) = struct.unpack("I", buf)
+        if 0 < t < min(TIMEOUT_OPRIRE_S):
+            with open(TIMEOUT_SALVAT_PATH, "w") as f:
+                f.write("%d\n" % t)
+    except (OSError, ValueError, struct.error):
+        pass
+
+
+def timeout_lucru(fd, timeout_s):
+    """Pune inapoi timeout-ul de dinaintea opririi curate (salvat), sau TIMEOUT_LUCRU_S cand driverul spune
+    TIMEOUT_SP805_TAIAT. Intoarce timeout-ul de dupa. Nu arunca."""
+    global _placa_secunde
+    try:
+        with open(TIMEOUT_SALVAT_PATH) as f:
+            salvat = int(f.read().strip())
+    except (OSError, ValueError):
+        salvat = None
+    if salvat is not None and not 0 < salvat < min(TIMEOUT_OPRIRE_S):
+        salvat = None
+    if salvat is not None:
+        tinta = salvat
+    elif timeout_s == TIMEOUT_SP805_TAIAT:
+        tinta = TIMEOUT_LUCRU_S
+    else:
+        return timeout_s
+    if timeout_s == tinta:
+        return timeout_s
+    try:
+        fcntl.ioctl(fd, WDIOC_SETTIMEOUT, struct.pack("I", tinta))
+        os.write(fd, b"\0")
+        buf = fcntl.ioctl(fd, WDIOC_GETTIMEOUT, struct.pack("I", 0))
+        (nou,) = struct.unpack("I", buf)
+    except OSError as e:
+        log("timeout-ul placii ramane %ds (lasat de oprirea curata); nu se poate pune la %ds: %s" % (
+            timeout_s, tinta, e))
+        return timeout_s
+    _placa_secunde = nou
+    log("timeout-ul placii %ds (lasat de oprirea curata a paznicului de dinainte) -> %ds%s" % (
+        timeout_s, nou, " (salvat la oprire)" if salvat is not None else ""))
+    return nou
+
+
+# r32 (USB1512A): jurnalul nucleului care ramane pe disc. Nucleele receptoarelor n-au pstore/ramoops, iar syslog scrie
+# messages fara fsync, deci la o blocare dura ultimele secunde (si mesajele „soft lockup”, „blocked for more than 120
+# seconds”, cele USB) se pierd: la gobi2000 (V10) nicio blocare din 13-15.12 n-a lasat vreun rand al nucleului. Un fir al
+# paznicului citeste /dev/kmsg pe masura ce vine si scrie in NUCLEU_JURNAL_PATH, cu un fsync pe rafala, numai randurile
+# care spun ceva la o blocare: nivel eroare sau mai grav, USB/xhci/ehci/hub, blocari (lockup, hung task, rcu, Oops, BUG,
+# panica) si NUCLEU_DUPA_EROARE randuri dupa o eroare (stiva). Zgomotul obisnuit (de pilda randurile reglajului dvb la
+# nivel 4) nu se scrie; cel mult NUCLEU_PE_MINUT randuri pe minut, fisierul cel mult NUCLEU_JURNAL_MAX (apoi .1).
+NUCLEU_JURNAL_PATH = os.environ.get("HDS_WATCHDOG_NUCLEU_JURNAL", "/home/root/logs/hds-nucleu.log")
+NUCLEU_JURNAL_MAX = 262144
+# secventa ultimului rand scris, in /var/run (pana la repornirea placii): paznicul pornit din nou (actualizare, SIGTERM)
+# nu mai scrie a doua oara randurile de la pornirea placii
+NUCLEU_SECV_PATH = os.environ.get("HDS_WATCHDOG_NUCLEU_SECV", "/var/run/hds-paznic.nucleu-secv")
+NUCLEU_DUPA_EROARE = 60
+NUCLEU_PE_MINUT = 300
+NUCLEU_SEMNE = ("usb", "xhci", "ehci", "ohci", "hub ", "lockup", "hung_task", "blocked for more than", "oops",
+                "bug:", "kernel panic", "unable to handle", "internal error", "rcu_", "stall", "backtrace",
+                "call trace", "ext4-fs error", "i/o error", "watchdog")
+
+
+def nucleu_rand(rec, stare):
+    """Un inregistrare din /dev/kmsg ("nivel,secventa,us,-;text\\n ...") -> randul de scris sau None. stare: dict cu
+    "dupa" (randuri ramase dupa o eroare), "minut", "in_minut", "sarite". Nu arunca."""
+    try:
+        cap, _, text = rec.decode("utf-8", "replace").partition(";")
+        text = text.split("\n")[0]
+        parti = cap.split(",")
+        nivel = int(parti[0]) & 7
+        secv = int(parti[1])
+        us = int(parti[2])
+    except (ValueError, IndexError):
+        return None
+    if secv <= stare.get("secv_scrisa", -1):
+        return None
+    stare["secv"] = max(secv, stare.get("secv", -1))
+    jos = text.lower()
+    eroare = nivel <= 3
+    pastrat = eroare or stare.get("dupa", 0) > 0 or any(s in jos for s in NUCLEU_SEMNE)
+    if eroare:
+        stare["dupa"] = NUCLEU_DUPA_EROARE
+    elif stare.get("dupa", 0) > 0:
+        stare["dupa"] -= 1
+    if not pastrat:
+        return None
+    minut = int(time.monotonic() // 60)
+    if stare.get("minut") != minut:
+        stare["minut"], stare["in_minut"] = minut, 0
+    stare["in_minut"] = stare.get("in_minut", 0) + 1
+    if stare["in_minut"] > NUCLEU_PE_MINUT:
+        stare["sarite"] = stare.get("sarite", 0) + 1
+        return None
+    rand = "[%5d.%06d] <%d> %s" % (us // 1000000, us % 1000000, nivel, text)
+    if stare.get("sarite"):
+        rand = "(%d randuri sarite peste plafonul pe minut)\n%s" % (stare["sarite"], rand)
+        stare["sarite"] = 0
+    return rand
+
+
+def nucleu_scrie(randuri, cale=None):
+    """Adauga randurile in jurnal cu un singur fsync; peste NUCLEU_JURNAL_MAX fisierul trece in .1. Nu arunca."""
+    cale = cale or NUCLEU_JURNAL_PATH
+    try:
+        try:
+            if os.path.getsize(cale) > NUCLEU_JURNAL_MAX:
+                os.replace(cale, cale + ".1")
+        except OSError:
+            pass
+        fd = os.open(cale, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+        try:
+            os.write(fd, ("\n".join(randuri) + "\n").encode("utf-8", "replace"))
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        return True
+    except OSError:
+        return False
+
+
+def _fir_nucleu_disc():
+    """Firul jurnalului nucleului (r32). Asteapta in os.read (fara GIL, fara treziri), apoi goleste ce s-a strans."""
+    try:
+        fd = os.open(KMSG_PATH, os.O_RDONLY)
+    except OSError as e:
+        log("jurnalul nucleului pe disc: %s nu se deschide (%s)" % (KMSG_PATH, e))
+        return
+    # dupa o pornire a placii se iau si randurile de la pornire (enumerarea USB); la o pornire din nou a paznicului numai
+    # cele de dupa ultimul rand scris (secventa din NUCLEU_SECV_PATH)
+    stare = {}
+    try:
+        with open(NUCLEU_SECV_PATH) as f:
+            stare["secv_scrisa"] = int(f.read().strip())
+    except (OSError, ValueError):
+        pass
+    ultima_scriere = 0.0
+    nucleu_scrie(["=== paznicul porneste jurnalul nucleului, uptime %.1f s" % (uptime_precis() or 0.0)])
+    while _running:
+        randuri = []
+        try:
+            rec = os.read(fd, 8192)
+        except OSError as e:
+            if e.errno == errno.EPIPE:
+                randuri.append("(randuri pierdute: inelul nucleului s-a umplut)")
+                continue
+            log("jurnalul nucleului pe disc se opreste: %r" % (e,))
+            return
+        if not rec:
+            # /dev/kmsg nu da niciodata sfarsit de fisier; un fisier obisnuit (probe, alt nucleu) da: fara bucla goala
+            time.sleep(5)
+            continue
+        r = nucleu_rand(rec, stare)
+        if r:
+            randuri.append(r)
+        # cel mult o scriere (un fsync) pe secunda: un sir lent de randuri potrivite nu face un fsync pe fiecare
+        if r:
+            asteapta = ultima_scriere + 1.0 - time.monotonic()
+            if 0 < asteapta <= 1.0:
+                time.sleep(asteapta)
+        try:
+            os.set_blocking(fd, False)
+            while len(randuri) < 400:
+                try:
+                    rec = os.read(fd, 8192)
+                except BlockingIOError:
+                    break
+                except OSError as e:
+                    if e.errno == errno.EPIPE:
+                        randuri.append("(randuri pierdute: inelul nucleului s-a umplut)")
+                        continue
+                    break
+                if not rec:
+                    break
+                r = nucleu_rand(rec, stare)
+                if r:
+                    randuri.append(r)
+        finally:
+            os.set_blocking(fd, True)
+        if randuri:
+            nucleu_scrie(randuri)
+            ultima_scriere = time.monotonic()
+            # numai dupa o scriere: randurile nepastrate de dupa ea se citesc din nou dupa o repornire a paznicului, dar
+            # nu dau nimic
+            try:
+                with open(NUCLEU_SECV_PATH, "w") as f:
+                    f.write("%d\n" % stare.get("secv", -1))
+            except OSError:
+                pass
+
+
+def _fir_nucleu_disc_pazit():
+    try:
+        _fir_nucleu_disc()
+    except Exception as e:
+        try:
+            log("jurnalul nucleului pe disc s-a oprit: %r" % (e,))
+        except Exception:
+            pass
+
+
+def porneste_jurnal_nucleu():
+    """Porneste firul jurnalului nucleului. Nu arunca."""
+    try:
+        _thread.start_new_thread(_fir_nucleu_disc_pazit, ())
+    except Exception as e:
+        log("jurnalul nucleului pe disc nu porneste: %r" % (e,))
+
+
 def open_watchdog():
     """Deschide watchdogul HW. Daca lipseste sau il tine altcineva (pe unele receptoare Vu+ 4K /dev/watchdog nu e
     al nostru), paznicul merge mai departe fara partea HW: altfel cadea la pornire, init il repornea in bucla
@@ -1229,6 +1667,7 @@ def open_watchdog():
         (timeout_s,) = struct.unpack("I", buf)
         _placa_secunde = timeout_s
         log("watchdog HW deschis, %s, timeout activ raportat de driver: %ds" % (DEVICE_PATH, timeout_s))
+        timeout_s = timeout_lucru(fd, timeout_s)
     except OSError as e:
         log("watchdog HW deschis, %s (nu am putut citi timeout-ul prin ioctl: %s -- "
             "continui cu presupunerea documentata, 60s, sp805_wdt.c DEFAULT_TIMEOUT)" % (DEVICE_PATH, e))
@@ -1279,6 +1718,7 @@ def disarm_and_close(fd):
     init la schimbare de runlevel), NU la blocaj. 'V' (magic close) cere driverului sa dezarmeze."""
     if fd is None:
         return
+    timeout_salveaza(fd)
     for t in TIMEOUT_OPRIRE_S:
         try:
             fcntl.ioctl(fd, WDIOC_SETTIMEOUT, struct.pack("I", t))
@@ -1805,6 +2245,8 @@ def force_soft_recovery(reason, acum=None):
     un serviciu al lui enigma2 e blocat. Pid-ul si ora (ceas monoton) se tin minte pentru SIGKILL
     (pas_sigkill), iar repornirea se numara pentru ecran si web."""
     global _sigterm, _reporniri_interfata, _ultima_actiune
+    if buget_reporniri()["oprit"]:
+        return
     log("recuperare blanda (SIGTERM catre enigma2): %s" % reason)
     pids = find_target_pids(TARGET_PROCESS)
     if not pids:
@@ -1812,6 +2254,7 @@ def force_soft_recovery(reason, acum=None):
         return
     if acum is None:
         acum = time.monotonic()
+    trimis = False
     for pid in pids:
         # inaintea oricarui semnal: enigma2.sh afla ca iesirea care urmeaza e ceruta de paznic, nu o cadere a placii 2D
         scrie_semn_oprire(pid)
@@ -1820,8 +2263,12 @@ def force_soft_recovery(reason, acum=None):
             os.kill(pid, signal.SIGTERM)
             log("SIGTERM trimis catre pid=%d" % pid)
             _sigterm = (pid, acum)
+            trimis = True
         except OSError as e:
             log("SIGTERM catre pid=%d a esuat: %s" % (pid, e))
+    if not trimis:
+        return
+    noteaza_repornire(acum)
     _reporniri_interfata += 1
     _ultima_actiune = ("interfata repornita: nu a mai raspuns", time.time())
 
@@ -1934,6 +2381,8 @@ def pas_iesire_ceruta(acum, opkg):
         except OSError as e:
             log("SIGKILL catre pid=%d a esuat: %s" % (pid, e))
         return "sigkill"
+    if buget_reporniri()["oprit"]:
+        return "limita-reporniri"
     semn = citeste_semn_iesire()
     if semn is None:
         return "fara"
@@ -1958,6 +2407,8 @@ def pas_iesire_ceruta(acum, opkg):
         log("SIGTERM trimis catre pid=%d (iesirea ceruta nu s-a terminat)" % pid)
     except OSError as e:
         log("SIGTERM catre pid=%d a esuat: %s" % (pid, e))
+        return "disparut"
+    noteaza_repornire(acum)
     _iesire_oprita = [pid, acum, False]
     _sigterm = (pid, float("inf"))
     _reporniri_interfata += 1
@@ -2931,11 +3382,12 @@ def _procese_cu_numele(nume, proc=None):
     proc = proc or PROC_DIR
     rez = []
     try:
-        intrari = os.listdir(proc)
+        intrari = _intrari_proc(proc)
     except OSError:
         return rez
-    for x in intrari:
-        if not x.isdigit():
+    stiute = _fire_nucleu_stiute(proc)   # r32: firele nucleului vazute de _tabel_proc nu se mai citesc
+    for x, ino in intrari:
+        if not x.isdigit() or (ino and stiute.get(int(x)) == ino):
             continue
         try:
             # r29 (PRF0212A): cu os.read (_citeste_proc), nu cu open()
@@ -3452,6 +3904,54 @@ URMA_SISTEM_PATH = os.environ.get("HDS_WATCHDOG_URMA_SISTEM", "/home/root/logs/.
 URMA_SISTEM_INTERVAL_S = 60
 _urma_sistem_la = 0.0
 _urma_sistem_lacat = _thread.allocate_lock()
+URMA_SYS_DIR = os.environ.get("HDS_WATCHDOG_SYS", "/sys")
+URMA_ZAP_PATH = os.environ.get("HDS_WATCHDOG_ZAP", "/home/root/logs/hds-zap.log")
+
+
+def _senzori_ultima_urma():
+    """Valori brute cu sursa; lipsa unui senzor nu este o masuratoare zero."""
+    temperaturi, tensiuni = [], []
+
+    def adauga(lista, cale, nume, factor=1):
+        text = _citeste_scurt(cale, 32).strip()
+        if text and text.isascii() and text.lstrip("-").isdigit():
+            lista.append("%s=%d" % (nume, int(text) * factor))
+
+    for i in range(8):
+        nume = "thermal_zone%d/temp" % i
+        adauga(temperaturi, os.path.join(URMA_SYS_DIR, "class/thermal", nume), nume)
+        baza = os.path.join(URMA_SYS_DIR, "class/hwmon", "hwmon%d" % i)
+        try:
+            fisiere = sorted(os.listdir(baza))[:128]
+        except OSError:
+            continue
+        for nume in fisiere:
+            if nume.startswith("temp") and nume.endswith("_input") and nume[4:-6].isdigit():
+                adauga(temperaturi, os.path.join(baza, nume), "hwmon%d/%s" % (i, nume))
+            elif nume.startswith("in") and nume.endswith("_input") and nume[2:-6].isdigit():
+                adauga(tensiuni, os.path.join(baza, nume), "hwmon%d/%s" % (i, nume))
+    adauga(temperaturi, os.path.join(PROC_DIR, "stb/sensors/temp0/value"), "proc/stb/sensors/temp0/value", 1000)
+    adauga(temperaturi, os.path.join(PROC_DIR, "stb/fp/temp_sensor_avs"), "proc/stb/fp/temp_sensor_avs", 1000)
+    return ["temperatura_mC=" + (",".join(temperaturi[:16]) or "indisponibila"),
+            "tensiune_mV=" + (",".join(tensiuni[:16]) or "indisponibila")]
+
+
+def _ultimul_serviciu_urma():
+    """Doar cele zece campuri numerice ale referintei; niciodata calea fluxului."""
+    try:
+        with open(URMA_ZAP_PATH, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - 16384))
+            randuri = f.read(16384).decode("ascii", "replace").splitlines()
+        for rand in reversed(randuri):
+            _, semn, ref = rand.partition("ref=")
+            campuri = ref.split(":", 10)
+            if semn and len(campuri) == 11 and all(c and len(c) <= 8 and
+                    all(x in "0123456789abcdefABCDEF" for x in c) for c in campuri[:10]):
+                return ":".join(campuri[:10]) + ":"
+    except OSError:
+        pass
+    return "indisponibil"
 
 
 def _scrie_urma_sistem(acum, pid, bataie):
@@ -3460,6 +3960,8 @@ def _scrie_urma_sistem(acum, pid, bataie):
         boot = _citeste_scurt(os.path.join(PROC_DIR, "sys/kernel/random/boot_id"), 64)
         nucleu, principal = fire_in_nucleu(pid, PROC_DIR) if pid else ("", "")
         parti = ["boot=%s\nuptime=%.1f\npid=%s" % (boot, acum, pid or "absent")]
+        parti.extend(_senzori_ultima_urma())
+        parti.append("ultimul_serviciu_jurnal=" + _ultimul_serviciu_urma())
         if bataie and bataie.get("pid") == pid:
             parti.append("bataie_veche=%.1fs\nocupat=%s" % (max(0, acum - bataie["bataie"]), bataie.get("ocupat", [])))
         parti.append("firul principal: " + principal)
@@ -3803,8 +4305,10 @@ def main():
     # ok") l-ar trimite ca jurnal de eroare; randul "de ce" de acolo are deja uptime-ul.
     log(rand_pornire())
 
+    panica_reporneste()
     fd = open_watchdog()
     ensure_crash_log_dir()
+    porneste_jurnal_nucleu()
 
     def on_sigterm(signum, frame):
         global _running

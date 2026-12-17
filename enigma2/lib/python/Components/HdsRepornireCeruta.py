@@ -12,11 +12,17 @@
 # (/tmp/hds-repornire-ceruta, ASI7: ora= si de=), cu pluginul care a dat-o. enigma2.sh il citeste dupa iesire (cel mult
 # 120 s) si scrie „enigma2 oprita la cerere, nu e o cadere (cod 137, ceruta de plugin X: killall -9 enigma2)”.
 # Comanda ruleaza neschimbata; o greseala aici nu opreste niciodata comanda.
+#
+# RPC1312A (13.12.2026, paznicul rapoartelor): golirea cache-ului ceruta de un plugin de pe firul interfetei
+# („sync; echo 3 > /proc/sys/vm/drop_caches”, CacheFlush la pornire si la tasta albastra) tinea interfata pana la 56 s
+# (56 de receptoare, 189 de pachete de jurnal 05-12.12). os.system cu NUMAI sync si drop_caches, chemat de pe firul
+# principal, ruleaza acum in fundal, in ordine, pe un singur fir, si intoarce 0 pe loc; restul comenzilor raman sincrone.
 
 import os
 import re
 import sys
 import time
+import threading
 
 SEMN = "/tmp/hds-repornire-ceruta"
 # killall/pkill cu enigma2 ca nume (nu enigma2.sh, nu enigma2-plugin-...), kill pe pidof enigma2
@@ -32,6 +38,12 @@ _INAINTE_COMANDA = re.compile(
 	r"|timeout(?:\s+-[sk]\s*\S+|\s+-\S+)*\s+\d+[smhd]?)\s+)*(?:/[\w.+-]+)*/?$")
 _PERMISE = re.compile(r"[^A-Za-z0-9 ._+:/-]")
 _PLUGIN = re.compile(r"/Plugins/(?:Extensions|SystemPlugins)/([^/]+)/")
+# o bucata de comanda care numai scrie pe disc si goleste cache-ul (fara iesire de citit, fara efect asupra interfetei)
+_GOLIRE = re.compile(r"(?:(?:/usr)?/s?bin/)?sync|echo\s+[123]\s*>\s*/proc/sys/vm/drop_caches")
+_REDIRECT = re.compile(r"(?:\s+(?:[12]?>>?\s*/dev/null|2>&1))*$")
+_coadaFundal = []
+_lacatFundal = threading.Lock()
+_firFundal = None
 _instalat = False
 
 
@@ -109,6 +121,10 @@ def cine(cadre=None):
 			m = _PLUGIN.search(nume)
 			if m:
 				return "plugin " + m.group(1)
+			if modul == "Components.HdsApelLent" or nume.replace("\\", "/").endswith("/Components/HdsApelLent.py"):
+				# Masoara apelul altcuiva; nu este autorul comenzii de oprire.
+				f = f.f_back
+				continue
 			if fisier is None and nume and not nume.endswith("HdsRepornireCeruta.py") and "/python3" not in nume:
 				fisier = nume.split("/python/")[-1]
 			f = f.f_back
@@ -162,9 +178,58 @@ def auditSemnal(eveniment, argumente):
 		pass
 
 
-def _infasoara(functie, alege):
+def numaiGolireCache(text):
+	"""Comanda are numai sync si echo N > /proc/sys/vm/drop_caches (cu ; && || sau rand nou intre ele)?"""
+	if not text or "sync" not in text and "drop_caches" not in text:
+		return False
+	parti = [p.strip() for p in re.split(r";|&&|\|\||\n", text)]
+	parti = [p for p in parti if p]
+	return bool(parti) and all(_GOLIRE.fullmatch(_REDIRECT.sub("", p)) for p in parti)
+
+
+def _lucreazaFundal():
+	global _firFundal
+	while True:
+		with _lacatFundal:
+			if not _coadaFundal:
+				_firFundal = None
+				return
+			functie, a, k = _coadaFundal.pop(0)
+		try:
+			functie(*a, **k)
+		except Exception as e:
+			print("[HdsRepornireCeruta] golirea cache-ului in fundal: %s" % e)
+
+
+def inFundal(functie, a, k):
+	"""Pune comanda in coada firului de fundal (ordinea se pastreaza); True daca a pornit sau era pornit."""
+	global _firFundal
+	with _lacatFundal:
+		_coadaFundal.append((functie, a, k))
+		if _firFundal is not None:
+			return True
+		try:
+			_firFundal = threading.Thread(target=_lucreazaFundal, name="hds-golire-cache")
+			_firFundal.daemon = True
+			_firFundal.start()
+			return True
+		except Exception:
+			_coadaFundal.pop()
+			_firFundal = None
+			return False
+
+
+def _infasoara(functie, alege, fundal=False):
 	def comanda(*a, **k):
-		vede(alege(a, k))
+		cmd = alege(a, k)
+		vede(cmd)
+		if fundal:
+			try:
+				if threading.current_thread() is threading.main_thread() and numaiGolireCache(comandaText(cmd)):
+					if inFundal(functie, a, k):
+						return 0
+			except Exception:
+				pass
 		return functie(*a, **k)
 	comanda.__name__ = getattr(functie, "__name__", "comanda")
 	comanda.__doc__ = getattr(functie, "__doc__", None)
@@ -182,7 +247,7 @@ def instaleaza(enigma=None):
 	# Nu schimba semnalul si nu pretinde sa vada un SIGKILL trimis de alt proces.
 	sys.addaudithook(auditSemnal)
 	primul = lambda a, k: a[0] if a else k.get("cmd", k.get("command", k.get("args")))
-	os.system = _infasoara(os.system, primul)
+	os.system = _infasoara(os.system, primul, fundal=True)
 	os.popen = _infasoara(os.popen, primul)
 	try:
 		import subprocess

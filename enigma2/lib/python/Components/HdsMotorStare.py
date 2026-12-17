@@ -611,6 +611,14 @@ def _suprapuneComenzile(stare):
 	elif c.get("actiune") == "satelit" and stare["se_misca"]:
 		stare["actiune"] = "satelit"
 		stare["oprire_automata_s"] = c.get("oprire_automata_s")
+		estimare = c.get("estimare_durata")
+		if estimare:
+			stare["secunde_maxime"] = estimare["maxima_s"]
+			ramas = secundeText(max(0.0, estimare["maxima_s"] - estimare["trecute_s"]))
+			if estimare["trecute_s"] >= estimare["probabila_s"]:
+				stare["ramas_text"] = _("Maxim estimat: %s. Probabil a ajuns; așteaptă semnalul.") % ramas
+			else:
+				stare["ramas_text"] = _("Maxim estimat: %s; se așteaptă semnalul.") % ramas
 	elif stare["a_ajuns"] and _opritaDeComenzi(stare, c):
 		# o miscare oprita de noi (OK, plafonul, o eroare, cedarea tunerului; manuala sau „Mergi la satelit"): „a ajuns"
 		# ar minti, antena s-a oprit unde a oprit-o comanda. `a_ajuns` ramane adevarat (miscarea s-a terminat, iar pagina
@@ -1114,6 +1122,61 @@ def boltaJson(stare):
 		"sateliti": sateliti}
 
 
+# Keep just one static frame, shared by the menu and web polls. No bitmap or timer.
+_repaus_desen = None
+
+
+def desenRepaus():
+	"""Read the selected motor even before the first command. Keep live movement fields untouched."""
+	global _repaus_desen
+	from Components import HdsLocul, HdsMotorComenzi as C
+	c = C.comenzi()
+	slot = c._slotAles()
+	poz = c.pozitieAntena(slot)
+	info = C.limiteInfo(slot, c.limite) if slot is not None else {}
+	limite = tuple((info.get(k) or {}).get("orbital") if info.get("stare") == "pornite" else None
+		for k in ("vest", "est"))
+	loc = HdsLocul.locul()
+	spate = desenDinSpate()[0]
+	lista = satelitiPeArc(slot)
+	canale = pozitiiCuCanale()
+	cheie = (slot, poz, limite, loc, spate, elevatieDesen(), lista, canale)
+	if _repaus_desen is not None and _repaus_desen[0] == cheie:
+		return _repaus_desen[1]
+
+	# Without site coordinates use orbital longitude, not a fictional USALS site.
+	b = boltaVizibila(slot) if loc is not None else None
+	def unghi(grade):
+		return unghiPeBolta(grade, b) if b else (grade, False)
+
+	grade = orbitalToDegrees(poz) if poz is not None else None
+	acum = unghi(grade)[0] if grade is not None else None
+	sateliti = []
+	for orbital, g in lista:
+		if orbital == poz or (canale and orbital not in canale):
+			continue
+		u, afara = unghi(g)
+		if u is not None:
+			sateliti.append({"orbital": orbital, "unghi": round(u, 2), "afara": afara})
+	bolta = {"a": b["a"] if b else 180.0, "acum": acum, "sateliti": sateliti}
+	for parte, orbital in zip(("vest", "est"), limite):
+		limita = "limita_" + parte
+		bolta[limita] = None
+		if orbital is not None and 0 <= orbital < 3600:
+			g = orbitalToDegrees(orbital)
+			bolta[limita] = unghi(g)[0]
+			bolta[limita + "_scurt"] = HdsGrade.pozitie(g)
+		if b:
+			bolta[parte + "_scurt"] = HdsGrade.pozitie(b["grade_" + parte])
+	if b:
+		bolta["sud_scurt"] = HdsGrade.pozitie(b["sud"])
+	desen = {"slot": slot, "pozitie_grade": grade, "din_spate": spate, "bolta": bolta,
+		"la_scurt": HdsGrade.pozitie(grade) if grade is not None else "",
+		"sat_text": _("Satelit curent: %s") % C.satelitText(poz) if poz is not None else ""}
+	_repaus_desen = cheie, desen
+	return desen
+
+
 def stareJson():
 	"""aceeasi stare, cu numere simple, pentru interfata web (fara obiecte enigma)"""
 	stare = stareMotor()
@@ -1143,6 +1206,8 @@ def stareJson():
 	# bolta intreaga (aceeasi ca pe televizor, Screens/HdsDishMotor.py): unghiurile motorului, gata socotite, ca pagina sa nu
 	# repete formulele USALS
 	iesire["bolta"] = boltaJson(stare) if stare.get("activ") else None
+	if not stare.get("activ"):
+		iesire["repaus"] = desenRepaus()
 	# numai aici (pagina web a antenei), nu in stareMotor (televizorul)
 	iesire["readucere"] = _readucere()
 	# istoricul semnalului pe pozitia tinta, acelasi rand ca pe televizor (Screens/HdsDishMotor.py)

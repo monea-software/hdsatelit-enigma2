@@ -274,10 +274,7 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 		     stă numai submeniul scurt „Tunere și scanare” (mai jos, între Interfață și Acces condiționat, locul din
 		     meniul standard OE-Alliance), cu intrări care duc la aceleași ecrane și meniuri: nimic dublat, nimic mutat. -->
 
-		<!-- Surse Internet: DVB-I, HbbTV, DVB-MABR. Imediat după Rețea și internet (weight 95, înainte de Sistem): Setări au
-		     ordinea din meniul standard OE-Alliance (Imagine, Sunet, Înregistrări, Interfață, Tunere, Acces condiționat,
-		     Programe, Rețea, Sistem), iar ale noastre stau lângă cele înrudite; cifrele 7, 8, 9 rămân la Acces condiționat,
-		     Programe și Rețea. -->
+		<!-- Internet sources follow Network and precede System to preserve the numbered shortcuts. -->
 		<menu key="internet_sources" weight="95" level="0" text="Internet Sources" entryID="internet_sources_selection" description="Reglezi accesul la televiziune, radio și alte servicii prin internet." pictograma="surse-internet">
 			<id val="internet_sources" />
 			<!-- ServiceApp instalat si incarcat primeste o singura intrare optionala prin
@@ -293,10 +290,8 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 			</item>
 			<!-- 0.2.7: "HbbTV & Red Button" (hbbtv_config) scos: ecranul scria hdshbbtv.conf, necitit de
 			     nimeni. Setarile HbbTV (semnul rosu, "Șterge datele HbbTV") sunt in "Setări navigator web". -->
-			<item level="1" text="DVB-MABR (IP Multicast)" entryID="mabr_config" description="Reglezi recepția TV prin fluxuri trimise simultan mai multor aparate." pictograma="multicast" web="/mabr" weight="40" stare="in-lucru">
-				<screen module="HdsDvbMABR" screen="HdsDvbMABRSetup" />
-			</item>
-			<item level="0" text="IPTV (M3U / Stalker / Xtream)" entryID="hds_iptv_setup" description="Adaugi liste sau conturi pentru a primi canale TV prin internet." pictograma="lista-redare" web="/iptv" weight="50" stare="netestat">
+			<!-- Keep multicast setup out of navigation until a receiver service consumes its configuration. -->
+			<item level="0" text="IPTV (M3U / Stalker / Xtream)" entryID="hds_iptv_setup" description="Adaugi liste sau conturi pentru a primi canale TV prin internet." pictograma="lista-redare" web="/iptv" weight="50">
 				<screen module="IptvSetup" screen="IptvSetup" />
 			</item>
 			<!-- 0.7.5: functiile televiziunii prin internet, fiecare cu Da/Nu (setup.xml hds_iptv_functii); cautarea canalelor 4K
@@ -331,11 +326,31 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 		<!-- Categoria 2: Afișaj & Video -->
 		<menu key="video_audio" weight="20" level="0" text="Video &amp; Display Settings" entryID="video_audio_selection" description="Găsești reglajele pentru imaginea trimisă de receptor la televizor." pictograma="imagine">
 			<id val="video_audio" />
-			<item level="0" text="Front Panel Display" requires="HdsAfisajColor" entryID="video_lcd_color_setup" description="Alegi ce apare pe ecranul color de pe panoul frontal al receptorului." pictograma="afisaj" web="/display" weight="19">
+			<item level="0" text="Rezoluția interfeței" entryID="hds_video_rezolutie_tv" copie="hds_rezolutie_tv" description="Alegi cât de detaliat sunt desenate meniurile pe receptor." pictograma="calitate-imagine" weight="21" requires="HdsRezolutie2K" web="/theme-tv#rezolutie">
+				<screen module="HdsRezolutieTv" screen="HdsRezolutieTv" />
+			</item>
+			<item level="0" text="Front Panel Display" requires="HdsAfisajColor" entryID="video_lcd_color_setup" copie="hds_afisaj" description="Alegi ce apare pe ecranul color de pe panoul frontal al receptorului." pictograma="afisaj" web="/display" weight="19">
 				<screen module="HdsAfisaj" screen="HdsAfisaj" />
 			</item>
 			<item level="0" text="Front Panel Display" requires="HdsAfisajSimplu" entryID="video_lcd_setup" description="Alegi ce apare pe micul ecran de pe panoul frontal al receptorului." pictograma="afisaj-luminozitate" web="/settings?id=lcd" weight="19">
 				<setup id="lcd" />
+			</item>
+			<!-- LCD0612A (AS565, adam59, Vu+ Duo2): Front Panel Display de mai sus are numai lumina si asteptarea; ce arata
+			     afisajul mic (canalul, ceasul, vremea) se alege in Afisajul din fata, care sta in System si dispozitive. Omul
+			     il cauta aici, langa Front Panel Display, si a crezut ca a disparut: aceeasi intrare si aici, pe receptoarele
+			     cu afisaj simplu (pe cele color, Front Panel Display color deschide deja acelasi ecran). In web: /display. -->
+			<item level="0" text="Afișajul din față" requires="HdsAfisajSimplu" entryID="video_hds_afisaj" description="Alegi datele și mesajele care se succed pe cele patru cifre ale receptorului." pictograma="afisaj" web="/display" weight="19">
+				<screen module="HdsAfisaj" screen="HdsAfisaj" />
+			</item>
+			<!-- LCD0612A (forum 792 #6341, adam59): pe Vu+ Duo2 ecranul color din fata (TFT-ul separat, /dev/lcd2) il
+			     deseneaza numai LCD4linux, venit cu imaginea; setarile lui sunt ale extensiei, deci intrarea o deschide direct
+			     (Extensiile si cautarea ascund pluginurile venite cu imaginea). Sta langa afisajul mic, unde il cauta omul.
+			     SystemInfo HdsAfisajTftExtern (Components/HdsAfisaj._tftExtern: Duo2 si extensia pusa); pe receptoarele cu
+			     ecran color al imaginii nu apare (acolo e Front Panel Display de mai sus). In web: /menu arata intrarea; pagina
+			     extensiei nu are pereche in HdsWebControl (TODO LCD0612A). -->
+			<item level="0" text="LCD4Linux" requires="HdsAfisajTftExtern" entryID="video_hds_lcd4linux"
+				description="Cauți, instalezi sau deschizi extensia pentru afișajul din față." pictograma="afisaj" web="/extensions?cauta=LCD4linux" weight="19">
+				<plugin extensions="LCD4linux" screen="LCDdisplayConfig" />
 			</item>
 			<item level="0" text="Quad PiP" entryID="hds_quadpip" description="Patru canale simultan, cu sunetul primei ferestre." pictograma="imagine" web="/quadpip" weight="21" requires="HdsQuadPip">
 				<screen module="HdsQuadPip" screen="HdsQuadPip" />
@@ -474,16 +489,16 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 
 		<!-- Categoria 5: Interfață & Aspect OSD -->
 		<menu key="gui_menu" weight="50" level="0" text="Interface &amp; Appearance" entryID="gui_selection" description="Schimbi felul în care arată meniurile și textele de pe ecran." pictograma="interfata">
+			<item level="0" text="Ceas pe ecran" entryID="hds_ceas_ecran" weight="25" web="/settings?id=hds_ceas_ecran">
+				<setup id="hds_ceas_ecran" />
+			</item>
 			<id val="gui_menu" />
-			<!-- alegerea skinului intreg (Screens/SkinSelector.py, Components/HdsSkinuri.py), cu nume deosebit de
-			     "Tema interfetei" de mai jos (varianta Clasic, Pro sau Simplu a skinului HD Satelit); in web: /skin -->
+			<!-- Full skin selection (/skin) is separate from TV theme selection. -->
 			<item level="0" text="Aspectul ecranelor" entryID="skin_setup" description="Alegi o temă completă pentru meniurile și ferestrele receptorului." pictograma="aspect-ecrane" web="/skin" weight="10">
 				<screen module="SkinSelector" screen="SkinSelector" />
 			</item>
-			<!-- tema interfetei de pe televizor, Clasic, Pro sau Simplu (Screens/HdsTemaInterfata.py,
-			     logica in Components/HdsTemaTv.py; ecranele Pro in HDSatelit/skin_pro.xml din pachetul skinului). Se aplica la
-			     repornirea interfetei. Separata de tema interfetei web (/settings). In web: /theme-tv. -->
-			<item level="0" text="Tema interfeței" entryID="hds_tema_interfata" description="Alegi varianta Clasic, Pro sau Simplu pentru meniurile de pe receptor." pictograma="tema" weight="11" web="/theme-tv">
+			<!-- TV theme (/theme-tv) is applied when the GUI restarts. -->
+			<item level="0" text="Tema interfeței" entryID="hds_tema_interfata" description="Alegi varianta Clasic, Pro sau Cascada pentru meniurile de pe receptor." pictograma="tema" weight="11" web="/theme-tv">
 				<screen module="HdsTemaInterfata" screen="HdsTemaInterfata" />
 			</item>
 			<!-- 0.7.6 (TPR): fundalul tematic peste tema Pro (Screens/HdsFundalPro.py, logica in Components/HdsFundalPro.py;
@@ -519,10 +534,16 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 			<item level="0" text="OSD Preferences" entryID="usage_setup" description="Reglezi felul în care sunt afișate informațiile și meniurile pe receptor." pictograma="setari-generale" web="/settings?id=usage" weight="30">
 				<setup id="usage" />
 			</item>
+			<item level="0" text="Poziția ceasului pe ecran" entryID="hds_ceas_pozitie" pictograma="ceas" weight="31" web="/settings?id=usage">
+				<screen module="HdsCeasPermanent" screen="HdsCeasPozitie" />
+			</item>
 			<!-- 0.7.5 (LCS, Ozgur e-mailul 6323): tot aspectul listei de canale intr-un ecran (data/setup.xml hds_lista_canale), la
 			     vedere si in meniul listei (MENU > Setări); in web: /settings?id=hds_lista_canale -->
 			<item level="0" text="Setări listă de canale" entryID="hds_lista_canale_setup" description="Schimbi felul în care sunt afișate posturile în lista de selecție." pictograma="editor-canale" web="/settings?id=hds_lista_canale" weight="31">
 				<setup id="hds_lista_canale" />
+			</item>
+			<item level="0" text="Preferințele ghidului TV" entryID="hds_osd_ghid" web="/settings?id=hds_osd_ghid" weight="32" pictograma="programe">
+				<setup id="hds_osd_ghid" />
 			</item>
 			<item level="1" text="Front Panel Display" requires="HdsAfisajSimplu" entryID="lcd_setup" description="Alegi ce apare pe micul ecran de pe panoul frontal al receptorului." pictograma="afisaj-luminozitate" web="/settings?id=lcd" weight="40">
 				<setup id="lcd" />
@@ -533,7 +554,7 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 				<screen module="HdsExtensii" screen="HdsExtensii">"instalate", "LCD4linux"</screen>
 			</item>
 			<item level="0" text="Front Panel Display" requires="HdsAfisajColor"
-				entryID="lcd_color_setup" description="Alegi ce apare pe ecranul color de pe panoul frontal al receptorului." pictograma="afisaj" web="/display" weight="40">
+				entryID="lcd_color_setup" copie="hds_afisaj" description="Alegi ce apare pe ecranul color de pe panoul frontal al receptorului." pictograma="afisaj" web="/display" weight="40">
 				<screen module="HdsAfisaj" screen="HdsAfisaj" />
 			</item>
 			<item level="0" text="Afișaj și LED" entryID="hds_vfd_producator" description="Reglezi ecranul frontal și luminile de semnalizare ale receptorului."
@@ -551,7 +572,7 @@ deschide(self.session, "afisaj")
 			<item level="0" text="Fontul interfeței" entryID="hds_font_interfata" description="Alegi forma literelor din meniuri dintre variantele deja instalate." pictograma="font" weight="45" web="/font-interface">
 				<screen module="HdsFontInterfata" screen="HdsFontInterfata" />
 			</item>
-			<item level="0" text="Screen Margins / Overscan" entryID="hds_osd_calibration" description="Potrivești marginile meniurilor astfel încât să încapă pe televizor." pictograma="margini" weight="46" web="/screen-margins">
+			<item level="0" text="Screen Margins / Overscan" entryID="hds_osd_calibration" copie="hds_osd_calibration_video" description="Potrivești marginile meniurilor astfel încât să încapă pe televizor." pictograma="margini" weight="46" web="/screen-margins">
 				<screen module="OSDCalibration" screen="OSDCalibration" />
 			</item>
 			<!-- ecranul de pornire, galeria gata facuta plus poza omului (Screens/HdsEcranPornire.py).
@@ -605,6 +626,9 @@ deschide(self.session, "afisaj")
 		     lor web (/interfaces-cam). -->
 		<menu key="cam_menu" weight="70" level="0" text="Acces condiționat" entryID="cam_selection" description="Găsești reglajele și starea modulelor care deschid canalele codate." pictograma="acces-conditionat" web="/conditional-access">
 			<id val="cam_menu" />
+			<item level="0" text="SoftCSA" entryID="hds_softcsa" weight="25" web="/settings?id=hds_softcsa">
+				<setup id="hds_softcsa" />
+			</item>
 			<item level="0" text="Module de acces condiționat" entryID="cam_setup" description="Pornești, oprești și configurezi programele care deschid canalele codate." pictograma="modul-ci" weight="10" web="/conditional-access">
 				<screen module="CamSetup" screen="CamSetup" />
 			</item>
@@ -705,6 +729,12 @@ deschide(self.session, "afisaj")
 			<item level="0" text="Partajare în rețea (Samba)" entryID="hds_samba" description="Alegi dosarul receptorului pe care îl faci accesibil altor aparate din rețea." pictograma="retea" web="/network?f=samba" weight="19" stare="netestat">
 				<setup id="hds_samba" />
 			</item>
+			<!-- serverele media optionale (JLF1312A, 0.8.2; Components/HdsServereMedia.py, Screens/HdsServereMedia.py): DLNA cu
+			     MiniDLNA sau Gerbera, Navidrome pentru muzica, Jellyfin pe sistemele pe 64 de biti; OK porneste/opreste, prima
+			     pornire aduce pachetul din feed. In web: /media-servers (servere_media_web.py). -->
+			<item level="0" text="Servere media" entryID="hds_servere_media" description="Televizorul și telefonul văd singure filmele și muzica de pe discul receptorului." pictograma="retea" web="/media-servers" weight="19" stare="netestat">
+				<screen module="HdsServereMedia" screen="HdsServereMedia" />
+			</item>
 			<item level="1" text="DNS Server Settings" entryID="dns_setup" description="Alegi serverele care transformă numele paginilor de internet în adrese." pictograma="dns" web="/dns" weight="20">
 				<screen module="NetworkSetup" screen="NameserverSetup" />
 			</item>
@@ -720,6 +750,9 @@ deschide(self.session, "afisaj")
 			     SystemInfo["HdsVpn"]. -->
 			<item level="0" text="VPN" entryID="hds_vpn" description="Configurezi o conexiune privată și alegi ce trafic trece prin ea." pictograma="vpn" weight="35" web="/vpn" requires="HdsVpn" stare="netestat">
 				<screen module="HdsVpn" screen="HdsVpn" />
+			</item>
+			<item level="0" text="Tailscale" entryID="hds_tailscale" description="Conectezi receptorul și rețeaua locală la contul tău Tailscale." pictograma="vpn" weight="36" web="/tailscale" requires="HdsTailscale" stare="netestat">
+				<screen module="HdsTailscale" screen="HdsTailscale" />
 			</item>
 			<!-- transmisia canalelor spre browser: sesiunile, oprirea, setarile (Components/HdsTransmisie.py,
 			     Screens/HdsTransmisie.py); in web: /tv, cu redarea in pagina. -->
@@ -737,6 +770,9 @@ deschide(self.session, "afisaj")
 		<!-- Categoria 10: Sistem & Dispozitive -->
 		<menu key="system_menu" weight="100" level="0" text="System &amp; Devices" entryID="system_selection" description="Găsești reglajele receptorului, ale comenzilor și ale dispozitivelor conectate." pictograma="sistem">
 			<id val="system_menu" />
+			<item level="0" text="Sarcini periodice (Cron)" entryID="hds_cron" description="Adaugi și schimbi comenzile care rulează periodic pe receptor." pictograma="ceas" weight="11" web="/cron">
+				<screen module="HdsCron" screen="HdsCron" />
+			</item>
 			<item level="0" text="Partea a doua pe stick" entryID="hds_partea_doua" description="Pui pe un stick limbile și completările care nu încap în memoria receptorului." pictograma="stick" weight="11" web="/part-two" requires="HdsParteaDoua" stare="netestat">
 				<screen module="HdsParteaDoua" screen="HdsParteaDoua" />
 			</item>
@@ -773,6 +809,9 @@ deschide(self.session, "afisaj")
 			<item level="0" text="Montarea discurilor" entryID="hds_sistem_montare_discuri" description="Alegi numele fiecărui disc în /media și îl demontezi ca să-l scoți în siguranță." copie="hds_montare_discuri" pictograma="disc" weight="15" web="/mount-disks" stare="netestat">
 				<screen module="HdsMontareDiscuri" screen="HdsMontareDiscuri" />
 			</item>
+			<item level="0" text="Taste" entryID="hds_taste_pc" description="Vezi ce face fiecare tastă a tastaturii, a mouse-ului și a controlerului." pictograma="telecomanda" weight="21" requires="HdsPornirePC">
+				<screen module="HdsPornirePC" screen="HdsListaTaste" />
+			</item>
 			<item level="1" text="Remote Control Setup" entryID="input_device_setup" description="Reglezi felul în care receptorul răspunde la apăsarea tastelor telecomenzii." pictograma="telecomanda" web="/input-devices" weight="20">
 				<screen module="InputDeviceSetup" screen="InputDeviceSelection" />
 			</item>
@@ -786,8 +825,21 @@ deschide(self.session, "telecomanda")
 			</item>
 			<!-- cititor de coduri, proba tastelor, asocierea altei telecomenzi (Screens/HdsTelecomenzi.py).
 			     In web: /remotes. -->
-			<item level="0" text="Telecomandă Bluetooth" entryID="hds_bluetooth" requires="HdsBluetooth" description="Cauți și asociezi telecomanda fără fir a receptorului." pictograma="telecomenzi" weight="22" web="/bluetooth">
+			<item level="0" text="Bluetooth" entryID="hds_bluetooth" requires="HdsBluetooth" description="Asociezi telecomenzi, tastaturi și căști Bluetooth." pictograma="telecomenzi" weight="22" web="/bluetooth">
 				<screen module="HdsBluetooth" screen="HdsBluetooth" />
+			</item>
+			<!-- BTF1512A: controlerele de jocuri (Components/HdsControlere.py), pe cablu USB si prin Bluetooth, fara adaptor
+			     Bluetooth la cablu; in web: sectiunea Controlere din /bluetooth -->
+			<item level="0" text="Controlere de jocuri" entryID="hds_controlere" description="Comanzi receptorul cu controlerul PlayStation, Xbox sau altul, pe cablu USB sau prin Bluetooth; alegi ce face fiecare buton." pictograma="telecomenzi" weight="22" web="/bluetooth?tip=controler" stare="netestat">
+				<screen module="HdsControlere" screen="HdsControlere" />
+			</item>
+			<!-- BTF1512A (Eduard 19:16): receptorul IR pe USB (MCE, iMON, stickurile rc-core) pentru cine are senzorul IR al
+			     receptorului stricat; acelasi ecran, profilul ir_usb (telecomanda receptorului + invatarea altor telecomenzi) -->
+			<item level="0" text="Învață telecomanda (receptor IR pe USB)" entryID="hds_ir_usb" description="Folosești telecomanda printr-un receptor IR pe USB (MCE, iMON sau altul) când senzorul receptorului nu mai merge; apeși tasta și alegi ce face." pictograma="telecomenzi" weight="22" web="/bluetooth?tip=controler&amp;familie=ir_usb" stare="netestat">
+				<code>
+from Screens.HdsControlere import HdsControlere
+self.session.open(HdsControlere, "ir_usb")
+				</code>
 			</item>
 			<item level="0" text="Telecomenzi" entryID="hds_telecomenzi" description="Probezi tastele, citești codurile și asociezi alt dispozitiv de comandă." pictograma="telecomenzi" weight="21" web="/remotes" stare="netestat">
 				<screen module="HdsTelecomenzi" screen="HdsTelecomenzi" />
@@ -799,10 +851,14 @@ deschide(self.session, "telecomanda")
 				<setup id="keyboard" />
 			</item>
 			<!-- Alocarea tastelor barei, aceeasi pe televizor si in web. -->
-			<item level="0" text="Buttons &amp; Quick Keys" entryID="hds_button_setup" description="Alegi acțiunile pornite de tastele pentru acces rapid."
-				pictograma="taste-colorate" web="/shortcuts" weight="35">
-				<screen module="ButtonSetup" screen="HdsButtonSetup" />
-			</item>
+			<menu level="0" text="Buttons &amp; Quick Keys" key="hds_button_setup" entryID="hds_button_setup" pictograma="taste-colorate" weight="35">
+				<item level="0" text="Butoane colorate și taste rapide" entryID="hds_taste_rapide" web="/shortcuts" weight="10">
+					<screen module="ButtonSetup" screen="HdsButtonSetup" />
+				</item>
+				<item level="0" text="Butonul Power" entryID="hds_butoane_power" web="/settings?id=hds_butoane_power" weight="20">
+					<setup id="hds_butoane_power" />
+				</item>
+			</menu>
 			<!-- iesirea HDMI si televizorul in standby (Components/HdsStandbyTv.py, sectiunea hds_standby_tv din setup.xml);
 			     in web: /settings?id=hds_standby_tv si randurile de sub „Standby” din panou (standby_tv_web.py) -->
 			<item level="0" text="Standby și televizorul" entryID="hds_standby_tv" description="Alegi ce face televizorul când receptorul trece în standby." pictograma="standby-tv" web="/settings?id=hds_standby_tv" weight="36" requires="HdsStandbyTv" stare="netestat">
@@ -840,7 +896,7 @@ def msgClosed(ret):
 		# pasii (baza canalelor oprita, /etc/enigma2 sters, implicitele copiate, iesirea cu 0): Components/HdsResetareFabrica.py,
 		# aceiasi si pentru pagina web /reset-factory
 		from Components.HdsResetareFabrica import reseteaza
-		reseteaza()
+		reseteaza(pastreaza_antena=(ret == 'antena'))
 self.session.openWithCallback(msgClosed, FactoryReset)
 				</code>
 			</item>
@@ -852,7 +908,7 @@ self.session.openWithCallback(msgClosed, FactoryReset)
 			<screen module="HdsBetaTester" screen="HdsBetaTester" />
 		</item>
 		<!-- Asistenta de la distanta (Components/HdsAsistenta.py, Screens/HdsAsistenta.py), pentru oricine: o pagina cu
-		     randul bifat "Accept termenii și condițiile" si Start; pornita, ecranul spune pana cand si o opreste.
+		     alegerea duratei si Start (INFO arata termenii); pornita, ecranul spune pana cand si o opreste.
 		     Ultima intrare din Setari, sub Beta tester. requires: SystemInfo["HdsAsistenta"] (mytest.py), adevarat cand
 		     receptorul poate verifica semnatura cererilor. In web: /assistance, aceeasi pagina. -->
 		<item level="0" text="Asistență de la distanță" entryID="hds_asistenta" description="Pornești pentru scurt timp ajutorul echipei de la distanță și îl oprești oricând." pictograma="conexiune" weight="111" web="/assistance" requires="HdsAsistenta">
@@ -950,7 +1006,7 @@ self.session.openWithCallback(msgClosed, FactoryReset)
 	     cautarea nu se gaseste pe ea insasi (Components/HdsCautaSetari.ID_PROPRIU). In web: /search-settings si campul de
 	     cautare din capul paginilor. -->
 	<!-- 0.7.5 (CTM): pe televizor intrarea nu se mai arata, fiindca „Caută în meniu” e primul rand din orice meniu (Screens/Menu.py); ramane aici pentru interfata web si pentru index. -->
-	<item level="0" text="Caută în meniu" entryID="hds_cauta_setari_principal" submeniuPrincipal="hds_cauta_meniu" requires="HdsCautarePrincipal" description="Cauți o opțiune după cuvinte și deschizi direct ecranul găsit." pictograma="cauta" weight="50" web="/search-settings">
+	<item level="0" text="Caută în meniu" entryID="hds_cauta_setari_principal" requires="HdsCautarePrincipal" description="Cauți o opțiune după cuvinte și deschizi direct ecranul găsit." pictograma="cauta" weight="50" web="/search-settings">
 		<screen module="HdsCautaSetari" screen="HdsCautaSetari" />
 	</item>
 
@@ -989,6 +1045,17 @@ self.session.openWithCallback(msgClosed, FactoryReset)
 		     stergerea unui loc si pregatirea stickului; aceleasi in web, cardul stick din /power. -->
 		<item text="Imagini pe stick" entryID="stick_multiboot" description="Pornești, pui sau ștergi imaginile de pe stick și pregătești stickul." pictograma="memoria-interna" web="/power?f=stick" weight="52" requires="HdsPornireStick">
 			<screen module="HdsPornireMultipla" screen="HdsPornireStick" />
+		</item>
+		<!-- HD Satelit OS (imaginea pentru PC x64, PCX1112B): „Pornire” ia locul pornirii multiple a receptoarelor (alegi sistemul cu care
+		     porneste calculatorul, „Repornește în Windows”, cele doua sloturi A/B), plus stickurile (Components/HdsPornirePC.py). -->
+		<item text="Pornire" entryID="hds_pornire_pc" description="Alegi sistemul cu care pornește calculatorul, ca Windows, și te întorci la versiunea dinainte." pictograma="memoria-interna" weight="50" requires="HdsPornirePC">
+			<screen module="HdsPornirePC" screen="HdsPornirePC" />
+		</item>
+		<item text="Pregătește un stick pentru receptor" entryID="hds_stick_receptor_pc" description="Alegi modelul receptorului și pregătești un stick cu imaginea lui, luată de pe site." pictograma="memoria-interna" weight="52" requires="HdsPornirePC">
+			<screen module="HdsPornirePC" screen="HdsStickReceptorPC" />
+		</item>
+		<item text="Scrie HD Satelit OS pe un stick" entryID="hds_scrie_os_pc" description="Pui HD Satelit OS pe un stick, ca să pornești orice calculator de pe el." pictograma="memoria-interna" weight="53" requires="HdsPornirePC">
+			<screen module="HdsPornirePC" screen="HdsScrieOsPePc" />
 		</item>
 		<!-- Vu+ 4K fara pornire multipla: instalarea Kexec (pachetul kexec-multiboot-<masina> din feedul extern). -->
 		<item text="Pornire multiplă Vu+ (Kexec)" entryID="kexec_multiboot" description="Instalezi pornirea multiplă, ca să poți ține mai multe imagini pe receptor." pictograma="memoria-interna" web="/power?f=kexec" weight="55" requires="HdsKexecInstalabil">
@@ -1075,6 +1142,7 @@ self.session.openWithCallback(msgClosed, FactoryReset)
 		<alias tinta="hds_montare_discuri" ref="hds_sistem_montare_discuri" />
 		<compatibil ref="usage_setup" />
 		<compatibil ref="hds_lista_canale_setup" />
+		<compatibil ref="hds_osd_ghid" />
 		<menu parent="system_menu" key="hds_standby_grup" text="Standby și TV" level="0" weight="36" pictograma="standby-tv" idNou="hds_standby_grup">
 			<muta ref="hds_standby_tv" />
 		</menu>

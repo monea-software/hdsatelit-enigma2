@@ -158,6 +158,9 @@ def stare(H=None, cfg=None, sesiune=None):
 	for cheie, atribut, eticheta, descriere in RANDURI:
 		el = _elementVizibil(H, cfg, cheie, atribut)
 		if el is not None:
+			if cheie == "ac3":
+				nume, ajutor = getattr(H, "randDolby", lambda: (eticheta, None))()
+				eticheta, descriere = nume, ajutor or descriere
 			randuri.append(_rand(cheie, el, eticheta, descriere))
 	acum = H.stare(service=_serviciu(sesiune), cuDriver=True) if sesiune is not None else H.stare(cuDriver=True)
 	tv = acum.get("tv")
@@ -334,7 +337,10 @@ def _drumMeniu(id_intrare):
 
 
 def pagina_text(stil, config_pagina):
-	return _traducePagina(PAGINA).replace("__STIL_COMUN__", stil).replace("__CONFIG__",
+	from html import escape
+	from Components.SystemInfo import SystemInfo
+	meson = ('<p><a href="/settings?id=avsetup">%s</a></p>' % escape(_t(N_("Sunet multicanal")))) if SystemInfo.get("HdsSunetMeson") else ""
+	return _traducePagina(PAGINA).replace("__MESON__", meson).replace("__STIL_COMUN__", stil).replace("__CONFIG__",
 		config_pagina).replace("__DRUM_MENIU__",
 		_drumMeniu("audio_setup"))
 
@@ -389,6 +395,7 @@ PAGINA = """<!DOCTYPE html>
     <div id="randuri"></div>
     <p class="nota atentie ascuns" id="avertisment">Micșorează întâi volumul televizorului: când sunetul pleacă neschimbat, volumul receptorului nu mai lucrează, iar sunetul poate fi mai tare.</p>
     <div class="butoane"><button type="button" class="verde" id="salveaza">Salvează</button></div>
+    __MESON__
     <p class="nota">Pentru o bară de sunet legată la ieșirea optică a receptorului alege Manual și pune Downmix AC3 pe Nu. Schimbarea se aude sigur de la următorul canal.</p>
   </section>
   <p class="nota">Aceleași setări sunt pe televizor, în __DRUM_MENIU__.</p>

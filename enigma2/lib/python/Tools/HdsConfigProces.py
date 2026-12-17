@@ -310,6 +310,15 @@ class ProcesConfig:
             except Exception:
                 self.inchide()
                 raise
+            finally:
+                if self.proc is not None:
+                    try:
+                        from Tools.HdsRam import repaus
+                    except ImportError:
+                        # Standalone settings writers have no GUI monitor.
+                        pass
+                    else:
+                        repaus(self.inchide, self.lock)
 
 
 _proces = None

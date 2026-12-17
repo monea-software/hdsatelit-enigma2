@@ -134,7 +134,9 @@ PV = "0.7.0"
 # AAC LC, decodat de placa. In feedul 0.8.0 aceeasi schimbare a iesit ca 0.7.0-r53+ysn1 (pachetul r53 cu JS-ul nou).
 # r57 (UNI1012A, Actualizarea 8): r54 al HBB0612A unit peste r55 (YSN0812A) si r56 (STR1012A); copia de rezerva hds-hbbtv.js
 # = cea din enigma2 a Actualizarii 8 (HBB0612A + RAI1012A si celelalte), nota MIT a lui polywasm mutata la 5324-5342.
-PR = "r57"
+# r58: FF/REW ajung in paginile TV ca evenimente media CEA-2014, cu fazele apasare/eliberare.
+# r62 (NEU1212A): unite r58.exb1, r57.btr1 (btr1212l), r58 (btr1212n), r58 (bts1212i) si r57.btsk1 (bts1212k).
+PR = "r62"
 
 SRC_URI = "file://hds-navigator.c file://hds-public-html.h file://hds-hbbtv.js file://hds-video-fallback.js \
            file://netflix-fara-vp9.js file://servicii-taste.js"

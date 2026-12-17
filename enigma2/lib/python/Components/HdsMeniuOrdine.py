@@ -93,6 +93,31 @@ def ascunse(meniu):
 	return set(_toate("ascunse").get(meniu or "", []))
 
 
+def copieAscunsa(nod, radacina, systeminfo=None):
+	"""Optiunea comuna TV/web ascunde copia numai cand exista destinatia disponibila."""
+	try:
+		from Components.config import config
+		if not config.usage.hds_meniu_unic.value:
+			return False
+	except (AttributeError, KeyError):
+		return False
+	tinta = nod.get("copie")
+	if not tinta:
+		return False
+	if systeminfo is None:
+		from Components.SystemInfo import SystemInfo
+		systeminfo = SystemInfo
+	def disponibil(x):
+		r = x.get("requires", "")
+		return not r or (not systeminfo.get(r[1:], False) if r.startswith("!") else bool(systeminfo.get(r, False)))
+	def cauta(x, parinte=True):
+		vizibil = parinte and disponibil(x)
+		if vizibil and x.get("entryID") == tinta:
+			return True
+		return any(cauta(c, vizibil) for c in x)
+	return cauta(radacina)
+
+
 def personalizat(meniu=None):
 	"""Are meniul (sau oricare, cu None) o ordine sau intrari ascunse puse de om?"""
 	o, a = _toate("ordine"), _toate("ascunse")

@@ -53,7 +53,7 @@ MAX_FISIERE = 2000
 MAX_URCARE = 6 * 1024 * 1024
 MAX_B64 = MAX_URCARE * 4 // 3 + 4 * MAX_FISIERE
 CAMPURI_ADAUGA = ("fel", "server", "nume", "parola", "psk", "protocol", "metoda", "grup_oc", "id_server", "port")
-CHEI_SETARI = ("furnizor", "profil", "mod", "oprire_totala", "la_pornire", "iptv", "adrese", "iconita_bara", "recomandate", "favorit_curent", "masoara", "pastreaza_tunel", "dns_tunel", "fixeaza_gazde")
+CHEI_SETARI = ("program", "program_ora", "program_minute", "furnizor", "profil", "mod", "oprire_totala", "la_pornire", "iptv", "adrese", "iconita_bara", "recomandate", "favorit_curent", "masoara", "pastreaza_tunel", "dns_tunel", "fixeaza_gazde")
 
 
 def N_(text):
@@ -231,7 +231,7 @@ def setari(request, V=None):
 		if k.encode("ascii") not in args:
 			continue
 		v = _arg(request, k, 4096)
-		if k in ("oprire_totala", "la_pornire", "iptv", "iconita_bara", "recomandate", "favorit_curent", "masoara", "pastreaza_tunel", "dns_tunel", "fixeaza_gazde"):
+		if k in ("program", "oprire_totala", "la_pornire", "iptv", "iconita_bara", "recomandate", "favorit_curent", "masoara", "pastreaza_tunel", "dns_tunel", "fixeaza_gazde"):
 			if v not in ("0", "1"):
 				return {"result": False, "message": _t("Alege da sau nu.")}
 			schimbari[k] = v == "1"
@@ -537,6 +537,9 @@ ETICHETE = {
 	"OPRIRE_TOTALA": N_("Oprire totală la căderea VPN-ului"),
 	"OPRIRE_NOTA": N_("Dacă VPN-ul cade, receptorul nu mai iese în internet până revine. Rețeaua din casă merge."),
 	"LA_PORNIRE": N_("Pornește odată cu receptorul"),
+	"PROGRAM": N_("Program zilnic VPN"),
+	"PROGRAM_ORA": N_("Pornește VPN la ora"),
+	"PROGRAM_MINUTE": N_("Oprește după (minute)"),
 	"ICONITA_BARA": N_("Iconița VPN în bara canalului"),
 	"ICONITA_NOTA": N_("Verde când VPN-ul este conectat, roșu când nu este conectat. Oprită din fabrică."),
 	"WARP": N_("Create a Cloudflare WARP profile"),
@@ -727,6 +730,9 @@ __STIL_PAGINI__
     <label class="bifa"><input type="checkbox" id="iconitaBara"> __T_ICONITA_BARA__</label>
     <p class="nota">__T_ICONITA_NOTA__</p>
     <label class="bifa"><input type="checkbox" id="laPornire"> __T_LA_PORNIRE__</label>
+    <label class="bifa"><input type="checkbox" id="programVpn"> __T_PROGRAM__</label>
+    <label for="programOra">__T_PROGRAM_ORA__</label><input id="programOra" type="time" value="03:00">
+    <label for="programMinute">__T_PROGRAM_MINUTE__</label><input id="programMinute" type="number" min="1" max="1440" value="60">
     <p class="nota">__T_LA_PORNIRE_NOTA__</p>
   </section>
   <p class="nota">__NOTA_TV__</p>
@@ -804,6 +810,7 @@ function arata(d){
   if(!ADRESE_ATINSE && document.activeElement !== $("adrese")){ $("adrese").value = (d.adrese || []).join("\\n"); }
   $("iconitaBara").checked = !!d.iconita_bara;
   $("oprireTotala").checked = !!d.oprire_totala; $("laPornire").checked = !!d.la_pornire;
+  $("programVpn").checked = !!d.program; $("programOra").value = d.program_ora || "03:00"; $("programMinute").value = d.program_minute || 60;
   // in modul navigator oprirea totala e mereu (navigatorul n-are alta iesire decat tunelul)
   $("randOprire").classList.toggle("ascuns", d.mod === "navigator");
   // in modul navigator DNS-ul navigatorului e mereu al tunelului: alegerea n-ar schimba nimic
@@ -966,6 +973,9 @@ $("favoritCurent").addEventListener("change", function(){ trimite("/api/vpn-sett
 $("recomandate").addEventListener("change", function(){ trimite("/api/vpn-settings", {recomandate: this.checked ? "1" : "0"}); });
 $("pastreazaTunel").addEventListener("change", function(){ trimite("/api/vpn-settings", {pastreaza_tunel: this.checked ? "1" : "0"}); });
 $("masoara").addEventListener("click", function(){ trimite("/api/vpn-settings", {masoara: "1"}); });
+$("programVpn").addEventListener("change", function(){ trimite("/api/vpn-settings", {program: this.checked ? "1" : "0"}); });
+$("programOra").addEventListener("change", function(){ trimite("/api/vpn-settings", {program_ora: this.value}); });
+$("programMinute").addEventListener("change", function(){ trimite("/api/vpn-settings", {program_minute: this.value}); });
 $("laPornire").addEventListener("change", function(){ trimite("/api/vpn-settings", {la_pornire: this.checked ? "1" : "0"}); });
 // fisierele din telefon: citite ca text in browser; toate odata daca incap (certificatele alaturi se potrivesc), altfel
 // cate unul

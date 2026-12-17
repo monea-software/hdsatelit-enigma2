@@ -624,7 +624,8 @@ class Controler:
             for e in self.ales[1]:
                 log, loc = citeste_modul(sistem, e, jurnal=not fara_ecm)
                 ciclu_necesar = bool(loc and ciclu_nou and
-                        L.ciclu_de_schimbat(sistem.cale(loc[0]), loc[1], sistem.radacina.rstrip('/\\')))
+                        (L.ciclu_de_schimbat(sistem.cale(loc[0]), loc[1], sistem.radacina.rstrip('/\\')) or
+                         L.softcsa_de_schimbat(sistem.cale(loc[0]), loc[1], sistem.radacina.rstrip('/\\'))))
                 if ciclu_necesar:
                     # Aceeasi asteptare ca la un import: fara inregistrari, PiP si fluxuri spre alt aparat.
                     self.repornire = (e.fel, e.sufix)
@@ -914,10 +915,14 @@ class ProcesDiagnostic:
     """Un cititor persistent nice19; niciun text de configurare nu traverseaza pipe-ul."""
     def __init__(self):
         self.proces = None
+        from Tools.HdsRacireProces import racire
+        self._racire = racire('HdsDiagnosticAcces')
 
-    def inchide(self):
+    def inchide(self, motiv=None):
         p, self.proces = self.proces, None
         if p is not None:
+            if motiv is not None:
+                self._racire.esec(p, motiv)
             if p.poll() is None:
                 p.kill()
             p.wait()
@@ -931,9 +936,19 @@ class ProcesDiagnostic:
         import subprocess
         if threading.current_thread() is threading.main_thread():
             raise RuntimeError('Cititorul nu asteapta pe GUI')
+        from Tools.HdsRam import mic
+        if mic():
+            from Tools import HdsModuleProces as M
+            if len(json.dumps(cerere, ensure_ascii=True)) >= 32768:
+                raise ValueError('Cerere prea mare')
+            request = dict(citire='diagnostic', radacina='/', pid=os.getpid(), generatie=0,
+                           argumente=M.impacheteaza(((cerere,), {})))
+            return M.despacheteaza(M._proces.cere(request, timeout=30)['date'])
         try:
             if self.proces is None or self.proces.poll() is not None:
-                self.inchide()
+                self.inchide('mort' if self.proces is not None else None)
+                # CPU1412A: fara pornire noua cat se raceste dupa un copil cazut.
+                self._racire.inainte_de_pornire()
                 env = dict(os.environ)
                 env['PYTHONPATH'] = os.path.dirname(os.path.dirname(__file__)) + os.pathsep + env.get('PYTHONPATH', '')
                 env['PYTHONDONTWRITEBYTECODE'] = '1'
@@ -967,36 +982,40 @@ class ProcesDiagnostic:
             rez = json.loads(data)
             if not isinstance(rez, dict) or not {'date', 'repornire', 'pachete'} <= set(rez) <= {'date', 'repornire', 'pachete', 'profil'}:
                 raise ValueError('Fotografie invalida')
+            self._racire.raspuns()
             return rez
-        except BaseException:
-            self.inchide()
+        except BaseException as e:
+            from Tools.HdsRacireProces import Racita
+            if not isinstance(e, Racita):
+                self.inchide(type(e).__name__)
             raise
 
 
-def _serveste():
-    global _date
-    import contextlib
-    import json
-    import sys
+_cititor = None
+
+
+def _diagnostic(q):
+    global _date, _cititor
     import types
-    with contextlib.redirect_stdout(sys.stderr):
-        from Components import HdsModuleAcces as H, HdsOrdineAcces as O
-    c = object.__new__(Controler)
-    c.ordine, c.ales, c.ales_la = O, None, 0
-    c.fisiere, c.reia_semne = {}, set()
-    c.pachete_in_lucru = False
-    c.progres = ProgresVideo()
-    for data in iter(lambda: sys.stdin.buffer.readline(32769), b''):
-        if len(data) > 32768 or not data.endswith(b'\n'):
-            raise ValueError('Cerere incompleta')
-        q = json.loads(data)
+    from Components import HdsModuleAcces as H, HdsOrdineAcces as O
+    if _cititor is None:
+        c = object.__new__(Controler)
+        c.ordine, c.ales, c.ales_la = O, None, 0
+        c.fisiere, c.reia_semne = {}, set()
+        c.pachete_in_lucru = False
+        c.progres = ProgresVideo()
+        _cititor = c
+    c = _cititor
+    # The single-threaded reader also handles ordinary module queries.
+    previous = H.in_curs, H._import_ocupat
+    try:
         H.in_curs = lambda: q['ocupat']
         H._import_ocupat = lambda: q['import_ocupat']
         _ciclu_cerut[0] = q['ciclu']
         curent = tuple(q['captura'])
         if curent != getattr(c, 'curent', None):
             _date = {}
-            # Progresul video (DCM1012A) apartine canalului curent: pornit de la zero la fiecare schimbare.
+            # Reset video progress on each channel change.
             c.progres = ProgresVideo()
         c.video_permis = bool(q.get('video_permis'))
         c.pts_video = q.get('pts_video')
@@ -1005,11 +1024,23 @@ def _serveste():
         c.repornire = None
         c.repornire_profil = False
         c.reia_semne.update(tuple(s) for s in q['semne'])
-        # Importurile optionale pot scrie diagnostice; stdout este exclusiv protocol.
+        c._citeste_local(q['x'], c.curent)
+        return dict(date=_date, repornire=c.repornire, pachete=c.pachete_in_lucru,
+                    profil=bool(getattr(c, 'repornire_profil', False)))
+    finally:
+        H.in_curs, H._import_ocupat = previous
+
+
+def _serveste():
+    import contextlib
+    import json
+    import sys
+    for data in iter(lambda: sys.stdin.buffer.readline(32769), b''):
+        if len(data) > 32768 or not data.endswith(b'\n'):
+            raise ValueError('Cerere incompleta')
         with contextlib.redirect_stdout(sys.stderr):
-            c._citeste_local(q['x'], c.curent)
-        json.dump(dict(date=_date, repornire=c.repornire, pachete=c.pachete_in_lucru,
-                       profil=bool(getattr(c, 'repornire_profil', False))), sys.stdout, ensure_ascii=True)
+            result = _diagnostic(json.loads(data))
+        json.dump(result, sys.stdout, ensure_ascii=True)
         sys.stdout.write('\n')
         sys.stdout.flush()
 

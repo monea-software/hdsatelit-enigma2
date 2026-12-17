@@ -1,0 +1,25 @@
+#!/bin/sh
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+# PCX1112A (etapa 3): la PRIMA pornire de pe stick/disc, partitia radacina (ext4, ultima) se mareste pana la capatul mediului
+# (growpart + resize2fs, ca la Raspberry Pi; din PCX1112B partitia de date HDS-DATE cand exista), ca setarile, listele, pluginurile, inregistrarile si actualizarile sa incapa pe stick.
+# Se face o singura data (marcajul /etc/hdspc-marit). Nu scrie nimic daca radacina nu e pe un disc cu partitii (de ex. rulare din memorie).
+# HDS_RAD (implicit /): permite proba cu o radacina falsa; HDS_DRY=1 doar scrie ce ar face.
+R=${HDS_RAD:-/}
+M="$R/etc/hdspc-marit"
+[ -e "$M" ] && exit 0
+# PCX1112B: cu sloturi A/B se mareste partitia de date (eticheta HDS-DATE, ultima), nu radacina (HDSROOTA/B au marime fixa); fara ea, radacina ca inainte
+if [ -n "$HDS_DEV_RAD" ]; then DEV=$HDS_DEV_RAD
+elif [ -e /dev/disk/by-label/HDS-DATE ]; then DEV=$(readlink -f /dev/disk/by-label/HDS-DATE)
+else DEV=$(awk '$2=="/" && $1 ~ /^\/dev\// {print $1; exit}' /proc/mounts); fi
+[ -n "$DEV" ] || exit 0
+case "$DEV" in
+	/dev/nvme*p[0-9]*|/dev/mmcblk*p[0-9]*) DISC=${DEV%p*}; PART=${DEV##*p} ;;
+	/dev/sd[a-z]*[0-9]|/dev/vd[a-z]*[0-9]|/dev/xvd[a-z]*[0-9]) PART=$(echo "$DEV" | sed 's/.*[^0-9]//'); DISC=${DEV%$PART} ;;
+	*) exit 0 ;;
+esac
+run() { if [ "${HDS_DRY:-0}" = 1 ]; then echo "$*"; else "$@" > /dev/null 2>&1; fi; }
+run growpart "$DISC" "$PART"
+run resize2fs "$DEV"
+[ "${HDS_DRY:-0}" = 1 ] || { mkdir -p "$R/etc"; date > "$M"; }
+exit 0

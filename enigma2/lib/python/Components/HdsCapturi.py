@@ -46,6 +46,7 @@ CALITATE_JPEG = 85
 TIMP_GRAB_S = 10
 OPRIRE_GRAB_S = 2
 CAPTURA_MINIMA = 1024
+PAUZA_RELUARE_VIDEO_S = 0.12
 
 STICK = "stick"
 MEMORIE = "memorie"
@@ -494,9 +495,69 @@ def ruleazaGrabDetaliat(comanda, termen_s, oprire_s=OPRIRE_GRAB_S):
 	if not _executieGrab.acquire(False):
 		return "ocupat", None, b"", b""
 	try:
-		return _ruleazaGrabDetaliat(comanda, termen_s, oprire_s)
+		return _grabCuReluareVideo(comanda, termen_s, oprire_s)
 	finally:
 		_executieGrab.release()
+
+
+def _origineCaptura():
+	"""Numai atribute Python deja publicate de navigatie; fara apeluri enigma2 pe lucrator."""
+	import sys
+	nav = getattr(sys.modules.get("NavigationInstance"), "instance", None)
+	standby = getattr(sys.modules.get("Screens.Standby"), "inStandby", None)
+	return (nav, getattr(nav, "hdsGeneratieZap", None), getattr(nav, "hdsServiciuPornitLa", None), standby)
+
+
+def _zonaVideoNeagra(date):
+	"""True pentru zona centrala neagra, False pentru detalii, None daca rasterul nu se poate citi.
+	Bara canalului de jos si siglele de la margini nu confirma stratul video. Un cadru nocturn poate fi la fel de
+	negru: rezultatul cere cel mult o reluare, nu refuza imaginea si nu foloseste marimea fisierului.
+	"""
+	try:
+		from io import BytesIO
+		from PIL import Image
+		with Image.open(BytesIO(date)) as im:
+			if im.format not in ("PNG", "JPEG") or im.width * im.height > 3840 * 2160:
+				return None
+			im.draft("RGB", (640, 360))
+			w, h = im.size
+			if min(w, h) < 16:
+				return None
+			with im.crop((w // 5, h // 5, w * 4 // 5, h * 3 // 5)) as zona:
+				with zona.convert("RGB") as rgb:
+					return all(maxim <= 12 for minim, maxim in rgb.getextrema())
+	except Exception:
+		return None
+
+
+def _grabCuReluareVideo(comanda, termen_s, oprire_s):
+	"""Cel mult doua citiri sub acelasi zavor si termen. OSD explicit nu solicita video."""
+	origine = _origineCaptura()
+	termen = time.monotonic() + termen_s
+	prima = _ruleazaGrabDetaliat(comanda, termen_s, oprire_s)
+	if _origineCaptura() != origine:
+		return "anulata", None, b"", b""
+	if "-o" in comanda or prima[0] != "ok" or prima[1] != 0:
+		return prima
+	if _zonaVideoNeagra(prima[2]) is not True:
+		return prima
+	ramas = termen - time.monotonic()
+	if ramas <= PAUZA_RELUARE_VIDEO_S:
+		return prima
+	time.sleep(PAUZA_RELUARE_VIDEO_S)
+	if _origineCaptura() != origine:
+		return "anulata", None, b"", b""
+	ramas = termen - time.monotonic()
+	if ramas <= 0:
+		return prima
+	_jurnal("grab: zona video neagra, o singura recitire in termenul ramas")
+	a_doua = _ruleazaGrabDetaliat(comanda, ramas, oprire_s)
+	if _origineCaptura() != origine:
+		return "anulata", None, b"", b""
+	if a_doua[0] == "ok" and a_doua[1] == 0 and _zonaVideoNeagra(a_doua[2]) is False:
+		return a_doua
+	# Un negru real sau o reluare esuata nu pierd prima captura valida.
+	return prima
 
 
 def _ruleazaGrabDetaliat(comanda, termen_s, oprire_s):
@@ -534,8 +595,9 @@ def _ruleazaGrabDetaliat(comanda, termen_s, oprire_s):
 		return "termen", None, b"", b""
 
 
-def _fa(cu_imagine=None, loc=None, paza=None):
+def _fa(cu_imagine=None, loc=None, paza=None, origine=None):
 	"""fa(), plus daca stick-ul e amovibil (pentru mesajul de dupa captura) -> (reusit, cale_sau_mesaj, loc, amovibil)."""
+	origine = _origineCaptura() if origine is None else origine
 	cs = paza if paza is not None else _paza()
 	lista_locuri = locuri()
 	l = _loc(loc, lista_locuri) if loc else locImplicit(lista_locuri)
@@ -545,6 +607,8 @@ def _fa(cu_imagine=None, loc=None, paza=None):
 		return False, _t("Stick-ul nu mai e conectat."), cheie, amovibil
 	if inStandby():
 		return False, _t("Receptorul e în standby: captura nu se face."), cheie, amovibil
+	if _origineCaptura() != origine:
+		return False, _t("Captura nu s-a putut face."), cheie, amovibil
 	if cu_imagine is None:
 		cu_imagine = imagineaCanalului()
 	if cu_imagine:
@@ -554,6 +618,8 @@ def _fa(cu_imagine=None, loc=None, paza=None):
 			except Exception:
 				pass
 	cod, date = _ruleaza(_comandaGrab(cu_imagine))
+	if _origineCaptura() != origine:
+		return False, _t("Captura nu s-a putut face."), cheie, amovibil
 	fel = felPoza(date)
 	if cod != 0 or not fel or len(date) < CAPTURA_MINIMA:
 		_jurnal("grab: cod %s, %d octeti" % (cod, len(date or b"")))
@@ -605,6 +671,7 @@ class LucrareCaptura(threading.Thread):
 		threading.Thread.__init__(self, name="hds-captura")
 		self.daemon = True
 		self.cu_imagine = cu_imagine
+		self.origine = _origineCaptura()
 		# paza decodorului, luata pe firul enigma2 (captura_sigura)
 		self.paza = _paza()
 		self.loc_cerut = loc
@@ -617,7 +684,7 @@ class LucrareCaptura(threading.Thread):
 
 	def run(self):
 		try:
-			ok, rez, self.loc, self.amovibil = _fa(self.cu_imagine, self.loc_cerut, self.paza)
+			ok, rez, self.loc, self.amovibil = _fa(self.cu_imagine, self.loc_cerut, self.paza, self.origine)
 			self.reusit = ok
 			if ok:
 				self.cale = rez
@@ -860,12 +927,13 @@ class _Tasta(object):
 	"""Legarea globala a tastelor de captura: apasarea face captura; ridicarea si repetarea tastei prinse nu mai merg la
 	ecranele de dedesubt."""
 
-	def __init__(self, sesiune):
+	def __init__(self, sesiune, taste=None):
 		self.sesiune = sesiune
+		self.taste = TASTE if taste is None else taste
 		self.prinsa = False
 
 	def __call__(self, cod, steag):
-		if cod not in TASTE:
+		if cod not in self.taste:
 			return 0
 		if steag != FLAG_MAKE:
 			return 1 if self.prinsa else 0
@@ -885,11 +953,18 @@ _legata = [None]
 
 
 def porneste(sesiune):
-	"""Leaga tastele de captura pentru toate ecranele (o data, din mytest.py). Nu citeste nimic de pe disc."""
+	"""Leaga tastele de captura o data, din mytest.py; profilul placii se citeste numai aici."""
 	if _legata[0] is not None:
 		return
 	from enigma import eActionMap
-	t = _Tasta(sesiune)
+	taste = TASTE
+	try:
+		from Components import HdsPlatforma
+		if (HdsPlatforma.masinaDinReguli() or HdsPlatforma.tipPlaca()) == "ustym4kpro":
+			taste += (59, 60)  # KEY_F1 / KEY_F2 de pe telecomanda; tastatura USB este deja tradusa de rcmapper.
+	except ImportError:
+		pass
+	t = _Tasta(sesiune, taste=taste)
 	eActionMap.getInstance().bindAction("", PRIORITATE_TASTE, t)
 	_legata[0] = t
 	_stare["sesiune"] = sesiune

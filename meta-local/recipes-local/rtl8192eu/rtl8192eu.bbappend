@@ -8,7 +8,13 @@
 # kcflags.inc, dat lui make prin mediu) atinge numai modulul. Pe celelalte masini reteta ramane neschimbata.
 KCFLAGS:append:u57 = " -mlong-calls"
 KCFLAGS:append:u571 = " -mlong-calls"
+KCFLAGS:append:u53 = " -mlong-calls"
 
 # ZER1: deja n in sursa; pastrat explicit pentru urmatoarele revizii.
 PR:append = ".hdszer1"
 EXTRA_OEMAKE:append = " CONFIG_RTW_DEBUG=n"
+
+# NOK1212A: module recompilate pentru ABI-ul Novaler 4.4.176.
+PR:append:multibox = ".nok44176"
+PR:append:multiboxpro = ".nok44176"
+PR:append:multiboxse = ".nok44176"

@@ -1393,6 +1393,7 @@ class BazaCanale(object):
 		self._asteapta = {}
 		self._chemari = 0
 		self._schimbate = {}
+		self._chei_cu = {}              # PRN0712A: campuri -> (_versiune_toate, versiunea, multimea cheilor) pentru chei_cu
 		self._rezerva = None
 		# harta cheilor de rezerva facuta pe un fir (pregateste_rezerva): None sau {"c": randurile, "fir", "multime", "harta"}
 		self._pregatire_rezerva = None
@@ -1609,6 +1610,7 @@ class BazaCanale(object):
 			r.altele.extend(r.rele)
 			r.rele = []
 		self._c, self._t = r.c, r.t
+		self._chei_cu = {}              # PRN0712A (REV G15): randurile citite inlocuiesc memoria, deci si multimile lui chei_cu
 		self._altele = list(r.altele)
 		self._antet = dict(r.antet or {})
 		self._rezerva = None
@@ -2083,8 +2085,31 @@ class BazaCanale(object):
 		"""Cheile canalelor al caror rand-text are unul din campurile date (de ex. ("vd",) sau ("a", "d", "x", "tt")),
 		fara desfacere. E o alegere larga: "vf" are aceleasi nume de grupe, deci apelantul desface si verifica."""
 		self._asigura()
+		campuri = tuple(campuri)
 		semne = tuple('"%s":' % c for c in campuri)
-		return [k for k, text in list(self._c.items()) if any(s in text for s in semne)]
+		# PRN0712A (ZGEMMA H8.2H Plus .132, lista mare): HdsVarianteCanal._stiute cere ("vd",) la fiecare tasta dupa
+		# un zap (masurarea noua schimba versiunea grupei), iar cautarea peste toate randurile tinea firul interfetei 3,8 s.
+		# Multimea se tine minte pe campuri: dupa o schimbare se verifica numai randurile schimbate de atunci
+		# (schimbate_din); dupa o schimbare a tuturor (_versiune_toate: citire, unire, taiere) se cauta iar peste toate.
+		# Ordinea ramane a randurilor. Semnele (memoria, versiunile) se iau INAINTE de cautare: o schimbare sau o golire
+		# venita din alt fir in timpul ei nu lasa o multime veche cu semnul nou (REV-PRN0712A G15).
+		memorie, vt, v = self._chei_cu, self._versiune_toate, self.versiune
+		tinut = memorie.get(campuri)
+		if tinut is not None and tinut[0] == vt and tinut[1] == v:
+			chei = tinut[2]
+		elif tinut is not None and tinut[0] == vt:
+			chei = set(tinut[2])
+			for k in self.schimbate_din(tinut[1]):
+				text = self._c.get(k)
+				if text is not None and any(s in text for s in semne):
+					chei.add(k)
+				else:
+					chei.discard(k)
+			memorie[campuri] = (vt, v, chei)
+		else:
+			chei = set(k for k, text in list(self._c.items()) if any(s in text for s in semne))
+			memorie[campuri] = (vt, v, chei)
+		return [k for k in list(self._c) if k in chei]
 
 	def seteaza_imagine(self, imagine):
 		"""Versiunea imaginii scrisa in antet la urmatoarea scriere."""
@@ -2149,7 +2174,8 @@ class BazaCanale(object):
 
 	def schimbate_din(self, versiune):
 		"""Cheile canalelor schimbate dupa `versiune` (pentru refacerea indexului pe bucati)."""
-		return set(k for k, v in self._schimbate.items() if v > versiune)
+		# list(): chei_cu o cheama si din alte fire, iar firul interfetei poate adauga o cheie in timpul trecerii (REV-PRN0712A G14)
+		return set(k for k, v in list(self._schimbate.items()) if v > versiune)
 
 	def vazut(self, ref_sau_cheie, cand=None):
 		"""Ultima vizionare, numai in memorie (nu murdareste baza)."""
@@ -2408,6 +2434,7 @@ class BazaCanale(object):
 			if self._c or self._t or self._altele:
 				chei = list(self._c)
 				self._c, self._t, self._altele, self._octeti = {}, {}, [], 0
+				self._chei_cu = {}
 				self._rezerva = None
 				self._vazut, self._confirmat, self._sg, self._asteapta = {}, {}, {}, {}
 				self._schimba()
@@ -2667,6 +2694,8 @@ class BazaCanale(object):
 			nou = rand_canal(rec, self._jurnal)
 			if nou != text:
 				self._seteaza(self._c, k, nou)
+				# PRN0712A: randul se schimba fara _schimba (confirmarile, "sg"): multimile lui chei_cu se fac din nou
+				self._chei_cu = {}
 		self._confirmat = {}
 		self._sg = {}
 

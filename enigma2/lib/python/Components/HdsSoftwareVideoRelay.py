@@ -4,6 +4,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+from Components.HdsResursePC import pePC
 import re
 import secrets
 import select
@@ -89,7 +90,7 @@ def available_memory(path='/proc/meminfo'):
 
 def low_memory_output(height, available):
     # VVC UHD was killed at 548 MiB RSS on SF8008. Leave 128 MiB to the interface and drivers.
-    return height > 1088 and available is not None and available < 768 * 1024 * 1024
+    return not pePC() and height > 1088 and available is not None and available < 768 * 1024 * 1024
 
 
 def command(source, lower=False, threads='3'):
@@ -219,6 +220,8 @@ class Relay:
         self.diagnostic = re.sub(r'\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s]+', '<adresa>', text)[-2048:]
 
     def _memory_guard(self, process):
+        if pePC():
+            return
         # Scaling reduces the encoder's buffers, but the source decoder still needs its full frames.
         # Stop that child before it consumes the memory needed by enigma2 or the native drivers.
         while not self._closed.wait(.25) and process.poll() is None:

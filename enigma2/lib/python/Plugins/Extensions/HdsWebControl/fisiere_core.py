@@ -1180,20 +1180,25 @@ class FisiereCore:
 
     def _default_shortcuts(self):
         recording = self.recordings_path() if callable(self.recordings_path) else self.recordings_path
-        satellites = "/etc/tuxbox/satellites.xml"
+        # fisierul citit de nucleu (lib/dvb/db.cpp): /etc/enigma2/satellites.xml cand se poate citi si e XML bine
+        # format, altfel /etc/tuxbox; aceeasi alegere ca editorul de canale si convertoarele
         try:
-            if os.path.isfile("/etc/enigma2/satellites.xml") and os.access("/etc/enigma2/satellites.xml", os.R_OK):
-                with open("/etc/enigma2/satellites.xml", "rb"):
-                    pass
-                satellites = "/etc/enigma2/satellites.xml"
-        except OSError:
-            pass
+            from Components.HdsEditorCanaleDate import cale_sateliti
+            satellites = cale_sateliti()
+        except ImportError:
+            satellites = "/etc/tuxbox/satellites.xml"
+            try:
+                if os.path.isfile("/etc/enigma2/satellites.xml") and os.access("/etc/enigma2/satellites.xml", os.R_OK):
+                    with open("/etc/enigma2/satellites.xml", "rb"):
+                        pass
+                    satellites = "/etc/enigma2/satellites.xml"
+            except OSError:
+                pass
         entries = [
             ("extensions", _("Pluginuri"), "/usr/lib/enigma2/python/Plugins/Extensions"),
             ("systemplugins", _("Pluginuri de sistem"), "/usr/lib/enigma2/python/Plugins/SystemPlugins"),
             ("tuxbox", _("Configurări module de acces"), "/etc/tuxbox/config"),
             ("softcams", _("Programele modulelor"), "/usr/softcams"),
-            # Preferatul trebuie sa poata fi deschis pentru citire; altfel ramane rezerva nucleului.
             ("satellites", _("satellites.xml"), satellites),
             ("enigma2", _("Lista de canale și setările"), "/etc/enigma2"),
             ("skins", _("Teme"), "/usr/share/enigma2"),

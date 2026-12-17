@@ -2,6 +2,7 @@
 #include <lib/dvb/dvb.h>
 #include <lib/dvb/frontendparms.h>
 #include <lib/dvb/hdsmultistream.h>
+#include <lib/dvb/hdsfrecventaif.h>
 #include <lib/dvb/hdsscanreguli.h>
 #include <lib/dvb/hdst2mi.h>
 #include <lib/dvb/hdsterestru.h>
@@ -542,7 +543,7 @@ static int hdsGrupFbc(int adap, int fe)
 
 eDVBFrontend::eDVBFrontend(int adap, int fe, int &ok, bool simulate, eDVBFrontend *simulate_fe, const char *devicename)
 	:m_simulate(simulate), m_enabled(false), m_type(-1), m_simulate_fe(simulate_fe), m_dvbid(fe), m_slotid(fe)
-	,m_fd(-1), m_rotor_mode(false), m_need_rotor_workaround(false), m_can_handle_dvbs2(false), m_delsys_types(0)
+	,m_fd(-1), m_rotor_mode(false), m_blindscan(false), m_need_rotor_workaround(false), m_can_handle_dvbs2(false), m_delsys_types(0)
 	,m_multistream(false), m_dvbt2(false), m_dvb_api(0), m_hds_fbc_set(hdsGrupFbc(adap, fe)), m_hds_tipuri_alese(-1)
 	,m_state(stateClosed), m_timeout(0), m_tuneTimer(0)
 #if HAVE_DVB_API_VERSION < 3
@@ -770,6 +771,8 @@ int eDVBFrontend::openFrontend()
 
 		m_sn = eSocketNotifier::create(eApp, m_fd, eSocketNotifier::Read, false);
 		CONNECT(m_sn->activated, eDVBFrontend::feEvent);
+		/* ATS0612A: tunerul USB al puntii vtuner e deschis: pompa poate da placii fluxul stickului (lib/dvb/hdsvtuner.cpp) */
+		eDVBUsbAdapter::tunerDeschis(m_filename, true);
 	}
 
 	setTone(iDVBFrontend::toneOff);
@@ -836,7 +839,10 @@ int eDVBFrontend::closeFrontend(bool force, bool no_delayed)
 			m_sec->setRotorMoving(m_slotid, false);
 		m_hds_citiri.goleste(); m_hds_citiri_fundal.goleste(); /* tuner inchis: nimic tinut (hdscitirifrontend.h) */
 		if (!::close(m_fd))
+		{
 			m_fd=-1;
+			eDVBUsbAdapter::tunerDeschis(m_filename, false); /* ATS0612A: pompa opreste fluxul stickului */
+		}
 		else
 			eWarning("couldnt close frontend %d", m_dvbid);
 	}
@@ -970,6 +976,11 @@ void eDVBFrontend::feEvent(int w)
 		}
 
 		if (w < 0)
+			continue;
+
+		/* Notificarea pierderii poate porni sincron o alta acordare, cu SEC pe ceas. Evenimentele ramase sunt ale
+		   comenzii vechi pana cand setFrontend goleste coada si trimite comanda noua; nici LOCK, nici TIMEOUT nu o confirma. */
+		if (!m_simulate && m_state == stateTuning && !m_hds_timpi_zap.comanda_ms)
 			continue;
 
 		/* comanda refuzata sau prindere departe (m_hds_fara_prindere): pana la comanda urmatoare evenimentele se citesc si
@@ -1644,10 +1655,11 @@ void PutATSCDataToDict(ePyObject &dict, eDVBFrontendParametersATSC &feparm)
 }
 
 #if HAVE_DVB_API_VERSION >= 5
-static void fillDictWithSatelliteData(ePyObject dict, const FRONTENDPARAMETERS &parm, struct dtv_property *p, long freq_offset, int orb_pos, int polarization)
+static void fillDictWithSatelliteData(ePyObject dict, const FRONTENDPARAMETERS &parm, struct dtv_property *p, long freq_offset, bool freq_inversat, int orb_pos, int polarization)
 {
 	long tmp=0;
-	int frequency = parm_frequency + freq_offset;
+	/* RPA0612A: in banda C (oscilatorul LNB peste frecventa) IF-ul citit se scade (lib/dvb/hdsfrecventaif.h) */
+	int frequency = hdsfrecventaif::frecventa(parm_frequency, freq_offset, freq_inversat);
 	PutToDict(dict, "frequency", frequency);
 	PutToDict(dict, "symbol_rate", parm_u_qpsk_symbol_rate);
 	PutToDict(dict, "orbital_position", orb_pos);
@@ -1710,10 +1722,10 @@ static void fillDictWithSatelliteData(ePyObject dict, const FRONTENDPARAMETERS &
 }
 
 #else
-static void fillDictWithSatelliteData(ePyObject dict, const FRONTENDPARAMETERS &parm, long freq_offset, int orb_pos, int polarization)
+static void fillDictWithSatelliteData(ePyObject dict, const FRONTENDPARAMETERS &parm, long freq_offset, bool freq_inversat, int orb_pos, int polarization)
 {
 	long tmp=0;
-	int frequency = parm_frequency + freq_offset;
+	int frequency = hdsfrecventaif::frecventa(parm_frequency, freq_offset, freq_inversat);
 	PutToDict(dict, "frequency", frequency);
 	PutToDict(dict, "symbol_rate", parm_u_qpsk_symbol_rate);
 	PutToDict(dict, "orbital_position", orb_pos);
@@ -2091,14 +2103,14 @@ void eDVBFrontend::getTransponderData(ePyObject dest, bool original)
 			{
 				case feSatellite:
 #if HAVE_DVB_API_VERSION >= 5
-					fillDictWithSatelliteData(dest, parm, p, m_data[FREQ_OFFSET], oparm.sat.orbital_position, oparm.sat.polarisation);
+					fillDictWithSatelliteData(dest, parm, p, m_data[FREQ_OFFSET], m_data[FREQ_INVERSAT] == 1, oparm.sat.orbital_position, oparm.sat.polarisation);
 					if (p[0].result < 0) PutToDict(dest, "system", oparm.sat.system);
 					if (p[1].result < 0) PutToDict(dest, "modulation", oparm.sat.modulation);
 					if (p[2].result < 0) PutToDict(dest, "rolloff", oparm.sat.rolloff);
 					if (p[3].result < 0) PutToDict(dest, "pilot", oparm.sat.pilot);
 					PutToDict(dest, "hds_modcod_read", (long)(p[0].result == 0 && p[1].result == 0));
 #else
-					fillDictWithSatelliteData(dest, parm, m_data[FREQ_OFFSET], oparm.sat.orbital_position, oparm.sat.polarisation);
+					fillDictWithSatelliteData(dest, parm, m_data[FREQ_OFFSET], m_data[FREQ_INVERSAT] == 1, oparm.sat.orbital_position, oparm.sat.polarisation);
 #endif
 					PutMultistreamDataToDict(dest, oparm.sat);
 					break;
@@ -2843,6 +2855,9 @@ bool eDVBFrontend::hdsPrindereDeparte()
 {
 	if (m_simulate || m_fd < 0 || m_type != feSatellite || strcmp(m_hds_acordare.motiv, "scanare"))
 		return false;
+	/* cautarea oarba din driver prinde oriunde in felia ceruta: acolo "departe" e chiar rezultatul (RPA0612A) */
+	if (m_blindscan)
+		return false;
 	/* Unicable/JESS: orice transponder vine pe aceeasi frecventa a benzii utilizatorului, deci citirea nu deosebeste nimic */
 	if (m_data[SATCR] != -1)
 		return false;
@@ -3040,7 +3055,7 @@ void eDVBFrontend::setFrontend(bool recvEvents)
 			p[n].cmd = DTV_GUARD_INTERVAL,	p[n++].u.data = parm_u_ofdm_guard_interval;
 			p[n].cmd = DTV_HIERARCHY,	p[n++].u.data = parm_u_ofdm_hierarchy_information;
 			p[n].cmd = DTV_INVERSION,	p[n++].u.data = parm_inversion;
-			int plp = hdster::plpPentruDriver(oparm.ter.system, oparm.ter.plp_id, m_hds_mn88472);
+			int plp = hdster::plpPentruDriver(oparm.ter.system, oparm.ter.plp_id, m_hds_mn88472 || hdster::vuplus());
 			if (plp >= 0)
 			{
 				p[n].cmd = DTV_STREAM_ID;
@@ -3590,7 +3605,7 @@ RESULT eDVBFrontend::prepare_terrestrial(const eDVBFrontendParametersTerrestrial
 	return 0;
 }
 
-RESULT eDVBFrontend::tune(const iDVBFrontendParameters &where)
+RESULT eDVBFrontend::tune(const iDVBFrontendParameters &where, bool blindscan)
 {
 	m_hds_stat.goleste();
 	m_hds_citiri.goleste(); m_hds_citiri_fundal.goleste();
@@ -3598,7 +3613,12 @@ RESULT eDVBFrontend::tune(const iDVBFrontendParameters &where)
 	if (!m_simulate)
 		m_hds_timpi_zap.pornire_ms = hdsjurnal::monotonMs();
 	unsigned int timeout = 5000;
-	eDebugNoSimulate("(%d)tune", m_dvbid);
+	/* RPA0612A (AS562): pluginul Blindscan OE-A (dmmBlindScan) cere tunerului cautarea oarba din driver cu
+	   tune(parametri, True) cand NIM.supportsBlindScan() (Supports_Blind_Scan in /proc/bus/nim_sockets): driverul cauta
+	   singur in felia ceruta si poate tine mult, deci asteptarea e de 60 s, ca in OE-A/PLi. Orice alta acordare
+	   (blindscan = false, implicit) ramane cum era. */
+	m_blindscan = blindscan;
+	eDebugNoSimulate("(%d)tune%s", m_dvbid, blindscan ? " (cautare oarba)" : "");
 
 	m_timeout->stop();
 	m_hds_scan_verificare->stop();
@@ -3655,6 +3675,8 @@ RESULT eDVBFrontend::tune(const iDVBFrontendParameters &where)
 	m_sec_sequence.clear();
 
 	where.calcLockTimeout(timeout);
+	if (m_blindscan)
+		timeout = 60000;
 
 	switch (m_type)
 	{

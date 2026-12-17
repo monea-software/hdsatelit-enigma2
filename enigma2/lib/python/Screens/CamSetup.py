@@ -100,9 +100,14 @@ def text_alt(a):
 
 def detalii_alt(a):
 	"""Detaliile lui, aceleasi in ecran si in pagina web: executabilul, PID-ul si cine il opreste."""
-	return [_("Programul: %s (PID %s).") % (a["cale"], ", ".join(str(p) for p in a["pids"])),
+	rez = [_("Programul: %s (PID %s).") % (a["cale"], ", ".join(str(p) for p in a["pids"])),
 		_("L-a pornit alt program (alt manager de module sau o comandă), nu lista de aici. "
 			"Se oprește și se repornește din programul care l-a pornit.")]
+	if a.get("sters"):
+		# CAM0612A (AS545): programul lui a fost sters de pe disc (HdsModuleAcces.program_sters)
+		rez.append(_("Programul lui a fost șters de pe receptor: merge până la repornire, apoi nu mai pornește. "
+			"Alege un modul din listă ca să ai unul care pornește singur."))
+	return rez
 
 
 def gazda_interfata_web():
@@ -300,6 +305,15 @@ def text_rezultat(r):
 		text = _("%s nu mai este instalat.") % nume
 	if not r.get("ok") and r.get("cod") is not None:
 		text += "\n" + _("Răspunsul scriptului (codul %s): %s") % (r["cod"], r.get("raspuns") or "-")
+	if not r.get("ok") and r.get("diagnostic"):
+		# CAM0612A (AS545): de ce nu a pornit, aceeasi fraza ca in detaliile modulului (Components/HdsModulNepornit.text)
+		try:
+			from Components import HdsModulNepornit
+			fraza = HdsModulNepornit.text(r["diagnostic"])
+			if fraza:
+				text += "\n" + fraza
+		except Exception as e:
+			print("[CamSetup] diagnosticul rezultatului: %r" % (e,))
 	return text
 
 
@@ -339,6 +353,9 @@ RANDURI_SPECIALE = RANDURI_SPECIALE + (RAND_CHEI,)
 # disk, /tmp and /usr/softcam on a thread, then the chosen file is copied and gets its start script (FAA7MED, forum 588)
 RAND_PROPRIU = "*propriu"
 RANDURI_SPECIALE = RANDURI_SPECIALE + (RAND_PROPRIU,)
+
+RAND_SERVERE = "hds-starea-serverelor"
+RANDURI_SPECIALE = RANDURI_SPECIALE + (RAND_SERVERE,)
 
 
 def _propriu():
@@ -539,6 +556,9 @@ class CamSetup(Screen):
 					semne.append(_("ales"))
 				if e.pids:
 					semne.append(_("rulează"))
+				elif citita and citita.get("nepornit", {}).get((st.fel, e.sufix)):
+					# CAM0612A (AS545): scriptul ramas fara program (sau cu programul stricat) se vede din lista
+					semne.append(_("nu poate porni"))
 				elif e.ales:
 					semne.append(_("oprit"))
 				# numele cu versiunea reala a modulului langa el (HdsModuleAcces.versiune_modul)
@@ -559,6 +579,8 @@ class CamSetup(Screen):
 			randuri.append((RAND_CI, slot))
 			texte.append(text_ci(slot, cod, nume))
 		self.adaugaRandChei(randuri, texte)
+		randuri.append((RAND_SERVERE, None))
+		texte.append(_("Starea serverelor"))
 		MP = _propriu()
 		if MP is not None:
 			randuri.append((RAND_PROPRIU, None))
@@ -673,6 +695,12 @@ class CamSetup(Screen):
 		"""Detaliile randurilor RAND_ALT, RAND_CI si RAND_FEED; tastele colorate nu au acolo nicio comanda a modulelor."""
 		fel, cheie = rand
 		self["key_blue"].setText(_("Interfața web"))
+		if fel == RAND_SERVERE:
+			self["key_red"].setText("")
+			self["key_yellow"].setText("")
+			self["key_green"].setText(_("Starea serverelor"))
+			self.scrieDetalii(_("Apasă OK sau INFO: %s") % _("Despre decriptare"), rand)
+			return
 		if fel == RAND_CHEI:
 			self.arataDetaliiChei(rand)
 			return
@@ -849,6 +877,9 @@ class CamSetup(Screen):
 			return
 		if rand is not None and rand[0] == RAND_PROPRIU:
 			self.cautaPropriu()
+			return
+		if rand is not None and rand[0] == RAND_SERVERE:
+			self.informatii()
 			return
 		if rand is not None and rand[0] == RAND_FEED:
 			self.puneDinFeed()
@@ -1048,6 +1079,8 @@ class CamSetup(Screen):
 				self.aduChei()
 			elif rand[0] == RAND_PROPRIU:
 				self.cautaPropriu()
+			elif rand[0] == RAND_SERVERE:
+				self.informatii()
 			return
 		fel, sufix = rand
 		st = self.stare(fel)

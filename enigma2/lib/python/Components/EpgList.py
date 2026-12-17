@@ -11,6 +11,7 @@ from ServiceReference import ServiceReference
 from Tools.Directories import resolveFilename, SCOPE_CURRENT_SKIN
 import skin
 from skin import getListFont, hasListFont, getParameterFromSkin
+from Components.HdsGhidStil import Stil, oraSeara
 
 # the titles of the rows go through the automatic translation of the guide (Components/HdsTraducereEpg.py, "Tradu
 # EPG"): only the rows being drawn are built here, so only the visible rows are translated; the translation from
@@ -166,11 +167,19 @@ class EPGList(HTMLComponent, GUIComponent):
 	GUI_WIDGET = eListbox
 
 	def applySkin(self, desktop, parent):
+		self.hdsStil = Stil()
 		# the event font on the widget, with the names other skins use (the other attributes go to the list box)
 		mine = self.type == EPG_TYPE_MULTI and "EventFontMulti" or "EventFontSingle"
 		if self.skinAttributes is not None:
 			attribs = [ ]
 			for (attrib, value) in self.skinAttributes:
+				try:
+					primit = self.hdsStil.primeste(attrib, value, skin.parseColor)
+				except (ValueError, TypeError, KeyError, skin.SkinError) as e:
+					skin.skinWarning('EPGList: %s=%s (%s)' % (attrib, value, e))
+					primit = True
+				if primit:
+					continue
 				if attrib in ("EventFontSingle", "EventFontMulti"):
 					if attrib == mine:
 						try:
@@ -180,7 +189,42 @@ class EPGList(HTMLComponent, GUIComponent):
 				else:
 					attribs.append((attrib, value))
 			self.skinAttributes = attribs
+		for nume, index in (('EventFontVertical', 0), ('TimeFontVertical', 2), ('ServiceFontInfobar', 3),
+				('EntryFontInfobar', 0), ('EventFontInfobar', 0)):
+			font = self.hdsStil.valori.get(nume)
+			if font:
+				self.l.setFont(index, skin.parseFont('%s;%d' % font, ((1, 1), (1, 1))))
 		return GUIComponent.applySkin(self, desktop, parent)
+
+	def hdsStilRand(self, res, inceput, durata, service, eventId):
+		stil = getattr(self, 'hdsStil', None)
+		if stil is None or not stil.valori or inceput is None:
+			return res
+		acum = time()
+		from Components import HdsGhidGrila as G
+		fel = G.felTemporizator(G.marcajeTemporizatoare(getattr(self.timer, 'timer_list', ())),
+			G.cheie(service), (eventId, inceput, durata or 0, ''))
+		for i, rand in enumerate(res):
+			if not isinstance(rand, tuple) or rand[0] != eListboxPythonMultiContent.TYPE_TEXT:
+				continue
+			r = list(rand) + [None] * max(0, 12 - len(rand))
+			fond, text = stil.emisiune(inceput, durata or 0, acum, False, fel, r[10], r[8])
+			fondAles, textAles = stil.emisiune(inceput, durata or 0, acum, True, fel, r[11], r[9])
+			if self.type != EPG_TYPE_MULTI and rand[1] < self.descr_rect.left():
+				if 'TimeFontVertical' in stil.valori:
+					r[5] = 2
+				seara = oraSeara(inceput)
+				prefix = 'PrimeTime' if inceput <= seara < inceput + (durata or 0) else 'Time'
+				fond = stil.culoare(prefix + 'BackgroundColor', fond)
+				text = stil.culoare(prefix + 'ForegroundColor', text)
+			elif self.type == EPG_TYPE_MULTI and rand[1] == self.service_rect.left():
+				fond = stil.culoare('ServiceBackgroundColor', fond)
+				text = stil.culoare('ServiceForegroundColor', text)
+				if 'ServiceFontInfobar' in stil.valori:
+					r[5] = 3
+			r[8:12] = [text, textAles, fond, fondAles]
+			res[i] = tuple(r)
+		return res
 
 	def hdsTraducereEpg(self):
 		"""Components/HdsTraducereEpg.py: a translation arrived (or the original was asked for): draw the rows again"""
@@ -317,7 +361,7 @@ class EPGList(HTMLComponent, GUIComponent):
 			))
 		else:
 			res.append((eListboxPythonMultiContent.TYPE_TEXT, r3.left(), r3.top(), r3.width(), r3.height(), 0, RT_HALIGN_LEFT | self.valign, EventName))
-		return res
+		return self.hdsStilRand(res, beginTime, duration, service, eventId)
 
 	def clockAndText(self, rect, clock_pic):
 		"""(the clock entry, x and width of the text) for a column that starts with the timer clock"""
@@ -346,7 +390,7 @@ class EPGList(HTMLComponent, GUIComponent):
 			))
 		else:
 			res.append((eListboxPythonMultiContent.TYPE_TEXT, r3.left(), r3.top(), r3.width(), r3.height(), 0, RT_HALIGN_LEFT | self.valign, service_name))
-		return res
+		return self.hdsStilRand(res, beginTime, duration, service, eventId)
 
 	def buildMultiEntry(self, changecount, service, eventId, beginTime, duration, EventName, nowTime, service_name):
 		EventName = self.hdsTitle(EventName)
@@ -386,7 +430,7 @@ class EPGList(HTMLComponent, GUIComponent):
 					(eListboxPythonMultiContent.TYPE_PROGRESS, r2.left(), r2.top(), r2.width(), r2.height(), percent),
 					(eListboxPythonMultiContent.TYPE_TEXT, r3.left(), r3.top(), r3.width(), r3.height(), 0, RT_HALIGN_LEFT | self.valign, EventName)
 				))
-		return res
+		return self.hdsStilRand(res, beginTime, duration, service, eventId)
 
 	def queryEPG(self, list, buildFunc=None):
 		if self.epgcache is not None:

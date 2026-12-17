@@ -87,7 +87,7 @@ def date_pasi(J=None, lista=None):
 			rand["data"] = v["data"]
 			noutati.append(rand)
 			yield
-	if len(sus) == 1:
+	if len(sus) == 1 and not (getattr(lista, 'meta', None) and len(J.sectiuni(lista.meta, vazut, curent)[0]) > 1):
 		titlu = _t("Ce e nou în versiunea %s") % sus[0]["versiune"]
 	elif sus:
 		titlu = _t("Ce e nou de la ultima actualizare")
@@ -100,6 +100,7 @@ def date_pasi(J=None, lista=None):
 		"data": ruleaza["data"] if ruleaza else "",
 		"vazut": vazut,
 		"titlu_sus": titlu,
+		"partial": getattr(lista, "partial", False),
 		"sus": [reprezentari[id(v)] for v in sus],
 		"jos": [reprezentari[id(v)] for v in jos],
 		"noutati": noutati,
@@ -238,7 +239,12 @@ def rute(baza, resource, J=None):
 
 			ceas.callback.append(pas)
 			request.notifyFinish().addErrback(abandon)
-			stare['cerere'] = cititor.pregateste(gata)
+			args = getattr(request, 'args', {}) or {}
+			if args.get(b'prima') in ([b'1'], [b'0']):
+				stare['cerere'] = cititor.pregateste(gata, limba=_limba(), curent=cititor.build_curent(),
+					complet=args[b'prima'] == [b'0'])
+			else:
+				stare['cerere'] = cititor.pregateste(gata)
 			return NOT_DONE_YET
 
 	class PaginaResource(resource.Resource):
@@ -409,21 +415,34 @@ function arata(d){
   }
   document.getElementById("titluSus").textContent = d.titlu_sus || "Ce e nou";
   listaVersiuni(sus, d.sus);
+  document.getElementById("cardJos").style.display = "";
   if(d.jos && d.jos.length){
     listaStransa(jos, d.jos);
   } else {
     document.getElementById("cardJos").style.display = "none";
   }
 }
-fetch(adresa("/api/log"), {cache: "no-store", credentials: "same-origin"}).then(function(r){
+function incarca(prima){
+return fetch(adresa(prima ? "/api/log?prima=1" : "/api/log?prima=0"), {cache: "no-store", credentials: "same-origin"}).then(function(r){
   if(r.status === 401 && !CFG.jeton){ location.replace("/"); throw new Error("browser deconectat"); }
   if(!r.ok){ throw new Error("HTTP " + r.status); }
   return r.json();
-}).then(arata).catch(function(e){
+}).then(function(d){
+  arata(d);
+  if(d.partial){
+    var observer = new IntersectionObserver(function(entries){
+      if(entries[0].isIntersecting){ observer.disconnect(); incarca(false); }
+    }, {rootMargin:"600px"});
+    observer.observe(document.querySelector("footer"));
+  }
+}).catch(function(e){
+  if(!prima){ return; }
   document.getElementById("sus").textContent = "";
   document.getElementById("sus").appendChild(gol("Receptorul nu a răspuns (" + e.message + ")."));
   document.getElementById("jos").textContent = "";
 });
+}
+incarca(true);
 </script>
 </body>
 </html>

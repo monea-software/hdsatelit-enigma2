@@ -2,26 +2,11 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTemaTv: tema interfetei de pe televizor, Clasic, Pro sau Simplu. Logica comuna a ecranului "Tema interfeței" (Meniu >
-# Interfata si aspect, Screens/HdsTemaInterfata.py) si a paginii web /tema-tv (HdsWebControl/tema_tv_web.py).
-#
-# - Setarea: config.skin.tema_tv ("clasic" / "pro" / "simplu"), facuta in skin.py (se citeste la pornire, inainte de ecrane).
-# - Tema Pro = ecranele din /usr/share/enigma2/HDSatelit/skin_pro.xml (pachetul skinului) incarcate peste cele cu
-#   acelasi nume din skin.xml; culorile raman ale paletei alese in Setari skin. Fara fisier, tema Pro nu se poate alege.
-# - Tema Simplu (THM0112A, Eduard 01.12.2026) = toate ecranele si panourile skinului, in limbajul aplicatiilor IPTV
-#   (carduri rotunjite, accent, sigle, progres), din skin_simplu.xml; cu ea lista de canale e mereu in stilul aplicatiei
-#   IPTV (Components/HdsIptvClasic.alegere), fara alta setare, iar randul "Aspectul listei de canale" se ascunde
-#   (SystemInfo["HdsTemaSimplu"], requires= in setup.xml). Valoarea aleasa acolo ramane neatinsa pentru Clasic si Pro.
-# - Schimbarea se aplica la repornirea interfetei (TryQuitMainloop 3, calea sigura din meniu): skinul se citeste o
-#   singura data, la pornire. Setarile nu se pierd (se scriu in /etc/enigma2/settings inainte de repornire).
-# - E separata de tema interfetei web (config.plugins.hdswebcontrol.tema_web, cookie-ul browserului): nimic de aici nu
-#   o citeste si nu o scrie.
-# - Tema e o varianta a skinului HDSatelit (skin_pro.xml sta langa skin.xml-ul lui): se alege numai cand skinul ales
-#   (config.skin.primary_skin, Components/HdsSkinuri.py) e HDSatelit; cu alt skin ales, skin.py nu incarca skin_pro.xml,
-#   iar ecranul si pagina spun de ce nu se poate alege.
-#
-# Modulul nu importa nimic din enigma2 la incarcare (probele de pe PC dau config si caile).
-
+# The TV theme is a variant of the HDSatelit skin, loaded on GUI startup.
+# The TV menu and /theme-tv use the same identifiers, independently of the
+# browser theme. Keep "simplu" in settings and URLs for existing installations.
+# Cascade uses native channel selection. The separate IPTV layout preference
+# is preserved for Classic and Pro and hidden while Cascade is active.
 import os
 
 TEME = ("clasic", "pro", "simplu")
@@ -40,22 +25,22 @@ def N_(text):
 
 
 # numele si descrierile, traduse la afisare (in romana in cod, ca restul ecranelor Hds)
-NUME = {"clasic": N_("Clasic"), "pro": N_("Pro"), "simplu": N_("Simplu")}
-ETICHETA = {"clasic": N_("Aerisit"), "pro": N_("Dens"), "simplu": N_("Ca o aplicație")}
+NUME = {"clasic": N_("Clasic"), "pro": N_("Pro"), "simplu": N_("Cascada")}
+ETICHETA = {"clasic": N_("Aerisit"), "pro": N_("Dens"), "simplu": N_("Previzualizare")}
 SCURT = {
 	"clasic": N_("Aspect aerisit, ca până acum"),
 	"pro": N_("Mai multe informații pe ecran"),
-	"simplu": N_("Ca o aplicație de televiziune"),
+	"simplu": N_("Surse, canale și ghid TV"),
 }
 DESCRIERE = {
 	"clasic": N_("Rânduri mari și puține lucruri pe ecran; meniurile lasă imaginea televizorului să se vadă în dreapta."),
 	"pro": N_("Panouri cu informații tehnice (semnal, emisiune, receptor), litere mai mici, bara de sus cu ceasul și data, legenda tastelor jos."),
-	"simplu": N_("Carduri rotunjite, sigle și ghidul la vedere; lista de canale cu grupe, previzualizare și Acum/Urmează, fără alte setări."),
+	"simplu": N_("Surse, canale și ghid TV"),
 }
 # mesajul cand fisierul unei teme lipseste din skinul instalat
 TEXT_LIPSA = {
 	"pro": N_("Tema Pro lipsește din skinul instalat. Actualizează skinul HDSatelit."),
-	"simplu": N_("Tema Simplu lipsește din skinul instalat. Actualizează skinul HDSatelit."),
+	"simplu": N_("Tema Cascada lipsește din skinul instalat. Actualizează skinul HDSatelit."),
 }
 
 
@@ -178,7 +163,7 @@ def activa(dom_skins=None):
 
 
 def esteSimplu(dom_skins=None):
-	"""True cand interfata a pornit cu tema Simplu (lista de canale in stilul aplicatiei IPTV, fara alta setare)."""
+	"""True when the Cascade skin was loaded at startup."""
 	return activa(dom_skins) == "simplu"
 
 
@@ -243,3 +228,45 @@ def cale_poza(tema, dosar=None):
 	if tema not in POZE:
 		return None
 	return os.path.join(dosar or DOSAR_SKIN, POZE[tema])
+
+
+def asezareBara(nod, config=None):
+	"""Varianta ceruta a barei proprii, fara modificarea sablonului sau a temelor instalate."""
+	cfg = _config(config)
+	try:
+		pornit = cfg.usage.hds_bara_canal_sus.value
+	except (AttributeError, KeyError):
+		pornit = False
+	if not pornit or nod.get("name") != "HdsInfoBarBase":
+		return nod
+	import copy
+	import xml.etree.ElementTree as ET
+	rez = copy.deepcopy(nod)
+	pro = int(nod.get("size", "0,0").split(",")[1]) > 500
+	for w in rez.findall("widget"):
+		converters = [(c.get("type"), c.text or "") for c in w.findall("convert")]
+		if pro and w.get("render") == "Label" and any(t == "HdsInfo" and v.startswith("Name,") for t, v in converters):
+			w.set("position", "264,768")
+			w.set("size", "1260,48")
+			w.set("backgroundColor", "hdsPanelSolid")
+			w.set("zPosition", "8")
+			for c in w.findall("convert"):
+				if c.get("type") == "HdsInfo":
+					c.text = (c.text or "").split(",Fit=")[0]
+		elif pro and w.get("source") == "global.CurrentTime" and any(v == "Format:%H:%M" for t, v in converters):
+			w.set("position", "1620,768")
+			w.set("size", "188,48")
+			w.set("font", "HdsBold;34")
+		elif pro and w.get("source") == "session.Event_Now" and w.get("render") == "Label":
+			x, _y = w.get("position").split(",")
+			width, _h = w.get("size").split(",")
+			w.set("position", x + ",818")
+			w.set("size", width + ",34")
+			w.set("font", "HdsCond;28")
+	# Tunerul activ, gol la fisiere/IPTV, aceeasi sursa folosita de informatiile tehnice.
+	w = ET.SubElement(rez, "widget", source="session.CurrentService", render="Label",
+		position="1690,900" if pro else "1590,190", size="150,34", font="HdsCond;26",
+		foregroundColor="hdsBrandLight", backgroundColor="hdsPanelSolid", transparent="1", halign="right",
+		valign="center", noWrap="1", zPosition="8")
+	ET.SubElement(w, "convert", type="HdsSignal").text = "Tuner"
+	return rez

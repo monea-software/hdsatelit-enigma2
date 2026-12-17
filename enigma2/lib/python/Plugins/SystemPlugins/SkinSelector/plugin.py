@@ -86,8 +86,9 @@ def _pornesteInventarTeme(root, activa, aleasa, traducere):
 	_citireInventarTeme = cerere
 	def citeste():
 		try:
-			from Components import HdsTemaStergere
 			lista = HdsSkinuri.lista(root)
+			cerere["locale"] = lista
+			from Components import HdsTemaStergere
 			incomplete = HdsTemaStergere.incomplete(root)
 			planuri = HdsTemaStergere.planuri(lista + incomplete, root, "/", activa, aleasa, traducere)
 			cerere["date"] = (lista, incomplete, planuri)
@@ -119,6 +120,8 @@ class SkinSelector(Screen):
 		# HDSatelit 0.7.5: la coada listei, temele incomplete (dosare ramase fara skin.xml, Components/HdsTemaStergere.py),
 		# cu semnul „incompletă”; se pot numai sterge
 		self.incomplete = {}
+		self._oferte = {}
+		self._feedTeme = None
 		self.skinlist = []
 		self._citireTeme = None
 		self._timerTeme = None
@@ -198,13 +201,21 @@ class SkinSelector(Screen):
 	def _randuriTema(self):
 		# 0 cheia de ordine, 1 numele, 2 semnul, 3 dosarul, 4 fisierul, 5 rezolutia, 6 poza, 7 numele cu semnul (forma de acolo)
 		rez = []
+		activa, aleasa = _alegereaTemei()
 		for x in self.skinlist:
 			nume = self.incomplete.get(x, x)
 			try:
 				fisier = HdsSkinuri.fisier(nume)
 			except Exception:
 				fisier = ""
-			rez.append((str(x).upper(), x, "", nume, fisier, "", "", x))
+			semne = []
+			if nume == activa:
+				semne.append(_("Tema actuală"))
+			if nume == HdsSkinuri.DOSAR_IMAGINE:
+				semne.append(_("Tema imaginii"))
+			if nume == aleasa and nume != activa:
+				semne.append(_("Aleasă pentru pornire"))
+			rez.append((str(x).upper(), x, " · ".join(semne), nume, fisier, "", "", x))
 		return rez
 
 	def _widgetTema(self, element, lista=False):
@@ -284,7 +295,7 @@ class SkinSelector(Screen):
 		return x, False
 
 	def _actualizeazaAspectMeniu(self):
-		eticheta = _("Dale") if HdsSkinuri.aspect(config) == "dale" else _("Listă")
+		eticheta = {"dale": _("Dale"), "coloane": _("Coloane")}.get(HdsSkinuri.aspect(config), _("Listă"))
 		self["key_yellow"].setText(_("Aspect meniu") + ": " + eticheta)
 
 	def comutaAspectMeniu(self):
@@ -325,12 +336,41 @@ class SkinSelector(Screen):
 	def _cereListaTemelor(self):
 		if self._inchisTeme:
 			return
-		self._text(_("Se încarcă lista de teme..."))
+		# The active theme is known before any disk or package operations.
+		self._citireTeme = None
+		self._oferte = {}
+		self.incomplete = {}
+		self.planuriStergere = {}
+		activa = _alegereaTemei()[0]
+		self.skinlist = [activa]
+		self._listaNoua()
+		self._laIndex(0)
+		self._text(self._mesajTeme)
+		from Components.HdsDateFundal import Citire
+		if self._feedTeme is None:
+			self._feedTeme = Citire(HdsSkinuri.temeDisponibile, self._oferteGata)
+		self._feedTeme.cere()
 		if self._timerTeme is None:
 			from enigma import eTimer
 			self._timerTeme = eTimer()
 			self._timerTeme.callback.append(self._preiaListaTemelor)
 		self._preiaListaTemelor()
+
+	def _umpleTeme(self, locale, selectat=None):
+		self.skinlist = (locale or [_alegereaTemei()[0]]) + list(self.incomplete) + list(self._oferte)
+		self._listaNoua()
+		if selectat in self.skinlist:
+			self._laIndex(self.skinlist.index(selectat))
+		else:
+			self._laIndex(0)
+
+	def _oferteGata(self, oferte, eroare):
+		if self._inchisTeme or not oferte:
+			return
+		selectat = self._ales()
+		locale = [x for x in self.skinlist if x not in self.incomplete and x not in self._oferte]
+		self._oferte = {_("Descarcă") + " · " + titlu + " (" + nume + ")": nume for nume, titlu in oferte}
+		self._umpleTeme(locale, selectat)
 
 	def _preiaListaTemelor(self):
 		if self._inchisTeme:
@@ -342,31 +382,23 @@ class SkinSelector(Screen):
 					HdsSkinuri.curent(config), _)
 			except Exception as eroare:
 				self._eroareCitireTeme(type(eroare).__name__)
-				self._timerTeme.start(1000, True)
 				return
 		cerere = self._citireTeme
+		if cerere and "locale" in cerere:
+			selectat = self._ales() if self._oferte else None
+			self._umpleTeme(cerere.pop("locale"), selectat if selectat in self._oferte else HdsSkinuri.curent(config))
+			self.loadPreview()
 		if cerere is None or not cerere["gata"]:
 			self._timerTeme.start(50, True)
 			return
 		self._citireTeme = None
 		if cerere["eroare"]:
 			self._eroareCitireTeme(cerere["eroare"])
-			self._timerTeme.start(1000, True)
 			return
 		lista, incomplete, self.planuriStergere = cerere["date"]
 		from Components import HdsTemaStergere
 		self.incomplete = {HdsTemaStergere.etichetaIncompleta(nume, _): nume for nume in incomplete}
-		self.skinlist = lista + list(self.incomplete)
-		self._listaNoua()
-		tmp = HdsSkinuri.curent(config)
-		if tmp is not None:
-			idx = 0
-			for skin in self.skinlist:
-				if skin == tmp:
-					break
-				idx += 1
-			if idx < len(self.skinlist):
-				self._laIndex(idx)
+		self._umpleTeme(lista, self._ales())
 		if self._indexDupaCitire is not None and self.skinlist:
 			self._laIndex(max(0, min(self._indexDupaCitire, len(self.skinlist) - 1)))
 		self._indexDupaCitire = None
@@ -377,11 +409,13 @@ class SkinSelector(Screen):
 
 	def _eroareCitireTeme(self, fel):
 		if self._eroareTeme != fel:
-			print("[SkinSelector] inventarul temelor: %s; se reincearca" % fel)
+			print("[SkinSelector] inventarul temelor: %s" % fel)
 			self._eroareTeme = fel
 
 	def _opresteCitireaTemelor(self):
 		self._inchisTeme = True
+		if getattr(self, "_feedTeme", None) is not None:
+			self._feedTeme.inchide()
 		if self._planTema is not None:
 			self._planTema.cancel()
 			self._planTema = None
@@ -407,7 +441,7 @@ class SkinSelector(Screen):
 
 	def sterge(self):
 		nume = self._curent()[0]
-		if not nume:
+		if not nume or nume in getattr(self, "_oferte", {}):
 			return
 		from Components import HdsTemaStergere
 		self._cerePlanTema(nume, self._arataStergereTema)
@@ -540,6 +574,11 @@ class SkinSelector(Screen):
 
 
 	def ok(self, acum=True):
+		pachet = getattr(self, "_oferte", {}).get(self._ales())
+		if pachet:
+			from Screens.HdsExtensii import HdsExtensii
+			self.session.openWithCallback(lambda *args: self._cereListaTemelor(), HdsExtensii, cautare=pachet)
+			return
 		from Components import HdsTemaStergere as T
 		if T.stergereInCurs(self._curent()[0], self.root):
 			self._text(_(T._PLAN_SCHIMBAT))
@@ -578,7 +617,10 @@ class SkinSelector(Screen):
 		if not self.skinlist:
 			return
 		self._actualizeazaRosu()
-		pngpath = HdsSkinuri.previzualizare(self.root, self._curent()[0],
+		oferta = self._ales() in self._oferte
+		self["key_green"].setText(_("Descarcă") if oferta else _("Aplică acum"))
+		self["key_blue"].setText("" if oferta else _("La următoarea pornire"))
+		pngpath = resolveFilename(SCOPE_PLUGINS, HdsSkinuri.POZA_LIPSA) if oferta else HdsSkinuri.previzualizare(self.root, self._curent()[0],
 			resolveFilename(SCOPE_PLUGINS, HdsSkinuri.POZA_LIPSA))
 
 		if self.previewPath != pngpath:

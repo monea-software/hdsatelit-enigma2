@@ -58,6 +58,8 @@
 #        al randului (0.7.0, Components/HdsStreamRelay.py; aceeasi lista ca meniul listei de pe televizor)
 #   GET  /api/channels-window-iptv                 fereastra pasilor la canalele IPTV (fi=1|0), config.usage.hds_iptv_fereastra
 #   GET  /api/channels-satellite-direct            alegerea intrarii directe in satelit
+#   GET  /api/channels-network-lists                listele retelelor, inclusiv cele ascunse
+#   POST /api/channels-network-lists-change?cheie=&vrea=1|0  Ascunde lista (1) / Arata lista (0), ca in meniu
 #   POST /api/channels-satellite-direct-change?vrea=1|0  aceeasi alegere ca in meniul listei
 #   POST /api/channels-window-iptv-change?vrea=1|0  fereastra pornita (1) sau oprita (0), casuta de sus a paginii; aceeasi
 #        setare ca pe televizor (Functiile televiziunii prin internet); numai fereastra, playerul ramane neschimbat
@@ -2707,6 +2709,23 @@ def gen_pornire(argumente_, M=None):
 	return 200, {"result": True, "pn": 0, "message": _t("Receptorul va porni pe ultimul canal urmărit.")}
 
 
+def liste_retele(argumente_=None):
+	"""Dosarele virtuale si aceeasi alegere Ascunde lista ca in meniul listei de canale."""
+	from Components import HdsRetele as R
+	R.generatie()
+	if argumente_ is not None:
+		cheie, vrea = argumente_.get("cheie"), argumente_.get("vrea")
+		if vrea not in ("0", "1") or R.retea(cheie) is None:
+			return 400, {"result": False, "message": _t("Nu s-a cerut ce să se facă.")}
+		if not R.ascunde_lista(cheie, vrea == "1"):
+			return 500, {"result": False, "message": _t("Lista nu a putut fi ascunsă.")}
+		from Components.HdsListaSetari import reface_transponderul
+		reface_transponderul()
+	ascunse = R.liste_ascunse()
+	return 200, {"result": True, "liste": [{"cheie": r["cheie"], "nume": r.get("nume") or r["cheie"],
+		"ascunsa": r["cheie"] in ascunse} for r in R.retele() if R.are_lista(r)]}
+
+
 def satelit_direct(argumente_=None):
 	"""Aceeasi alegere locala ca in meniul listei, fara zap sau invalidarea listelor."""
 	from Screens.ChannelSelection import hdsSetareSatelitDirect
@@ -3446,6 +3465,18 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 			cod, corp = satelit_direct()
 			return self._raspunde(request, corp, cod)
 
+	class ListeReteleResource(baza):
+		def render_GET(self, request):
+			cod, corp = liste_retele()
+			return self._raspunde(request, corp, cod)
+
+	class ListeReteleSchimbaResource(baza):
+		schimbaCeva = True
+
+		def render_POST(self, request):
+			cod, corp = liste_retele(argumente(request))
+			return self._raspunde(request, corp, cod)
+
 	class SatelitDirectSchimbaResource(baza):
 		schimbaCeva = True
 
@@ -3580,9 +3611,33 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 		b"channels-window-iptv": FereastraIptvResource(),
 		b"channels-window-iptv-change": FereastraIptvSchimbaResource(),
 		b"channels-satellite-direct": SatelitDirectResource(),
+		b"channels-network-lists": ListeReteleResource(),
+		b"channels-network-lists-change": ListeReteleSchimbaResource(),
 		b"channels-satellite-direct-change": SatelitDirectSchimbaResource(),
 		b"channels-logo": SiglaResource(),
 	}
+	class TrisStareResource(baza):
+		def render_GET(self, request):
+			from Components import HdsTrisRezerva as R
+			return self._raspunde(request, R.stare())
+
+	class TrisSchimbaResource(baza):
+		schimbaCeva = True
+		def render_POST(self, request):
+			from Components import HdsTrisRezerva as R
+			a = argumente(request)
+			if not R.pentruSetare(a.get("ref")):
+				return self._eroare(request, _t("Canalul nu are rezervă TRIS."), 400)
+			act = a.get("actiune")
+			if act == "dvb":
+				R.inapoi()
+			elif act in ("da", "nu"):
+				R.seteaza(act == "da")
+			else:
+				return self._eroare(request, _t("Alege Da sau Nu."), 400)
+			return self._raspunde(request, R.stare())
+
+	api.update({b"channels-tris": TrisStareResource(), b"channels-tris-change": TrisSchimbaResource()})
 	return api, PaginaResource()
 
 
@@ -3842,6 +3897,7 @@ __LIVE_STIL__
   <p id="reparatie-buchete" role="status" hidden></p>
   <div class="pe-tv" id="peTv" aria-live="polite"></div>
   <details class="recente" id="recente"><summary>Canale recente</summary><ol id="recenteLista"></ol></details>
+  <details class="recente" id="reteleListe"><summary>Listele rețelelor</summary><ol id="reteleListeRanduri"></ol></details>
   <button type="button" class="leg-editor" id="redenumesteBuchet" hidden>Redenumește buchetul</button>
   <a class="leg-editor" href="/channel-editor#buchet-nou">Creează buchet nou</a>
   <a class="leg-editor" href="/channel-editor">Editează lista de canale</a>
@@ -4627,6 +4683,29 @@ function deseneaza(randuri, tinta){
       // si ce il deosebeste de randurile care arata la fel
       li.appendChild(liveButon({ref: r.ref, nume: r.d ? r.nume + " (" + r.d + ")" : r.nume}, {mutaTv: mutaTv, radio: S.tip === "radio"}));
     }
+    if(/^(1|4097):0:16:66:a000:217c:eeee0000:0:0:0:/i.test(r.ref || "")){
+      var tris = el("button", "variante", "TRIS: rezervă de internet"); tris.type = "button";
+      var tp = el("span", "lista-variante ascuns");
+      var ts = el("span", "", ""); tp.appendChild(ts);
+      [["Rezervă de internet: Da", "da"], ["Rezervă de internet: Nu", "nu"], ["Înapoi la DVB", "dvb"]].forEach(function(x){
+        var bt = el("button", "varianta", x[0]); bt.type = "button";
+        bt.addEventListener("click", function(){
+          var q = new URLSearchParams(); q.set("ref", r.ref); q.set("actiune", x[1]);
+          bt.disabled = true;
+          cerere("/api/channels-tris-change", "POST", q).then(function(d){
+            ts.textContent = d.activ ? "Rezervă de internet: Da" : "Rezervă de internet: Nu";
+          }).catch(function(){ mesaj("Receptorul nu răspunde.", true); }).then(function(){ bt.disabled = false; });
+        });
+        tp.appendChild(bt);
+      });
+      var pg = el("a", "ghid", "Programul public TRIS"); pg.href = "https://www.teletris.it/palinsesto/";
+      pg.target = "_blank"; pg.rel = "noopener"; tp.appendChild(pg);
+      tris.addEventListener("click", function(){
+        tp.classList.toggle("ascuns");
+        cerere("/api/channels-tris").then(function(d){ ts.textContent = d.activ ? "Rezervă de internet: Da" : "Rezervă de internet: Nu"; }).catch(function(){});
+      });
+      li.appendChild(tris); li.appendChild(tp);
+    }
     if(r.v && r.v.length){
       // celelalte variante ale canalului pe acelasi satelit, ascunse in lista: alegerea porneste pe televizor si ramane
       // cea aratata (ca MENU, "Alte variante", pe televizor)
@@ -5009,6 +5088,28 @@ $("satelitDirect").addEventListener("change", function(){
 cerere("/api/channels-satellite-direct").then(function(d){
   if(d.result){ $("satelitDirect").value = d.direct ? "1" : "0"; }
 }).catch(function(){});
+function arataListeRetele(d){
+  var ol = $("reteleListeRanduri"); gol(ol);
+  (d.liste || []).forEach(function(r){
+    var li = document.createElement("li"), b = document.createElement("button");
+    b.type = "button";
+    b.textContent = r.nume + " · " + (r.ascunsa ? "Arată lista" : "Ascunde lista");
+    b.addEventListener("click", function(){
+      b.disabled = true;
+      var q = new URLSearchParams(); q.set("cheie", r.cheie); q.set("vrea", r.ascunsa ? "0" : "1");
+      cerere("/api/channels-network-lists-change", "POST", q).then(function(d){
+        if(!d.result){ throw new Error(d.message); }
+        arataListeRetele(d);
+      }).catch(function(e){ b.disabled = false; mesaj(e.message || "Receptorul nu răspunde.", true); });
+    });
+    li.appendChild(b); ol.appendChild(li);
+  });
+}
+$("reteleListe").addEventListener("toggle", function(){
+  if(this.open){ cerere("/api/channels-network-lists").then(arataListeRetele).catch(function(){
+    mesaj("Receptorul nu răspunde.", true);
+  }); }
+});
 incarcaBuchete();
 citesteAcum();
 citesteFereastraIptv();
@@ -5024,6 +5125,9 @@ if($("recente")){ $("recente").addEventListener("toggle", citesteRecente); }
 # nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
 TEXTE_PAGINA = {
 	"html": (
+		N_("Listele rețelelor"),
+		N_("TRIS: rezervă de internet"), N_("Rezervă de internet: Da"), N_("Rezervă de internet: Nu"),
+		N_("Înapoi la DVB"), N_("Programul public TRIS"),
 		N_("Canale"),
 		N_("Deschide direct canalele satelitului"),
 		N_("Înapoi la sateliți"),
@@ -5052,6 +5156,7 @@ TEXTE_PAGINA = {
 		N_("Canale recente"),
 	),
 	"js": (
+		N_("Arată lista"), N_("Ascunde lista"),
 		N_("browser deconectat"),
 		N_("Receptorul a răspuns neașteptat (HTTP"),
 		N_("Se citește lista..."),

@@ -1,12 +1,15 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
+# Legaturile gi cerute de pluginurile audio ale acestui model.
+RDEPENDS:${PN}:append:multiboxse = " python3-pygobject"
+PR:append:multiboxse = ".gi1"
 RDEPENDS:${PN}:append = "${HDS_XBOX_IN_IMAGINE}"
 #
 # TRP1112A (11.12.2026, Eduard 21:36): pluginul tunerului din retea (HdsTunerRetea 0.1.4) in imaginea si in feedul TUTUROR masinilor:
 # fara el HD Satelit OS / Windows / Linux nu merg cu tunerele receptorului prin retea. Pachet "all" (recipes-local/hdstunerretea);
 # pe DM500HD nand-mica iese cu enigma2-plugin-extensions-* si se ia din feed.
 RDEPENDS:${PN}:append = " enigma2-plugin-extensions-hdstunerretea"
-PR:append = "${@'.1' if d.getVar('HDS_XBOX_DISPONIBIL') == '1' else ''}"
+PR:append = "${@'.1' if d.getVar('HDS_XBOX_IN_IMAGINE') else ''}"
 #
 # Octagon SF8008 (masina sf8008, lotul imagine-060-sf8008): nucleul lui (linux-octagon 4.4.35, defconfig sf8008 din
 # meta-octagon) are CONFIG_TUN=y, adica driverul tun e in nucleu, nu modul; pachetul kernel-module-tun nu se face pe
@@ -20,6 +23,11 @@ RDEPENDS:${PN}:remove:sf8008 = "kernel-module-tun"
 # (build-deps, 07.12.2026 20:18). /dev/net/tun exista oricum, OpenVPN merge.
 RDEPENDS:${PN}:remove:dreamone = "kernel-module-tun"
 RDEPENDS:${PN}:remove:dreamtwo = "kernel-module-tun"
+# GT Media gtcombo (nucleul 5.15.196 din OE-A nou): tot CONFIG_TUN=y (kernel-build-artifacts/.config, 14.12.2026), deci la
+# fel; constructia 0.8.1 cadea la do_package_qa (build-deps) dupa ce exteplayer3 a trecut.
+RDEPENDS:${PN}:remove:gtcombo = "kernel-module-tun"
+# GXC1412A: GTX Combo (gtxcombo), acelasi nucleu 5.15.196 cu CONFIG_TUN=y (.config:2237), pkgdata fara kernel-module-tun.
+RDEPENDS:${PN}:remove:gtxcombo = "kernel-module-tun"
 #
 # Octagon SF8008: load-ul producatorului incarca rtk_8822cbtusb.ko pe orice placa sf8008, iar placile cu cipul 8822C
 # (Supreme, V3 Supreme) ii cer firmware-ul; imaginile facute pentru masina il au in /lib/firmware (rtl8822cu_fw si
@@ -176,6 +184,7 @@ RDEPENDS:${PN}:append:viper4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module
 # smsc95xx si sr9700 lipsesc; dintre adaptoarele de retea ramane numai r8152.
 RDEPENDS:${PN}:append:u57 = " ${HDS_WIFI_USB} kernel-module-r8152"
 RDEPENDS:${PN}:append:u571 = " ${HDS_WIFI_USB} kernel-module-r8152"
+RDEPENDS:${PN}:append:u53 = " ${HDS_WIFI_USB} kernel-module-r8152"
 # Vu+ 4K (nucleele Vu+ n-au MT7601U)
 RDEPENDS:${PN}:append:vusolo4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:append:vuuno4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
@@ -208,6 +217,19 @@ RDEPENDS:${PN}:append:pulse4kmini = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-mo
 # Zgemma H9 TWIN SE si H9 COMBO SE (MHS, 12.11.2026; masina h9combose): linux-airdigital-4.4.35/h9combose/defconfig e
 # identic cu cel h9combo (diff gol), deci aceleasi liste ca la h9combo
 RDEPENDS:${PN}:append:h9combose = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
+# RPA0612A (AS567, asistenta 748806, Zgemma H9 COMBO 80f61e6b, Polonia, 06.12.2026): placa Wi-Fi INTERNA a H9 COMBO e
+# Realtek RTL8192EU pe USB (0bda:818b, pe hubul intern 05e3:0608); rtl8xxxu din nucleul 4.4 nu stie 818b, iar fara cablu
+# omul nu ajunge la feed, deci driverul din afara (rtl8192eu -> kernel-module-8192eu) si firmware-ul intra in IMAGINE.
+# H9 TWIN SE / H9 COMBO SE (h9combose) au acelasi nucleu airdigital 4.4.35 si acelasi defconfig. Probat la el cu
+# kernel-module-8192eu-4.4.35 din constructia H9 SE (defconfig identic): wlan0, conectare, internet; porneste singur
+# dupa repornire (modalias -> 8192eu). PR nou ca actualizarea din meniu sa aduca pachetul de grup cu driverul.
+# AS574 (06.12.2026): pe un H9 TWIN SE (h9combose) placa interna e Realtek RTL8192FU (0bda:f192); placa difera de la bucata
+# la bucata, deci AMBELE masini primesc ambele drivere: rtl8192eu (cu firmware-rtl8192eu) si rtl8192fu (firmware-ul e in
+# modul), ca pe H8/H8SE si ca driverele probate pe receptoare din constructia H9 SE.
+RDEPENDS:${PN}:append:h9combo = " rtl8192eu firmware-rtl8192eu rtl8192fu"
+RDEPENDS:${PN}:append:h9combose = " rtl8192eu firmware-rtl8192eu rtl8192fu"
+PR:append:h9combo = ".1"
+PR:append:h9combose = ".1"
 # Zgemma H9.2H SE si H9S SE (V12 13.11, adus pe A5 de ZGA0412A; masina h9se): defconfig-ul h9se e identic cu h9combose
 RDEPENDS:${PN}:append:h9se = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
 # AX HD51 (MHD, 12.11.2026; masina hd51, MACHINEBUILD ax51, linux-gfutures 4.10.12): toate modulele din cele doua liste sunt
@@ -263,6 +285,7 @@ PR:append:zgemmah17combo = ".1"
 PR:append:viper4k = ".1"
 PR:append:u57 = ".1"
 PR:append:u571 = ".1"
+PR:append:u53 = ".1"
 PR:append:vusolo4k = ".1"
 PR:append:vuuno4k = ".1"
 PR:append:vuultimo4k = ".1"
@@ -357,6 +380,7 @@ RDEPENDS:${PN}:append:gbtrio4k = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:viper4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:u57 = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:u571 = " ${HDS_WIFI_VANDUTE} rt8821cu"
+RDEPENDS:${PN}:append:u53 = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:vusolo4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:vuuno4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:vuultimo4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
@@ -427,6 +451,7 @@ RDEPENDS:${PN}:append:viper4k = " ${HDS_SERIAL_USB}"
 # Viper 4K V20, V30, Protek 4K X2 (u57) si V40 (u571): verificat pe toate patru
 RDEPENDS:${PN}:append:u57 = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:u571 = " ${HDS_SERIAL_USB}"
+RDEPENDS:${PN}:append:u53 = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:vusolo4k = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:vuuno4k = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:vuultimo4k = " ${HDS_SERIAL_USB}"
@@ -617,3 +642,31 @@ RDEPENDS:${PN}:append:vusolo2 = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:vuzero = " ${HDS_SERIAL_USB}"
 PR:append:vusolo2 = ".vum1"
 PR:append:vuzero = ".vum1"
+#
+# BAS1312A (13.12.2026): pe Vu+ Duo2 si Vu+ Solo SE tunerul USB Xbox (hdsatelit-tunere-usb, randul HDS_XBOX_IN_IMAGINE de sus)
+# e RECOMANDARE, nu Depends. Imaginile 0.8.0 ale celor doua au nucleul 3.13.5-r8, iar modulele dib*/mn88472/tda18250 de care
+# depinde se construiesc numai pentru nucleul nou 3.13.5-r8.xbd2: cerut tare, base 0.8.1 n-ar mai intra prin actualizare pe
+# receptoarele 0.8.0 (FEE1312A, blocajul 1; recenzia FDC0912A, GRAV xbd2). Imaginile noi il au la fel: recomandarile se
+# instaleaza la construire. Celelalte masini Xbox nu se ating (imaginile lor 0.8.0 au deja nucleul cu modulele).
+RDEPENDS:${PN}:remove:vuduo2 = "hdsatelit-tunere-usb"
+RRECOMMENDS:${PN}:append:vuduo2 = " hdsatelit-tunere-usb"
+RDEPENDS:${PN}:remove:vusolose = "hdsatelit-tunere-usb"
+RRECOMMENDS:${PN}:append:vusolose = " hdsatelit-tunere-usb"
+# Tot pe Solo SE, base-ul NAND (hdsflashmic) din feed ajunge si pe receptoarele cu imaginea 0.8.0 pe stick (varianta usb), care
+# n-au hdsatelit-partea-doua si nici nu-l folosesc (sistemul e deja pe stick): pe NAND ramane in imagine ca recomandare, iar
+# receptoarele NAND 0.8.0 il au deja (aceeasi versiune 0.1.0-r0). Pe varianta usb nu se recomanda (imaginea ei ramane fara el).
+RDEPENDS:${PN}:remove:vusolose = "hdsatelit-partea-doua"
+RRECOMMENDS:${PN}:append:vusolose = "${@'' if d.getVar('HDS_VARIANTA') == 'usb' else ' hdsatelit-partea-doua'}"
+# HTC0812A (08.12.2026): transcodarea in H.264 pentru browser (pagina /tv, canalele HEVC intr-un browser fara HEVC) si
+# pentru telefon pe GigaBlue cu codor Broadcom (masina gb7252: UHD Quad 4K Pro, Quad 4K, UE 4K; "transcoding" in conf-ul
+# OE-Alliance): gb-transtreamproxy (GPL-3, bbappend-ul nostru ca la Vu+, serviciul hds-transcodare pe 8002). La coada:
+# adaugarile la PR se lipesc in ordinea din fisier, deci revizia de aici o face mai mare pe gb7252.
+RDEPENDS:${PN}:append:gb7252 = " gb-transtreamproxy"
+PR:append:gb7252 = ".1"
+# DMS0812A (08.12.2026): recodarea in H.264 pentru browser (pagina /tv, canalele HEVC intr-un browser fara HEVC) si pentru
+# telefon pe Dreambox DM900 / DM920 (codorul /dev/venc0): hds-recodor-dm, programul nostru (GPLv2), cu serviciul
+# hds-transcodare pe 8002 ca la Vu+. La coada: adaugarile la PR se lipesc in ordinea din fisier.
+RDEPENDS:${PN}:append:dm900 = " hds-recodor-dm"
+RDEPENDS:${PN}:append:dm920 = " hds-recodor-dm"
+PR:append:dm900 = ".rdm1"
+PR:append:dm920 = ".rdm1"

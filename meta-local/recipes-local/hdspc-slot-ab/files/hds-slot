@@ -1,0 +1,137 @@
+#!/bin/sh
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+# PCX1112B (11.12.2026): sloturile A/B ale HD Satelit OS (hotararea coordonatorului 16:12). Doua sisteme complete (HDSROOTA / HDSROOTB), unul
+# activ; actualizarea se scrie in celalalt si se incearca de pana la 3 ori; daca nu porneste, calculatorul revine SINGUR la cel vechi.
+#   UEFI (systemd-boot): doua intrari /loader/entries/hds-a.conf, hds-b.conf pe ESP (HDSBOOT, montata la /boot), cu BOOT COUNTING nativ al
+#     bootloaderului: numele fisierului primeste +3 (hds-b+3.conf), bootloaderul scade contorul la fiecare incercare (hds-b+2-1.conf ...),
+#     o intrare cu 0 incercari ramase e sortata ULTIMA, deci porneste vechiul slot. Dupa o pornire reusita „bless” scoate contorul.
+#     Ordinea: sort-key hds-1 (preferatul) inaintea lui hds-2.
+#   BIOS vechi (syslinux, fara contor): noul slot se porneste O SINGURA DATA (syslinux --once); daca nu merge, la urmatoarea pornire
+#     revine alegerea implicita, adica slotul vechi; „bless” muta implicitul pe slotul pornit cu bine. (O incercare, nu trei.)
+# Folosire: hds-slot <init|stare|curent|prove SLOT VERSIUNE NUCLEU|bless|revino>
+# Mediu (pentru proba pe PC): HDS_ESP (implicit /boot), HDS_CMDLINE (implicit /proc/cmdline), HDS_MODEL_FISIER (/etc/hdsatelit-model),
+# HDS_SYSLINUX_DEV (partitia ESP pentru syslinux --once), HDS_DRY=1 (nu ruleaza syslinux).
+ESP=${HDS_ESP:-/boot}
+ENT=$ESP/loader/entries
+CMDL=${HDS_CMDLINE:-/proc/cmdline}
+MODEL=${HDS_MODEL_FISIER:-/etc/hdsatelit-model}
+OPT_COMUNE="rootwait console=tty0 quiet loglevel=3 vt.global_cursor_default=0"
+upper() { echo "$1" | tr 'a-z' 'A-Z'; }
+altul() { [ "$1" = a ] && echo b || echo a; }
+curent() {
+	# slotul pornit acum: din root=LABEL=HDSROOTA|B (sau hds.slot=) din linia nucleului; implicit a
+	for t in $(cat "$CMDL" 2>/dev/null); do
+		case "$t" in
+			hds.slot=a|hds.slot=b) echo "${t#hds.slot=}"; return ;;
+			root=LABEL=HDSROOTA|root=PARTLABEL=HDSROOTA) echo a; return ;;
+			root=LABEL=HDSROOTB|root=PARTLABEL=HDSROOTB) echo b; return ;;
+		esac
+	done
+	echo a
+}
+versiune_acum() { sed -n 's/^version=//p' "$MODEL" 2>/dev/null | head -1; }
+uefi() { [ -d "$ENT" ] || [ -f "$ESP/loader/loader.conf" ]; }
+# fisierul intrarii unui slot (cu orice contor): hds-a.conf, hds-a+3.conf, hds-a+2-1.conf
+fisier_slot() { ls -1 "$ENT"/hds-$1.conf "$ENT"/hds-$1+*.conf 2>/dev/null | head -1; }
+scrie_intrare() { # slot versiune cheie-sortare fisier
+	{
+		echo "title HD Satelit OS (slot $(upper "$1"))"
+		echo "sort-key $3"
+		echo "version $2"
+		echo "linux /hds-$1/bzImage"
+		echo "options root=LABEL=HDSROOT$(upper "$1") $OPT_COMUNE hds.slot=$1"
+	} > "$4.nou" && mv "$4.nou" "$4"
+}
+init() {
+	uefi || { echo "BIOS: nimic de pregatit pe ESP (syslinux)"; return 0; }
+	mkdir -p "$ENT"
+	if [ -z "$(fisier_slot a)" ]; then
+		v=$(versiune_acum); [ -n "$v" ] || v=0
+		mkdir -p "$ESP/hds-a"
+		[ -f "$ESP/hds-a/bzImage" ] || { [ -f "$ESP/bzImage" ] && cp "$ESP/bzImage" "$ESP/hds-a/bzImage"; }
+		scrie_intrare a "$v" hds-1 "$ENT/hds-a.conf"
+		rm -f "$ENT/boot.conf"
+		echo "intrarea slotului A facuta (versiune $v)"
+	fi
+	if [ -f "$ESP/loader/loader.conf" ]; then
+		grep -q '^default hds-\*' "$ESP/loader/loader.conf" || { sed -i '/^default /d' "$ESP/loader/loader.conf"; echo "default hds-*" >> "$ESP/loader/loader.conf"; }
+	else
+		printf 'default hds-*\ntimeout 1\n' > "$ESP/loader/loader.conf"
+	fi
+}
+stare() {
+	for s in a b; do
+		f=$(fisier_slot $s)
+		if [ -z "$f" ]; then echo "$s -"; continue; fi
+		b=${f##*/}; b=${b%.conf}; c=""
+		case "$b" in *+*) c=${b#*+} ;; esac
+		echo "$s $(sed -n 's/^version //p' "$f") sort=$(sed -n 's/^sort-key //p' "$f") incercari=${c:--}"
+	done
+}
+prove() { # SLOT VERSIUNE NUCLEU: pregateste slotul pentru o incercare (nucleul trebuie sa existe; radacina e deja scrisa in partitia HDSROOT<S>)
+	s=$1; v=$2; k=$3
+	case "$s" in a|b) ;; *) echo "slot necunoscut: $s" >&2; return 2 ;; esac
+	[ -n "$v" ] && [ -f "$k" ] || { echo "folosire: hds-slot prove <a|b> <versiune> <nucleu>" >&2; return 2; }
+	mkdir -p "$ESP/hds-$s" && cp "$k" "$ESP/hds-$s/bzImage.nou" && mv "$ESP/hds-$s/bzImage.nou" "$ESP/hds-$s/bzImage" || return 1
+	if uefi; then
+		mkdir -p "$ENT"
+		rm -f "$ENT"/hds-$s.conf "$ENT"/hds-$s+*.conf
+		scrie_intrare "$s" "$v" hds-1 "$ENT/hds-$s+3.conf" || return 1
+		o=$(altul "$s"); fo=$(fisier_slot "$o")
+		[ -z "$fo" ] || sed -i 's/^sort-key .*/sort-key hds-2/' "$fo"
+		echo "slotul $(upper "$s") pregatit: 3 incercari (UEFI), versiune $v"
+	else
+		# BIOS: intrare syslinux si o singura pornire in ea
+		C=$ESP/syslinux.cfg; [ -f "$C" ] || C=$ESP/extlinux/extlinux.conf
+		[ -f "$C" ] || { echo "nu gasesc syslinux.cfg pe $ESP" >&2; return 1; }
+		sed -i "/^LABEL hds-$s\$/,/^\$/d" "$C"
+		printf '\nLABEL hds-%s\n\tKERNEL /hds-%s/bzImage\n\tAPPEND root=LABEL=HDSROOT%s %s hds.slot=%s\n\n' "$s" "$s" "$(upper "$s")" "$OPT_COMUNE" "$s" >> "$C"
+		: > "$ESP/hds-proba-$s"
+		if [ "${HDS_DRY:-0}" = 1 ]; then echo "syslinux --once=hds-$s ${HDS_SYSLINUX_DEV:-?}"
+		elif [ -n "$HDS_SYSLINUX_DEV" ]; then syslinux --once="hds-$s" "$HDS_SYSLINUX_DEV" || return 1
+		else echo "lipseste HDS_SYSLINUX_DEV" >&2; return 1; fi
+		echo "slotul $(upper "$s") pregatit pentru o singura pornire (BIOS), versiune $v"
+	fi
+}
+bless() {
+	s=$(curent)
+	if uefi; then
+		f=$(fisier_slot "$s")
+		[ -n "$f" ] || { echo "nu am intrare pentru slotul $s"; return 0; }
+		case "${f##*/}" in
+			hds-$s.conf) echo "slotul $s e deja bun" ;;
+			*) mv "$f" "$ENT/hds-$s.conf" && echo "slotul $s marcat bun (contorul scos)" ;;
+		esac
+	else
+		C=$ESP/syslinux.cfg; [ -f "$C" ] || C=$ESP/extlinux/extlinux.conf
+		if [ -f "$ESP/hds-proba-$s" ] && [ -f "$C" ]; then
+			if grep -q '^DEFAULT ' "$C"; then sed -i "s/^DEFAULT .*/DEFAULT hds-$s/" "$C"; else sed -i "1i DEFAULT hds-$s" "$C"; fi
+			rm -f "$ESP"/hds-proba-*
+			echo "slotul $s devine implicit (BIOS)"
+		fi
+	fi
+}
+revino() { # inapoi la celalalt slot (preferatul devine celalalt, fara contor)
+	s=$(curent); o=$(altul "$s"); fo=$(fisier_slot "$o"); fs=$(fisier_slot "$s")
+	[ -n "$fo" ] || { echo "celalalt slot nu are nimic de pornit"; return 1; }
+	if uefi; then
+		b=${fo##*/}; b=${b%.conf}; b=${b%%+*}
+		[ "$fo" = "$ENT/$b.conf" ] || mv "$fo" "$ENT/$b.conf"
+		sed -i 's/^sort-key .*/sort-key hds-1/' "$ENT/hds-$o.conf"
+		[ -z "$fs" ] || sed -i 's/^sort-key .*/sort-key hds-2/' "$fs"
+	else
+		C=$ESP/syslinux.cfg; [ -f "$C" ] || C=$ESP/extlinux/extlinux.conf
+		sed -i "s/^DEFAULT .*/DEFAULT hds-$o/" "$C"
+	fi
+	echo "la urmatoarea pornire: slotul $o"
+}
+case "$1" in
+	init) init ;;
+	stare) stare ;;
+	curent) curent ;;
+	prove) shift; prove "$@" ;;
+	bless) bless ;;
+	revino) revino ;;
+	*) echo "folosire: hds-slot init|stare|curent|prove SLOT VERSIUNE NUCLEU|bless|revino" >&2; exit 2 ;;
+esac

@@ -609,6 +609,85 @@ def cere_nume_din_buchete(ref_text, dupa):
 	return LucrareFundal(cauta, lambda rezultat, eroare: dupa(rezultat or ''))
 
 
+def cere_cale_din_buchete(ref_text, radio, dupa):
+	"""Primul buchet al canalului, in ordinea listei; numai fisiere locale pe lucrator."""
+	import os
+	cheie = _cheie_text(ref_text)
+	def cauta():
+		de_vazut = [(RADACINI_BUCHETE[1 if radio else 0], [])]
+		vazute = set()
+		while de_vazut and len(vazute) < BUCHETE_MAX:
+			text, parinti = de_vazut.pop(0)
+			m = _FISIER_BUCHET.search(text)
+			if m is None or m.group(1) in vazute:
+				continue
+			vazute.add(m.group(1))
+			cale = parinti + [text]
+			try:
+				with open(os.path.join(DOSAR_BUCHETE, m.group(1)), encoding="utf-8", errors="replace") as f:
+					randuri = f.readlines()
+			except OSError:
+				continue
+			sub = []
+			for rand in randuri:
+				if not rand.startswith("#SERVICE"):
+					continue
+				ref = (rand[10:] if rand[8:9] == ":" else rand[9:]).strip()
+				try:
+					steaguri = int(ref.split(":")[1])
+				except (ValueError, IndexError):
+					continue
+				if steaguri & 1:
+					sub.append((ref, cale))
+				elif not steaguri & (64 | 128 | 256) and _cheie_text(ref) == cheie and parinti:
+					return cale
+			de_vazut[0:0] = sub
+		return []
+	from Components.HdsPazaModel import LucrareFundal
+	return LucrareFundal(cauta, lambda rezultat, eroare: dupa(rezultat or []))
+
+
+def _primul_internet_tv():
+	"""Primul flux TV in ordinea buchetelor, fara incarcarea listelor in nucleu."""
+	vazute = set()
+	def citeste(fisier):
+		if fisier in vazute or len(vazute) >= BUCHETE_MAX:
+			return ''
+		vazute.add(fisier)
+		try:
+			with open("%s/%s" % (DOSAR_BUCHETE, fisier), encoding="utf-8", errors="replace") as f:
+				for rand in f:
+					if not rand.startswith(("#SERVICE ", "#SERVICE: ")):
+						continue
+					ref = rand.partition(' ')[2].strip()
+					p = ref.split(':')
+					try:
+						steaguri, fel = int(p[1]), int(p[2], 16)
+					except (ValueError, IndexError):
+						continue
+					if steaguri & 512:
+						continue
+					if steaguri & 1:
+						m = _FISIER_BUCHET.search(ref)
+						if m is not None:
+							gasit = citeste(m.group(1))
+							if gasit:
+								return gasit
+					elif not steaguri & 64 and fel != 2 and len(p) > 10 and p[10]:
+						adresa = re.sub(r'%3a', ':', p[10], flags=re.I)
+						if adresa.lower().startswith(('http://', 'https://', 'rtsp://', 'rtmp://', 'udp://', 'rtp://', 'srt://')):
+							return ref
+		except OSError:
+			pass
+		return ''
+	return citeste('bouquets.tv')
+
+
+def cere_primul_internet_tv(dupa):
+	from Components.HdsPazaModel import LucrareFundal
+	return LucrareFundal(_primul_internet_tv, lambda rezultat, eroare: dupa(rezultat or ''))
+
+
 def nume_din_buchete(ref_text, acum=None):
 	"""Numele canalului `ref_text` din buchetele omului (primul buchet care il are cu nume), "" cand nu e in niciunul.
 	O singura lista din C++ pe buchet (getContent "S": referintele ca text, cu numele la coada), apoi sub-buchetele; grupele

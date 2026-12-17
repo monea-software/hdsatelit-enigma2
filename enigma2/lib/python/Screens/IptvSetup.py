@@ -783,6 +783,7 @@ class IptvAlege(_EcranCartele):
 
 	# textele se traduc la afisare (_arata); N_ le arata lui xgettext
 	FELURI = (
+		("publica", N_("Listă publică pe țară"), N_("Canale din iptv-org, adăugate ca sursă separată.")),
 		("m3u", N_("Playlist"), N_("O adresă de internet sau un fișier de pe stick.")),
 		("xtream", N_("Cont"), N_("Server, utilizator și parolă.")),
 		("stalker", N_("Portal"), N_("Adresa portalului și adresa MAC.")),
@@ -830,12 +831,14 @@ class _ParolaNoua(ConfigPassword):
 
 # randurile fiecarui fel: (cheia sursei, numele randului, e parola); numele, titlurile si ghidul se traduc la afisare (N_)
 _RANDURI = {
+	"publica": (("tara", N_("Codul țării (ro, dz...)"), False), ("nume", N_("Nume (opțional)"), False)),
 	"m3u": (("adresa", N_("Adresa listei"), False), ("nume", N_("Nume (opțional)"), False)),
 	"xtream": (("server", N_("Server"), False), ("utilizator", N_("Utilizator"), False), ("parola", N_("Parolă"), True), ("nume", N_("Nume (opțional)"), False)),
 	"stalker": (("portal", N_("Adresa portalului"), False), ("mac", N_("Adresa MAC"), False), ("nume", N_("Nume (opțional)"), False)),
 }
-_TITLURI = {"m3u": N_("Playlist"), "xtream": N_("Cont"), "stalker": N_("Portal")}
+_TITLURI = {"m3u": N_("Playlist"), "xtream": N_("Cont"), "stalker": N_("Portal"), "publica": N_("Listă publică pe țară")}
 _GHID = {
+	"publica": N_("Scrie codul țării din două litere. Lista intră separat; sursele tale rămân cum sunt."),
 	"m3u": N_("Scrie adresa listei sau alege fișierul de pe stick cu tasta galbenă. OK deschide tastatura."),
 	"xtream": N_("Scrie datele primite de la furnizor. OK deschide tastatura."),
 	"stalker": N_("Pentru un abonament legat de alt receptor, scrie aici adresa MAC de pe acela. Unii furnizori nu permit două receptoare pornite în același timp cu aceeași adresă."),
@@ -924,7 +927,8 @@ class IptvDateAcces(Screen, ConfigListScreen):
 			self["stare"].setText(_("Parola se vede și după salvare. Un rând gol o lasă cum e."))
 		elif fel == "stalker":
 			self["stare"].setText(_("Adresa nouă trebuie dată furnizorului. Pentru un cont mutat de pe alt receptor, scrie adresa de acolo. Se păstrează numai la Salvează."))
-		self["ghid"].setText(_(_GHID.get(fel, "")) + " " + _("Agent utilizator și Referer: goale folosesc valorile implicite."))
+		self["ghid"].setText(_(_GHID.get(fel, "")) + ("" if fel == "publica" else
+			" " + _("Agent utilizator și Referer: goale folosesc valorile implicite.")))
 		L.asculta(self._laRezultat)
 		self.onClose.append(self._laInchidere)
 

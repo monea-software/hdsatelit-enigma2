@@ -260,6 +260,9 @@ class SablonListaCanale(object):
 			r[INDEX["ImageOrPicon1"]] = sigla
 			if steaguri & INREGISTRAT:
 				r[INDEX["RecordingIndicator"]] = self._poza("skin_default/icons/icon_rec.png")
+			# The Cascade guide is drawn separately for the selected service only.
+			if self.element.get("hdsEvents") == "0":
+				return tuple(r)
 			ev = self._evenimente(ref)
 			acum = int(time())
 			for i, x in enumerate(ev):
@@ -294,7 +297,8 @@ class SablonListaCanale(object):
 		culori = self.culori.get(numeMod, {})
 		culoare = None
 		if steaguri & INDISPONIBIL:
-			culoare = 0x00808080
+			# Keep an unavailable service legible on the blue Cascade selection.
+			culoare = 0x00d3d9eb if steaguri & SELECTAT and self.element.get("hdsEvents") == "0" else 0x00808080
 		elif steaguri & INREGISTRAT and not steaguri & SELECTAT:
 			culoare = culori.get("recordColor")
 		if culoare is not None:

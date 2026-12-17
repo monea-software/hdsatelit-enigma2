@@ -8,7 +8,10 @@ import subprocess
 import threading
 import time
 
-MODULE = frozenset(('Components.HdsInterfeteCam', 'Components.HdsReparaBuchete', 'Components.HdsSemneBaza'))
+# PRP1312A: HdsAdaptorModule si HdsPazaScripturi (CAS1112A) isi cer planul aici; lipsa lor dadea
+# "Proces de date necunoscut" la fiecare sincronizare pe 0.8.1.
+MODULE = frozenset(('Components.HdsInterfeteCam', 'Components.HdsReparaBuchete', 'Components.HdsSemneBaza',
+	'Components.HdsAdaptorModule', 'Components.HdsPazaScripturi'))
 MAX_CERERE = 32768
 MAX_REZULTAT = 2 * 1024 * 1024
 MAX_BLOC = 32768

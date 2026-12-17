@@ -185,7 +185,14 @@ class NetworkAdapterSelection(Screen,HelpableScreen):
 
 	def setDefaultInterface(self):
 		selection = self["list"].getCurrent()
-		if selection is not None and HdsRetea.alegePlacaImplicita(selection[0], iNetwork):
+		if selection is None:
+			return
+		try:
+			schimbata = HdsRetea.alegePlacaImplicita(selection[0], iNetwork)
+		except OSError as eroare:
+			self.session.open(MessageBox, _("Schimbarea nu s-a putut face: %s") % eroare, type=MessageBox.TYPE_ERROR)
+			return
+		if schimbata:
 			self.restartLan()
 
 	def okbuttonClick(self):

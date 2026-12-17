@@ -171,6 +171,7 @@ class ServiceList(HTMLComponent, GUIComponent):
 	# deseneaza; cu unul mai vechi atributul ramane in ATRIBUTE_NEDESENATE, primit fara efect
 	if hasattr(eListboxServiceContent, "serviceRecorded"):
 		COLOR_ATTRIBUTES["colorServiceRecorded"] = eListboxServiceContent.serviceRecorded
+		COLOR_ATTRIBUTES["colorServiceRecording"] = eListboxServiceContent.serviceRecorded
 	# semnul canalelor transmise acum (textul lui, pe randurile nealese si pe cel ales): numai cu nucleul care il deseneaza
 	if hasattr(eListboxServiceContent, "serviceStreamed"):
 		COLOR_ATTRIBUTES["colorServiceStreamed"] = eListboxServiceContent.serviceStreamed
@@ -211,6 +212,10 @@ class ServiceList(HTMLComponent, GUIComponent):
 			self.ServiceInfoFont = parseFont(value, ((1,1),(1,1)))
 		elif attrib == "serviceNumberFont":
 			self.ServiceNumberFont = parseFont(value, ((1,1),(1,1)))
+		elif attrib == "itemsDistances" and hasattr(self.l, "setItemsDistances"):
+			self.l.setItemsDistances(int(value))
+		elif attrib == "nonplayableMargins" and hasattr(self.l, "setNonplayableMargins"):
+			self.l.setNonplayableMargins(int(value))
 		elif attrib in self.ATRIBUTE_NEDESENATE:
 			pass
 		else:
@@ -557,7 +562,14 @@ class ServiceList(HTMLComponent, GUIComponent):
 						self.l.addPiconPath(cale)
 				self.hdsSigleCai = True
 			self.l.setPiconsEnabled(pornite)
-			stare = (pornite, generatie_sigle(), S.generatie(), revizie_fundal())
+			# SGL0712A: si indexul din memorie (sigle cu nume scrise altfel, gata pe receptoarele mici abia dupa ~10 s): cand e
+			# publicat, randurile ramase fara sigla se cer iar si il gasesc, fara sa astepte o mutare sau o schimbare de canal
+			try:
+				from Tools.PiconResolver import revizie_index
+				index = revizie_index()
+			except ImportError:
+				index = 0
+			stare = (pornite, generatie_sigle(), S.generatie(), revizie_fundal(), index)
 			acum = time.monotonic()
 			# Si lipsurile raman in memoria nativa. O data pe minut le cerem iar resolverului:
 			# TTL-ul sau reciteste in fundal si siglele puse pe disc fara notificare.
@@ -567,7 +579,11 @@ class ServiceList(HTMLComponent, GUIComponent):
 				if self.hdsSablon is None:
 					self.l.invalidatePicons()
 				else:
-					self.l.invalidatePicons(False)
+					try:
+						self.l.invalidatePicons(False)
+					except TypeError:
+						# Older native lists have no optional redraw argument.
+						self.l.invalidatePicons()
 			if not pornite or self.root is None:
 				return
 			S.cereReferinte(self.l.takePiconRequests().splitlines())
@@ -964,7 +980,20 @@ class ServiceList(HTMLComponent, GUIComponent):
 		if self.instance is not None:
 			self.setMode(self.mode)
 		if self.hdsSigleCeas is not None:
-			# Redeschiderea nu schimba discurile sau siglele; invalidarea vine de la resolver.
+			# Redeschiderea nu schimba siglele; invalidarea vine de la resolver. SGL0712A: dosarele de sigle (numai ele, nu
+			# indexul) se reverifica pe firul de fundal, ca un stick montat dupa prima lista sa se vada la deschidere, ca in 0.7.9
+			# (numai cand ultima stare avea siglele listei pornite)
+			stare = getattr(self, "hdsSigleStare", None)
+			if stare and stare[0]:
+				try:
+					from Tools.PiconResolver import reverifica_dosare
+				except ImportError:
+					pass
+				else:
+					try:
+						reverifica_dosare()
+					except Exception as e:
+						print("[ServiceList] dosarele siglelor: %s" % type(e).__name__)
 			self.hdsSigleRapide = 20
 			self.hdsSigleCeas.start(100, False)
 			self.hdsSigle()
@@ -1197,12 +1226,16 @@ class ServiceList(HTMLComponent, GUIComponent):
 		pass
 
 	def setMode(self, mode):
+		if hasattr(self.l, "setFallbackEnabled"):
+			u = config.usage
+			self.l.setFallbackEnabled(bool(getattr(getattr(u, "remote_fallback_enabled", None), "value", False)
+				and getattr(getattr(u, "remote_fallback", None), "value", "")))
 		self.mode = mode
 		latime = self.instance.size().width()
 		inaltime_lista = getattr(self, "hdsDimensiuneTema", (latime, None))[1]
 		randuri = getattr(getattr(config.usage, "hds_randuri_lista", None), "value", "tema")
 		aspect = getattr(getattr(config.usage, "hds_aspect_lista", None), "value", "obisnuit")
-		doua = aspect in ("doua_randuri", "mare_doua_randuri", "mediu_doua_randuri")
+		doua = not getattr(self, "hdsCascada", False) and aspect in ("doua_randuri", "mare_doua_randuri", "mediu_doua_randuri")
 		font_nume, font_info, font_numar = self.ServiceNameFont, self.ServiceInfoFont, self.ServiceNumberFont
 		inaltime = self.ItemHeight
 		if doua:
@@ -1319,7 +1352,10 @@ class ServiceList(HTMLComponent, GUIComponent):
 			else:
 				self.l.setInfoColumn(maxim if centrat else 0)
 		self.hdsDouaRanduri = None
-		if doua:
+		if getattr(self, "hdsCascada", False):
+			from Components.HdsAspectLista import sablonDouaRanduri
+			self.hdsDouaRanduri = sablonDouaRanduri(latime, inaltime, (font_nume, font_info, font_numar), nr, False, compact=True)
+		elif doua:
 			from Components.HdsAspectLista import sablonDouaRanduri
 			self.hdsDouaRanduri = sablonDouaRanduri(latime, inaltime,
 				(font_nume, font_info, font_numar), nr, progres)

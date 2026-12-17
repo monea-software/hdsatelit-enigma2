@@ -1,0 +1,62 @@
+#!/bin/sh
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+set -e
+state=/var/lib/tailscale
+run=/run/tailscale
+case "$1" in
+enable)
+    mkdir -p "$state"
+    touch "$state/hds-enabled"
+    exec "$0" start
+    ;;
+start)
+    [ -f "$state/hds-enabled" ] || exit 0
+    mkdir -p "$run" "$state"
+    modprobe tun || true
+    if [ -s "$state/hds-retele" ]; then
+        [ -f "$state/hds-forward-vechi" ] || cat /proc/sys/net/ipv4/ip_forward > "$state/hds-forward-vechi"
+        echo 1 > /proc/sys/net/ipv4/ip_forward
+    fi
+    start-stop-daemon -S -o -b -m -p "$run/tailscaled.pid" -x /usr/sbin/tailscaled -- \
+        --state="$state/tailscaled.state" --socket="$run/tailscaled.sock"
+    i=0
+    while [ ! -S "$run/tailscaled.sock" ] && [ "$i" -lt 25 ]; do
+        sleep 0.2
+        i=$((i + 1))
+    done
+    [ -S "$run/tailscaled.sock" ]
+    ;;
+stop)
+    pid=$(cat "$run/tailscaled.pid" 2>/dev/null || true)
+    start-stop-daemon -K -o -p "$run/tailscaled.pid" -x /usr/sbin/tailscaled
+    i=0
+    while [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ "$i" -lt 25 ]; do
+        sleep 0.2
+        i=$((i + 1))
+    done
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+        exit 1
+    fi
+    rm -f "$run/tailscaled.pid"
+    if [ -f "$state/hds-forward-vechi" ]; then
+        vechi=$(cat "$state/hds-forward-vechi")
+        case "$vechi" in
+        0|1)
+            [ "$(cat /proc/sys/net/ipv4/ip_forward)" != 1 ] || echo "$vechi" > /proc/sys/net/ipv4/ip_forward
+            rm -f "$state/hds-forward-vechi"
+            ;;
+        *) exit 1 ;;
+        esac
+    fi
+    ;;
+disable)
+    rm -f "$state/hds-enabled"
+    exec "$0" stop
+    ;;
+restart)
+    "$0" stop
+    exec "$0" start
+    ;;
+*) exit 1 ;;
+esac

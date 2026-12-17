@@ -9,8 +9,14 @@
 # masinile noastre (nu exista kernel-module-xc5000): scos din recomandari, ca si kernel-module-au8522 (pachet care nu exista).
 # firmware-xc5000 / firmware-xc5000c ale OE-A pun acelasi fisier ca linux-firmware-xc5000(c): scoase, s-ar bate pe el.
 # Allarch, aceleasi Depends pe toate masinile; il publicam numai pe masinile cu modulele (hdsatelit-drivere-feed.bb).
-PR = "r0.hds1"
+PR = "r0.hds2"
 RRECOMMENDS:${PN}:remove = "kernel-module-xc5000 kernel-module-au8522 firmware-xc5000c"
 HDS_ATSC_950Q_DEP = "kernel-module-au0828 kernel-module-au8522-common kernel-module-au8522-dig kernel-module-tveeprom \
     linux-firmware-xc5000 linux-firmware-xc5000c hds-atsc-usb"
 RDEPENDS:${PN}:append = " ${HDS_ATSC_950Q_DEP}"
+
+# Dependintele nucleului sunt ale masinii, nu ale arhitecturii comune.
+PACKAGE_ARCH = "${MACHINE_ARCH}"
+python allarch_package_arch_handler () {
+    d.setVar("PACKAGE_ARCH", d.getVar("MACHINE_ARCH"))
+}

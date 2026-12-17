@@ -115,7 +115,7 @@
 		     (pozitia, HD, accesul, numarul canalului) si randul modurilor -->
 		<alias name="HdsEditorRand" font="HdsRegular" size="30" height="54" />
 		<alias name="HdsEditorMic" font="HdsCond" size="26" height="54" />
-		<alias name="HdsEditorMod" font="HdsCond" size="26" height="48" />
+		<alias name="HdsEditorMod" font="HdsBold" size="34" height="60" />
 		<!-- „Caută setări” (Screens/HdsCautaSetari.py): titlul rezultatului (sus), drumul din meniu si valoarea (jos, dreapta) -->
 		<alias name="HdsCautaSetariTitlu" font="HdsRegular" size="32" height="88" />
 		<alias name="HdsCautaSetariMic" font="HdsCond" size="26" height="88" />
@@ -397,19 +397,20 @@
 		<widget source="session.CurrentService" render="FixedLabel" position="596,186" size="530,40" backgroundColor="hdsPanel" zPosition="7"><convert type="HdsInfo">IsFile</convert><convert type="ConditionalShowHide" /></widget>
 		<!-- randul tehnic: receptia (TechLeft,Short: fara numele satelitului si fara FEC, ca sa incapa langa cuvinte), SEMNAL si CALITATE cu barele lor (aceleasi cuvinte ca pe pagina 1 a celei de-a doua bare, traduse), imaginea si accesul; sistemul prin care se decripteaza acum sta intr-o caseta plina (HdsSignal AccessBox, dupa raspunsul camului), celelalte ca text simplu -->
 		<widget source="session.CurrentService" render="Label" position="24,190" size="568,32" font="HdsCond;24" foregroundColor="hdsText2" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">BarLeft,Short,Retea,Fit=HdsCond:24:568</convert></widget>
-		<widget source="session.CurrentService" render="Label" position="600,192" size="112,28" font="HdsBold;22" foregroundColor="hdsBrandLight" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">Label,signal,Upper</convert></widget>
-		<widget source="session.CurrentService" render="Progress" hdsProgressRole="signal" position="716,202" size="60,8" foregroundColor="hdsBrandLight" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsSignal">Signal</convert></widget>
-		<widget source="session.CurrentService" render="Label" position="780,190" size="58,30" font="HdsCond;24" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsSignal">Signal</convert></widget>
+		<widget source="session.CurrentService" render="Label" position="600,192" size="112,28" font="HdsBold;22" foregroundColor="hdsBrandLight" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">Label,signal,Upper,OnDvb</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="Progress" hdsProgressRole="signal" position="716,202" size="60,8" foregroundColor="hdsBrandLight" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsSignal">Signal,OnDvb</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="Label" position="780,190" size="58,30" font="HdsCond;24" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsSignal">Signal,OnDvb</convert><convert type="ConditionalShowHide" /></widget>
 		<!-- 0.7.5 (LCF, baderwabas): langa CALITATE, SNR-ul in dB cand placa da valoarea adevarata (HdsSignal QualityDb), altfel
 		     procentele; bara ramane in procente -->
-		<widget source="session.CurrentService" render="Label" position="848,192" size="130,28" font="HdsBold;22" foregroundColor="hdsGood" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">Label,quality,Upper</convert></widget>
-		<widget source="session.CurrentService" render="Progress" hdsProgressRole="quality" position="982,202" size="60,8" foregroundColor="hdsGood" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsSignal">Quality</convert></widget>
-		<widget source="session.CurrentService" render="Label" position="1046,190" size="80,30" font="HdsCond;24" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsSignal">QualityDb</convert></widget>
-		<widget source="session.CurrentService" render="Label" position="1130,190" size="262,32" font="HdsCond;26" foregroundColor="hdsText2" backgroundColor="hdsPanel" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">TechRight,Short,NoAccess,Fit=HdsCond:26:262</convert></widget>
+		<widget source="session.CurrentService" render="Label" position="848,192" size="130,28" font="HdsBold;22" foregroundColor="hdsGood" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">Label,quality,Upper,OnDvb</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="Progress" hdsProgressRole="quality" position="982,202" size="60,8" foregroundColor="hdsGood" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsSignal">Quality,OnDvb</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="Label" position="1046,190" size="80,30" font="HdsCond;24" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsSignal">QualityDb,OnDvb</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="Label" position="1130,190" size="262,32" font="HdsCond;26" foregroundColor="hdsText2" backgroundColor="hdsPanel" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">TechRight,Short,NoAccess,CodecBar,Fit=HdsCond:26:262</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="1400,190" size="152,32" font="HdsCond;26" foregroundColor="hdsText2" backgroundColor="hdsPanel" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2"><convert type="HdsSignal">AccessRest,Box,Max11</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="1400,190" size="352,32" font="HdsCond;26" foregroundColor="hdsText2" backgroundColor="hdsPanel" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2"><convert type="HdsSignal">AccessRest,NoBox</convert></widget>
 		<widget source="session.CurrentService" render="FixedLabel" position="1558,191" size="194,30" backgroundColor="hdsGood" zPosition="2"><convert type="HdsSignal">AccessBoxOn</convert><convert type="ConditionalShowHide" /></widget>
 		<widget source="session.CurrentService" render="Label" position="1558,191" size="194,30" font="HdsBold;22" foregroundColor="hdsPanelSolid" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4"><convert type="HdsSignal">AccessBox</convert></widget>
+			<widget source="session.CurrentService" render="Label" position="600,190" size="526,36" font="HdsCond;24" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" zPosition="5"><convert type="HdsInfo">IptvStare,Short,Fit=HdsCond:24:526</convert></widget>
 	</screen>
 
 	<screen name="InfoBar" position="72,802" size="1776,232" backgroundColor="hdsPanel" flags="wfNoBorder">
@@ -729,6 +730,8 @@
 		<widget source="session.CurrentService" render="Label" position="462,728" size="414,40" font="HdsCond;26" foregroundColor="hdsLabel" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="5"><convert type="HdsInfo">Label,inversion,Upper,P1,OnT</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="462,768" size="414,57" font="HdsCond;33" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="5"><convert type="HdsInfo">Inversion,P1,OnT</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="900,168" size="414,50" font="HdsBold;26" foregroundColor="hdsBrandLight" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="5"><convert type="HdsInfo">Label,grp_signal,Upper,P1,OnDvb</convert></widget>
+		<widget source="session.CurrentService" render="Label" position="900,168" size="414,50" font="HdsBold;26" foregroundColor="hdsBrandLight" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="5"><convert type="HdsInfo">Label,rec_ip,Upper,P1,OnIp,IfValue=IsIptv</convert></widget>
+		<widget source="session.CurrentService" render="Label" position="900,228" size="414,200" font="HdsCond;26" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="top" zPosition="5"><convert type="HdsInfo">IptvStare,P1,OnIp</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="900,228" size="414,40" font="HdsCond;26" foregroundColor="hdsLabel" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="5"><convert type="HdsInfo">Label,signal,Upper,P1,OnDvb</convert></widget>
 		<widget source="session.CurrentService" render="Progress" position="900,288" size="290,17" foregroundColor="hdsBrandLight" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsSignal">Signal,P1,OnDvb</convert></widget>
 		<widget source="session.CurrentService" render="FixedLabel" position="1204,288" size="10,17" backgroundColor="hdsGood" zPosition="3"><convert type="HdsSignal">SignalGood,P1,OnDvb</convert><convert type="ConditionalShowHide" /></widget>
@@ -1199,6 +1202,8 @@
 		<widget source="session.CurrentService" render="Label" position="462,504" size="414,24" font="HdsCond;22" foregroundColor="hdsLabel" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="5"><convert type="HdsInfo">Label,inversion,Upper,P1,OnT</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="462,528" size="414,34" font="HdsCond;28" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="5"><convert type="HdsInfo">Inversion,P1,OnT</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="900,168" size="414,30" font="HdsBold;22" foregroundColor="hdsBrandLight" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="5"><convert type="HdsInfo">Label,grp_signal,Upper,P1,OnDvb</convert></widget>
+		<widget source="session.CurrentService" render="Label" position="900,168" size="414,30" font="HdsBold;22" foregroundColor="hdsBrandLight" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="5"><convert type="HdsInfo">Label,rec_ip,Upper,P1,OnIp,IfValue=IsIptv</convert></widget>
+		<widget source="session.CurrentService" render="Label" position="900,228" size="414,200" font="HdsCond;26" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="top" zPosition="5"><convert type="HdsInfo">IptvStare,P1,OnIp</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="900,204" size="414,24" font="HdsCond;22" foregroundColor="hdsLabel" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="5"><convert type="HdsInfo">Label,signal,Upper,P1,OnDvb</convert></widget>
 		<widget source="session.CurrentService" render="Progress" position="900,240" size="290,10" foregroundColor="hdsBrandLight" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsSignal">Signal,P1,OnDvb</convert></widget>
 		<widget source="session.CurrentService" render="FixedLabel" position="1204,240" size="10,10" backgroundColor="hdsGood" zPosition="3"><convert type="HdsSignal">SignalGood,P1,OnDvb</convert><convert type="ConditionalShowHide" /></widget>
@@ -2313,6 +2318,9 @@
 		<panel name="HdsCadru1776" />
 		<widget name="coloana1" position="32,104" size="840,756" itemHeight="42" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" selectionDisabled="1" scrollbarMode="showNever" zPosition="2" />
 		<widget name="coloana2" position="904,104" size="840,756" itemHeight="42" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" selectionDisabled="1" scrollbarMode="showNever" zPosition="2" />
+		<!-- TAB1412A: bara de derulare a tabelului (sina si cursorul, pozitionat de Screens/Information.py: cat din total se vede si unde) -->
+		<widget name="derulare" conditional="derulare" position="1754,104" size="6,756" backgroundColor="hdsTrack" zPosition="2" />
+		<widget name="derulare_cursor" conditional="derulare_cursor" position="1754,104" size="6,100" backgroundColor="hdsBrandLight" zPosition="3" />
 		<widget name="despartitor" position="887,104" size="1,756" backgroundColor="hdsDivider" zPosition="1" />
 		<widget name="text" position="32,104" size="1712,756" font="HdsCond;28" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="0" scrollbarMode="showOnDemand" zPosition="3" />
 		<!-- Retea (HdsNetworkInfo): codul QR al interfetei web in caseta Interfata web, sub adresa; pozitia si marimea le pune
@@ -4590,16 +4598,28 @@
 	     transparent isi sterge intai toata zona: clipire neagra la fiecare sageata). Tastele colorate (key_red ...
 	     key_blue, Button) vin din HdsCadru1776, cu textul pus de cod dupa mod si coloana. -->
 	<screen name="HdsEditorCanale" position="72,40" size="1776,1000" backgroundColor="hdsPanelDialog" flags="wfNoBorder">
-		<panel name="HdsCadru1776" />
-		<widget name="moduri" position="32,100" size="1712,48" itemHeight="48" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="0" selectionDisabled="1" scrollbarMode="showNever" zPosition="2" />
-		<widget name="capSursa" position="32,156" size="836,44" font="HdsBold;26" foregroundColor="hdsBrandLight" backgroundColor="hdsPanelDialog" transparent="0" valign="center" noWrap="1" zPosition="2" />
-		<widget name="capBuchet" position="908,156" size="836,44" font="HdsBold;26" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="0" valign="center" noWrap="1" zPosition="2" />
+		<widget source="Title" render="Label" position="32,10" size="1492,58" font="HdsBold;38" foregroundColor="hdsText" transparent="1" valign="center" noWrap="1" zPosition="1" />
+		<widget source="global.CurrentTime" render="Label" position="1544,10" size="200,58" font="HdsBold;36" foregroundColor="hdsText" transparent="1" valign="center" halign="right" zPosition="1">
+			<convert type="ClockToText">Format:%H:%M</convert>
+		</widget>
+		<widget name="moduri" position="32,76" size="1712,60" itemHeight="60" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="0" selectionDisabled="1" scrollbarMode="showNever" zPosition="2" />
+		<widget name="capSursa" position="32,146" size="836,50" font="HdsBold;29" foregroundColor="hdsBrandLight" backgroundColor="hdsPanelDialog" transparent="0" valign="center" noWrap="1" zPosition="2" />
+		<widget name="capBuchet" position="908,146" size="836,50" font="HdsBold;29" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="0" valign="center" noWrap="1" zPosition="2" />
 		<eLabel position="887,156" size="1,700" backgroundColor="hdsDivider" zPosition="1" />
 		<widget name="sursa" position="32,204" size="836,648" itemHeight="54" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" backgroundColorSelected="hdsBrand" foregroundColorSelected="white" transparent="0" scrollbarMode="showOnDemand" zPosition="2" />
 		<widget name="buchet" position="908,204" size="836,648" itemHeight="54" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" backgroundColorSelected="hdsBrand" foregroundColorSelected="white" transparent="0" scrollbarMode="showOnDemand" zPosition="2" />
 		<widget name="golSursa" position="52,400" size="796,160" font="HdsRegular;30" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" halign="center" valign="center" zPosition="3" />
 		<widget name="golBuchet" position="928,400" size="796,160" font="HdsRegular;30" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" halign="center" valign="center" zPosition="3" />
-		<widget name="indiciu" position="32,864" size="1712,48" font="HdsCond;26" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="0" valign="center" noWrap="1" zPosition="2" />
+		<widget name="indiciu" position="32,858" size="1712,52" font="HdsCond;30" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="0" valign="center" noWrap="1" zPosition="2" />
+		<widget name="key_red" position="32,920" size="416,62" font="HdsCond;32" foregroundColor="#00FFFFFF" backgroundColor="#00AC2D41" transparent="0" halign="center" valign="center" noWrap="1" zPosition="2" />
+		<widget name="key_green" position="464,920" size="416,62" font="HdsCond;32" foregroundColor="#00FFFFFF" backgroundColor="#00087147" transparent="0" halign="center" valign="center" noWrap="1" zPosition="2" />
+		<widget name="key_yellow" position="896,920" size="416,62" font="HdsCond;32" foregroundColor="#0010162A" backgroundColor="#00F3BD37" transparent="0" halign="center" valign="center" noWrap="1" zPosition="2" />
+		<widget name="key_blue" position="1328,920" size="416,62" font="HdsCond;32" foregroundColor="#00FFFFFF" backgroundColor="#002259B4" transparent="0" halign="center" valign="center" noWrap="1" zPosition="2" />
+	</screen>
+	<screen name="HdsEditorOptiuni" position="center,center" size="720,510" flags="wfNoBorder" backgroundColor="hdsPanelSolid">
+		<eLabel position="0,0" size="720,4" backgroundColor="hdsBrandLight" />
+		<widget name="text" position="20,6" size="680,58" font="HdsBold;30" foregroundColor="hdsBrandLight" valign="center" noWrap="1" transparent="1" />
+		<widget name="list" position="20,66" size="680,432" itemHeight="48" backgroundColor="hdsPanelSolid" backgroundColorSelected="hdsBrand" foregroundColorSelected="white" scrollbarMode="showOnDemand" />
 	</screen>
 	<!-- Uneltele editorului de canale (Screens/HdsEditorCanaleUnelte.py, HdsEditorCanaleBife): canalele de test, dublurile,
 	     canalele care nu mai exista. explicatie: ce face unealta (doua randuri); lista: titlurile grupelor si randurile cu
@@ -4677,6 +4697,9 @@
 		<widget name="coloana1" position="32,100" size="544,756" itemHeight="42" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" selectionDisabled="1" scrollbarMode="showNever" zPosition="2" />
 		<widget name="coloana2" position="616,100" size="544,756" itemHeight="42" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" selectionDisabled="1" scrollbarMode="showNever" zPosition="2" />
 		<widget name="coloana3" position="1200,100" size="544,756" itemHeight="42" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" selectionDisabled="1" scrollbarMode="showNever" zPosition="2" />
+		<!-- TAB1412A: bara de derulare a coloanelor (Components/HdsInformatiiTabel.arata_bara) -->
+		<widget name="derulare" conditional="derulare" position="1754,100" size="6,756" backgroundColor="hdsTrack" zPosition="2" />
+		<widget name="derulare_cursor" conditional="derulare_cursor" position="1754,100" size="6,100" backgroundColor="hdsBrandLight" zPosition="3" />
 		<widget name="brut" position="32,100" size="1712,756" font="HdsCond;26" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" zPosition="3" />
 		<widget name="actualizat" position="32,868" size="1712,44" font="HdsCond;28" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="2" />
 	</screen>

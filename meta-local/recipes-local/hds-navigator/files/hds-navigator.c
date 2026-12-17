@@ -257,6 +257,45 @@ static struct {
     .oom = -10000,
 };
 
+/* Fotografia Python poate sa nu fie gata la prima deschidere. Citirea de aici
+ * apartine procesului navigatorului, inainte de procesele WebKit, nu firului GUI. */
+static int hds_buget_memorie(const char *cale)
+{
+    FILE *f = fopen(cale, "r");
+    if (!f)
+        return 0;
+    unsigned long long total = 0, cma = 0, disponibila = 0, valoare;
+    char rand[256];
+    while (fgets(rand, sizeof(rand), f)) {
+        if (sscanf(rand, "MemTotal: %llu kB", &valoare) == 1)
+            total = valoare;
+        else if (sscanf(rand, "CmaTotal: %llu kB", &valoare) == 1)
+            cma = valoare;
+        else if (sscanf(rand, "MemAvailable: %llu kB", &valoare) == 1)
+            disponibila = valoare;
+    }
+    fclose(f);
+    if (total <= cma)
+        return 0;
+    unsigned long long normala = (total - cma) / 1024;
+    unsigned long long minim = normala / 4;
+    unsigned long long maxim = normala * 3 / 5;
+    unsigned long long buget = disponibila * 3 / (5 * 1024);
+    if (minim > 150)
+        minim = 150;
+    if (!minim)
+        minim = 1;
+    if (maxim > 400)
+        maxim = 400;
+    if (!maxim)
+        maxim = 1;
+    if (buget < minim)
+        buget = minim;
+    if (buget > maxim)
+        buget = maxim;
+    return (int)buget;
+}
+
 static GOptionEntry intrari_optiuni[] = {
     { "fb", 0, 0, G_OPTION_ARG_FILENAME, &opt.fb, "Dispozitivul framebuffer (de exemplu /dev/fb0); fara el, panza din memorie", "CALE" },
     { "captura", 0, 0, G_OPTION_ARG_FILENAME, &opt.captura, "Scrie ecranul ca PPM dupa prima pagina", "CALE" },
@@ -2522,6 +2561,42 @@ static const char SCRIPT_TASTA_GATA[] =
     "window.addEventListener('keydown',function(){setTimeout(function(){"
     "try{window.webkit.messageHandlers.hdsnavtasta.postMessage('');}catch(x){}},0);},true);})();";
 
+/* Pagina isi trateaza intai Escape. Numai un eveniment neconsumat cere istoric.
+ * Aplicatiile TV isi cunosc propria radacina si cer inchiderea prin window.close;
+ * nu deducem radacina din numarul apasarilor, DOM sau timpul de raspuns. */
+static const char SCRIPT_INAPOI[] =
+    "(function(){function t(s){try{window.webkit.messageHandlers.hdsnavinapoi.postMessage(s);}catch(x){}}"
+    "if(window===window.top)window.close=function(){t('radacina');};"
+    "window.addEventListener('keydown',function(e){if(!e.isTrusted||e.keyCode!==27)return;"
+    "var tv=/(^|\\.)youtube\\.com$/i.test(location.hostname)&&/^\\/tv(?:\\/|$)/.test(location.pathname);"
+    "var plin=document.fullscreenElement,dialog=document.querySelector('dialog[open]');"
+    "setTimeout(function(){t(tv||e.defaultPrevented||(plin&&!document.fullscreenElement)||"
+    "(dialog&&!dialog.open)?'consumat':'istoric');},0);},true);})();";
+
+static gboolean inapoi_asteptat;
+static gboolean exit_inapoi = TRUE;
+
+static void inapoi_mesaj(WebKitUserContentManager *m, JSCValue *v, gpointer d)
+{
+    (void)m; (void)d;
+    if (opt.hbbtv || !jsc_value_is_string(v))
+        return;
+    char *text = jsc_value_to_string(v);
+    if (!strcmp(text, "radacina")) {
+        inapoi_asteptat = FALSE;
+        stare("TASTA iesire");
+    } else if (inapoi_asteptat && (!strcmp(text, "consumat") || !strcmp(text, "istoric"))) {
+        inapoi_asteptat = FALSE;
+        if (!strcmp(text, "istoric")) {
+            if (webkit_web_view_can_go_back(vedere))
+                webkit_web_view_go_back(vedere);
+            else
+                stare("TASTA iesire");
+        }
+    }
+    g_free(text);
+}
+
 /* In HbbTV confirmam numai sagetile si P+/P-. Ascultatorul se pune inaintea
  * stratului paginii, care poate opri propagarea evenimentului de tastatura. */
 static const char SCRIPT_TASTA_HBBTV_GATA[] =
@@ -2589,8 +2664,9 @@ static int vk_media(guint cod)
     }
 }
 
-static void termina(int cod)
+static void termina(int cod, const char *sursa)
 {
+    stare_f("IESIRE sursa=%s cod=%d", sursa, cod);
     erori_script_goleste(NULL);
     cod_iesire = cod;
     if (bucla)
@@ -2616,7 +2692,7 @@ static void cere_repornire_pe_cpu(const char *motiv)
     g_free(adresa_reluare);
     adresa_reluare = g_strdup(uri && *uri ? uri : opt.url);
     reporneste_pe_cpu = TRUE;
-    termina(3);
+    termina(3, "memorie");
 }
 
 static gboolean ajutor_pagina_gata(gpointer data)
@@ -2873,6 +2949,7 @@ static void incarcare_schimbata(WebKitWebView *v, WebKitLoadEvent ev, gpointer d
 {
     (void)d;
     if (ev == WEBKIT_LOAD_STARTED) {
+        inapoi_asteptat = FALSE;
         erori_script_goleste(NULL);
         erori_resurse = 0;
         pagina_incarcata = FALSE;
@@ -3523,8 +3600,8 @@ static gboolean eroare_tls(WebKitWebView *v, const char *uri, GTlsCertificate *c
 static void proces_web_oprit(WebKitWebView *v, WebKitWebProcessTerminationReason motiv, gpointer d)
 {
     (void)v; (void)d;
-    if (motiv == WEBKIT_WEB_PROCESS_CRASHED && !opt.fara_jit)
-        stare(opt.cpu ? "JIT-CADERE procesor" : "JIT-CADERE gl");
+    /* API-ul da motivul terminarii, nu semnalul si nici componenta care a cazut. */
+    stare_f("PROCES-WEB-OPRIT %d %s", (int)motiv, opt.cpu ? "procesor" : "gl");
     /* Se numara numai caderea pe procesor: dupa una cu GL lansatorul reporneste oricum pe procesor (o data), iar o cadere
      * adusa de JIT se repeta acolo; caderea stiuta a compunerii GL (Mali-450) nu opreste deci JIT-ul. */
     if (motiv == WEBKIT_WEB_PROCESS_CRASHED && opt.cpu && !opt.fara_jit)
@@ -3537,7 +3614,7 @@ static void proces_web_oprit(WebKitWebView *v, WebKitWebProcessTerminationReason
         return;
     }
     stare(motiv == WEBKIT_WEB_PROCESS_EXCEEDED_MEMORY_LIMIT ? "EROARE memorie" : "EROARE proces-web");
-    termina(3);
+    termina(3, "proces-web");
 }
 
 /* Copiii acestui proces (procesele WebKit ale incercarii cu GL: cel web, cazut, si cel de retea), din /proc. */
@@ -3900,11 +3977,12 @@ static gboolean camp_de_text(void)
 
 static void tasta_js(int cod_vk, gboolean apasat)
 {
+    const char *nume = cod_vk == 228 ? "MediaFastForward" : cod_vk == 227 ? "MediaRewind" : "";
     char *s = g_strdup_printf("(function(){var d=document,t=d.activeElement||d.body||d.documentElement;if(!t)return;"
-        "var e=new KeyboardEvent('%s',{bubbles:true,cancelable:true,view:window});"
+        "var e=new KeyboardEvent('%s',{key:'%s',bubbles:true,cancelable:true,view:window});"
         "Object.defineProperty(e,'keyCode',{get:function(){return %d;}});"
         "Object.defineProperty(e,'which',{get:function(){return %d;}});"
-        "t.dispatchEvent(e);})();", apasat ? "keydown" : "keyup", cod_vk, cod_vk);
+        "t.dispatchEvent(e);})();", apasat ? "keydown" : "keyup", nume, cod_vk, cod_vk);
     ruleaza_js(s, NULL, NULL);
     g_free(s);
 }
@@ -3966,6 +4044,11 @@ static void tasta_telecomanda(guint cod, int valoare)
         tasta_hbbtv(cod, valoare);
         return;
     }
+    /* Codurile media CEA-2014 ale paginilor TV, distincte de sagetile de navigare. */
+    if (cod == KEY_FASTFORWARD || cod == KEY_REWIND) {
+        tasta_js(cod == KEY_FASTFORWARD ? 228 : 227, apasat);
+        return;
+    }
     indicator_la_tasta(cod, valoare);
     if (ind.activ && indicator_tasta(cod, valoare))
         return;
@@ -4006,9 +4089,18 @@ static void tasta_telecomanda(guint cod, int valoare)
         break;
     case KEY_0: keyval = WPE_KEY_0; break;
     case KEY_EXIT:
-        /* 0.7.4 (12.11.2026): EXIT inchide navigatorul de pe orice pagina */
-        if (valoare == 1)
+        if (!exit_inapoi && valoare == 1) {
             stare("TASTA iesire");
+            return;
+        }
+        if (!exit_inapoi)
+            return;
+        /* Aceeasi cale ca Inapoi; pagina inchide intai meniul sau bara ei. */
+        if (valoare == 1 && !inapoi_asteptat) {
+            inapoi_asteptat = TRUE;
+            trimite_tasta(WPE_KEY_Escape, KEY_ESC, TRUE);
+            trimite_tasta(WPE_KEY_Escape, KEY_ESC, FALSE);
+        }
         return;
     case KEY_POWER:
         if (valoare == 1)
@@ -4026,12 +4118,10 @@ static void tasta_telecomanda(guint cod, int valoare)
     case KEY_BACK:      /* Inapoi/RECALL (Octagon SF8008) */
     case KEY_LAST:      /* BACK pe Uclan Ustym 4K PRO */
     case KEY_PREVIOUS:  /* „<” pe Viper */
-        /* pagina de dinainte; de pe prima pagina inchide navigatorul, ca EXIT */
-        if (valoare == 1) {
-            if (webkit_web_view_can_go_back(vedere))
-                webkit_web_view_go_back(vedere);
-            else
-                stare("TASTA iesire");
+        if (valoare == 1 && !inapoi_asteptat) {
+            inapoi_asteptat = TRUE;
+            trimite_tasta(WPE_KEY_Escape, KEY_ESC, TRUE);
+            trimite_tasta(WPE_KEY_Escape, KEY_ESC, FALSE);
         }
         return;
     case KEY_NEXT:
@@ -4437,24 +4527,21 @@ static void hbbtv_strat_incarca(WebKitUserContentManager *c)
 
 /* ---------------------------------------------------------------- erorile JavaScript ale paginii (modul HbbTV) */
 
-/* Continuous diagnostics: a burst is bounded per second, never per page or process lifetime. */
-#define ERORI_JS_PE_SECUNDA 100
+/* Jurnalul se roteste in lansator. O rafala nu trebuie sa ascunda cauza filmului oprit. */
 #define ERORI_JS_SEMNE 8192
 
 /* Injectat in toate cadrele, la inceputul documentului: exceptiile neprinse (ErrorEvent pe window), promisiunile
  * respinse fara tratare, console.log/warn/error si scripturile sau foile de stil care nu s-au incarcat (evenimentul "error" al
  * elementului, prins la capturare). Din adrese ramane numai numele fisierului; orice adresa din text devine <adresa>.
- * WEB0512A (TODO 05.12 12:42, AS470): pus si in modul aplicatie (Netflix, YouTube TV ...), nu numai in HbbTV; ca
- * o pagina vorbareata sa nu trimita sute de mesaje pe secunda prin puntea WebKit, pagina insasi trimite cel mult
- * ERORI_JS_PE_SECUNDA pe secunda (acelasi plafon ca erori_js_debit, care le-ar arunca oricum). */
+ * WEB0512A (TODO 05.12 12:42, AS470): pus si in modul aplicatie (Netflix, YouTube TV ...), nu numai in HbbTV.
+ * Randurile trec integral spre lansator, care le scrie in loturi in jurnalul rotit. */
 static const char SCRIPT_ERORI[] =
     "(function(){if(window.__hdsErori)return;window.__hdsErori=1;var h=null,hs=null;"
     "try{h=window.webkit.messageHandlers.hdsnaverori;hs=window.webkit.messageHandlers.hdsnavscript;}catch(x){h=null;}if(!h)return;"
     "function a(s){return String(s).replace(/\\b(pass\\w*|parola)(\\s*[=:]\\s*)\\S+/gi,'$1$2<ascuns>').replace(/\\b[a-z][a-z0-9+.-]*:\\/\\/[^\\s'\")]*/gi,'<adresa>')"
     ".replace(/\\s+/g,' ').slice(0," G_STRINGIFY(ERORI_JS_SEMNE) ");}"
     "function f(u){u=String(u||'').split(/[?#]/)[0];return u.slice(u.lastIndexOf('/')+1).slice(0,60)||'-';}"
-    "var nt=0,st=0;"
-    "function t(s){var q=Date.now();if(q-st>=1000){st=q;nt=0;}if(++nt>" G_STRINGIFY(ERORI_JS_PE_SECUNDA) ")return;"
+    "function t(s){"
     "try{h.postMessage(a(s));}catch(x){}}"
     "function ts(s){try{if(hs)hs.postMessage(a(s));}catch(x){}}"
     /* Adresele raman numai in document, plafonate; puntea primeste identificatori fara date din URL. */
@@ -4477,18 +4564,9 @@ static const char SCRIPT_ERORI[] =
     "try{t('console.'+k+': '+Array.prototype.slice.call(arguments).join(' '));}catch(x){}"
     "return o.apply(c,arguments);};});})();";
 
-/* A burst cannot flood stderr; diagnostics resume in the next second without restarting. */
+/* Fara pierderi intre doua secunde sau la schimbarea documentului. */
 static gboolean erori_js_debit(void)
 {
-    static gint64 inceput;
-    static int n;
-    gint64 acum = g_get_monotonic_time();
-    if (acum - inceput >= G_USEC_PER_SEC) {
-        inceput = acum;
-        n = 0;
-    }
-    if (++n > ERORI_JS_PE_SECUNDA)
-        return FALSE;
     return TRUE;
 }
 
@@ -5255,7 +5333,9 @@ static void comanda(char *rand)
     if (arg)
         *arg++ = '\0';
 
-    if (!strcmp(rand, "url") && arg)
+    if (!strcmp(rand, "exit-inapoi") && arg)
+        exit_inapoi = strcmp(arg, "0") != 0;
+    else if (!strcmp(rand, "url") && arg)
         webkit_web_view_load_uri(vedere, arg);
     else if (!strcmp(rand, "video-releu") && arg)
         video_relay_raspuns(arg);
@@ -5358,7 +5438,7 @@ static void comanda(char *rand)
             wpe_view_set_visible(wv, da);
         stare_f("VIZIBIL %d", da ? 1 : 0);
     } else if (!strcmp(rand, "iesire"))
-        termina(0);
+        termina(0, "comanda-stdin");
     else
         stare("EROARE comanda");
 }
@@ -5400,7 +5480,7 @@ static gboolean intrare_stdin(GIOChannel *ch, GIOCondition c, gpointer d)
                 g_source_remove(stdin_continuare);
                 stdin_continuare = 0;
             }
-            termina(0);
+            termina(0, "stdin-inchis");
             return G_SOURCE_REMOVE;
         }
         if (st == G_IO_STATUS_AGAIN)
@@ -5465,7 +5545,7 @@ static gboolean semn_de_viata(gpointer d)
 static gboolean semnal_oprire(gpointer d)
 {
     (void)d;
-    termina(0);
+    termina(0, "semnal");
     return G_SOURCE_REMOVE;
 }
 
@@ -5473,7 +5553,7 @@ static gboolean iesire_programata(gpointer d)
 {
     (void)d;
     stare("IESIRE timp");
-    termina(0);
+    termina(0, "timp");
     return G_SOURCE_REMOVE;
 }
 
@@ -5555,13 +5635,13 @@ static void jit_cadere(void)
         if (++rapida > 2)
             rapida = 2;
         jit_caderi_scrie_trepte(baza, rapida);
-        stare_f("JIT-REZERVA caderi-rapida %d", rapida);
+        stare_f("PROCES-WEB-CADERI rapida %d", rapida);
         return;
     }
     if (++baza > 2)
         baza = 2;
     jit_caderi_scrie_trepte(baza, rapida);
-    stare_f("JIT-REZERVA caderi %d", baza);
+    stare_f("PROCES-WEB-CADERI baza %d", baza);
 }
 
 /* JIT-ul oprit de rezerva, iar procesul web cade si pe interpretor: vina nu e a JIT-ului (o pagina care cade oricum), deci
@@ -5767,6 +5847,8 @@ int main(int argc, char **argv)
     }
     la_cadru_afisat = cadru_afisat;
 
+    if (opt.memorie_mb <= 0)
+        opt.memorie_mb = hds_buget_memorie("/proc/meminfo");
     if (opt.memorie_mb > 0) {
         WebKitMemoryPressureSettings *mps = webkit_memory_pressure_settings_new();
         webkit_memory_pressure_settings_set_memory_limit(mps, opt.memorie_mb);
@@ -5900,6 +5982,12 @@ int main(int argc, char **argv)
         erori_js_incarca(continut);
     } else {
         /* stratul lansatorului: dreptunghiul elementului cu focalizare */
+        g_signal_connect(continut, "script-message-received::hdsnavinapoi", G_CALLBACK(inapoi_mesaj), NULL);
+        webkit_user_content_manager_register_script_message_handler(continut, "hdsnavinapoi", NULL);
+        WebKitUserScript *inapoi = webkit_user_script_new(SCRIPT_INAPOI,
+            WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
+        webkit_user_content_manager_add_script(continut, inapoi);
+        webkit_user_script_unref(inapoi);
         g_signal_connect(continut, "script-message-received::hdsnavchenar", G_CALLBACK(chenar_schimbat), NULL);
         webkit_user_content_manager_register_script_message_handler(continut, "hdsnavchenar", NULL);
         WebKitUserScript *ch = webkit_user_script_new(SCRIPT_CHENAR, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
@@ -6003,7 +6091,7 @@ int main(int argc, char **argv)
         g_timeout_add_seconds(opt.iesire_dupa_s, iesire_programata, NULL);
 
     stare("PORNIT");
-    stare("CAPABILITATI anunt-asistenta pagina-pastrata");
+    stare("CAPABILITATI anunt-asistenta pagina-pastrata inapoi-pas");
     webkit_web_view_load_uri(vedere, opt.url);
 
     bucla = g_main_loop_new(NULL, FALSE);

@@ -63,6 +63,10 @@ BIBLIOTECI = {
 	"libcrypt.so.1": "libxcrypt-compat",
 	"ld-linux.so.3": "ld-linux-compat",
 	"libcurl.so.4": "libcurl4",  # 13.11.2026: NCam_15.8 (RAED) cere si libcurl, pe care feedul extern il are (LIB)
+	# CPS0612A (06.12.2026, proba .122): dupa treapta pe 0.8.0 (imaginea din 27.11 nu are pcsc-lite-lib, copia punea la loc
+	# numai modulele) oscam, ncam, oscam-emu si oscam-smod nu porneau; pe receptoarele care au facut-o, modulul ales primeste
+	# biblioteca singur la pornirea interfetei (HdsBibliotecaLipsa.verificaAlese), cel ales mai tarziu cand nu porneste
+	"libpcsclite.so.1": "pcsc-lite-lib",
 }
 OPKG_INFO = "/var/lib/opkg/info"
 INTARZIERE_PORNIRE_MS = 20000
@@ -79,6 +83,12 @@ DURATA_MESAJ_MS = 9000
 # (un opkg update al altcuiva, alt feed) se cauta in ele, fara descarcare. Dupa REINCERCARE_S, o incercare intreaga, ca inainte.
 LIPSA_FISIER = "/etc/enigma2/hds-module-lipsa.json"
 REINCERCARE_S = 24 * 3600
+# OAW0712A (07.12.2026): si o instalare CAZUTA se tine minte acolo ("fel": "esuat", cu motivul), nu numai lipsa din feed. Pe 0.8.0
+# tema straina (HdsPartiTema) cerea OAWeather dupa fiecare pornire a interfetei, iar opkg cadea de fiecare data pe Conflicts-ul
+# subpachetului enigma2-hdsatelit-oaweather-compat (AS594: zeci de incercari in hds-extensii.log, AS632: sase, in doua zile),
+# fiindca rezultatul tinea numai cat sesiunea. Acum, dupa o cadere, la pornirile urmatoare nu se mai incearca cat timp listele
+# surselor noastre sunt aceleasi si n-au trecut REINCERCARE_S; o lista noua (o reparatie in feed, un opkg update al oricui)
+# aduce o incercare noua, iar o instalare reusita sterge amintirea.
 # 0.7.8 (CM1): campurile din strofele indexului (cheile cu litere mici, ca in HdsPachete.citeste_strofe)
 CAMP_MODULE = "python-modules"
 CAMP_BIBLIOTECI = "libraries"
@@ -729,6 +739,8 @@ def _citesteLipsa():
 			for p, v in (date.get("pachete") or {}).items():
 				if _pachetBun(p) and isinstance(v, dict) and isinstance(v.get("cand"), (int, float)):
 					d[p] = {"cand": float(v["cand"]), "semn": str(v.get("semn", ""))}
+					if v.get("fel") == "esuat":
+						d[p].update(fel="esuat", motiv=str(v.get("motiv", ""))[:300])
 		except FileNotFoundError:
 			pass
 		except (OSError, ValueError, AttributeError) as e:
@@ -773,6 +785,21 @@ def uitaLipsa(pachet):
 		_scrieLipsa()
 
 
+def tineMinteEsuat(pachet, motiv, conf=None, acum=None):
+	"""OAW0712A: instalarea pachetului a cazut (opkg a iesit cu eroare); se tine minte cu semnul listelor de acum si cu motivul,
+	ca o lipsa din feed (lipsaRecenta), cu ora ultimei caderi"""
+	d = _citesteLipsa()
+	d[pachet] = {"cand": time.time() if acum is None else acum, "semn": semnListe(conf), "fel": "esuat",
+		"motiv": str(motiv or "")[:300]}
+	_scrieLipsa()
+
+
+def motivEsuat(pachet):
+	"""OAW0712A: motivul ultimei instalari cazute tinute minte ("" cand n-a avut motiv), sau None (nu e tinuta minte o cadere)"""
+	v = _citesteLipsa().get(pachet)
+	return v.get("motiv", "") if v is not None and v.get("fel") == "esuat" else None
+
+
 def _textNeinstalat(el, motiv):
 	if motiv != "lipsa":
 		return _t("Altă sursă are o versiune mai nouă; nu o instalez singur.")
@@ -814,6 +841,14 @@ def _urmatorul():
 				_pornesteLucrarea(el, versiune)
 				return
 			_coada.pop(0)
+			esuat = motivEsuat(el["pachet"]) if amintire == "aceleasi" else None
+			if esuat is not None:
+				# OAW0712A: a cazut la o pornire de curand, cu aceleasi liste: aceeasi cadere, fara opkg
+				_rezultat[el["pachet"]] = {"stare": "esuat", "motiv": esuat or _t("Operațiunea nu a reușit.")}
+				_jurnal("%s nu se instaleaza: a cazut la ultima incercare (%s); din nou cand se schimba listele sau peste %d ore" % (
+					el["pachet"], esuat or "-", REINCERCARE_S // 3600))
+				_programeaza(PAS_URMATOR_MS)
+				return
 			_rezultat[el["pachet"]] = {"stare": "lipsa" if motiv == "lipsa" else "refuzat", "motiv": _textNeinstalat(el, motiv)}
 			if amintire == "schimbate" and motiv == "lipsa":
 				tineMinteLipsa(el["pachet"], conf)
@@ -962,14 +997,14 @@ def _lucrareModul(X, plan, el):
 			from Components import PluginComponent
 			importa = PluginComponent._importaPlugin
 
-			def importaReinnoit(categorie, nume, cale):
+			def importaReinnoit(categorie, nume, cale, *args, **kwargs):
 				if cale not in el["pluginuri"]:
-					return importa(categorie, nume, cale)
+					return importa(categorie, nume, cale, *args, **kwargs)
 				_uitaImporturiLipsa(el)
 				incercate = set()
 				while True:
 					try:
-						return importa(categorie, nume, cale)
+						return importa(categorie, nume, cale, *args, **kwargs)
 					except ImportError as eroare:
 						gasit = _IMPORT_OPRIT.search(str(eroare))
 						modul = gasit.group(1) if gasit else None
@@ -1001,6 +1036,9 @@ def dupaLucrare(el, lucrare, plugins=None):
 		if not rez.get("reusit"):
 			motiv = rez.get("stare") or _t("Operațiunea nu a reușit.")
 			_rezultat[el["pachet"]] = {"stare": "esuat", "motiv": motiv}
+			# OAW0712A: pe disc, ca pornirea urmatoare a interfetei sa nu reia aceeasi instalare cazuta (o lucrare oprita de om nu)
+			if not getattr(lucrare, "oprit", False):
+				tineMinteEsuat(el["pachet"], motiv)
 			if el.get("fel") == "pachet":
 				_jurnal("%s nu s-a instalat: %s" % (el["pachet"], motiv))
 				_dupaPachet(el, False)

@@ -380,7 +380,58 @@ class _Snapshot(list):
 		return _amprenta(self.cale) == self.amprenta
 
 
-def pregateste(publica, cale=None, timer=None):
+_prima = {}
+
+
+def _pagina(cale, limba, curent, complet):
+	"""Read verified blocks on a worker. Retain only the first page in one language."""
+	import hashlib
+	semn = _amprenta(cale)
+	index = cale + '.idx'
+	indice = _amprenta(index)
+	if not semn or not indice or indice[3] < semn[3]:
+		return None
+	cheie = (semn, indice, limba, curent)
+	if not complet:
+		retinut = _prima.get(cheie)
+		if retinut is not None:
+			return retinut
+	with open(index, 'r', encoding='utf-8') as f:
+		size, meta = json.load(f)
+	if size != semn[2]:
+		return None
+	lista = _Snapshot()
+	lista.cale, lista.amprenta = cale, semn
+	lista.partial = False
+	lista.limba = limba
+	with open(cale, 'rb') as f:
+		total = 0
+		for v in _instalate(meta, curent):
+			xs = []
+			for start, length, digest in v['parts']:
+				if not complet and total >= 24:
+					lista.partial = True
+					break
+				f.seek(start)
+				block = f.read(length)
+				if hashlib.sha256(block).hexdigest() != digest:
+					return None
+				for x in json.loads(b'[' + block + b']'):
+					if _intrare_buna(x):
+						xs.append(MappingProxyType({'fel': x['fel'], limba: text(x, limba)}))
+						total += 1
+			if xs or not v['intrari']:
+				lista.append(MappingProxyType(dict(v, total=v['intrari'], intrari=tuple(xs))))
+			if lista.partial:
+				break
+	lista.meta = meta
+	if not complet and lista.actual():
+		_prima.clear()
+		_prima[cheie] = lista
+	return lista
+
+
+def pregateste(publica, cale=None, timer=None, limba=None, curent=None, complet=False):
 	"""Pornita pe UI; I/O, parsare si filtrare pe lucrator, publica(lista, eroare)
 	numai din eTimer pe UI. Obiectul intors se pastreaza si se inchide la abandon.
 	Nicio cale sincrona de rezerva cand nu se poate porni lucratorul.
@@ -388,6 +439,13 @@ def pregateste(publica, cale=None, timer=None):
 	from Components.HdsDateFundal import Citire
 	def citeste():
 		cale_reala = os.path.abspath(cale or _cale_implicita())
+		if limba:
+			try:
+				pagina = _pagina(cale_reala, limba, curent, complet)
+				if pagina is not None:
+					return pagina
+			except (OSError, ValueError, TypeError, KeyError, IndexError):
+				pass  # Older or incomplete installs still have the original reader.
 		semn, date = _catalog(cale_reala)
 		lista = _Snapshot(dict(v) for v in date)
 		lista.cale, lista.amprenta = cale_reala, semn

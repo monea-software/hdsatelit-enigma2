@@ -42,7 +42,8 @@ except ImportError:  # probe pe PC: modulul incarcat din dosarul Components
 MOTIVE = ("program_lipsa", "neexecutabil", "alt_procesor", "biblioteca_lipsa")
 DOSARE_BIBLIOTECI = ("/lib", "/usr/lib")
 # dosarele in care pachetele modulelor isi pun programele (in afara de /usr/<fel>s, dosarul felului)
-DOSARE_PROGRAME = ("/usr/bin", "/usr/sbin", "/usr/local/bin", "/var/bin", "/usr/camd", "/usr/emu", "/var/emu", "/usr/cam")
+DOSARE_PROGRAME = ("/usr/bin", "/usr/sbin", "/usr/local/bin", "/var/bin", "/usr/camd", "/usr/emu", "/var/emu", "/usr/cam",
+	"/usr/softcam")
 # variabilele scripturilor OE-A care tin calea programului (numele variabilei, nu al vreunui modul)
 _VAR_PROGRAM = re.compile(r"(?:^|_)(?:DAEMON|BINARY|BIN|BINARYFILE|EXEC|EXE|PROG|PROGRAM)$")
 _CUVANT_MODUL = re.compile(r"cams?d?[0-9]*$")
@@ -92,7 +93,7 @@ def programe(sistem, fel, sufix):
 		text = sistem.citeste(DOSAR_SCRIPTURI + "/" + fel + "." + sufix, SCRIPT_MAXIM)
 	except (OSError, IOError):
 		return []
-	valori = variabile_script(text)
+	valori = variabile_script(text, sufix)
 	rez = []
 
 	def adauga(p):
@@ -105,10 +106,14 @@ def programe(sistem, fel, sufix):
 		if _VAR_PROGRAM.search(k) and v.startswith("/") and " " not in v:
 			adauga(v)
 	dosar_fel = "/usr/" + fel + "s"
+	# CAM0612A (forum 789 #6239, NovaCam Pro): programul unui modul fara „cam” la coada numelui (novacampro) se recunoaste si
+	# dupa numele scriptului: in dosarele de programe, un nume care contine radacina sufixului (litere si cifre, cel putin 4)
+	radacina = re.sub(r"[^a-z0-9]+", "", (sufix or "").lower())
 	for m in _CALE_ABSOLUTA.finditer(_desface(text, valori)):
 		p = m.group(1).rstrip("/")
 		d, n = posixpath.split(p)
-		if d == dosar_fel or (d in DOSARE_PROGRAME and any(_CUVANT_MODUL.search(c) for c in _cuvinte(n))):
+		dupa_nume = len(radacina) >= 4 and radacina in re.sub(r"[^a-z0-9]+", "", n.lower())
+		if d == dosar_fel or (d in DOSARE_PROGRAME and (dupa_nume or any(_CUVANT_MODUL.search(c) for c in _cuvinte(n)))):
 			adauga(p)
 	return rez[:8]
 
@@ -656,7 +661,10 @@ def dinFeed(rad="/", opkg=None, a_noastra=None, pe_fir=None):
 
 def textOfertaFeed(x):
 	"""Randul unui modul din feed (dinFeed) in lista: Pune <modul> din feedul HD Satelit"""
-	return _("Pune %s din feedul HD Satelit") % x["nume"]
+	nume = x["nume"]
+	if x.get("versiune"):
+		nume += " " + x["versiune"]
+	return _("Pune %s din feedul HD Satelit") % nume
 
 
 def randOkFeed(x):

@@ -65,13 +65,14 @@ def inchideTapCandGata(worker, reader, info):
 def curataTap():
 	# Keep the old service and its demux lease alive until the PES fd really is closed.
 	from enigma import iServiceInformation
+	from Components.HdsCopieSunet import elibereaza
 	code = getattr(iServiceInformation, "sHdsSpeechStop", None)
 	for item in list(_tap_inchideri):
 		worker, reader, info = item
 		if reader and reader.fir.is_alive():
 			continue
 		try:
-			if code is not None:
+			if code is not None and elibereaza(info, reader):
 				info.getInfoObject(code)
 		except Exception as e:
 			V._jurnal("audio copy release: %s" % e.__class__.__name__)
@@ -149,7 +150,7 @@ def activ():
 def alege(infobar):
 	from Components import HdsPisteLimbi as P
 	ref = infobar.session.nav.getCurrentlyPlayingServiceReference()
-	if not V.salveaza({"pornit": True}, canal=cheie(ref, V._date.copie or {})):
+	if ref is None or not V.salveaza({}, canal=cheie(ref, V._date.copie or {})):
 		return False
 	v = getattr(infobar, "hdsVorbire", None)
 	infobar._hds_vorbire_manuala = ref.toString() if ref else None
@@ -573,6 +574,7 @@ class Legatura(object):
 		nav = self.owner.session.nav
 		ref_acum = nav.getCurrentlyPlayingServiceReference()
 		text_ref = ref_acum.toString() if ref_acum else None
+		ales_pe_canal = bool(text_ref and getattr(self.owner, "_hds_vorbire_manuala", None) == text_ref)
 		automat = bool(text_ref and getattr(self.owner, "_hds_vorbire_automata", None) == text_ref and
 			P.limbaTraducerii() and P.traducerePeCanal())
 		proba = self.proba_pana > time.monotonic()
@@ -580,10 +582,10 @@ class Legatura(object):
 			self.opreste()
 			self.motiv = "sunet"
 			return
-		if (not s.pornit.value and not proba and not automat) or inStandby or getattr(self.owner.session, "pipshown", False) or nav.getRecordings() or P.infobarActiv(self.owner.session) is not self.owner:
+		if (not s.pornit.value and not proba and not automat and not ales_pe_canal) or inStandby or getattr(self.owner.session, "pipshown", False) or nav.getRecordings() or P.infobarActiv(self.owner.session) is not self.owner:
 			self.restauraNativa()
 			self.suspenda()
-			if not s.pornit.value:
+			if not s.pornit.value and not ales_pe_canal:
 				self.canal_prioritate = None
 				self.lipsa_dupa = 0
 				self.anulat = self.esec = None
@@ -705,9 +707,10 @@ class Legatura(object):
 				self.nativ_ok = self.post_activ = True
 				self.motiv = "traducere" if getattr(self, "nativ_esec", False) else "post"
 			# Keep native reception enabled even during speech; rotate empty tracks only, and only when nothing is chosen.
-			if piste and not tinuta and (not self.owner.subtitles_enabled or (acum - self.pista_la >= 10 and
+			if piste and not tinuta and not verificate and (not self.owner.subtitles_enabled or (acum - self.pista_la >= 10 and
 				(self.prioritate.ultima is None or acum - self.prioritate.ultima >= self.prioritate.TACERE))):
-				pista = piste[self.index_pista % len(piste)].get("tuplu")
+				necercetate = [p for p in piste if p.get("tuplu") and tuple(p["tuplu"]) not in vazute]
+				pista = necercetate[0]["tuplu"] if necercetate else None
 				if pista:
 					puneNativa(self.owner, pista)
 					self.ultima_auto = pista
@@ -1139,13 +1142,14 @@ class Legatura(object):
 	def dinPlayer(self, service):
 		# getInfoObject copies a native mailbox; no Python thread touches GstBuffer.
 		from enigma import iServiceInformation
+		from Components.HdsCopieSunet import citeste
 		cod = getattr(iServiceInformation, "sHdsSpeechAudio", None)
 		if cod is None:
 			self.anulat = self.semn[0]
 			self.opreste()
 			self.motiv = "nucleu"
 			return
-		d = self.tap_info.getInfoObject(cod)
+		d = citeste(self.tap_info, cod, self.cititor)
 		st = getattr(self, "tap_stat", None)
 		if st is not None:
 			st["apeluri"] += 1

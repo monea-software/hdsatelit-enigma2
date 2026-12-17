@@ -56,12 +56,12 @@ def _jurnal(text):
 
 
 def eDriver(cale):
-	"""True pentru un fisier al driverului (/proc/msp, /proc/hisi), si sub o radacina de proba."""
+	"""Route MSP, HiSilicon and native HDMI reads through the worker, including test roots."""
 	try:
 		c = str(cale).replace("\\", "/")
 	except Exception:
 		return False
-	return any(d in c for d in DRIVER)
+	return c.endswith("/dev/hi_hdmi") or any(d in c for d in DRIVER)
 
 
 def eHiSilicon(radacina=""):

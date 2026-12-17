@@ -160,6 +160,8 @@ class Serviciu:
 		self.surse = P.Lucrator()
 		self.ultim_batai = 0
 		self.rezultat = None
+		self.incalzire = []   # marimi noi si (cale, k, fond): pozele marite de pregatit cand nu se deseneaza nimic
+		self.incalzite = set()
 		from enigma import eTimer
 		self.ceas_rezultat = eTimer()
 		self.ceas_rezultat.callback.append(self._preia)
@@ -169,6 +171,9 @@ class Serviciu:
 			return False
 		self.clienti[client] = dim
 		self.ultima = None
+		if dim not in self.incalzite:
+			self.incalzite.add(dim)
+			self.incalzire.append(dim)
 		if self.motor is None:
 			if self.surse.oprit:
 				self.surse = P.Lucrator()
@@ -180,6 +185,14 @@ class Serviciu:
 		self.clienti.pop(client, None)
 		active = set(self.clienti.values())
 		self.cadre = {k:v for k,v in self.cadre.items() if k in active}
+		# o marime care nu mai are tableta (rotita) se poate pregati din nou daca revine
+		self.incalzite &= active
+		if active:
+			try:
+				from Components import HdsAfisajRandare as R
+				R.pastreazaMarite(active)
+			except Exception as e:
+				A._jurnal("pozele tabletei: %s" % type(e).__name__)
 		if not self.clienti:
 			self.revizie += 1
 			self.epoca += 1
@@ -188,6 +201,12 @@ class Serviciu:
 				self.motor.opreste()
 				self.motor = None
 			self.surse.opreste()
+			self.incalzire, self.incalzite = [], set()
+			try:
+				from Components import HdsAfisajRandare as R
+				R.golesteMarite()
+			except Exception as e:
+				A._jurnal("pozele tabletei: %s" % type(e).__name__)
 
 	def revoca(self):
 		for c in list(self.clienti):
@@ -224,7 +243,10 @@ class Serviciu:
 			scena = P.scena(date, optiuni, acum)
 			self.surse.cere(ctx, mod, optiuni, self.reactor, acum)
 		dimensiuni = tuple(sorted(set(self.clienti.values())))
-		cheie = (scena, dimensiuni)
+		# In picioare, sub ecranul de acum sta al doilea ecran color (ora, vremea sau canalul)
+		insotitor = (self._insotitor(scena, ctx, asteptare, acum)
+			if any(h > w for w, h in dimensiuni) else None)
+		cheie = (scena, insotitor, dimensiuni)
 		if cheie == self.ultima:
 			return
 		self.ultima = copy.deepcopy(cheie)
@@ -235,13 +257,69 @@ class Serviciu:
 			(canal.get("emisiune") or {}).get("titlu"),
 			scena.get("valoare") if scena.get("pagina") == "generic" else None)
 		self.revizie += 1
-		self.cerut = (self.revizie, scena, dimensiuni, self.prioritate)
+		self.cerut = (self.revizie, scena, dimensiuni, self.prioritate, insotitor)
 		self._incepe()
 
+	def _insotitor(self, scena, ctx, asteptare, acum):
+		"""Al doilea ecran color, pus sub primul cand tableta sta in picioare: sub ceas si asteptare vremea (altfel canalul
+		privit), sub orice alt ecran ora cu vremea. Numai valori din memorie, ca la LCD."""
+		p = scena.get("pagina")
+		if p in ("panou", "satfinder") or scena.get("stins"):
+			return None
+		from Components import HdsAfisajScena as S
+		c = A._cfg()
+		try:
+			# temele mari care au deja ora mare primesc dedesubt vremea, nu inca o data ora
+			cu_ora = p == "tema_mare" and scena.get("tema") in ("text_mare", "ora_urmatoarea", "picon_ora",
+				"picon_ora_emisiune", "canal_progres_ora")
+			if cu_ora:
+				v = S.scena(ctx, "vremea.acum", acum=acum)
+				return v if (v.get("vreme") or {}).get("disponibila") else None
+			if p in ("ceas", "ceas_vreme", "asteptare"):
+				v = S.scena(ctx, "vremea.acum", acum=acum)
+				if (v.get("vreme") or {}).get("disponibila"):
+					return v
+				if asteptare or not hasattr(ctx, "ref") or ctx.ref() is None:
+					return None
+				sigla = self.motor._sigla(acum) if getattr(c.color_picon, "value", "nu") != "nu" else ""
+				rez = S.scena(ctx, "canal.numar_nume", acum=acum, detalii=dict(imagine=sigla))
+			else:
+				rez = S.scena(ctx, "ceas.ora", acum=acum)
+		except Exception as e:
+			A._jurnal("al doilea ecran tableta: %s" % type(e).__name__)
+			return None
+		rez["bara"] = getattr(getattr(c, "color_bara", None), "value", "da") == "da"
+		return rez
+
+	def _incalzeste(self):
+		"""Un singur pas de pregatire (o marime noua -> lista pozelor, sau o poza marita), pe acelasi lucrator ca
+		desenul si numai cand nu asteapta niciun cadru: un zap asteapta cel mult un pas."""
+		pas = self.incalzire.pop(0)
+		self.ocupat = True
+		self.ceas_rezultat.start(50, False)
+		def lucru():
+			try:
+				from Components import HdsAfisajRandare as R
+				if isinstance(pas[0], int):
+					R.pastreazaMarite(set(self.clienti.values()) | {pas})
+					self.incalzire.extend(R.deIncalzit(pas))
+				elif R.pozaMarita(pas[0], pas[1], fond=pas[2], numaiDacaIncape=True) is None:
+					# memoria pozelor marite e plina: restul se mareste numai cand trebuie
+					del self.incalzire[:]
+			except Exception as e:
+				A._jurnal("pozele tabletei: %s" % type(e).__name__)
+			self.rezultat = ("incalzire",)
+			self.reactor.callFromThread(self._preia)
+		self.reactor.callInThread(lucru)
+
 	def _incepe(self):
-		if self.ocupat or self.cerut is None or self.oprit:
+		if self.ocupat or self.oprit:
 			return
-		revizie, scena, dimensiuni, prioritate = self.cerut
+		if self.cerut is None:
+			if self.incalzire and self.clienti:
+				self._incalzeste()
+			return
+		revizie, scena, dimensiuni, prioritate, insotitor = self.cerut
 		self.cerut = None
 		self.ocupat = True
 		# Plasa nativa trezeste bucla chiar cand notificarea reactorului intarzie.
@@ -253,7 +331,9 @@ class Serviciu:
 				from Components import HdsAfisajRandare as R
 				for dim in dimensiuni:
 					b = io.BytesIO()
-					R.randeazaTableta(scena, dim).save(b, format="PNG", compress_level=2)
+					# JPEG 92 fara subesantionarea culorii: pe Viper 4K V20 146 ms in loc de 595 ms (PNG 2) si 185 KB in loc
+					# de 563 KB pe cadru 1906x1087; literele raman la fel de clare (comparatia AFC1512A/pc)
+					R.randeazaTableta(scena, dim, insotitor=insotitor).save(b, format="JPEG", quality=92, subsampling=0)
 					png = b.getvalue()
 					cadre[dim] = hashlib.sha256(png).digest(), base64.b64encode(png)
 			except Exception as e:
@@ -266,7 +346,11 @@ class Serviciu:
 		rezultat, self.rezultat = self.rezultat, None
 		if rezultat is not None:
 			self.ceas_rezultat.stop()
-			self._gata(*rezultat)
+			if rezultat == ("incalzire",):
+				self.ocupat = False
+				self._incepe()
+			else:
+				self._gata(*rezultat)
 
 	def _gata(self, revizie, cadre, prioritate=None):
 		self.ocupat = False

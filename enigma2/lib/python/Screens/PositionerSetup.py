@@ -36,6 +36,74 @@ def initConfigPositioner():
 		# Implicit Romania (aceleasi valori ca implicitul USALS din NimManager).
 		config.hds_positioner.lat = ConfigInteger(default=453, limits=(-900, 900))   # grade * 10 (45.3N)
 		config.hds_positioner.lon = ConfigInteger(default=233, limits=(-1800, 1800))  # grade * 10 (23.3E)
+	if "satelit" not in config.hds_positioner.content.items:
+		config.hds_positioner.satelit = ConfigInteger(default=-1, limits=(-1, 3599))
+
+
+def satelitiCalculator(loc=None):
+	"""Lista utila calculatorului: satelitii vizibili sau configurati pe tunere."""
+	if loc is None:
+		from Components import HdsLocul
+		loc = HdsLocul.grade()
+	configurati = set()
+	for nim in getattr(nimmanager, "nim_slots", ()):
+		try:
+			configurati.update(int(s[0]) for s in nimmanager.getSatListForNim(nim.slot))
+		except (AttributeError, TypeError, ValueError, KeyError):
+			continue
+	rez = []
+	for sat in nimmanager.satList:
+		if len(sat) < 2:
+			continue
+		poz = int(sat[0])
+		grade = orbpozToGrade(poz)
+		if loc is None or poz in configurati or calculeazaUnghiuri(loc[0], loc[1], grade)[1] > 0:
+			rez.append((grade, sat[1]))
+	return sorted(rez, key=lambda x: x[0])
+
+
+def satelitCalculator(lista, loc=None):
+	"""Ultima alegere, apoi serviciul curent/antena, apoi longitudinea locului."""
+	initConfigPositioner()
+	pozitii = [int(round(g * 10)) % 3600 for g, _n in lista]
+	ales = config.hds_positioner.satelit.value
+	if ales in pozitii:
+		return pozitii.index(ales)
+	try:
+		import NavigationInstance
+		service = NavigationInstance.instance.getCurrentService()
+		tp = service.frontendInfo().getAll(True) or {}
+		ales = tp.get("orbital_position") if tp.get("tuner_type", "DVB-S").startswith("DVB-S") else None
+		if ales in pozitii:
+			return pozitii.index(ales)
+	except (AttributeError, TypeError, KeyError):
+		pass
+	try:
+		from Components.HdsMotorComenzi import comenzi
+		ales = comenzi().orbitalCurent()
+		if ales in pozitii:
+			return pozitii.index(ales)
+	except (AttributeError, TypeError, KeyError):
+		pass
+	if loc is None:
+		from Components import HdsLocul
+		loc = HdsLocul.grade()
+	lon = loc[1] if loc is not None else 0
+	return min(range(len(lista)), key=lambda i: abs((lista[i][0] - lon + 180) % 360 - 180)) if lista else 0
+
+
+def memoreazaSatelitCalculator(orbital):
+	initConfigPositioner()
+	poz = int(orbital)
+	if poz not in [int(round(g * 10)) % 3600 for g, _n in satelitiCalculator()]:
+		return False
+	from Components.config import configfile
+	e = config.hds_positioner.satelit
+	if e.value != poz or str(e.saved_value) != str(poz):
+		e.value = poz
+		e.save()
+		configfile.save()
+	return True
 
 
 def orbpozToGrade(orbpos):
@@ -229,12 +297,11 @@ class HdsPositionerSetup(Screen, ConfigListScreen):
 
 		# Lista de sateliti reala, din lamedb/satellites.xml deja incarcat de nimmanager (fara date proprii inventate).
 		# intrarile din nimmanager.satList au mai mult de doua campuri (pozitia, numele, steagurile): se iau primele doua
-		self._sateliti = sorted(
-			((orbpozToGrade(sat[0]), sat[1]) for sat in nimmanager.satList if len(sat) >= 2),
-			key=lambda t: t[0])
+		self._sateliti = satelitiCalculator()
 		if not self._sateliti:
 			self._sateliti = [(19.2, _("Astra (implicit, nicio listă de sateliți încărcată)"))]
-		self._index_sat = 0
+		self._index_sat = satelitCalculator(self._sateliti)
+		self.onClose.append(self._memoreazaSatelit)
 
 		self["rezultat"] = StaticText("")
 		# busola desenata (deseneazaBusola): panza eCanvas, redesenata la fiecare calcul
@@ -297,6 +364,10 @@ class HdsPositionerSetup(Screen, ConfigListScreen):
 		if self._sateliti:
 			self._index_sat = (self._index_sat - 1) % len(self._sateliti)
 			self._recalculeaza()
+
+	def _memoreazaSatelit(self):
+		if self._sateliti:
+			memoreazaSatelitCalculator(int(round(self._sateliti[self._index_sat][0] * 10)) % 3600)
 
 	def _satelitUrmator(self):
 		if self._sateliti:

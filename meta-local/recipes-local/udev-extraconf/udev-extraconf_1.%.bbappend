@@ -30,3 +30,15 @@ do_install:append() {
     fi
 }
 FILES:${PN}-automount:append = " ${@d.getVar('sysconfdir') + '/udev/scripts/mount-sistem.sh' if d.getVar('HDS_MEDIA_FUNDAL') == '1' else ''}"
+
+# A removable GPT rootfs must not replace the internal link on hotplug.
+PR:append = ".ofg1"
+hds_startup_filter() {
+    f=${D}${sysconfdir}/udev/scripts/startup.sh
+    test -f "$f" || bbfatal "Missing startup.sh"
+    sed -i '1r ${UNPACKDIR}/hds-startup-filter.sh' "$f"
+    grep -q 'device/type' "$f" || bbfatal "Missing eMMC startup filter"
+    sh -n "$f" || bbfatal "Invalid startup.sh"
+}
+SRC_URI += "file://hds-startup-filter.sh"
+do_install[postfuncs] += " hds_startup_filter"

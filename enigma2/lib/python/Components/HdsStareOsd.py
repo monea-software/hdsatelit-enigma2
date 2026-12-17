@@ -97,7 +97,7 @@ def _gol(inceput=None):
 	}
 
 
-def citeste(radacina='/'):
+def citeste(radacina='/', urmarire=None):
 	"""Citeste numai nodurile necesare; campurile absente raman necunoscute."""
 	inceput = time.monotonic()
 	proba = _gol(inceput)
@@ -106,7 +106,13 @@ def citeste(radacina='/'):
 		# pornim alte citiri din acelasi lot; urmatorul lot incearca din nou.
 		if time.monotonic() - inceput > TIMP_LOT:
 			return None
-		return _text(radacina, relativ)
+		if urmarire is not None:
+			urmarire(relativ)
+		try:
+			return _text(radacina, relativ)
+		finally:
+			if urmarire is not None:
+				urmarire(None)
 	if are_amhdmi(radacina):
 		proba.update(citeste_amhdmi(radacina, text))
 		proba['sfarsit'] = time.monotonic()
@@ -161,12 +167,15 @@ def _porneste_fir(tinta):
 class Cititor(object):
 	"""Un singur lot activ, inclusiv cand o citire ramane blocata in driver."""
 
-	def __init__(self, citire=citeste):
-		self._citire = citire
+	def __init__(self, citire=None):
+		self._citire = None if citire is citeste else citire
 		self._lacat = threading.Lock()
 		self._activ = False  # un lot citeste acum (in locul lui is_alive pe fir)
 		self._inceput = None
 		self._rezultat = None
+		self._lot = 0
+		self._nod = None
+		self._tid = None
 
 	def porneste(self):
 		with self._lacat:
@@ -175,6 +184,9 @@ class Cititor(object):
 			if self._rezultat is not None:
 				return False
 			self._inceput = time.monotonic()
+			self._lot += 1
+			self._nod = None
+			self._tid = None
 			self._activ = True
 		try:
 			_porneste_fir(self._citeste)
@@ -188,7 +200,9 @@ class Cititor(object):
 		proba = None
 		try:
 			try:
-				proba = self._citire()
+				with self._lacat:
+					self._tid = getattr(_fire_joase, 'get_native_id', lambda: None)()
+				proba = citeste(urmarire=self._urmareste) if self._citire is None else self._citire()
 				proba = copy.deepcopy(proba) if isinstance(proba, dict) else _gol(self._inceput)
 			except Exception:
 				proba = _gol(self._inceput)
@@ -203,6 +217,19 @@ class Cititor(object):
 			with self._lacat:
 				self._rezultat = proba
 				self._activ = False
+				self._nod = None
+
+	def _urmareste(self, nod):
+		with self._lacat:
+			self._nod = nod
+
+	def diagnostic(self, acum):
+		"""Identifica lotul si citirea curenta fara acces suplimentar la driver."""
+		with self._lacat:
+			return 'lot=%d pid=%d tid=%s nod=%s durata=%.1fs inceput=%.3f' % (
+				self._lot, os.getpid(), self._tid if self._tid is not None else '-',
+				self._nod or '-', max(0.0, acum - self._inceput) if self._inceput is not None else 0.0,
+				self._inceput if self._inceput is not None else 0.0)
 
 	def preia(self):
 		with self._lacat:

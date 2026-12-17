@@ -164,6 +164,11 @@ class Grila(object):
 		"""True when the chosen row is among the last `randuri`: the next page loads before the end is reached"""
 		return bool(self.randuri) and self.r >= len(self.randuri) - randuri
 
+	def pas(self, pasi):
+		"""Wheel order is tile order, including the boundary between two shelves."""
+		index, total = self.pozitie()
+		self.puneIndex(max(0, min(index + int(pasi), total - 1)))
+
 	def capat_raft(self):
 		"""True on the last tile of a shelf row"""
 		return bool(self.randuri) and self.c >= len(self.randuri[self.r]["dale"]) - 1

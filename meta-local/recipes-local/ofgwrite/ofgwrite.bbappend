@@ -16,3 +16,9 @@ SRC_URI += "file://neoboot-oaspete.patch"
 SRC_URI += "file://pregatire-radacina-ubi.patch"
 # Aceeasi versiune de sursa: fara asta, feedul nu ar aduce pachetul reparat pe receptoarele care il au deja.
 PR:append = ".hds4"
+SRC_URI += "file://jurnal-fara-buffer.patch"
+PR:append = ".bts1"
+
+# Keep the actual package path reachable across pivot_root on multi-mounted USB drives.
+SRC_URI += "file://montare-pachet.patch"
+PR:append = ".ofg1"

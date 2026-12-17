@@ -192,6 +192,11 @@ def _comanda(H):
 	return {"in_curs": False, "ultima": _STARE["ultima"]}
 
 
+def _cititoare_copie():
+	from Components import HdsImportExtra
+	return HdsImportExtra
+
+
 def stare(H=None, E=None, SR=None, SC=None, N=None, citita=None):
 	"""Pentru GET /api/conditional-access. `SR` e Components.HdsStreamRelay, `SC` Components.HdsSoftCsa, `N`
 	Components.HdsModulNepornit (probele dau unele false). `citita` (0.7.7): citirea modulelor facuta pe un fir
@@ -227,6 +232,7 @@ def stare(H=None, E=None, SR=None, SC=None, N=None, citita=None):
 	except Exception as eroare:
 		_jurnal("inlocuire: %r" % (eroare,))
 		rez["inlocuire"] = None
+	rez["cititoare_copie"] = _cititoare_copie().stare_cititoare()
 	return rez
 
 
@@ -369,6 +375,9 @@ def comanda(argumente, H=None, E=None, ceas=None, cu_stare=True, feluri_citite=N
 	ceas = ceas or time.time
 	st = stare if cu_stare else (lambda H, E: {})
 	cerere = argumente.get("cerere") or ""
+	if cerere in ("cititoare-da", "cititoare-nu"):
+		ok = _cititoare_copie().raspunde_cititoare(cerere == "cititoare-da", argumente.get("sufix", ""))
+		return _cuMesaj(st(H, E), ok, "")
 	feluri_receptor = H.feluri(H.SistemAcces()) if feluri_citite is None else feluri_citite
 	fel = argumente.get("fel") or (feluri_receptor[0] if feluri_receptor else "")
 	sufix = argumente.get("sufix") or None
@@ -982,6 +991,7 @@ PAGINA = """<!DOCTYPE html>
     <div id="inafara"></div>
   </section>
   <div id="feluri"></div>
+  <section class="card ascuns" id="cititoareCopie"><p id="cititoareText"></p><div id="cititoareButoane" class="butoane"></div></section>
   <section class="card ascuns" id="chei">
     <h2 id="cheiTitlu"></h2>
     <p class="acum" id="cheiUltima"></p>
@@ -1004,6 +1014,7 @@ PAGINA = """<!DOCTYPE html>
     <div class="legaturi"><a id="releuCanale" href="/channels">Lista de canale</a><a id="releuSetari" href="/settings?id=hds_stream_relay">Setările Stream Relay</a></div>
   </section>
   <section class="card ascuns" id="jurnalCard">
+    <h2>Starea serverelor</h2>
     <h2 id="jurnalTitlu"></h2>
     <div id="jurnalLinii"></div>
   </section>
@@ -1011,7 +1022,7 @@ PAGINA = """<!DOCTYPE html>
     <h2>Pe televizor</h2>
     <div class="butoane">
       <button type="button" data-televizor="cam_setup">Deschide pe televizor: Module de acces condiționat</button>
-      <button type="button" data-televizor="cam_info">Deschide pe televizor: Informații despre decriptare</button>
+      <button type="button" data-televizor="cam_info">Starea serverelor</button>
     </div>
     <p class="nota">Ce decriptează acum modulul (canalul, timpul de răspuns) se vede pe televizor, în Informații despre decriptare.</p>
   </section>
@@ -1132,7 +1143,8 @@ function randModul(f, m){
   var stanga = el("div", "stanga");
   var nume = el("div", "nume", m.sufix + (m.versiune ? " " + m.versiune : ""));
   if(m.ales){ nume.appendChild(el("span", "semn ales", "ales")); }
-  nume.appendChild(el("span", "semn" + (m.ruleaza ? " pornit" : ""), m.ruleaza ? "rulează" : "oprit"));
+  // CAM0612A (AS545): modulul care nu poate porni (programul lipsa, fara drept, alt procesor) se vede din lista
+  nume.appendChild(el("span", "semn" + (m.ruleaza ? " pornit" : ""), m.ruleaza ? "rulează" : (m.nepornit ? "nu poate porni" : "oprit")));
   stanga.appendChild(nume);
   if(m.descriere){ stanga.appendChild(el("div", "detaliu", m.descriere)); }
   if(m.acces_local){ stanga.appendChild(el("div", "detaliu", m.acces_local)); }
@@ -1225,6 +1237,14 @@ function randNiciunul(f){
 }
 function arata(d){
   D = d;
+  var cc = d.cititoare_copie || {}, cb = $("cititoareButoane");
+  $("cititoareCopie").classList.toggle("ascuns", !cc.text);
+  $("cititoareText").textContent = cc.text || "";
+  cb.textContent = "";
+  if(cc.oferta){
+    cb.appendChild(buton(cc.da, "verde", "", "cititoare-da", cc.generatie));
+    cb.appendChild(buton(cc.nu, "", "", "cititoare-nu", cc.generatie));
+  }
   $("decriptare").textContent = d.decripteaza_acum
     ? "Receptorul decriptează acum un canal."
     : "Receptorul nu decriptează acum niciun canal (canalul de acum nu este criptat sau niciun modul nu îl decriptează).";
@@ -1553,6 +1573,7 @@ $("propriuCauta").addEventListener("click", function(){
 TEXTE_PAGINA = {
 	"html": (
 		N_("Acces condiționat"),
+		N_("Starea serverelor"),
 		N_("Se citesc modulele de pe receptor..."),
 		N_("Acum"),
 		N_("Pe televizor"),
@@ -1584,6 +1605,7 @@ TEXTE_PAGINA = {
 		N_("fire"),
 		N_("de fire"),
 		N_("rulează"),
+		N_("nu poate porni"),
 		N_("Pornește la fiecare pornire a receptorului."),
 		N_("Alege"),
 		N_("Se alege"),

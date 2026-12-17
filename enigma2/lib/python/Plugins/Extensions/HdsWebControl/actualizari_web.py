@@ -733,6 +733,7 @@ function arata(d){
   if(d.automat === true || d.automat === false){ rand(r, T.automat, d.automat ? T.da : T.nu); }
   var jos = [];
   if(d.mesaj){ jos.push(d.mesaj); }
+  if(d.text_conflicte_pluginuri){ jos.push(d.text_conflicte_pluginuri); }
   if(d.asteapta_instalarea){ jos.push(T.asteaptaInstalarea); }
   if(x.stare === "imagine-noua"){ jos = jos.concat(d.texte_motive || []); jos.push(d.text_imagine_noua); }
   else if(x.stare === "disponibila" || x.stare === "instalata"){

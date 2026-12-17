@@ -1,5 +1,6 @@
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
 import os
+import platform
 
 try:
 	from enigma import eDVBResourceManager
@@ -11,6 +12,7 @@ from Tools.Directories import fileExists, resolveFilename, SCOPE_PLUGINS
 from Tools.HardwareInfo import HardwareInfo, getModelName
 
 SystemInfo = { }
+SystemInfo['HdsTailscale'] = platform.system() == 'Linux' and platform.machine().lower() in ('arm', 'armv5l', 'armv6l', 'armv7l', 'armv8l', 'aarch64')
 try:
 	from enigma import eFCCServiceManager
 	SystemInfo["FastChannelChange"] = eFCCServiceManager.getInstance().isAvailable()
@@ -171,6 +173,9 @@ SystemInfo["HdsNavigator"] = os.access("/usr/bin/hds-navigator", os.X_OK)
 SystemInfo["HdsServiciiNative"] = os.path.isfile("/usr/lib/gstreamer-1.0/libgsthdswvdecrypt.so")
 _yt_baza = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Screens", "HdsYouTube.")
 SystemInfo["HdsYouTube"] = os.path.exists(_yt_baza + "py") or os.path.exists(_yt_baza + "pyc")
+# HD Satelit OS (imaginea pentru PC x64, PCX1112B): „Pornire”, sloturile A/B, stickurile si lista tastelor (data/menu.xml, requires="HdsPornirePC");
+# numai cu marcajul pus de reteta hdspc-slot-ab (nu pe receptoare si nu in programele de birou HD Satelit Windows/Linux).
+SystemInfo["HdsPornirePC"] = os.path.exists("/etc/hdsatelit-os")
 # Lista imaginilor din meniul de oprire: bootoptions sau kexec deja instalat.
 # Aceeasi capacitate arata lista si in interfata web.
 try:

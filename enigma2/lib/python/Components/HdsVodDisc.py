@@ -37,6 +37,10 @@ MAX_FISE = 400
 CADRU_DUPA_S = 120
 _SARITE = frozenset(("lost+found", "$recycle.bin", "system volume information", "picon", "piconuri", "timeshift", "backup",
 	"logs", "epg", "swap", "tmp", "trash", ".trash", "recycler", "found.000", "@eadir", "#recycle"))
+_SISTEM = frozenset(("bin", "boot", "dev", "etc", "lib", "lib32", "lib64", "opt", "proc", "root", "run", "sbin", "sys", "usr", "var",
+	"multiboot", "images", "image", "imagini", "imagebackup", "imagebackups", "backup", "backups", "imagine-noua",
+	"fullbackup", "recovery", "system", "enigma2", "cache"))
+_INREGISTRARE = re.compile(r"^\d{8} \d{4} - .+? - (.+)\.ts$", re.I)
 _SEZON_DOSAR = re.compile(r"(?i)^(season|sezonul|sezon|staffel|saison|temporada|stagione|series)\s*\d{1,3}$|^s\d{1,2}$")
 _ID = re.compile(r"^[0-9a-z]{1,24}$")
 POZE_LANGA = ("poster.jpg", "folder.jpg", "cover.jpg", "poster.png", "folder.png")
@@ -71,6 +75,16 @@ def _film():
 
 # ------------------------------------------------------------------ locurile si cautarea
 
+def _dosarSistem(nume):
+	return (nume in _SISTEM or nume.startswith(("linuxrootfs", "startup", "rootfs", "backup_", "imagebackup-"))
+		or nume == "userdata" or (nume.startswith("userdata") and nume[8:].isdigit()))
+
+
+def _caleSistem(cale):
+	"""Check directory components, never the film title or a substring of it."""
+	return any(_dosarSistem(n) for n in os.path.normpath(cale).lower().split(os.sep))
+
+
 def locuri():
 	"""[(cale, eticheta)]: discurile montate in /media si locurile din retea montate, fara dubluri (hdd -> sda1)."""
 	rez, vazute = [], set()
@@ -98,7 +112,7 @@ def locuri():
 	fara = []
 	for cale, eticheta in rez:
 		real = os.path.realpath(cale)
-		if real not in vazute:
+		if real not in vazute and not _caleSistem(cale) and not _caleSistem(real):
 			vazute.add(real)
 			fara.append((cale, eticheta))
 	return fara
@@ -142,11 +156,14 @@ def _numeDosar(cale):
 
 
 def analizeaza(cale, marime=0, ora=0):
-	"""Un fisier -> dict: titlu, an, sezon, episod, inregistrare, descriere, adaugat."""
-	info = _film().informatii(cale)
+	"""Prefer recording metadata. Strip the receiver's date and channel prefix on fallback."""
+	rec = _INREGISTRARE.match(os.path.basename(cale))
+	info = _film().informatii(rec.group(1) + ".ts" if rec else cale)
 	rez = {"cale": cale, "titlu": info["titlu"], "an": info["an"] or "", "sezon": info["sezon"], "episod": info["episod"],
-		"inregistrare": False, "descriere": "", "adaugat": int(ora or 0), "marime": marime}
+		"inregistrare": bool(rec), "descriere": "", "adaugat": int(ora or 0), "marime": marime}
 	if cale.lower().endswith(".ts"):
+		if rec:
+			rez.update(sezon=None, episod=None)
 		m = _citesteMeta(cale)
 		if m:
 			rez.update(titlu=m[0], descriere=m[1], inregistrare=True, sezon=None, episod=None)
@@ -163,26 +180,38 @@ def cauta(radacini=None, termen=TERMEN_CAUTARE_S):
 	inceput = time.monotonic()
 	gasite, loc = [], locuri() if radacini is None else radacini
 	for radacina, eticheta in loc:
+		if radacini is not None and (_caleSistem(radacina) or _caleSistem(os.path.realpath(radacina))):
+			continue
 		stiva = [(radacina, 0)]
 		while stiva:
 			if len(gasite) >= MAX_FISIERE or time.monotonic() - inceput > termen:
 				return gasite, loc
 			dosar, adancime = stiva.pop()
+			start, pending = len(gasite), len(stiva)
 			try:
 				with os.scandir(dosar) as intrari:
 					for e in intrari:
 						if len(gasite) >= MAX_FISIERE or time.monotonic() - inceput > termen:
 							return gasite, loc
 						n = e.name
-						if n.startswith(".") or n.lower() in _SARITE:
+						lower = n.lower()
+						if n.startswith(".") or lower in _SARITE:
 							continue
 						try:
 							if e.is_dir(follow_symlinks=False):
-								if adancime < MAX_ADANCIME:
+								# An extracted image can have any name. Only probe its markers if we encounter etc.
+								if lower == "etc" and os.path.isdir(os.path.join(e.path, "enigma2")) and os.path.isdir(
+										os.path.join(dosar, "usr", "lib", "enigma2")):
+									del gasite[start:]
+									del stiva[pending:]
+									break
+								if adancime < MAX_ADANCIME and not _dosarSistem(lower):
 									stiva.append((e.path, adancime + 1))
 								continue
 							ext = os.path.splitext(n)[1].lower()
-							if ext not in EXT_FILM:
+							if ext not in EXT_FILM or not e.is_file():
+								continue
+							if e.is_symlink() and _caleSistem(os.path.dirname(os.path.realpath(e.path))):
 								continue
 							st = e.stat()
 						except OSError:
@@ -229,7 +258,8 @@ def _incarcaFise():
 		try:
 			with open(CALE_FISE, encoding="utf-8") as f:
 				d = json.load(f)
-			_fise = d if isinstance(d, dict) else {}
+			# Old entries disappear on the next normal save, without a write on opening the catalog.
+			_fise = {p: v for p, v in d.items() if not _caleSistem(os.path.dirname(p))} if isinstance(d, dict) else {}
 		except (IOError, OSError, ValueError):
 			_fise = {}
 	return _fise
@@ -441,9 +471,10 @@ class SursaDisc(V.Sursa):
 	def idBun(self, x):
 		return bool(_ID.match(x or ""))
 
-	def index(self, nou=False):
+	def index(self, nou=False, oricat=False):
+		"""oricat: indexul deja facut, oricat de vechi (numai cand nu exista, se cauta pe disc)."""
 		with self._lacat:
-			if not nou and self._index and time.monotonic() - self._index[0] < INDEX_S:
+			if not nou and self._index and (oricat or time.monotonic() - self._index[0] < INDEX_S):
 				return self._index[1:]
 		fisiere, loc = cauta()
 		filme, seriale = grupeaza(fisiere)
@@ -531,7 +562,11 @@ class SursaDisc(V.Sursa):
 	def _cale(self, cheie):
 		if not cheie or cheie[0] not in "ve":
 			return None
-		filme, seriale, _l = self.index()
+		# RCZ1412A (14.12.2026, rapoartele receptoarelor 0.8.0: firul interfetei ocupat ~12 s in cauta <- index <- ActionMap,
+		# 4 receptoare): redarea (referinta, la OK) si inRedare (playerul, la 30 s) ruleaza pe interfata; cu indexul mai
+		# vechi de INDEX_S, discul se cauta din nou acolo, pana la TERMEN_CAUTARE_S. Cheia vine dintr-o lista facuta din
+		# indexul de acum, deci indexul existent o are; listele (pe firele lor) il refac ca inainte.
+		filme, seriale, _l = self.index(oricat=True)
 		x = filme.get(cheie[1:])
 		if x is None:
 			for s in seriale.values():

@@ -5,6 +5,9 @@ from .GUIComponent import GUIComponent
 from Components.Element import notifyChanged
 from enigma import eLabel, eWidget, eSlider, fontRenderClass, ePoint, eSize
 
+# RCZ1412A: de la atatea caractere, textul care numai creste (consola) se reaseaza cel mult o data la 150 ms
+PRAG_AMANARE = 4096
+
 class ScrollLabel(HTMLComponent, GUIComponent):
 	def __init__(self, text="", showscrollbar=True):
 		# showscrollbar=False (pluginurile straine, AutoBackup): fara bara de derulare, ca scrollbarMode="showNever"
@@ -84,11 +87,24 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 		else:
 			text = str(text)
 
+		import time
+		# RCZ1412A (14.12.2026, rapoartele receptoarelor 0.8.0: firul interfetei ocupat 7-14 s in ScrollLabel.setText <-
+		# consola pluginului ElieSatPanel PanelConsole.dataAvail, 14 receptoare): consolele care pun la fiecare bucata TOT
+		# textul (setText(getText() + bucata)) reasezau tot jurnalul de fiecare data. Ca la appendText: cand textul doar
+		# creste si s-a asezat acum mai putin de 150 ms, textul e pastrat pe loc (getText il da), iar asezarea se face o
+		# data, la capatul celor 150 ms. Pozitia ramane cea pe care o dadea setText (sus, sau jos cu showBottom/lastPage).
+		vechi = getattr(self, "message", None)
+		if (self.long_text is not None and isinstance(vechi, str) and len(vechi) >= PRAG_AMANARE
+				and not getattr(self, "_asezareFortata", False) and len(text) > len(vechi) and text.startswith(vechi)
+				and (getattr(self, "_textAmanat", False) or time.monotonic() - getattr(self, "_ultimTextLa", -1.0) < 0.15)):
+			self.message = text
+			if self._amanaText(showBottom):
+				return
+
 		self.message = text
 		if self.long_text is None:
 			notifyChanged(self)
 			return
-		import time
 		self._ultimTextLa = time.monotonic()
 		self._textAmanat = False
 		self.long_text.move(ePoint(0,0))
@@ -270,7 +286,11 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 	def lastPage(self):
 		# HDSatelit: pages is None when the text fits on one page. Python 2 took 1 < None as false;
 		# Python 3 raises TypeError, and in Screens.Console (runFinished, called from C++) that ended in bsodFatal.
-		self._golesteText()
+		# RCZ1412A: cat textul asteapta asezarea (consola care tot adauga), sfarsitul se tine minte, ca la goBottom, fara a
+		# reaseza tot textul la fiecare bucata; asezarea de la capatul celor 150 ms il duce jos.
+		if getattr(self, "_textAmanat", False):
+			self._textJos = True
+			return
 		self.goBottom()
 
 	# numele din pluginurile scrise pentru alte imagini (managerul de fisiere FileCommander le leaga de sageti): un rand, o

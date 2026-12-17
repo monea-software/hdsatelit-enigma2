@@ -35,6 +35,33 @@
    "package": "abcom-recovery-pulse4k",
    "reason": "pachet fara fisiere ale producatorului in radacina: reteta OE-Alliance pune fisierele numai in DEPLOY_DIR_IMAGE/abcom-partitions-<masina> (do_deploy, ALLOW_EMPTY), pentru recuperarea producatorului, pe care arhiva noastra (hds_qva_zip) nu o face; --acoperire verifica pe prima constructie ca ramane gol",
    "files": []
+  },
+  {
+   "package": "firmware-dvb-demod-si2183",
+   "reason": "firmware public al stickului USB TBS 5580 (pachetele OE-Alliance tbs-tuner-firmwares / firmware-dvb-fe-si2168, arhiva publica TBS, nemodificat), adus de hdsatelit-drivere-feed prin tbs-usb-bridge-5580 (TBS1412A, 15.12.2026) ca stickul sa mearga din prima; exclus din catalog la lansarea 0.8.1 (FIN1412A, coordonatorul a inghetat 0.8.1 la 22:00), fixarea sumelor in catalog in 0.8.2 (TODO)",
+   "files": [
+    "/lib/firmware/dvb-demod-si2183-b60-01.fw"
+   ]
+  },
+  {
+   "package": "firmware-dvb-fe-si2168",
+   "reason": "firmware public al stickului USB TBS 5580 (pachetele OE-Alliance tbs-tuner-firmwares / firmware-dvb-fe-si2168, arhiva publica TBS, nemodificat), adus de hdsatelit-drivere-feed prin tbs-usb-bridge-5580 (TBS1412A, 15.12.2026) ca stickul sa mearga din prima; exclus din catalog la lansarea 0.8.1 (FIN1412A, coordonatorul a inghetat 0.8.1 la 22:00), fixarea sumelor in catalog in 0.8.2 (TODO)",
+   "files": [
+    "/lib/firmware/dvb-demod-si2168-02.fw",
+    "/lib/firmware/dvb-demod-si2168-a20-01.fw",
+    "/lib/firmware/dvb-demod-si2168-a30-01.fw",
+    "/lib/firmware/dvb-demod-si2168-b40-01.fw",
+    "/lib/firmware/dvb-demod-si2168-d60-01.fw",
+    "/lib/firmware/dvb-tuner-si2141-a10-01.fw",
+    "/lib/firmware/dvb-tuner-si2158-a20-01.fw"
+   ]
+  },
+  {
+   "package": "firmware-dvb-usb-tbs5580",
+   "reason": "firmware public al stickului USB TBS 5580 (pachetele OE-Alliance tbs-tuner-firmwares / firmware-dvb-fe-si2168, arhiva publica TBS, nemodificat), adus de hdsatelit-drivere-feed prin tbs-usb-bridge-5580 (TBS1412A, 15.12.2026) ca stickul sa mearga din prima; exclus din catalog la lansarea 0.8.1 (FIN1412A, coordonatorul a inghetat 0.8.1 la 22:00), fixarea sumelor in catalog in 0.8.2 (TODO)",
+   "files": [
+    "/lib/firmware/dvb-usb-id5580.fw"
+   ]
   }
  ],
  "sources": [
@@ -458,7 +485,13 @@
    "package": "abcom-libs-3798mv200",
    "source": "3798mv200-libs-20220307.zip:hisilicon/libcrypto.so.1.0.0",
    "algorithm": "sha256",
-   "hash": "38c175dab68e230c1326a12d7813664ae113dbda87a0e4efea8cfe05fb9bcc12"
+   "hash": "b316e8d5b9f0bb6ba0bf5352fa645a67c7c2d59aed25687513661f3f3efc3c96",
+   "exception": {
+    "reason": "hds_stiva_fara_x: PT_GNU_STACK fara X (p_flags 7 -> 6), libcrypto OEM pentru decodorul Dolby",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-abcom/recipes-bsp/abcom-libs-3798mv200.bb; hdsatelit-unelte c5e5fa08ab meta-local/recipes-local/abcom-libs/abcom-libs-3798mv200.bbappend (sha256 b8c440b00e3bb290362b10099396b250ee33772874860d58e7baf8af1e153de6)",
+    "algorithm": "sha256",
+    "hash": "38c175dab68e230c1326a12d7813664ae113dbda87a0e4efea8cfe05fb9bcc12"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libcutils.so",

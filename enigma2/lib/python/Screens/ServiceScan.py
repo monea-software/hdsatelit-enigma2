@@ -75,10 +75,14 @@ class ServiceScan(Screen):
 		except (AttributeError, KeyError):
 			return False
 	
-	def cancel(self):
+	def cancel(self, fundal=False):
+		# SCN1312A: cu „Căutarea continuă în fundal” si canalul pe alt tuner, EXIT lasa cautarea sa mearga; ROSU o opreste
+		if fundal and getattr(self, "hdsPoateInFundal", lambda: False)():
+			self.hdsTreceInFundal()
+			return
 		if self.get("scan") is not None and getattr(self["scan"], "confirmResults", False):
 			self["scan"].discardResults()
-			if self._previousService is not None:
+			if self._previousService is not None and getattr(self, "hdsCanalOprit", True):
 				self.session.nav.playService(self._previousService)
 		self.close()
 		
@@ -98,7 +102,21 @@ class ServiceScan(Screen):
 			self._previousService = self.session.nav.getCurrentlyPlayingServiceReference()
 		except AttributeError:
 			self._previousService = None
-		self.session.nav.stopService()
+		# SCN1312A (0.8.2): canalul se opreste numai cand tunerul lui e al cautarii sau legat de el
+		# (Components/HdsCautareTv.py); altfel merge mai departe, in fereastra din dreapta si in spate
+		self.hdsFond = None
+		self.hdsPanou = None
+		self.hdsCanalOprit = False
+		try:
+			from Components.HdsCautareTv import hotarare
+			from Components.NimManager import nimmanager
+			opreste, self.hdsTunerCanal = hotarare(self.session.nav, nimmanager, scanList)
+		except Exception as e:
+			print("[ServiceScan] televizorul in timpul cautarii: %r" % (e,))
+			opreste, self.hdsTunerCanal = True, None
+		print("[ServiceScan] canalul de pe tunerul %r: %s" % (self.hdsTunerCanal, "oprit" if opreste else "merge mai departe"))
+		if opreste:
+			self.hdsOpresteCanalul()
 		
 		self["scan_progress"] = ProgressBar()
 		self["scan_state"] = Label(_("scan state"))
@@ -141,7 +159,7 @@ class ServiceScan(Screen):
 		self["actions"] = ActionMap(["OkCancelActions", "ColorActions"],
 			{
 				"ok": self.ok,
-				"cancel": self.cancel,
+				"cancel": lambda: self.cancel(fundal=True),
 				"green": self.ok,
 				"red": self.cancel,
 				"blue": self.hdsCitestePiste
@@ -154,6 +172,7 @@ class ServiceScan(Screen):
 		self.onClose.append(self.stopActivity)
 		self.onClose.append(self.discardPendingResults)
 		self.onClose.append(self.hdsPisteDupaScanare)
+		self.onClose.append(self.hdsDupaCautare)
 
 		self.onFirstExecBegin.append(self.doServiceScan)
 
@@ -228,13 +247,15 @@ class ServiceScan(Screen):
 		valoare (nucleul nu da felurile canalelor, durata necunoscuta). Aceleasi pentru televizor si pagina web."""
 		def numar(v):
 			return "%d" % v if v is not None else "?"
+		# SCN1312A: nimic numit HD fara dovada; codecurile declarate stau pe randul lor sub casete (resultLines), aici
+		# numai 4K declarat (HEVC UHD, tipul 0x20)
 		subtv = []
-		if cifre["hd"] is not None:
-			subtv.append(_("HD: %d") % cifre["hd"])
-		if cifre["uhd"] is not None:
+		if cifre.get("uhd"):
 			subtv.append(_("4K: %d") % cifre["uhd"])
 		texte = {
-			"canale": (numar(cifre["canale"]), _("Canale găsite"), _("new: %d") % cifre["noi"] if cifre["noi"] is not None else ""),
+			"canale": (numar(cifre["canale"]), _("Canale găsite"), u" · ".join(t for t in (
+				_("new: %d") % cifre["noi"] if cifre["noi"] is not None else "",
+				_("dispărute: %d") % cifre["disparute"] if cifre.get("disparute") else "") if t)),
 			"tv": (numar(cifre["tv"]), _("TV"), u" · ".join(subtv)),
 			"radio": (numar(cifre["radio"]), _("Radio"), _("other services: %d") % cifre["alte"] if cifre["alte"] else ""),
 			"transp": (numar(cifre["transpondere"]), _("Transpondere"),
@@ -246,6 +267,112 @@ class ServiceScan(Screen):
 		if not cifre["durata"]:
 			texte["durata"] = None
 		return texte
+
+	HDS_RAND_MIC_SPATIU = 14   # pixeli intre cifra mare (sau eticheta) si randul mic
+	HDS_RAND_SPATIU = 8        # pixeli intre randul mic coborat sub cifra si randul de casete de sub el
+
+	@staticmethod
+	def hdsLocRandMic(xn, wn, xc, wc, ws, dreapta, spatiu=14, rtl=False):
+		"""Unde sta randul mic al unei casete ca sa nu atinga cifra mare (Eduard 13.12 21:46: „1173” intra peste
+		„HD: 352 · 4K: 9”), la orice numar de cifre si in orice limba. xn, wn: cifra mare (marginea din stanga, latimea
+		textului); xc, wc: eticheta de sus; ws: latimea randului mic; dreapta: marginea din dreapta a casetei. In ordine:
+		langa cifra (ca pana acum), pe randul etichetei, altfel sub cifra, pe toata latimea casetei (casetele de dedesubt
+		coboara). rtl (araba): eticheta de sus e desenata la dreapta casetei, deci pe randul ei randul mic sta la stanga
+		(cifrele raman la stanga, ca in captura de pe .133). -> (fel, x, latime): fel in "langa", "sus", "jos"."""
+		if xn + wn + spatiu + ws <= dreapta:
+			return "langa", xn + wn + spatiu, dreapta - (xn + wn + spatiu)
+		if wc and xc + wc + spatiu + ws <= dreapta:
+			if rtl:
+				return "sus", xc, dreapta - wc - spatiu - xc
+			return "sus", xc + wc + spatiu, dreapta - (xc + wc + spatiu)
+		if not wc and xc + ws <= dreapta:
+			return "sus", xc, dreapta - xc
+		return "jos", xn, dreapta - xn
+
+	def hdsAseazaCasetele(self):
+		"""Randul mic al fiecarei casete pus unde nu atinge cifra mare (hdsLocRandMic, dupa textele de acum si fontul
+		marit); cand unul coboara sub cifra, randul de casete de dedesubt si locul cautat coboara cat trebuie."""
+		from Components import HdsMarireText as MT
+		try:
+			from Components.HdsMeniuColoane import esteRtl, limbaActuala
+			rtl = esteRtl(limbaActuala())
+		except Exception:
+			rtl = False
+		randuri = {}
+		for k in self.HDS_CIFRE:
+			box = self["scan_box_%s" % k].instance
+			if box is not None:
+				randuri.setdefault(box.position().y(), []).append(k)
+		coborare = 0
+		ordine = sorted(randuri)
+		for i, y0 in enumerate(ordine):
+			jos = 0
+			for k in randuri[y0]:
+				elemente = [self["scan_%s_%s" % (parte, k)] for parte in ("box", "num", "cap", "sub")]
+				if coborare:
+					for el in elemente:
+						if el.instance is not None:
+							el.instance.move(ePoint(el.instance.position().x(), el.instance.position().y() + coborare))
+				num, cap, sub = elemente[1:]
+				ni, ci, si = num.instance, cap.instance, sub.instance
+				if ni is None or not num.getText():
+					continue
+				jos = max(jos, ni.position().y() + ni.size().height())
+				text = sub.getText()
+				if si is None or not text:
+					continue
+				try:
+					dreapta = si.position().x() + si.size().width()
+					ws = MT.latimeRand(si)
+					wc = MT.latimeRand(ci) if ci is not None and cap.getText() else 0
+					xc = ci.position().x() if ci is not None else ni.position().x()
+					fel, x, w = self.hdsLocRandMic(ni.position().x(), MT.latimeRand(ni), xc, wc, ws, dreapta,
+						self.HDS_RAND_MIC_SPATIU, rtl)
+					h = si.size().height()
+					if fel == "langa":
+						y = si.position().y()
+					elif fel == "sus":
+						y = ci.position().y() + (ci.size().height() - h) // 2
+					else:
+						y = ni.position().y() + ni.size().height() + 2
+						if ws > w:
+							# nici pe toata latimea: pe doua randuri (intreg), nu taiat
+							try:
+								si.setNoWrap(0)
+							except Exception:
+								pass
+							h *= 2
+						jos = max(jos, y + h)
+					si.move(ePoint(x, y))
+					si.resize(eSize(max(1, w), h))
+				except Exception as e:
+					print("[ServiceScan] randul mic %s: %r" % (k, e))
+			# urmatorul rand de casete (sau locul cautat) incepe sub tot ce e in randul acesta
+			if i + 1 < len(ordine):
+				urmator = ordine[i + 1] + coborare
+			else:
+				loc = self["scan_box_place"].instance or self["scan_place"].instance
+				urmator = loc.position().y() + coborare if loc is not None else None
+			if urmator is not None and jos and jos + self.HDS_RAND_SPATIU > urmator:
+				coborare += jos + self.HDS_RAND_SPATIU - urmator
+		if coborare:
+			for nume in ("scan_box_place", "scan_place"):
+				inst = self[nume].instance
+				if inst is not None:
+					inst.move(ePoint(inst.position().x(), inst.position().y() + coborare))
+
+	def hdsCodecuriScurt(self, scan, rest, rez):
+		"""SCN1312A: randul codecurilor in forma scurta pe televizor cand restul nu incape in locul ramas sub casete
+		(germana, cifre mari: altfel derula). Pagina web pastreaza forma lunga."""
+		try:
+			from Components import HdsMarireText as MT
+			lung = scan.hdsTextCodecuri() if hasattr(scan, "hdsTextCodecuri") else ""
+			if not lung or lung not in rest or MT.inaltimeText(rez) <= rez.size().height():
+				return
+			scurt = scan.hdsTextCodecuri(scurt=True)
+			self["scan_result"].setText("\n".join(scurt if r == lung else r for r in rest))
+		except Exception as e:
+			print("[ServiceScan] codecurile scurt: %r" % (e,))
 
 	def hdsArataCifrele(self):
 		"""La sfarsit, cand s-a gasit ceva si skinul are casetele: cifrele in casete, locul cautat pe randul lui, iar in
@@ -270,6 +397,11 @@ class ServiceScan(Screen):
 				continue
 			for parte in ("box", "num", "cap", "sub"):
 				self["scan_%s_%s" % (parte, k)].show()
+		# SCN1312A: randul mic nu atinge cifra mare (la orice numar de cifre, in orice limba)
+		self.hdsAseazaCasetele()
+		for k in self.HDS_CIFRE:
+			if not texte.get(k):
+				continue
 			for parte in ("box", "num", "sub"):
 				inst = self["scan_%s_%s" % (parte, k)].instance
 				if inst is not None:
@@ -290,18 +422,138 @@ class ServiceScan(Screen):
 			y = jos + self.HDS_CASETA_SPATIU if rest else jos
 			rez.move(ePoint(loc0[0], y))
 			rez.resize(eSize(loc0[2], max(1, loc0[1] + loc0[3] - y) if rest else 1))
+			self.hdsCodecuriScurt(scan, rest, rez)
 		# caseta retelei se aseaza din nou sub rezumatul mutat (si in asistent, unde hdsOfertaPiste nu ajunge)
 		self.hdsAseazaReteaua(bool(getattr(scan, "hdsRetele", None)))
 		return True
+
+	# ---- SCN1312A: canalul in timpul cautarii
+
+	def hdsOpresteCanalul(self):
+		"""Opreste canalul pentru cautare si pune fondul negru sub ecran (fara cadrul inghetat al decodorului)."""
+		self.session.nav.stopService()
+		self.hdsCanalOprit = True
+		self.hdsArataFondul(True)
+
+	def hdsElibereazaCanalul(self):
+		"""Chemat de Components/ServiceScan cand trecerea n-a putut lua tunerul: True daca a oprit ceva (se reia)."""
+		if self.hdsCanalOprit:
+			return False
+		try:
+			merge = self.session.nav.getCurrentlyPlayingServiceReference() is not None
+		except AttributeError:
+			merge = False
+		if not merge:
+			return False
+		print("[ServiceScan] tunerul cautarii nu s-a putut lua cu canalul pornit: il opresc si reiau")
+		self.hdsOpresteCanalul()
+		return True
+
+	def hdsArataFondul(self, arata):
+		try:
+			if arata:
+				if self.hdsFond is None:
+					from Screens.HdsEcranNegru import HdsEcranNegruFond
+					self.hdsFond = self.session.instantiateDialog(HdsEcranNegruFond)
+				self.hdsFond.show()
+			elif self.hdsFond is not None:
+				fond, self.hdsFond = self.hdsFond, None
+				fond.hide()
+				self.session.deleteDialog(fond)
+		except Exception as e:
+			print("[ServiceScan] fondul negru: %r" % (e,))
+
+	def hdsDupaCautare(self):
+		"""La orice iesire: fondul negru se scoate; canalul oprit de cautare porneste din nou, daca nu merge altul
+		(OK cu rezultatele pastrate porneste primul canal gasit; ce porneste chematorul dupa inchidere are prioritate).
+		Fara alte metode ale ecranului (probele copiaza numai ce e pus in onClose)."""
+		for nume in ("hdsFond", "hdsPanou"):
+			fereastra = getattr(self, nume, None)
+			if fereastra is not None:
+				setattr(self, nume, None)
+				try:
+					fereastra.hide()
+					self.session.deleteDialog(fereastra)
+				except Exception as e:
+					print("[ServiceScan] %s: %r" % (nume, e))
+		inainte = getattr(self, "_previousService", None)
+		if not getattr(self, "hdsCanalOprit", False) or inainte is None:
+			return
+		try:
+			if self.session.nav.getCurrentlyPlayingServiceReference() is None:
+				self.session.nav.playService(inainte)
+		except Exception as e:
+			print("[ServiceScan] canalul de dinainte: %r" % (e,))
 
 	def doServiceScan(self):
 		caseta = {"titlu": self["scan_network_heading"], "nume": self["scan_network_name"], "date": self["scan_network_facts"],
 			"indiciu": self["scan_network_hint"], "aseaza": self.hdsAseazaReteaua}
 		self["scan"] = CScan(self["scan_progress"], self["scan_state"], self["servicelist"], self["pass"], self.scanList, self["network"], self["transponder"], self["FrontendInfo"], self.session.summary,
 			eta=self["scan_eta"], transponders=self["scan_transponders"], result=self["scan_result"], networkCard=caseta)
+		# tunerul n-a putut fi luat cu canalul pornit (o legatura pe care configurarea n-o arata): se opreste si se reia o data
+		self["scan"].hdsElibereaza = self.hdsElibereazaCanalul
 		self.activityStep = 0
 		self["scan_activity"].setText(self.ACTIVITY_FRAMES[0])
 		self.activityTimer.start(self.ACTIVITY_INTERVAL)
+		self.hdsArataPanoul()
+		self.hdsIndiciuFundal = False
+
+	def hdsPoateInFundal(self):
+		try:
+			from Components.HdsCautareTv import poate_in_fundal
+			from Components.config import config
+			return poate_in_fundal(config.usage, self.get("scan"), getattr(self, "hdsCanalOprit", True), self.hdsDinAsistent())
+		except Exception as e:
+			print("[ServiceScan] cautarea in fundal: %r" % (e,))
+			return False
+
+	def hdsTreceInFundal(self):
+		"""Ecranul se inchide, cautarea merge mai departe (Components/ServiceScan.hdsMutaInFundal); la sfarsit un mesaj."""
+		scan = self["scan"]
+		if self.active_components and scan in self.active_components:
+			self.active_components.remove(scan)      # execEnd-ul ecranului ar opri cautarea
+		del self["scan"]                              # si doClose ar sterge-o
+		scan.hdsMutaInFundal()
+		print("[ServiceScan] cautarea continua in fundal")
+		try:
+			from Tools import Notifications
+			from Screens.MessageBox import MessageBox
+			Notifications.AddPopup(text=_("Căutarea continuă în fundal. La sfârșit apare un mesaj cu rezultatul."),
+				type=MessageBox.TYPE_INFO, timeout=5, id="HdsCautareFundalPornita")
+		except Exception as e:
+			print("[ServiceScan] mesajul cautarii in fundal: %r" % (e,))
+		self.close()
+
+	def hdsArataPanoul(self):
+		"""Show the signal and service counts alongside the scan window."""
+		try:
+			if self.hdsPanou is None:
+				from Screens.HdsPanouCautare import HdsPanouCautare
+				self.hdsPanou = self.session.instantiateDialog(HdsPanouCautare)
+			self.hdsActualizeazaPanoul()
+			self.hdsPanou.show()
+		except Exception as e:
+			print("[ServiceScan] panoul din dreapta: %r" % (e,))
+			self.hdsPanou = None
+
+	def hdsTextePanou(self):
+		scan = self.get("scan")
+		if scan is None:
+			return None
+		try:
+			from Screens.HdsPanouCautare import texte_panou
+			gata = hasattr(scan, "state") and scan.isDone()
+			return texte_panou(scan.hdsSemnal() if not gata and hasattr(scan, "hdsSemnal") else None,
+				scan.hdsNumarare() if hasattr(scan, "hdsNumarare") else None, gata)
+		except Exception as e:
+			print("[ServiceScan] textele panoului: %r" % (e,))
+			return None
+
+	def hdsActualizeazaPanoul(self):
+		if self.hdsPanou is not None:
+			texte = self.hdsTextePanou()
+			if texte is not None:
+				self.hdsPanou.pune(texte)
 
 	def _layoutSignal(self):
 		self["scan_signal"].hide()
@@ -321,6 +573,11 @@ class ServiceScan(Screen):
 			done = False
 		if done:
 			self.stopActivity()
+			if getattr(self, "hdsPanou", None) is not None:
+				self.hdsActualizeazaPanoul()
+			if getattr(self, "hdsIndiciuFundal", False):
+				self["scan_hint_ok"].setText("")
+				self["scan_hint_ok"].hide()
 			self.hdsArataCifrele()
 			self.hdsOfertaPiste()
 			self.hdsIndiciuT2()
@@ -330,6 +587,11 @@ class ServiceScan(Screen):
 		self["scan_activity"].setText(self.ACTIVITY_FRAMES[self.activityStep])
 		# timpul ramas scade si intre doua transpondere (textul se schimba doar din 10 in 10 s)
 		if started:
+			if not getattr(self, "hdsIndiciuFundal", True) and self.hdsPoateInFundal():
+				self.hdsIndiciuFundal = True
+				self["scan_hint_ok"].setText(_("EXIT: căutarea continuă în fundal. ROȘU: oprește căutarea."))
+				self["scan_hint_ok"].show()
+			self.hdsActualizeazaPanoul()
 			scan.refreshEta()
 			text = scan.signalText() if hasattr(scan, "signalText") else ""
 			self["scan_signal"].setText(text)

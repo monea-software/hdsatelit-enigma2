@@ -7,8 +7,14 @@
 # si firmware-ul cx231xx din linux-firmware. firmware-cx231xx al OE-A pune acelasi fisier: scos. LGDT3306A lipseste din
 # nucleele 3.13 si 3.14 (Vu+ Solo4K, Ultimo4K, Uno4K, Dreambox DM900/DM920): acolo invelisul nu intra in feed
 # (hdsatelit-drivere-feed.bb, HDS_DF_ATSC_955Q).
-PR = "r0.hds1"
+PR = "r0.hds2"
 RRECOMMENDS:${PN}:remove = "firmware-cx231xx"
 HDS_ATSC_955Q_DEP = "kernel-module-cx231xx kernel-module-cx231xx-dvb kernel-module-cx25840 kernel-module-lgdt3306a \
     kernel-module-si2157 kernel-module-tveeprom linux-firmware-cx231xx"
 RDEPENDS:${PN}:append = " ${HDS_ATSC_955Q_DEP}"
+
+# Dependintele nucleului sunt ale masinii, nu ale arhitecturii comune.
+PACKAGE_ARCH = "${MACHINE_ARCH}"
+python allarch_package_arch_handler () {
+    d.setVar("PACKAGE_ARCH", d.getVar("MACHINE_ARCH"))
+}

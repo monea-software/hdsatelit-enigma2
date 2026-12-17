@@ -10,6 +10,7 @@ from Tools.Directories import fileExists, eEnv
 import os
 import time
 import sys
+import re
 
 
 class _LucratorSigle:
@@ -380,6 +381,37 @@ def pregateste_sigle(dosar="picon"):
 		return False
 
 
+# SGL0712A (07.12.2026; forum 787, Vu+ Zero 4K, 0.8.0 cu Actualizarea 6): din 03edbbeb3 lista de canale nu mai cheama
+# resetPiconPath la deschidere (AS399: indexul mare se recitea de fiecare data, ~10 s de procesor). Cu asta s-a dus si
+# reverificarea dosarelor de la deschidere, pe care 0.7.9 o facea mereu: un dosar de sigle aparut dupa prima lista (stickul
+# montat dupa vestea hotplug, sau dupa lista facuta la pornire) lipsea pana la refacerea de la un minut. Acum deschiderea
+# listei reverifica NUMAI dosarele, pe firul de fundal, prin calea OPT1 (_vechi): lista de pana acum ramane de folosit, iar
+# generatia creste numai daca lista iese alta (atunci lista de canale se redeseneaza singura). Indexul si rezultatele
+# cautarilor raman neatinse, deci redeschiderea calda nu cauta si nu reciteste nimic in plus.
+REVERIFICARE_DOSARE_S = 2.0
+
+
+def reverifica_dosare(dosar="picon"):
+	"""Deschiderea listei de canale: lista dosarelor se reface pe firul de fundal daca are cel putin
+	REVERIFICARE_DOSARE_S secunde. Fara disc si fara asteptare pe firul apelantului."""
+	with _zavor:
+		e = _dosare.get(dosar)
+		if e is None or 0 <= time.time() - e[0] < REVERIFICARE_DOSARE_S:
+			return False
+		fir = _fire_sigle.get(dosar)
+		if fir is not None and fir.is_alive():
+			return False
+		_vechi[dosar] = list(e[1])
+		del _dosare[dosar]
+	try:
+		return _porneste_refacerea(dosar, _reface_pregatit)
+	except Exception:
+		with _zavor:
+			if dosar not in _dosare and dosar in _vechi:
+				_dosare[dosar] = (time.time(), _vechi.pop(dosar))
+		return False
+
+
 def dosare_sigle(dosar="picon"):
 	"""Dosare comune; refacute la hotplug, deschiderea listei sau dupa un minut (dupa prima lista: pe un fir de fundal)."""
 	acum = time.time()
@@ -469,6 +501,7 @@ _zavor_index = Lock()   # numai acquire(False): firul interfetei nu asteapta nic
 _revizie_index = [0]    # creste cand un index publicat difera de cel dinainte
 VIATA_INDEXULUI = 60    # secunde; dupa atat indexul se reciteste in fundal, la urmatoarea cerere
 PAUZA_INDEXULUI = 1.5   # secunde intre doua porniri ale firului pentru acelasi dosar
+_NUME_CANONIC = re.compile(r"(?:0|[1-9A-F][0-9A-F]*)(?:_(?:0|[1-9A-F][0-9A-F]*))+\Z")
 
 
 def _normalizat(baza):
@@ -481,6 +514,18 @@ def _normalizat(baza):
 		except ValueError:
 			pass
 	return baza.lower()
+
+
+def _cheie_index(baza):
+	# Referintele deja canonice nu cer conversii int pentru fiecare camp.
+	if _NUME_CANONIC.fullmatch(baza):
+		return baza
+	return _normalizat(baza)
+
+
+def _semn_dosar(cale):
+	s = os.stat(cale)
+	return (s.st_dev, s.st_ino, s.st_mtime_ns, s.st_ctime_ns)
 
 
 def revizie_index():
@@ -498,6 +543,9 @@ def _citeste_index(dosar):
 		dosare = dosare_sigle(dosar)
 		retea = _montari_retea()
 		tabele = []
+		precedent = _index.get(dosar)
+		memorate = precedent[5] if precedent is not None and precedent[0] == generatie and len(precedent) > 5 else {}
+		detalii = {}
 		for cale in dosare:
 			if _e_retea(cale, retea):
 				continue
@@ -506,6 +554,12 @@ def _citeste_index(dosar):
 			if _e_retea(cale, retea) or _e_retea(radacina, retea):
 				continue
 			try:
+				semn = _semn_dosar(cale)
+				veche = memorate.get(cale)
+				if veche is not None and veche[0] == semn:
+					tabele.append(veche[1])
+					detalii[cale] = veche
+					continue
 				with os.scandir(cale) as it:
 					# numai fisiere obisnuite din dosar: o legatura simbolica (de pilda spre o sigla de pe NAS) nu intra
 					# in index, fiindca firul interfetei ar deschide-o la incarcare
@@ -516,13 +570,19 @@ def _citeste_index(dosar):
 			for n in intrari:
 				baza, extensie = os.path.splitext(n)
 				if extensie.lower() == ".png" and baza:
-					tabela.setdefault(_normalizat(baza), cale + n)
+					tabela.setdefault(_cheie_index(baza), cale + n)
 			tabele.append(tabela)
+			# Un dosar schimbat in timpul citirii se reciteste la cererea urmatoare.
+			try:
+				if _semn_dosar(cale) == semn:
+					detalii[cale] = (semn, tabela)
+			except OSError:
+				pass
 		if generatie != _generatie or _citiri_index.get(dosar) != citire:
 			return
 		vechi = _index.get(dosar)
 		fisiere = frozenset(cale for tabela in tabele for cale in tabela.values())
-		_index[dosar] = (generatie, time.monotonic(), tabele, tuple(dosare), fisiere)
+		_index[dosar] = (generatie, time.monotonic(), tabele, tuple(dosare), fisiere, detalii)
 		if vechi is None or vechi[2] != tabele:
 			_revizie_index[0] += 1
 	except Exception as e:
@@ -561,6 +621,32 @@ def cere_index(dosar="picon"):
 		print("[PiconResolver] firul indexului: %s" % e)
 		return False
 	return True
+
+
+ASTEPTARE_INDEX_S = 10.0
+
+
+def pregateste_index(dosar="picon"):
+	"""VDU1412A 15.12 (etapa pornirii, Components/HdsEtapaPornire.py): indexul se citeste PE LOC, pe firul apelantului,
+	inaintea interfetei, cand nimeni nu apasa. Altfel il pornea abia prima lista de canale (cere_index), iar publicarea lui
+	(prima data revizia creste mereu, chiar cu indexul gol) redesena lista deschisa: pe Viper .122 lista aparea la ~250 ms
+	si se tot schimba pana la 0,6-1,1 s. Daca il citeste deja un fir (pornit de sigla barei), il asteapta cel mult
+	ASTEPTARE_INDEX_S (in etapa nimeni nu apasa; vdu9: fara asteptare pasul nu facea nimic). -> True daca e gata."""
+	if dosar in _index:
+		return True
+	fir = _fire_index.get(dosar)
+	if fir is not None and fir.is_alive():
+		fir.join(ASTEPTARE_INDEX_S)
+		if dosar in _index or (_fire_index.get(dosar) is not None and _fire_index[dosar].is_alive()):
+			return dosar in _index
+	# vdu10 pe .122: firul pornit de sigla barei se termina fara sa publice cand lista dosarelor se reface intre timp
+	# (generatia alta); atunci indexul se citeste aici, de cel mult doua ori
+	for _i in range(2):
+		_index_cerut[dosar] = time.monotonic()
+		_citeste_index(dosar)
+		if dosar in _index:
+			return True
+	return False
 
 
 def sigla_din_index(sref, dosar="picon", nume=None):
@@ -712,8 +798,13 @@ _zavor_fundal = Lock()
 _revizie_fundal = 0
 
 
+# SGL0712A: o cerere care gaseste zavorul rezultatelor ocupat (lucratorul publica chiar atunci) nu se pune in coada; ca sa nu
+# ramana lipsa tinuta de lista nativa pana la alt eveniment, numarul lor intra in revizie: lista cere iar la ticul urmator.
+_pierdute = [0]
+
+
 def revizie_fundal():
-	return _revizie_fundal + _deschideri[0]
+	return _revizie_fundal + _deschideri[0] + _pierdute[0]
 
 
 def _generatie_fundal():
@@ -729,8 +820,11 @@ def _lucreaza_fundal(semn):
 				if not _cereri_fundal:
 					_fir_fundal = False
 					return
-				cheie, generatie = _cereri_fundal.popitem(last=False)
-			if generatie != _generatie_fundal():
+				cheie, ceruta = _cereri_fundal.popitem(last=False)
+			# SGL0712A (recenzia V2): numai o schimbare a dosarelor (generatia siglelor) face cererea veche; o sigla IPTV adusa
+			# intre timp (generatia lor) nu arunca cererea, se cauta cu generatia de acum
+			generatie = _generatie_fundal()
+			if ceruta[0] != generatie[0]:
 				continue
 			sref, dosar, nume, fisier = cheie
 			try:
@@ -747,13 +841,15 @@ def _lucreaza_fundal(semn):
 							png = ""
 					png = png or _sigla_extensiei(sref, dosar)
 				with _zavor_fundal:
-					if generatie == _generatie_fundal():
+					# cu aceleasi dosare rezultatul se publica si daca intre timp a venit o sigla IPTV (ramane de reverificat,
+					# fiindca generatia lui e cea de la inceputul cautarii); revizia creste numai cand se schimba ce se arata
+					if generatie[0] == _generatie_fundal()[0]:
 						vechi = _rezultate_fundal.get(cheie)
 						_rezultate_fundal[cheie] = (generatie, time.monotonic(), png)
 						_rezultate_fundal.move_to_end(cheie)
 						while len(_rezultate_fundal) > MAX_CAUTARI:
 							_rezultate_fundal.popitem(last=False)
-						if vechi is None or vechi[0] != generatie or vechi[2] != png:
+						if vechi is None or vechi[0][0] != generatie[0] or vechi[2] != png:
 							_revizie_fundal += 1
 			except Exception as e:
 				print("[PiconResolver] cautarea in fundal: %s" % type(e).__name__)
@@ -784,22 +880,35 @@ def cauta_sigla_fundal(sref, dosar="picon", nume=None, fisier=None):
 				_nume_fundal.popitem(last=False)
 	cheie = (str(sref or ""), dosar, nume, fisier)
 	acum, generatie = time.monotonic(), _generatie_fundal()
+	# SGL0712A (recenzia V2): rezultatul cu aceleasi dosare (generatie[0]) se arata si dupa o sigla IPTV adusa intre timp
+	# (generatie[1]); daca generatia intreaga e alta, se cere iar in fundal, dar sigla vazuta nu dispare pana atunci
 	# Indexul local are propriul lucrator. Continua si cand cautarea exacta asteapta un NAS.
 	if not fisier:
 		cere_index(dosar)
 	if not _zavor_fundal.acquire(False):
-		return ""
+		# SGL0712A: rezultatul stiut se da si fara zavor (o citire din dictionar, sub GIL), ca sigla vazuta sa nu dispara;
+		# numai o cerere care trebuia pusa in coada se numara ca pierduta
+		mem = _rezultate_fundal.get(cheie)
+		png = mem[2] if mem is not None and mem[0][0] == generatie[0] else ""
+		if not png and not fisier:
+			png = sigla_din_index(sref, dosar, nume)
+		if not (mem is not None and mem[0] == generatie and 0 <= acum - mem[1] < VIATA_CAUTARII and mem[1] > _reverifica[0]):
+			_pierdute[0] += 1
+		return png
 	try:
 		mem = _rezultate_fundal.get(cheie)
-		png = mem[2] if mem is not None and mem[0] == generatie else ""
+		png = mem[2] if mem is not None and mem[0][0] == generatie[0] else ""
 		if not png and not fisier:
 			png = sigla_din_index(sref, dosar, nume)
 		if mem is not None and mem[0] == generatie and 0 <= acum - mem[1] < VIATA_CAUTARII and mem[1] > _reverifica[0]:
 			return png
+		# SGL0712A: cea mai noua cerere fara rezultat se serveste prima (randurile desenate acum, nu cele cerute de alt ecran
+		# inainte); o reverificare (rezultat deja aratat, numai vechi) merge la coada, ca sa nu treaca inaintea randurilor fara
+		# sigla. Lucratorul ia din fata, iar cand coada e plina iese ce e in spate
 		_cereri_fundal[cheie] = generatie
-		_cereri_fundal.move_to_end(cheie)
+		_cereri_fundal.move_to_end(cheie, last=not (mem is None or mem[0][0] != generatie[0]))
 		while len(_cereri_fundal) > MAX_CAUTARI:
-			_cereri_fundal.popitem(last=False)
+			_cereri_fundal.popitem(last=True)
 		if not _fir_fundal:
 			# Thread.start asteapta prima executie a firului nou; aici nu asteptam GIL-ul lui.
 			import _thread

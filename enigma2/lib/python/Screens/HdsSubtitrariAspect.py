@@ -33,7 +33,7 @@ from enigma import getDesktop, eSubtitleWidget, eTimer
 from Screens.Screen import Screen
 from Components.ActionMap import ActionMap
 from Components.ConfigList import ConfigListScreen
-from Components.config import configfile, getConfigListEntry, ConfigNothing, ConfigSelection
+from Components.config import configfile, getConfigListEntry, ConfigNothing, ConfigSelection, ConfigBoolean
 from Components.GUIComponent import GUIComponent
 from Components.Label import Label
 from Components.Sources.StaticText import StaticText
@@ -429,7 +429,7 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 			from Screens.HdsOcrLimbi import HdsOcrLimbi
 			self.session.openWithCallback(lambda *a: self._improspateazaContor(), HdsOcrLimbi)
 			return
-		if element is self.setari.hds_umbra:
+		if isinstance(element, ConfigBoolean):
 			element.value = not element.value
 			self["config"].invalidateCurrent()
 			return

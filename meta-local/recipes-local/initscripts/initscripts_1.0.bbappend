@@ -121,3 +121,49 @@ python hds_umountfs_parcare_numai_cu_disc() {
     cale.write_text(text)
 }
 do_install[postfuncs] += " hds_umountfs_parcare_numai_cu_disc"
+
+# HDSatelit 0.8.x (RBT0412A, 04.12.2026; asistenta AS436, Octagon SF8008 in Italia, eMMC 05S000): Meniu > Reporneste
+# receptorul lasa unele SF8008 stinse de tot (POWER nu le aprinde, numai curentul scos), iar Standby adanc + POWER merge.
+# Cauza drumului: pe placile cu eMMC 05S000 driverul hi_pmoc (Octagon) pune nucleului repornirea prin adormire (peticul
+# OE-Alliance brcm/emmc_ks81aa80_05s000_reboot.patch, sf8008): kernel_restart() face pm_suspend() DUPA device_shutdown(),
+# in loc de machine_restart(); cand adormirea nu reuseste (un proces care nu se lasa oprit, un dispozitiv care refuza),
+# apelul se intoarce si placa ramane cu toate dispozitivele oprite. Pe celelalte SF8008 (de pilda receptorul de probe .100,
+# eMMC „eMMC”) repornirea e cea obisnuita si merge. Oprirea completa (rc0, S89suspend = /usr/bin/hihalt) merge pe aceleasi
+# placi: hihalt cere microcontrolerului sa stinga placa si sa o porneasca la tasta. Aici, pe acele placi, repornirea face
+# acelasi drum cu trezirea pe ceasul microcontrolerului dupa 5 s (wakeup_time si argumentul lui hihalt, care il ia pe
+# primul daca e in viitor); hihalt se intoarce numai cand microcontrolerul nu a preluat placa, si atunci ramane repornirea
+# obisnuita. Cel mai rau caz: ceasul nu trezeste, iar receptorul sta in standby adanc, din care POWER il porneste. Pe
+# celelalte placi scriptul face exact ce facea. Pentru toate modelele (scriptul e acelasi), cu sh -n la constructie.
+PR:append = ".hdsrb1"
+
+python hds_reboot_prin_microcontroler() {
+    import pathlib
+    import subprocess
+    cale = pathlib.Path(d.getVar('D') + d.getVar('sysconfdir') + '/init.d/reboot')
+    text = cale.read_text()
+    linii = text.splitlines(keepends=True)
+    gasite = [i for i, linie in enumerate(linii) if linie.startswith('reboot ')]
+    if len(gasite) != 1 or linii[gasite[0]].strip() != 'reboot -d -f' or gasite[0] != len(linii) - 1:
+        bb.fatal('reboot s-a schimbat; trebuie verificat din nou (repornirea prin microcontroler)')
+    bloc = (
+        '# HDSatelit (RBT0412A): placile pe care nucleul reporneste prin adormire (eMMC 05S000 si hi_pmoc) repornesc ca\n'
+        '# oprirea completa, prin hihalt, cu trezirea pe ceasul microcontrolerului; daca hihalt se intoarce, ca pana acum.\n'
+        'hds_mcu_s=5\n'
+        'case "$(cat /sys/block/mmcblk0/device/name 2>/dev/null)" in\n'
+        '05S000*)\n'
+        '\tif [ -x /usr/bin/hihalt ] && grep -q "^hi_pmoc " /proc/modules 2>/dev/null &&\n'
+        '\t\tgrep -q -F /proc/stb/fp/wakeup_time /usr/bin/hihalt 2>/dev/null; then\n'
+        '\t\techo "through the front processor, back in $hds_mcu_s s..."\n'
+        '\t\techo $(($(date +%s) + hds_mcu_s)) > /proc/stb/fp/wakeup_time 2>/dev/null\n'
+        '\t\t/usr/bin/hihalt "$hds_mcu_s"\n'
+        '\tfi\n'
+        '\t;;\n'
+        'esac\n'
+    )
+    linii[gasite[0]:gasite[0]] = [bloc]
+    cale.write_text(''.join(linii))
+    r = subprocess.run(['sh', '-n', str(cale)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if r.returncode != 0:
+        bb.fatal('reboot: sintaxa sh gresita dupa repornirea prin microcontroler: %s' % r.stdout.decode(errors='replace'))
+}
+do_install[postfuncs] += " hds_reboot_prin_microcontroler"

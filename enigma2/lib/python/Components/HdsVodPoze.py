@@ -93,7 +93,7 @@ def _caleFisier(loc, nume):
 
 
 def _locBun(loc):
-	return loc is not None and loc["dosar"] == (DOSAR_DISC if loc["disc"] else DOSAR)
+	return loc is not None and loc["dosar"] == (loc.get("extern", DOSAR_DISC) if loc["disc"] else DOSAR)
 
 
 def cale(adresa, latime, inaltime, fel="poster"):
@@ -185,20 +185,22 @@ def _montat(cale):
 
 
 def _alegeLoc():
-	"""Pe firul pozelor: stickul sau discul din MONTARE daca e montat (nu un dosar de pe flash) si se poate scrie, altfel /tmp."""
-	try:
-		montare = os.path.realpath(MONTARE)
-		if montare != "/" and _montat(montare):
-			if not os.path.isdir(DOSAR_DISC):
-				os.makedirs(DOSAR_DISC)
-			proba = os.path.join(DOSAR_DISC, ".proba")
-			with open(proba, "wb") as f:
-				f.write(b"1")
-			os.unlink(proba)
-			return {"dosar": DOSAR_DISC, "max": MAX_CACHE_DISC, "fisiere": MAX_FISIERE_DISC, "disc": True,
-				"liber": shutil.disk_usage(DOSAR_DISC).free}
-	except (IOError, OSError):
-		pass
+	"""Use the configured disk first, then an attached USB disk, never its empty mount point."""
+	import tempfile
+	for root, folder in ((MONTARE, DOSAR_DISC), ("/media/usb", "/media/usb/hdsatelit/cache/vod")):
+		try:
+			mount = os.path.realpath(root)
+			if mount == "/" or not _montat(mount):
+				continue
+			if os.path.commonpath((mount, os.path.realpath(folder))) != mount:
+				continue
+			os.makedirs(folder, exist_ok=True)
+			with tempfile.TemporaryFile(dir=folder) as probe:
+				probe.write(b"1")
+			return {"dosar": folder, "extern": folder, "montare": mount, "max": MAX_CACHE_DISC,
+				"fisiere": MAX_FISIERE_DISC, "disc": True, "liber": shutil.disk_usage(folder).free}
+		except (OSError, ValueError):
+			continue
 	return _locTmp()
 
 
@@ -238,7 +240,7 @@ def _pregateste(forteaza=False):
 	if not forteaza and _locBun(_loc):
 		if not _loc.get("verifica"):
 			return _loc
-		if _loc["disc"] and _montat(os.path.realpath(MONTARE)) and os.path.isdir(_loc["dosar"]):
+		if _loc["disc"] and _montat(_loc.get("montare", os.path.realpath(MONTARE))) and os.path.isdir(_loc["dosar"]):
 			# stickul e tot acolo: numai poza aceea era stricata (o aduce cere() din nou), indexul ramane
 			_loc.pop("verifica", None)
 			return _loc

@@ -435,7 +435,13 @@ class HdsCopieSetariScreen(Screen):
 	def _dupaIntrebarePunere(self, da, c):
 		if not da:
 			return
-		ok, mesaj = C.cere_punerea(c["id"], self.copii)
+		self.session.openWithCallback(lambda acord: self._puneCuIptv(acord, c), MessageBox,
+			_("Pui la loc și conturile și listele IPTV din copie?"), MessageBox.TYPE_YESNO, default=False)
+
+	def _puneCuIptv(self, acord, c):
+		if acord is None:
+			return
+		ok, mesaj = C.cere_punerea(c["id"], self.copii, cu_iptv=acord is True)
 		if not ok:
 			self._arata(mesaj)
 			return

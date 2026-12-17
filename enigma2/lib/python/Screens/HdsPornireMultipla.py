@@ -28,6 +28,37 @@ from Components.Sources.StaticText import StaticText
 from Components import HdsPornireMultipla as P
 
 
+def _cautaImagine(ecran):
+	"""Find in the current list without changing the boot target or losing row IDs."""
+	from Screens.VirtualKeyBoard import VirtualKeyBoard
+	from Screens.ChoiceBox import ChoiceBox
+	from Screens.MessageBox import MessageBox
+
+	def selecteaza(ales):
+		if ales:
+			for i, rand in enumerate(ecran["lista"].list):
+				if rand[1] is ales[1]:
+					ecran["lista"].moveToIndex(i)
+					return
+
+	def cauta(text):
+		q = (text or "").strip().casefold()
+		if not q:
+			return
+		rows = ecran["lista"].list
+		found = [r for r in rows if str(r[1]["loc"]) == q]
+		if not found:
+			found = [r for r in rows if q in r[1].get("imagine", "").casefold()]
+		if len(found) == 1:
+			selecteaza(found[0])
+		elif found:
+			ecran.session.openWithCallback(selecteaza, ChoiceBox, title=text, list=found)
+		else:
+			ecran.session.open(MessageBox, _("Nu am găsit imaginea."), MessageBox.TYPE_INFO, timeout=4)
+
+	ecran.session.openWithCallback(cauta, VirtualKeyBoard, title=_("Caută după nume sau numărul locului"), text="")
+
+
 class HdsPornireMultipla(Screen):
 	skin = """
 	<screen name="HdsPornireMultipla" resolution="1920,1080" position="72,40" size="1240,1000" backgroundColor="hdsPanelDialog" flags="wfNoBorder" title="Repornește în altă imagine">
@@ -44,14 +75,33 @@ class HdsPornireMultipla(Screen):
 		self.setTitle(_(P.TITLU))
 		self["key_red"] = StaticText(_("Close"))
 		self["key_green"] = StaticText("")
+		self["key_yellow"] = StaticText("")
+		from Components.SystemInfo import SystemInfo
+		self.usb = SystemInfo.get("HdsPornireStick", False)
+		self["key_blue"] = StaticText(_("Imagini pe stick") if self.usb else "")
 		self["lista"] = MenuList([])
 		self["nota"] = StaticText(_(P.CAUT))
-		self["actions"] = ActionMap(["SetupActions", "ColorActions"], {
+		self["actions"] = ActionMap(["SetupActions", "ColorActions", "InfoActions"], {
+			"info": lambda: _cautaImagine(self),
+			"left": lambda: self["lista"].pageUp(),
+			"right": lambda: self["lista"].pageDown(),
 			"ok": self.alege,
 			"green": self.alege,
+			"yellow": self.comutaFaraDisc,
+			"blue": lambda: self.usb and self.session.open(HdsPornireStick),
 			"cancel": self.close,
 			"red": self.close,
 		}, -2)
+		# GALBEN: setarea "Ascunde locurile fara disc" (AS561, 06.12.2026; Components/HdsPornireMultipla.ascundeFaraDisc),
+		# definita aici, pe firul interfetei, inainte de prima citire a listei
+		self._faraDisc = callable(getattr(P, "setareAscundeFaraDisc", None))
+		if self._faraDisc:
+			try:
+				P.setareAscundeFaraDisc()
+			except Exception as e:
+				print("[HdsPornireMultipla] setarea locurilor fara disc: %r" % e)
+				self._faraDisc = False
+		self.refaLista = False
 		self.stare = {"locuri": []}
 		self.citire = None      # ce intoarce firul citirii cat merge
 		self.semn = None        # discurile puse la ultima citire
@@ -119,13 +169,14 @@ class HdsPornireMultipla(Screen):
 		self.stare, self.citire = self.citire["stare"], None
 		if neschimbat:
 			return
-		self.setTitle(_(P.BA_BUTON) if self.stare.get("schema") == getattr(P, "FEL_BA", None) and
+		title = (_(P.BA_BUTON) if self.stare.get("schema") == getattr(P, "FEL_BA", None) and
 			self.stare.get("schema") else _(P.TITLU))
 		ales = self._ales()
 		randuri = [(text, l) for text, l in zip(P.randuri(self.stare), self.stare["locuri"])]
 		if self.stare.get("incarcator"):
 			randuri.append((self.stare["incarcator"]["imagine"], self.stare["incarcator"]))
 		self["lista"].setList(randuri)
+		self.setTitle(title + ("  ·  " + _("INFO: caută") if len(randuri) > 9 else ""))
 		if ales:
 			for i, (_text, l) in enumerate(randuri):
 				if l["loc"] == ales["loc"]:
@@ -143,6 +194,11 @@ class HdsPornireMultipla(Screen):
 				nota = _("Ecranul și componenta pornirii multiple nu au aceeași versiune. Lista se poate citi, dar schimbarea discurilor nu se urmărește automat.") + "\n\n" + nota
 			self["nota"].setText(nota)
 		self.butoane()
+		if self.refaLista:
+			self.refaLista = False
+			self.semn = None
+			self.citeste()
+			return
 		if self._semnCompatibil:
 			self.ceasDiscuri.start(2000, False)
 
@@ -161,6 +217,20 @@ class HdsPornireMultipla(Screen):
 			self["key_green"].setText(_(P.BA_BUTON))
 			return
 		self["key_green"].setText(_(P.PASTREAZA) if l and l.get('pastreaza') else _(P.BUTON) if l and l.get("alegere") else "")
+		if self._faraDisc:
+			self["key_yellow"].setText(_(P.BUTON_ARATA_FARA_DISC) if P.ascundeFaraDisc() else _(P.BUTON_ASCUNDE_FARA_DISC))
+
+	def comutaFaraDisc(self):
+		"""GALBEN: ascunde sau arata din nou locurile de pe discurile care nu sunt puse; setarea se salveaza si lista se reface."""
+		if self.inchis or not self._faraDisc:
+			return
+		P.schimbaAscundeFaraDisc(not P.ascundeFaraDisc())
+		self.butoane()
+		self.semn = None
+		if self.citire is not None:
+			self.refaLista = True
+		else:
+			self.citeste()
 
 	def alege(self):
 		from Screens.MessageBox import MessageBox
@@ -363,12 +433,8 @@ class HdsKexecInstalare(Screen):
 
 
 class HdsPornireStick(Screen):
-	"""Imagini pe stick, numai pe ZGEMMA H8.2H Plus / H8.2H SE (SystemInfo["HdsPornireStick"]; Components/HdsPornireStick.py).
-	Lista: memoria interna si locurile linuxrootfsN de pe stick, cu numele si versiunea fiecarei imagini. OK/VERDE: porneste
-	imaginea de acum inainte (repornire); GALBEN: o singura data; ALBASTRU: sterge locul; MENU: pune o imagine intr-un loc
-	liber (din feedul nostru, dintr-o arhiva de pe stick sau de la o adresa; cu sau fara setarile de acum) sau pregateste
-	stickul (singura intrebare: sterge stickul). Citirea listei si lucrarile lungi merg pe fire; nota arata progresul.
-	Aceleasi lucruri in web: cardul stick din /power (HdsWebControl/alimentare_web.py)."""
+	"""USB image manager. Each board supplies its own installer and boot policy.
+	INFO finds an image, arrows page through the list and OK acts on the selected row."""
 	skin = """
 	<screen name="HdsPornireStick" resolution="1920,1080" position="72,40" size="1240,1000" backgroundColor="hdsPanelDialog" flags="wfNoBorder" title="Imagini pe stick">
 		<panel name="HdsCadru1240" />
@@ -392,7 +458,10 @@ class HdsPornireStick(Screen):
 		self["key_menu"] = StaticText(_("Mai mult"))
 		self["lista"] = MenuList([])
 		self["nota"] = StaticText(_(S.CAUT))
-		self["actions"] = ActionMap(["SetupActions", "ColorActions", "MenuActions"], {
+		self["actions"] = ActionMap(["SetupActions", "ColorActions", "MenuActions", "InfoActions"], {
+			"info": lambda: _cautaImagine(self),
+			"left": lambda: self["lista"].pageUp(),
+			"right": lambda: self["lista"].pageDown(),
 			"ok": lambda: self.porneste(False),
 			"green": lambda: self.porneste(False),
 			"yellow": lambda: self.porneste(True),
@@ -428,7 +497,8 @@ class HdsPornireStick(Screen):
 
 		def lucreaza():
 			try:
-				citire["stare"] = self.S.locuri()
+				stare = vars(self.S).get("descopera", self.S.locuri)()
+				citire["stare"] = self.S.listaTV(stare) if stare.get("o_data_numai") else stare
 			except Exception as e:
 				print("[HdsPornireStick] %r" % (e,))
 				citire["stare"] = {"locuri": [], "eroare": True}
@@ -459,6 +529,10 @@ class HdsPornireStick(Screen):
 		ales = self._ales()
 		randuri = list(zip(self.S.randuri(self.stare), self.stare["locuri"]))
 		self["lista"].setList(randuri)
+		self.setTitle(_(self.S.TITLU) + ("  ·  " + _("INFO: caută") if len(randuri) > 10 else ""))
+		if l.get("ok") and getattr(self, "locNou", ""):
+			ales = next((x for _t, x in randuri if x["loc"] == self.locNou), ales)
+		self.locNou = ""
 		if ales:
 			for i, (_t, x) in enumerate(randuri):
 				if x["loc"] == ales["loc"]:
@@ -474,9 +548,14 @@ class HdsPornireStick(Screen):
 
 	def butoane(self):
 		l = self._ales() or {}
+		if l.get("zip"):
+			self["key_green"].setText(_("Instalează"))
+			self["key_yellow"].setText("")
+			self["key_blue"].setText("")
+			return
 		de_acum = l.get("porneste") or (l.get("acum") and not l.get("implicit") and self.stare.get("stick"))
-		self["key_green"].setText(_("Pornește o dată") if de_acum and self.stare.get("o_data_numai") else _("Pornește de acum") if de_acum else "")
-		self["key_yellow"].setText(_("Pornește o dată") if l.get("porneste") else "")
+		self["key_green"].setText(_("Pornește o singură dată") if de_acum and self.stare.get("o_data_numai") else _("Setează ca implicită") if de_acum else "")
+		self["key_yellow"].setText(_("Pornește o singură dată") if l.get("porneste") and not self.stare.get("o_data_numai") else "")
 		self["key_blue"].setText(_("Șterge locul") if l.get("sterge") else "")
 
 	def porneste(self, o_data):
@@ -484,15 +563,33 @@ class HdsPornireStick(Screen):
 		l = self._ales()
 		if not l or self.lucram:
 			return
+		if l.get("zip"):
+			self.cuSetari({"fel":"zip", "cale":l["zip"]})
+			return
 		if l.get("acum") and (o_data or l.get("implicit")):
 			self.session.open(MessageBox, _(self.S.DEJA), MessageBox.TYPE_INFO, timeout=5)
 			return
 		if not l.get("acum") and not l.get("porneste"):
 			self.session.open(MessageBox, _(self.S.NU_PORNESTE) % l["loc"], MessageBox.TYPE_ERROR, timeout=8)
 			return
-		# fara intrebare (Eduard: singura intrebare e la stergerea stickului); TryQuitMainloop intreaba singur la o
-		# inregistrare in curs, iar Nu acolo pune la loc STARTUP (HdsPornireStick.inapoi)
-		ok, text = self.S.reporneste(self.session, l["loc"], o_data, dupa_ms=2500)
+		o_data = o_data or bool(self.stare.get("o_data_numai"))
+		answers = None
+		if not o_data and l.get("porneste") and l["loc"] != self.S.FLASH:
+			answers = [(_("Yes"), True), (_("No"), False), (_("Pornește o singură dată"), "odata")]
+		self.session.openWithCallback(lambda da: self._confirma(da, l, o_data or da == "odata"),
+			MessageBox, self.S.intrebare(l, o_data), MessageBox.TYPE_YESNO, default=False, list=answers)
+
+	def _confirma(self, da, l, o_data):
+		if not da or self.lucram:
+			return
+		from Screens.MessageBox import MessageBox
+		extra = {}
+		if self.stare.get("o_data_numai"):
+			if self.stare.get("stick"):
+				extra["uuid"] = self.stare["stick"]["uuid"]
+		else:
+			extra["identitate"] = l["identitate"]
+		ok, text = self.S.reporneste(self.session, l["loc"], o_data, dupa_ms=2500, **extra)
 		self.session.open(MessageBox, text, MessageBox.TYPE_INFO if ok else MessageBox.TYPE_ERROR, timeout=3 if ok else 8)
 		if not ok or l.get("acum"):
 			self.citeste()
@@ -502,7 +599,8 @@ class HdsPornireStick(Screen):
 		if not l or not l.get("sterge") or self.lucram:
 			return
 		loc = l["loc"]
-		self._lucreaza("sterge", lambda: self.S.stergeLoc(loc))
+		extra = {"uuid": self.stare["stick"]["uuid"]} if self.stare.get("o_data_numai") else {}
+		self._lucreaza("sterge", lambda: self.S.stergeLoc(loc, **extra))
 
 	def _lucreaza(self, ce, functie):
 		from Screens.MessageBox import MessageBox
@@ -521,6 +619,8 @@ class HdsPornireStick(Screen):
 		alegeri = []
 		if self.stare.get("bootoptions"):
 			alegeri = [(_(self.S.SURSA_ZIP), "zip"), (_("Despre pregătirea discului"), "pregatire-externa")]
+		if len(self.stare.get("locuri", [])) > 1:
+			alegeri.append((_("Caută după nume sau numărul locului"), "cauta"))
 		if self.stare.get("o_data_numai"):
 			alegeri.append((_(self.S.OPTIUNE) + ": " + (_("Yes") if self.stare.get("activat") else _("No")), "activare"))
 		if self.stare.get("stick"):
@@ -528,11 +628,15 @@ class HdsPornireStick(Screen):
 		for d in self.stare.get("discuri", []):
 			alegeri.append(("%s %s (%s, %s)" % (_("Pregătește stickul"), d["disc"], d["nume"] or "USB",
 				self.S._marimeText(d["marime"])), "pregateste:" + d["disc"]))
+		row = self._ales() or {}
+		if row.get("sterge"):
+			alegeri.append((_("Șterge locul"), "sterge"))
 		if not alegeri:
 			from Screens.MessageBox import MessageBox
 			self.session.open(MessageBox, _(self.S.NICIUN_DISC), MessageBox.TYPE_INFO, timeout=5)
 			return
-		self.session.openWithCallback(self.meniuAles, ChoiceBox, title=_(self.S.TITLU), list=alegeri)
+		title = _(self.S.TITLU) if self.stare.get("bootoptions") or self.stare.get("o_data_numai") else _("Pune o imagine nouă / Pregătește stickul")
+		self.session.openWithCallback(self.meniuAles, ChoiceBox, title=title, list=alegeri)
 
 	def meniuAles(self, ales):
 		if not ales:
@@ -540,6 +644,12 @@ class HdsPornireStick(Screen):
 		from Screens.MessageBox import MessageBox
 		from Screens.ChoiceBox import ChoiceBox
 		ce = ales[1]
+		if ce == "sterge":
+			self.sterge()
+			return
+		if ce == "cauta":
+			_cautaImagine(self)
+			return
 		if ce == "pregatire-externa":
 			self.session.open(MessageBox, _(self.S.PREGATIRE), MessageBox.TYPE_INFO)
 			return
@@ -576,6 +686,11 @@ class HdsPornireStick(Screen):
 
 	def cuSetari(self, sursa):
 		from Screens.ChoiceBox import ChoiceBox
+		if self.stare.get("o_data_numai"):
+			self.locNou = self.stare["liber"]
+			sursa["uuid"] = self.stare["stick"]["uuid"]
+			self._lucreaza("instaleaza", lambda: self.S.instaleaza(sursa, "", False))
+			return
 		if self.stare.get("bootoptions"):
 			def tintaAleasa(alegere):
 				if alegere:
@@ -585,6 +700,9 @@ class HdsPornireStick(Screen):
 			self.session.openWithCallback(tintaAleasa, ChoiceBox, title=_(self.S.ALEGE),
 				list=[(t["nume"], t) for t in self.stare.get("tinte", [])])
 			return
-		self.session.openWithCallback(lambda a: a and self._lucreaza("instaleaza",
-			lambda: self.S.instaleaza(sursa, "", a[1])), ChoiceBox, title=_(self.S.TITLU),
+		def instaleaza(alegere):
+			if alegere:
+				self.locNou = self.stare.get("liber", "")
+				self._lucreaza("instaleaza", lambda: self.S.instaleaza(sursa, "", alegere[1]))
+		self.session.openWithCallback(instaleaza, ChoiceBox, title=_(self.S.TITLU),
 			list=[(_(self.S.CU_SETARI), True), (_(self.S.FARA_SETARI), False)])

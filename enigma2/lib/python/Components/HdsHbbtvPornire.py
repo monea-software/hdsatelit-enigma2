@@ -129,7 +129,7 @@ paginii de 1280x720) si setFullScreen ("ecran-intreg"). Cat aplicatia e pe ecran
 dreptunghi prin /proc/stb/vmpeg/0/dst_left|top|width|height (hex, 720x576, ca lib/gui/evideo.cpp) + dst_apply
 (fereastra_vmpeg, scrie_fereastra_video; masurat pe receptor: driverul o tine si dupa zap). Ecranul intreg se scrie ca
 dreptunghiul plin ECRAN_INTREG = 0/0/720/576 (YTV0412A, din AS435), nu 0/0/0/0: pe HiSilicon latimea sau inaltimea 0
-inseamna ecran intreg (masurat pe .122), dar pe Broadcom 4K (Vu+ Solo4K, filmul paginii pe dvbvideosink) 0/0/0/0 lasa
+inseamna ecran intreg (masurat pe receptorul de proba), dar pe Broadcom 4K (Vu+ Solo4K, filmul paginii pe dvbvideosink) 0/0/0/0 lasa
 filmul la marimea lui (720p mic, sus-stanga); 0/0/720/576 e tot ecranul pe toate familiile (sistemul de coordonate al
 driverelor, acelasi pe care il scrie evideo.cpp pentru o fereastra Pig cat tot ecranul). Imaginea revine OBLIGATORIU pe
 tot ecranul la: ascunderea aplicatiei, release(), setChannel(null),
@@ -179,6 +179,7 @@ from __future__ import absolute_import
 
 import json
 import os
+from Components.HdsResursePC import pePC
 import re
 import secrets
 import shutil
@@ -475,6 +476,18 @@ def fel_tasta(cod, aratat, masca=None, ascunsa=False):
 	if cod in taste_din_masca(masca):
 		return APLICATIE if (aratat or ascunsa) else RECEPTOR
 	return NIMIC if aratat else RECEPTOR
+
+
+def cod_inapoi(cod, aratat, masca=None, inapoi=True):
+	"""Aplicatia vizibila primeste acelasi Back pentru EXIT si Inapoi.
+	Fara tasta de navigare revendicata, revenirea apartine receptorului.
+	Aplicatia care o revendica isi cere singura iesirea prin destroyApplication.
+	"""
+	if not aratat or cod not in (KEY_EXIT, KEY_BACK):
+		return cod
+	if cod == KEY_EXIT and not inapoi:
+		return KEY_EXIT
+	return KEY_BACK if masca is None or KEY_BACK in taste_din_masca(masca) else KEY_EXIT
 
 
 def tasta_la_incarcare(cod, masca=None, pornita=False, tasta_pornire=KEY_RED):
@@ -1945,12 +1958,34 @@ class Mediu(object):
 	def datePornire(self):
 		"""Numai citiri de sistem pe lucrator; cache-ul activ nu se sterge aici. HBQ0312A: tot aici se masoara datele
 		aplicatiilor si, cu navigatorul oprit, WAL-urile mari se trec in baze; ce trebuie desprins asteapta UI-ul."""
+		self._dateWalGeneratie = None
 		try:
 			self._datePeste = pregatesteDate(DOSAR_DATE)
 		except Exception as e:
 			_jurnal("datele aplicatiilor HbbTV nu s-au masurat: %s" % type(e).__name__)
 			self._datePeste = None
 		return self.utilizator(), curata_cache(DOSAR_CACHE, CACHE_MAXIM_KB, sterge=False)
+
+	def dateOprire(self):
+		"""Trece WAL-urile ramase dupa iesire, inclusiv cea fortata, fara lucru SQLite pe interfata."""
+		from Tools.HdsFirScurt import FirScurt
+		generatie = self._dateWalGeneratie = object()
+		dosar = DOSAR_DATE
+
+		def ocupat(cale):
+			return self._dateWalGeneratie is not generatie or posesorViu(cale)
+
+		def lucru():
+			try:
+				if not ocupat(dosar):
+					treceWal(dosar, posesor=ocupat, maxim_kb=0)
+			except Exception as e:
+				_jurnal("WAL HbbTV dupa iesire: %s" % type(e).__name__)
+
+		try:
+			self._dateWalFir = FirScurt(lucru, nume="HdsHbbtvWal")
+		except Exception as e:
+			_jurnal("WAL HbbTV lucrator: %s" % type(e).__name__)
 
 	def dosarePornire(self, utilizator, marime):
 		"""Pe UI, dupa reverificarea navigatorului: desprinde cache-ul vechi atomic."""
@@ -2617,6 +2652,8 @@ class Controlor(object):
 
 	def _memoriePutina(self):
 		"""NAV10: sub MEMORIE_ROSU_KB (cu swap) aplicatia porneste oricum; numai anuntul pentru stick."""
+		if pePC():
+			return
 		mem = self._din_mediu("memorie_cu_swap_kb", None)
 		if mem is None:
 			mem = self._din_mediu("memorie_libera_kb", None)
@@ -2941,7 +2978,7 @@ class Controlor(object):
 			return "inregistrare"
 		mem = self._din_mediu("memorie_libera_kb", None)
 		prag = MEMORIE_FUNDAL_KB if self.nav is not None else MEMORIE_AUTOSTART_KB
-		if isinstance(mem, int) and mem < prag:
+		if not pePC() and isinstance(mem, int) and mem < prag:
 			return "memorie"
 		return None
 
@@ -3455,12 +3492,50 @@ class Controlor(object):
 					self._avPisteTrimise()
 					return
 			if not a["pornit"] and a["viteza"] != 0 and acum - a["inceput"] > AV_TERMEN_CONECTARE_S:
+				if self._avReincearcaTimeout(a):
+					return
 				self._avGata(AV_EROARE, AV_E_LEGATURA)
 				return
 			if a["joc"] == AV_REDA and a["poz"] != a["trimis_poz"] and (acum - a["trimis_la"]) * 1000 >= AV_POZITIE_PAS_MS:
 				self._avStare()
 		except Exception as e:
 			_jurnal("film: %s" % e.__class__.__name__)
+			# Nici un callback de metadate sau pozitie cazut nu prelungeste legarea la nesfarsit.
+			if self._av is a and not a["pornit"] and a["viteza"] != 0 and self._timp() - a["inceput"] > AV_TERMEN_CONECTARE_S:
+				self._avGata(AV_EROARE, AV_E_LEGATURA)
+
+	def _avReincearcaTimeout(self, a):
+		"""TVP: one fresh connection before reporting the initial no-data timeout."""
+		from urllib.parse import urlsplit
+		try:
+			host = (urlsplit(self._url).hostname or "").lower()
+		except ValueError:
+			return False
+		if not (host == "tvp.pl" or host.endswith(".tvp.pl")) or a.get("timeout_retried") or \
+				a.get("pornit") or a.get("viteza") == 0 or self._av is not a:
+			return False
+		current = self._din_mediu("ref_curent", "")
+		if current and current != a["ref"]:
+			return False
+		a["timeout_retried"] = True
+		a["switching"] = True
+		self._ignora_pana = self._timp() + IGNORA_ZAP_S
+		try:
+			self._din_mediu("av_opreste", None)
+			if self._av is not a:
+				return True
+			ref = self._din_mediu("av_reda", "", a["url"])
+		finally:
+			a["switching"] = False
+		if self._av is not a:
+			return True
+		if not ref:
+			self._avGata(AV_EROARE, AV_E_RESURSE)
+			return True
+		a.update(ref=ref, inceput=self._timp(), joc=AV_CONECTARE)
+		self._avStare()
+		_jurnal("TVP: reiau o data conexiunea filmului fara date")
+		return True
 
 	def _avCautaAmanata(self, a, acum, p):
 		"""Ultima tinta refuzata temporar; dupa primul succes se uita, chiar daca pozitia citita e inca veche."""
@@ -3538,7 +3613,11 @@ class Controlor(object):
 		elif ev in (e.get("erori") or {}):
 			if self._avSoftware():
 				return True
-			self._avGata(AV_EROARE, av_eroare(e["erori"][ev], a["pornit"]))
+			error = av_eroare(e["erori"][ev], a["pornit"])
+			if error == AV_E_LEGATURA and self._timp() - a["inceput"] >= AV_TERMEN_CONECTARE_S and \
+					self._avReincearcaTimeout(a):
+				return True
+			self._avGata(AV_EROARE, error)
 		elif ev is not None and ev == e.get("bufer") and a["joc"] == AV_ASTEAPTA:
 			# AS191: tamponul plin scoate filmul din asteptare; golirea lui singura NU il pune in asteptare (GStreamer
 			# trimite evBuffering sub 100% si cand filmul merge, iar aplicatiile ca Persidera jump pornesc filmul din nou
@@ -3595,6 +3674,8 @@ class Controlor(object):
 
 	def laDecodorCere(self):
 		"""HdsDecodorWeb.Ascultator: True (decodorul e al navigatorului) sau motivul refuzului (un cuvant)."""
+		if self._inchidere:
+			return self._refuzDecodor("aplicatie", "navigatorul se inchide")
 		if self.nav is None or not self.pornita:
 			return self._refuzDecodor("aplicatie", "aplicatia n-a trimis inca prima pagina" if self.nav is not None
 				else "navigatorul nu e pornit")
@@ -3804,7 +3885,8 @@ class Controlor(object):
 	# ------------------------------------------------ cererile paginii (lansator.Ascultator.laHbbtv)
 
 	def laHbbtv(self, comanda, argumente):
-		if self.nav is None:
+		# Transportul poate livra comenzi ramase in coada dupa EXIT, pana iese procesul web.
+		if self.nav is None or self._inchidere:
 			return
 		try:
 			self._laHbbtv(comanda, argumente)
@@ -4225,6 +4307,20 @@ class Controlor(object):
 		return self.strat and self.pornita and not self.aratat and not self._asteapta_arata
 
 	def _tasta(self, cod, flag):
+		if cod in (KEY_EXIT, KEY_BACK):
+			apasare = getattr(self, "_inapoiApasat", None)
+			if flag == 0:
+				self._inapoiApasat = None
+				apasare = None
+			if flag not in (0, 1) and (self.aratat or apasare is not None):
+				return 1
+			if flag == 1 and apasare is not None and apasare[0] == cod:
+				self._inapoiApasat = None
+				if apasare[1] == KEY_BACK and self.nav is apasare[2] and self.nav is not None:
+					self.nav.tasta(KEY_BACK, 0)
+				return 1
+		if cod == KEY_BACK and not self.aratat and not self.fundal and not self._ascunsa():
+			cod = KEY_EXIT  # aceeasi renuntare la pornirea in curs
 		if self.nav is None:
 			if self._recuperareCeruta is not None:
 				if cod == KEY_EXIT and flag == 0:
@@ -4243,6 +4339,13 @@ class Controlor(object):
 					return 1
 			return 0
 		ascunsa = self._ascunsa()
+		if self.aratat and cod in (KEY_EXIT, KEY_BACK):
+			if flag == 1:
+				return 1
+			from Components.HdsAplicatii import exitInapoi
+			original = cod
+			cod = cod_inapoi(cod, True, self.masca if self.strat else None, exitInapoi())
+			self._inapoiApasat = (original, cod, self.nav)
 		if not self.aratat and not ascunsa and not self.fundal:
 			# se incarca (pana la show() sau TERMEN_ARATA_MS): culorile nu deschid ecrane enigma2 peste aplicatie
 			fel = tasta_la_incarcare(cod, self.masca if self.strat else None, self.pornita, self._tasta_pornire)
@@ -4483,7 +4586,7 @@ class Controlor(object):
 			mem = self.m.memorie_libera_kb() if self.fundal else self._din_mediu(
 				"memorie_cu_swap_kb", None) or self.m.memorie_libera_kb()
 			prag = MEMORIE_FUNDAL_KB if self.fundal else MEMORIE_OPRIRE_KB
-			if mem is not None and mem < prag:
+			if not pePC() and mem is not None and mem < prag:
 				if not self.fundal:
 					self._din_mediu("anunta_memorie_putina", None)
 				_jurnal("memorie libera %d kB, aplicatia se inchide" % mem)
@@ -4611,6 +4714,10 @@ class Controlor(object):
 		self._aplicaFereastra()                # imaginea canalului pe tot ecranul la orice inchidere (si la cadere)
 		self._pornesteServiciu()
 		self._gol()
+		if nav is not None:
+			curata = getattr(self.m, "dateOprire", None)
+			if curata is not None:
+				curata()
 		_jurnal("inchisa (%s%s)" % (motiv or mesaj or motiv_jurnal or "de om", ", era nevazuta" if nevazuta else ""))
 		if nevazuta:
 			# pornita automat si nevazuta: niciun mesaj; se reporneste numai dupa o inchidere data de canal (zap); orice
@@ -4639,6 +4746,21 @@ class Controlor(object):
 
 
 _CONTROLOR = []
+
+
+def stareAsistenta():
+	"""Fotografia de acum, pe firul enigma2; citirea nu porneste aplicatia sau controlorul."""
+	if not _CONTROLOR:
+		return {"controlor": False, "navigator": False}
+	c = _CONTROLOR[0]
+	u = c._rosu_urmarit or {}
+	return {"controlor": True, "navigator": c.nav is not None,
+		"aratata": bool(c.aratat), "pagina_pornita": bool(c.pornita),
+		"strat": bool(c.strat), "fundal": bool(c.fundal), "taste": bool(c._taste),
+		"masca_taste": c.masca, "asteapta_arata": bool(c._asteapta_arata),
+		"rosu_trimis_la": c._rosu_trimis_la, "rosu_de_trimis": bool(c._rosu_de_trimis),
+		"rosu_in_asteptare": bool(c._rosu_in_asteptare), "rosu_repetari": u.get("repetari", 0),
+		"decodor_imprumutat": bool(c._decodor_imprumutat), "film_av": c._av is not None}
 _ASCULTA_TRADUCEREA = []
 
 

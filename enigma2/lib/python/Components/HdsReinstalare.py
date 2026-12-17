@@ -41,6 +41,11 @@ FEL_ACCES = "acces"
 # instaleaza singur (poate l-a scos omul), ci se intreaba, cu Da, cand feedul il are
 FEL_ACCES_INTREBARE = "acces-intrebare"
 FEL_PLUGIN = "plugin"
+# CPS0612A (06.12.2026, proba .122): pachetul unei biblioteci care lipseste modulelor de acces puse la loc pe aceeasi baza
+# (pcsc-lite-lib dupa treapta pe 0.8.0; HdsCopieSetari._verifica_dependinte). Se pune din feed inaintea modulelor, cu numele
+# lui exact; dupa o instalare reusita modulul ales porneste din nou. Nu e un modul: nu intra in mesaje si nu se intreaba
+# nimic; rezultatul ramane in jurnal si in reinstalare.json (dependinte_puse, dependinte_lipsa, dependinte_nereusite).
+FEL_DEPENDINTA = "dependinta"
 PREFIX_PLUGIN = "enigma2-plugin-"
 # 0.7.6 (RSC, asistenta 430032): pachetul unui modul de acces din copie se cauta in feed si dupa numele lui la noi
 # (pachet_din_feed): copia poate avea un modul pus din alt feed sau de un panou, cu alt nume pentru acelasi modul.
@@ -291,7 +296,8 @@ def adauga(rad, pachete, legaturi=None):
 	vazute = set(p[0] for p in lista)
 	noi = 0
 	for nume, fel in pachete:
-		if fel in (FEL_ACCES, FEL_ACCES_INTREBARE, FEL_PLUGIN) and TIPAR_PACHET.match(nume or "") and nume not in vazute \
+		if fel in (FEL_ACCES, FEL_ACCES_INTREBARE, FEL_PLUGIN, FEL_DEPENDINTA) and TIPAR_PACHET.match(nume or "") \
+				and nume not in vazute \
 				and len(lista) < MAX_PACHETE:
 			lista.append([nume, fel])
 			vazute.add(nume)
@@ -575,12 +581,34 @@ def lucreaza(rad="/", opkg=None, porneste_modulul=None):
 	actualizat = comanda is not None and _ruleaza(comanda + _argumenteUpdate(rad), TERMEN_UPDATE_S) == 0
 	disponibile = _in_liste(rad)
 	acum = instalate(rad)
-	pachete = sorted(coada.get("pachete", []), key=lambda p: 0 if p[1] == FEL_ACCES else 1)
+	pachete = sorted(coada.get("pachete", []), key=lambda p: {FEL_DEPENDINTA: 0, FEL_ACCES: 1}.get(p[1], 2))
 	amanate = []
 	acces_puse = 0
 	acces_noi = []
+	dependinte_noi = 0
 	for nume, fel in pachete:
-		if fel == FEL_ACCES_INTREBARE:
+		if fel == FEL_DEPENDINTA:
+			# CPS0612A: numele exact, din feed; "lipsa" numai dupa o lista adusa acum
+			for k in ("dependinte_puse", "dependinte_lipsa", "dependinte_nereusite"):
+				coada.setdefault(k, [])
+			if nume in acum:
+				pass
+			elif nume not in disponibile:
+				if actualizat:
+					coada["dependinte_lipsa"].append(nume)
+				elif ultima:
+					coada["dependinte_nereusite"].append(nume)
+				else:
+					amanate.append([nume, fel])
+			elif comanda is not None and _ruleaza(comanda + ["install", nume], TERMEN_INSTALARE_S) == 0:
+				_jurnal("biblioteca modulelor de acces pusa din feed: %s" % nume)
+				coada["dependinte_puse"].append(nume)
+				dependinte_noi += 1
+			elif ultima:
+				coada["dependinte_nereusite"].append(nume)
+			else:
+				amanate.append([nume, fel])
+		elif fel == FEL_ACCES_INTREBARE:
 			# numai intrebarea (rez["acces_de_pus"]), cand modulul nu e pe receptor si feedul il are
 			# orice pachet al aceluiasi modul deja instalat ajunge (copia stia numai configurarile, nu pachetul)
 			tinta = pachet_din_feed(nume, acum) or tinta_acces(nume, acum, disponibile)
@@ -637,11 +665,11 @@ def lucreaza(rad="/", opkg=None, porneste_modulul=None):
 			_jurnal("modulele de acces: %d fisiere de configurare si %d legaturi puse din nou dupa instalare" % (n, m))
 		except Exception as eroare:
 			_jurnal("configurarile modulelor: %s" % eroare.__class__.__name__)
-		if acces_puse and porneste_modulul is not None:
-			try:
-				porneste_modulul(rad)
-			except Exception as eroare:
-				_jurnal("pornirea modulului: %s" % eroare.__class__.__name__)
+	if (acces_puse or dependinte_noi) and porneste_modulul is not None:
+		try:
+			porneste_modulul(rad)
+		except Exception as eroare:
+			_jurnal("pornirea modulului: %s" % eroare.__class__.__name__)
 	if amanate:
 		coada["pachete"] = amanate
 		_scrie_json(cale, coada)
@@ -661,6 +689,12 @@ def lucreaza(rad="/", opkg=None, porneste_modulul=None):
 	rez["acces_lipsa"] = [n for n in coada["lipsa"] if feluri.get(n) == FEL_ACCES]
 	if coada.get("inlocuite"):
 		rez["inlocuite"] = coada["inlocuite"]
+	for k in ("dependinte_puse", "dependinte_lipsa", "dependinte_nereusite"):
+		if coada.get(k):
+			rez[k] = coada[k]
+	if coada.get("dependinte_lipsa") or coada.get("dependinte_nereusite"):
+		_jurnal("bibliotecile modulelor de acces: nu exista in feed %s; nereusite %s" % (
+			", ".join(coada.get("dependinte_lipsa") or []) or "-", ", ".join(coada.get("dependinte_nereusite") or []) or "-"))
 	if rez["acces_de_pus"]:
 		rez["legaturi"] = coada.get("legaturi") or {}
 	_scrie_json(os.path.join(dosar(rad), REZULTAT), rez)
@@ -1096,3 +1130,450 @@ def _argumenteUpdate(rad="/"):
 	except Exception as e:
 		print("[HdsSurseOpkg] %r" % (e,))
 		return ["update"]
+
+
+# ---------------------------------------------------------------- pachetele din copie (REI0712A, 07.12.2026)
+# De ce: proba de pe .122 (SCR0712A, 07.12): dupa „Imagine nouă de pe internet” de pe punte, coada de mai sus primea numai
+# pluginurile puse de om (enigma2-plugin-*, nu Auto-Installed); orice alt pachet pus de om (unelte, biblioteci python) si
+# pachetele aduse de actualizari (ffmpeg, hds-software-video si bibliotecile video ale puntii) lipseau pe imaginea noua.
+# Pe .122 le-a adus inapoi Actualizarea 24 (prin hdsatelit-base), dar numai pentru ca imaginea noua le cere; restul se pierdea.
+# Copia (HdsCopieSetari) pune in setari.tar.gz lista PACHETE_COPIE (lista_pachete_copie: pachetele instalate cu alta ora
+# decat cea a imaginii, adica puse de om sau de actualizari, cu dependintele lor, si cele care asteapta inca in coada).
+# Punerea la loc o scrie in /etc/enigma2 ca pe orice fisier de acolo, si cea a imaginii 0.8.0 din 27.11, care nu stie de
+# ea: lista asteapta acolo prima actualizare cu codul acesta. La pornirea interfetei (porneste_pachete) lista acestui
+# receptor devine COADA_PACHETE, iar ce lipseste si exista in feed se pune singur, fara intrebari (lucreaza_pachete):
+#   - numai cand imaginea e la nivelul feedului (PACHETE_IMAGINE nu au o versiune mai noua in liste): altfel pachetele din
+#     feed, facute pentru imaginea noua, s-ar pune peste cea veche si ar aduce pe bucati o actualizare in afara meniului
+#     (pluginurile imaginii cer enigma2-hdsatelit fara versiune, deci planul opkg nu arata nimic). Coada asteapta
+#     actualizarea din meniu si se reia la pornirile urmatoare;
+#   - numai pachetele al caror plan opkg (install --noaction) pune numai pachete noi, fara pachete de pornire: nimic
+#     actualizat, coborat sau scos din ce e instalat;
+#   - niciodata pachetele care scriu partitiile de pornire (TIPAR_PORNIRE, si ca dependinte: nucleul, incarcatorul, sigla
+#     de pornire, ofgwrite, alegerea imaginii): nu stricam receptorul omului; nici modulele de acces (au coada lor), nici
+#     pluginurile copiei (coada de mai sus);
+#   - numai pe receptorul copiei (aceeasi amprenta si acelasi model, ca setarile si modulele); pe altul lista se sterge;
+#   - inainte de fiecare opkg: nicio actualizare din meniu si niciun alt opkg in lucru (altfel se reia la pornirea
+#     urmatoare); instalarea pe loturi de LOT_PACHETE, fara termen (opkg oprit la jumatate lasa pachete stricate), si
+#     numai cat raman REZERVA_LOC octeti liberi pentru actualizarea din meniu;
+#   - un pachet care cade la instalare de INCERCARI_PACHET ori iese din coada; coada se inchide la ZILE_PACHETE zile de la
+#     copie sau dupa PORNIRI_PACHETE porniri; ce nu e in feed dupa un opkg update reusit iese din coada.
+# Rezultatul sta in jurnal ("[HdsReinstalare] pachetele din copie: ...") si in REZULTAT_PACHETE; pluginurile puse aici se
+# incarca (si interfata reporneste o data, cand o cer), cu aceeasi fereastra ca a cozii de mai sus.
+PACHETE_COPIE = "etc/enigma2/hds-pachete-copie.json"
+COADA_PACHETE = "pachete-copie.json"
+REZULTAT_PACHETE = "pachete-copie-rezultat.json"
+FORMAT_PACHETE = 1
+MAX_PACHETE_COPIE = 2000
+MAX_LISTA_OCTETI = 512 * 1024
+ZILE_PACHETE = 45
+PORNIRI_PACHETE = 30
+INCERCARI_PACHET = 3
+LOT_PACHETE = 10
+REZERVA_LOC = 100 * 1024 * 1024
+INTARZIERE_PACHETE_S = 150
+REINCERCARE_PACHETE_S = 60
+ORA_VALIDA = 1600000000
+PACHETE_IMAGINE = ("enigma2-hdsatelit", "hdsatelit-base")
+# numele de pornire ale lui HdsActualizari._NUME_PORNIRE, plus nucleul, kexec si alegerea imaginii; linux-firmware-* nu
+# (fisiere in /lib/firmware, pentru adaptoarele omului)
+TIPAR_PORNIRE = re.compile(r"^(?:kernel-image|kernel-vmlinux|kernel-devicetree|kernel-dtb|kernel-[0-9]|kernel$|u-?boot|"
+	r"kexec-|ofgwrite|uimage|linux-(?!firmware))|bootloader|bootlogo|bootargs|-loader|fastboot|initrd|initramfs|multiboot|"
+	r"startup|partition|recovery|flash|devicetree|-dtb$")
+TIPAR_PLAN = re.compile(r"^(Upgrading|Downgrading|Removing|Installing)\s+(\S+)")
+
+
+def _ora_imaginii(strofe):
+	ore = {}
+	for c in strofe:
+		t = c.get("installed-time", "")
+		ore[t] = ore.get(t, 0) + 1
+	return max(ore, key=lambda t: ore[t]) if ore else ""
+
+
+def _de_sarit(nume):
+	"""Pachete pe care lista din copie nu le pune niciodata: ale modulelor de acces si cele care scriu pornirea."""
+	return bool(rest_acces(nume) or familie_modul(nume) or TIPAR_INCEPUT_STRAIN.match(nume) or TIPAR_PORNIRE.search(nume))
+
+
+def _din_coada(rad, acum):
+	"""Pachetele care asteapta inca in COADA_PACHETE (neexpirata): intra si in copia urmatoare, ca o imagine noua scrisa
+	intre timp sa nu le piarda."""
+	coada = _citeste_json(os.path.join(dosar(rad), COADA_PACHETE)) or {}
+	try:
+		creat = int(coada.get("creat") or 0)
+	except (TypeError, ValueError):
+		creat = 0
+	if not coada or acum - creat > ZILE_PACHETE * 86400:
+		return []
+	return [n for n in coada.get("pachete") or [] if isinstance(n, str) and TIPAR_PACHET.match(n)]
+
+
+def lista_pachete_copie(rad="/", model="", amprenta="", exclus=(), acum=None):
+	"""Continutul lui PACHETE_COPIE (bytes, JSON ascii) sau None cand nu e nimic de pus: pachetele instalate cu alta ora de
+	instalare decat a imaginii (cea mai des intalnita; puse de om sau de o actualizare, inclusiv ca dependinte) si cele
+	care asteapta in COADA_PACHETE, fara `exclus` (pluginurile copiei si pachetele modulelor de acces) si fara _de_sarit.
+	„cand” = ora copiei: termenul cozii se socoteste de la ea."""
+	acum = int(time.time() if acum is None else acum)
+	strofe = [c for c in _strofe(rad) if _instalat(c)]
+	if len(strofe) < 2:
+		return None
+	ora = _ora_imaginii(strofe)
+	exclus = set(exclus or ())
+	nume = set(c["package"] for c in strofe if c.get("installed-time", "") != ora)
+	nume.update(_din_coada(rad, acum))
+	nume = sorted(n for n in nume if TIPAR_PACHET.match(n) and n not in exclus and not _de_sarit(n))
+	if not nume:
+		return None
+	return json.dumps({"format": FORMAT_PACHETE, "model": model or "", "amprenta": amprenta or "", "cand": acum,
+		"pachete": nume[:MAX_PACHETE_COPIE]}, ensure_ascii=True, indent=0, sort_keys=True).encode("ascii")
+
+
+def _citeste_lista(cale):
+	try:
+		with open(cale, "rb") as f:
+			date = f.read(MAX_LISTA_OCTETI + 1)
+		if len(date) > MAX_LISTA_OCTETI:
+			return None
+		d = json.loads(date.decode("ascii"))
+	except (OSError, IOError, ValueError, UnicodeError):
+		return None
+	if not isinstance(d, dict) or d.get("format") != FORMAT_PACHETE or not isinstance(d.get("pachete"), list):
+		return None
+	d["pachete"] = [n for n in d["pachete"] if isinstance(n, str) and TIPAR_PACHET.match(n) and not _de_sarit(n)]
+	d["pachete"] = sorted(set(d["pachete"]))[:MAX_PACHETE_COPIE]
+	return d
+
+
+def pregateste_pachete(rad="/", amprenta="", model="", acum=None):
+	"""Lista din /etc/enigma2 (pusa acolo de punerea la loc) devine COADA_PACHETE, numai pe receptorul copiei; lista se
+	sterge din /etc/enigma2 in orice caz (si cand nu e a lui), ca sa nu treaca intr-o copie noua. Termenul cozii incepe la
+	ora copiei („cand”), daca e o ora adevarata. Intoarce cate pachete au intrat in coada (None fara lista)."""
+	rad = rad or "/"
+	cale = _c(rad, PACHETE_COPIE)
+	if not os.path.isfile(cale):
+		return None
+	d = _citeste_lista(cale)
+	n = 0
+	if d is None:
+		_jurnal("pachetele din copie: lista nu se poate citi; o sterg")
+	elif not amprenta or d.get("amprenta") != amprenta or (d.get("model") or "") != (model or ""):
+		_jurnal("pachetele din copie: lista e a altui receptor; o sterg")
+	elif d["pachete"]:
+		acum = int(time.time() if acum is None else acum)
+		cand = d.get("cand")
+		creat = cand if isinstance(cand, int) and cand > ORA_VALIDA else acum
+		coada = _citeste_json(os.path.join(dosar(rad), COADA_PACHETE)) or {}
+		vechi = [x for x in coada.get("pachete") or [] if isinstance(x, str)]
+		coada.update(pachete=sorted(set(vechi) | set(d["pachete"]))[:MAX_PACHETE_COPIE], porniri=0, boot="", creat=creat)
+		_scrie_json(os.path.join(dosar(rad), COADA_PACHETE), coada)
+		n = len(d["pachete"])
+		_jurnal("pachetele din copie: %d in coada" % n)
+	try:
+		os.remove(cale)
+	except OSError:
+		pass
+	return n
+
+
+def _ruleaza_iesire(comanda, termen):
+	try:
+		r = subprocess.run(comanda, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=termen)
+		return r.returncode, r.stdout.decode("utf-8", "replace")
+	except Exception:
+		return -1, ""
+
+
+def _ruleaza_pana_la_capat(comanda):
+	"""opkg care schimba ceva: fara termen si fara semnal (oprit la jumatate ar lasa pachete despachetate si status
+	nescris; ca HdsAsistentaBroker._ruleazaOpkg din 0.7.7)."""
+	try:
+		return subprocess.Popen(comanda, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+			stdin=subprocess.DEVNULL).wait()
+	except Exception:
+		return -1
+
+
+def _plan_curat(comanda, nume, acum):
+	"""True cand `opkg install --noaction <nume>` merge si numai pune pachete noi, niciunul de pornire sau de modul (numai
+	Installing, fara Upgrading, Downgrading, Removing)."""
+	cod, text = _ruleaza_iesire(comanda + ["install", "--noaction"] + list(nume), TERMEN_UPDATE_S)
+	if cod != 0:
+		return False
+	for rand in text.splitlines():
+		m = TIPAR_PLAN.match(rand.strip())
+		if m and (m.group(1) != "Installing" or m.group(2) in acum or _de_sarit(m.group(2))):
+			return False
+	return True
+
+
+def _liste(rad):
+	"""{nume: [versiune, marime]} cu cea mai noua versiune din listele descarcate de opkg (toate sursele)."""
+	try:
+		from Components import HdsPachete as P
+	except ImportError:
+		import HdsPachete as P
+	lists = "var/lib/opkg/lists"
+	try:
+		lists = P.citeste_configurarea(rad).lists_dir.lstrip("/")
+	except Exception:
+		pass
+	rez = {}
+	d = _c(rad, lists)
+	try:
+		fisiere = sorted(os.listdir(d))
+	except OSError:
+		return rez
+	for n in fisiere:
+		cale = os.path.join(d, n)
+		if not os.path.isfile(cale):
+			continue
+		try:
+			with open(cale, "rb") as f:
+				date = f.read(64 * 1024 * 1024)
+			if date[:2] == b"\x1f\x8b":
+				date = gzip.decompress(date)
+		except (OSError, IOError, EOFError, ValueError):
+			continue
+		for strofa in re.split(r"\n\s*\n", date.decode("utf-8", "replace")):
+			p = re.search(r"^Package:\s*(\S+)", strofa, re.M)
+			v = re.search(r"^Version:\s*(\S+)", strofa, re.M)
+			s = re.search(r"^Size:\s*([0-9]+)", strofa, re.M)
+			if not p or not v:
+				continue
+			vechi = rez.get(p.group(1))
+			if vechi is None or P.compara_versiuni(v.group(1), vechi[0]) > 0:
+				rez[p.group(1)] = [v.group(1), int(s.group(1)) if s else 0]
+	return rez
+
+
+def _imagine_in_urma(rad, liste):
+	"""Primul din PACHETE_IMAGINE care are in liste o versiune mai noua decat cea instalata (actualizarea din meniu nu e
+	inca instalata), sau ""."""
+	try:
+		from Components import HdsPachete as P
+	except ImportError:
+		import HdsPachete as P
+	instalate_v = dict((c["package"], c.get("version", "")) for c in _strofe(rad) if _instalat(c))
+	for n in PACHETE_IMAGINE:
+		if n in instalate_v and n in liste and P.compara_versiuni(liste[n][0], instalate_v[n]) > 0:
+			return n
+	return ""
+
+
+def _loc_liber(rad):
+	try:
+		s = os.statvfs(rad)
+		return s.f_bavail * s.f_frsize
+	except (AttributeError, OSError):
+		return None
+
+
+def _opkg_liber():
+	"""False cand o actualizare din meniu sau alt opkg lucreaza acum (atunci coada asteapta pornirea urmatoare)."""
+	try:
+		from Components import HdsActualizari as A
+	except ImportError:
+		try:
+			import HdsActualizari as A
+		except ImportError:
+			return True
+	try:
+		return not A.actualizari.ocupat() and not A.opkg_ocupat()
+	except Exception:
+		return True
+
+
+def lucreaza_pachete(rad="/", opkg=None, acum=None, liber=None):
+	"""Lucreaza COADA_PACHETE (pe un fir separat). Intoarce None (nimic de facut), {"stare": "amanat", ...} (fara opkg,
+	fara retea, opkg ocupat, imaginea inca neactualizata, fara loc sau pachete cazute care se reiau) sau
+	{"stare": "gata", ...} (coada stearsa). "puse_acum": pachetele puse la acest pas (pentru mesajul pluginurilor)."""
+	rad = rad or "/"
+	liber = liber or _opkg_liber
+	cale = os.path.join(dosar(rad), COADA_PACHETE)
+	coada = _citeste_json(cale)
+	if not coada:
+		return None
+	acum_t = int(time.time() if acum is None else acum)
+	pachete = [n for n in coada.get("pachete") or [] if isinstance(n, str) and TIPAR_PACHET.match(n) and not _de_sarit(n)]
+	puse = [n for n in coada.get("puse") or [] if isinstance(n, str)]
+	lipsa = [n for n in coada.get("lipsa") or [] if isinstance(n, str)]
+	nereusite = [n for n in coada.get("nereusite") or [] if isinstance(n, str)]
+	incercari = dict((k, v) for k, v in (coada.get("incercari") or {}).items() if isinstance(v, int)) \
+		if isinstance(coada.get("incercari"), dict) else {}
+	puse_acum = []
+	boot = _boot_id(rad)
+	if boot != coada.get("boot") or not boot:
+		coada["porniri"] = int(coada.get("porniri") or 0) + 1
+		coada["boot"] = boot
+	try:
+		creat = int(coada.get("creat") or acum_t)
+	except (TypeError, ValueError):
+		creat = acum_t
+	vechi = acum_t - creat > ZILE_PACHETE * 86400 or coada["porniri"] > PORNIRI_PACHETE
+
+	def pastreaza(ramase, motiv, **extra):
+		_scrie_json(cale, dict(coada, pachete=ramase, puse=sorted(set(puse)), lipsa=sorted(set(lipsa)),
+			nereusite=sorted(set(nereusite)), incercari=incercari))
+		if motiv:
+			_jurnal("pachetele din copie: %d raman (%s): %s" % (len(ramase), motiv, ", ".join(ramase[:40])))
+		return dict({"stare": "amanat", "puse": sorted(set(puse)), "ramase": ramase, "puse_acum": puse_acum}, **extra)
+
+	def gata(neinstalate):
+		rez = {"stare": "gata", "puse": sorted(set(puse)), "lipsa": sorted(set(lipsa)), "nereusite": sorted(set(nereusite)),
+			"neinstalate": sorted(neinstalate), "puse_acum": puse_acum, "cand": acum_t}
+		_scrie_json(os.path.join(dosar(rad), REZULTAT_PACHETE), rez)
+		try:
+			os.remove(cale)
+		except OSError:
+			pass
+		_jurnal("pachetele din copie: gata, puse %d (%s), nu exista pentru imaginea aceasta %d, cazute %d (%s), "
+			"neinstalate %d (%s)" % (len(rez["puse"]), ", ".join(rez["puse"][:40]), len(rez["lipsa"]),
+			len(rez["nereusite"]), ", ".join(rez["nereusite"][:20]), len(neinstalate), ", ".join(sorted(neinstalate)[:40])))
+		return rez
+	acum0 = instalate(rad)   # o singura citire a status-ului (coada poate avea sute de nume)
+	pachete = [n for n in pachete if n not in acum0 and n not in nereusite]
+	if not pachete:
+		return gata([])
+	if vechi:
+		_jurnal("pachetele din copie: au trecut %d zile de la copie sau %d porniri; renunt" % (ZILE_PACHETE, PORNIRI_PACHETE))
+		return gata(pachete)
+	comanda = _opkg(rad, opkg)
+	if comanda is None or not liber():
+		return pastreaza(pachete, "")
+	_scrie_json(cale, dict(coada, pachete=pachete))
+	if _ruleaza(comanda + _argumenteUpdate(rad), TERMEN_UPDATE_S) != 0:
+		return pastreaza(pachete, "opkg update nereusit")
+	liste = _liste(rad)
+	lipsa.extend(n for n in pachete if n not in liste)
+	pachete = [n for n in pachete if n in liste]
+	if not pachete:
+		return gata([])
+	in_urma = _imagine_in_urma(rad, liste)
+	if in_urma:
+		return pastreaza(pachete, "asteapta actualizarea din meniu: %s e mai nou in feed" % in_urma)
+	if not liber():
+		return pastreaza(pachete, "")
+	acum_inst = instalate(rad)
+	# intai toate deodata; daca planul atinge ceva instalat, fiecare pe rand, ca sa ramana numai cele care nu ating nimic
+	if _plan_curat(comanda, pachete, acum_inst):
+		curate = list(pachete)
+	else:
+		curate = []
+		for n in pachete:
+			if not liber():
+				return pastreaza(pachete, "")
+			if _plan_curat(comanda, [n], acum_inst):
+				curate.append(n)
+	# locul pentru actualizarea din meniu: marimea din liste (comprimata) de trei ori, ca estimare a celei instalate
+	loc = _loc_liber(rad)
+	alese = []
+	for n in sorted(curate, key=lambda x: liste[x][1]):
+		nevoie = 3 * sum(liste[x][1] for x in alese + [n])
+		if loc is None or loc - nevoie >= REZERVA_LOC:
+			alese.append(n)
+	fara_loc = [n for n in curate if n not in alese]
+	incercate = []
+	for i in range(0, len(alese), LOT_PACHETE):
+		if not liber():
+			break
+		lot = alese[i:i + LOT_PACHETE]
+		_ruleaza_pana_la_capat(comanda + ["install"] + lot)
+		incercate.extend(lot)
+		dupa = instalate(rad)
+		# un lot de mai multe pachete din care nu s-a pus niciunul: mai degraba reteaua sau opkg, nu pachetele; nu se
+		# numara ca incercare si restul loturilor asteapta pornirea urmatoare
+		tot_lotul = len(lot) > 1 and not any(n in dupa for n in lot)
+		for n in lot:
+			if n in dupa:
+				puse.append(n)
+				puse_acum.append(n)
+				incercari.pop(n, None)
+			elif not tot_lotul:
+				incercari[n] = incercari.get(n, 0) + 1
+				if incercari[n] >= INCERCARI_PACHET:
+					nereusite.append(n)
+		_scrie_json(cale, dict(coada, pachete=[n for n in pachete if n not in puse and n not in nereusite],
+			puse=sorted(set(puse)), lipsa=sorted(set(lipsa)), nereusite=sorted(set(nereusite)), incercari=incercari))
+		if tot_lotul:
+			break
+	dupa = instalate(rad)
+	ramase = [n for n in pachete if n not in dupa and n not in nereusite]
+	if not ramase:
+		return gata([])
+	motive = []
+	if [n for n in ramase if n not in curate]:
+		motive.append("planul ar schimba pachete instalate")
+	if fara_loc:
+		motive.append("fara loc pentru %d" % len(fara_loc))
+	if [n for n in ramase if n in incercate]:
+		motive.append("cazute la instalare, se reiau")
+	if [n for n in ramase if n in alese and n not in incercate]:
+		motive.append("opkg ocupat")
+	return pastreaza(ramase, ", ".join(motive) or "se reiau")
+
+
+_VII_PACHETE = []
+
+
+def _arata_pluginurile(session, pluginuri):
+	"""Pluginurile puse de coada pachetelor: se incarca; cand o cer, interfata reporneste o data, cu aceeasi fereastra ca
+	a cozii pluginurilor (randuri_mesaj, fereastra)."""
+	from Tools import Notifications
+	from Screens.MessageBox import MessageBox
+	repornire = False
+	try:
+		from Components.HdsExtensiiLucru import reincarcaPluginuri
+		repornire = reincarcaPluginuri()
+	except Exception as eroare:
+		_jurnal("reincarcarea pluginurilor: %s" % eroare.__class__.__name__)
+	if repornire:
+		f = fereastra({"puse": pluginuri}, _("Interfața repornește o dată acum, ca pluginurile noi să se încarce."))
+
+		def reporneste(*_a):
+			from Screens.Standby import TryQuitMainloop
+			session.open(TryQuitMainloop, 3)
+		Notifications.AddNotificationWithCallback(reporneste, MessageBox, f.pop("text"), type=MessageBox.TYPE_INFO, timeout=15, **f)
+		return
+	f = fereastra({"puse": pluginuri})
+	Notifications.AddPopup(f.pop("text"), MessageBox.TYPE_INFO, 20, "HdsReinstalarePachete", **f)
+
+
+def porneste_pachete(session, rezultat_copie=None, amprenta="", model=""):
+	"""Din HdsCopieSetari.porneste, la fiecare pornire a interfetei: lista din /etc/enigma2 devine coada (numai pe
+	receptorul copiei), apoi, dupa INTARZIERE_PACHETE_S, lucreaza_pachete pe un fir separat; cat timp lucreaza coada
+	pluginurilor, se reia la REINCERCARE_PACHETE_S. Nimic daca punerea la loc tocmai a cerut repornirea pentru retea."""
+	if rezultat_copie and rezultat_copie.get("repornire") == "ceruta":
+		return
+	try:
+		pregateste_pachete("/", amprenta, model)
+	except Exception as eroare:
+		_jurnal("lista pachetelor din copie: %s" % eroare.__class__.__name__)
+	if _VII_PACHETE or not _citeste_json(os.path.join(dosar("/"), COADA_PACHETE)):
+		return
+	from enigma import eTimer
+	ceas = eTimer()
+
+	def incepe():
+		if _VII:
+			ceas.start(REINCERCARE_PACHETE_S * 1000, True)   # coada pluginurilor lucreaza inca
+			return
+		from Components.HdsImportSurse import Lucrare
+
+		def la_sfarsit(rez, eroare):
+			del _VII_PACHETE[:]
+			if eroare:
+				_jurnal("pachetele din copie: lucrul s-a oprit: %s" % eroare)
+				return
+			pluginuri = [n for n in (rez or {}).get("puse_acum") or [] if n.startswith(PREFIX_PLUGIN)]
+			if pluginuri:
+				try:
+					_arata_pluginurile(session, pluginuri)
+				except Exception as e:
+					_jurnal("pluginurile puse din lista copiei: %s" % e.__class__.__name__)
+		_VII_PACHETE.append(Lucrare(lambda: lucreaza_pachete("/"), la_sfarsit))
+	try:
+		ceas._legatura = ceas.timeout.connect(incepe)
+	except AttributeError:
+		ceas.callback.append(incepe)
+	ceas.start(INTARZIERE_PACHETE_S * 1000, True)
+	_VII_PACHETE.append(ceas)

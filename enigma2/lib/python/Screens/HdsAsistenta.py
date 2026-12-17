@@ -79,7 +79,7 @@ TEXT_NU_OPRI = N_("Dacă nu intrăm imediat, las-o pornită măcar 30 de minute:
 # cum revine aici; %s = calea din meniu (A.drumMeniu, numele ca in limba receptorului)
 TEXT_FOLOSESTI = N_("Apasă EXIT și folosești receptorul ca de obicei; asistența rămâne pornită. Revii aici din %s.")
 # legenda lui EXIT, langa Rosu "Oprește", cat asistenta merge
-TEXT_TASTA_IESIRE = N_("EXIT: la televizor")
+TEXT_TASTA_IESIRE = N_("EXIT: Înapoi")
 # randul de stare cat e conectata si echipa nu lucreaza acum: A.TEXT_CONECTAT fara partea cu EXIT, pe care o spune
 # randul fix TEXT_FOLOSESTI chiar dedesubt (aceeasi fraza scurta si in pagina web)
 TEXT_ECHIPA_VINE = N_("Echipa se uită imediat ce poate.")
@@ -360,7 +360,7 @@ class HdsAsistenta(Screen):
 		# pe primul rand al textului
 		copie = s.get("copie")
 		self["key_blue"].setText(_(A.TEXT_PUNE_INAPOI) if copie else "")
-		sus = "\n\n".join(t for t in (copie["text"] if copie else "", s.get("diagnostic_retea")) if t)
+		sus = "\n\n".join(t for t in (copie["text"] if copie else "", s.get("text_actualizari"), s.get("diagnostic_retea")) if t)
 		self._randuriFixe(s if _activa(s) and s.get("disponibil") else None)
 		if not s.get("disponibil"):
 			self["antet"].setText(_("Funcția nu e disponibilă pe această imagine."))
@@ -434,10 +434,14 @@ class HdsAsistenta(Screen):
 		# mesajele echipei vin peste televizor (Semn.anuntaIesirea)
 		if _activa(A.stare()):
 			Semn.anuntaIesirea(self.session)
-			# "EXIT: la televizor": close(True) inchide si meniurile de dedesubt (Menu.menuClosed), deci omul ajunge
-			# direct la imaginea canalului, nu inapoi in Setari; deschis din web (Notifications) nu are cine sa-l primeasca
-			self.close(True)
+			# Asistenta continua in fundal; EXIT revine numai in ecranul anterior.
+			self.close(False)
 			return
+		self.close()
+
+	def ascundeDeLaDistanta(self):
+		"""Echipa ascunde ecranul (op taste: "ascunde-asistenta" sau orice tasta cat ecranul e sus): sesiunea ramane pornita
+		si omul vede semnul mic; inchiderea e numai a acestei ferestre, meniurile de dedesubt raman deschise (AST0712A)."""
 		self.close()
 
 	def _dupaIntrebareaOpririi(self, da):
@@ -567,9 +571,17 @@ class HdsAsistentaAlege(Screen, ConfigListScreen):
 		# "Cât timp": numai cele cinci durate (A.alegeriDurata), Stanga/Dreapta le schimba (ConfigListScreen)
 		implicit = minute if minute in A.DURATE_MIN else A.DURATA_IMPLICITA_MIN
 		self.durata = ConfigSelection(default=str(implicit), choices=[(str(m), t) for m, t in A.alegeriDurata()])
-		self.asteapta_internet = ConfigYesNo(default=A.asteaptaInternet())
-		ConfigListScreen.__init__(self, [getConfigListEntry(_("Cât timp"), self.durata),
-			getConfigListEntry(_(A.TEXT_OPTIUNE_INTERNET), self.asteapta_internet)], session=session)
+		# La prima pornire dupa reinstalare ecranul si backendul pot avea versiuni diferite.
+		self._internet_disponibil = callable(getattr(A, "asteaptaInternet", None)) and \
+			callable(getattr(A, "salveazaAsteaptaInternet", None)) and hasattr(A, "TEXT_OPTIUNE_INTERNET")
+		if self._internet_disponibil:
+			self.asteapta_internet = ConfigYesNo(default=A.asteaptaInternet())
+		else:
+			self.asteapta_internet = ConfigYesNo(default=False)
+		randuri = [getConfigListEntry(_("Cât timp"), self.durata)]
+		if self._internet_disponibil:
+			randuri.append(getConfigListEntry(_(A.TEXT_OPTIUNE_INTERNET), self.asteapta_internet))
+		ConfigListScreen.__init__(self, randuri, session=session)
 		self["text"] = StaticText("")
 		self["key_red"] = Button(_("Înapoi"))
 		self["key_green"] = Button(_("Start"))
@@ -590,6 +602,8 @@ class HdsAsistentaAlege(Screen, ConfigListScreen):
 			"blue": self._albastru,
 		}, -2)
 		self._fara_bifa = False
+		# RUA1312A: sfatul cu VPN se arata o singura data pe pagina (un Start apasat iar dupa o pornire cazuta nu il repeta)
+		self._vpn_aratat = False
 		self.accept.addNotifier(self._bifa, initial_call=False)
 		self._puneText()
 
@@ -632,8 +646,24 @@ class HdsAsistentaAlege(Screen, ConfigListScreen):
 		return minute if minute in A.DURATE_MIN else A.DURATA_IMPLICITA_MIN
 
 	def _start(self):
+		# RUA1312A: receptor in Rusia (Components/HdsAsistentaRusia): intai sfatul cu VPN, o fereastra fara Da/Nu, care se
+		# inchide cu OK sau singura; asistenta porneste dupa ea, la fel. Inainte de pornire, nu dupa: dupa pornire vine
+		# indata intrebarea „Cu ce te ajut?”, iar doua ferestre modale una peste alta s-ar inchide in ordinea gresita.
+		# Callbackul ferestrei cheama iar _start, care acum trece mai departe (_vpn_aratat). Totul ramane in _start: probele
+		# vecine (test_ass1212a_as566) copiaza din clasa numai __init__, _start si _durataAleasa.
+		if not getattr(self, "_vpn_aratat", True):
+			try:
+				from Components import HdsAsistentaRusia as Rusia
+				if Rusia.inRusia():
+					from Screens.MessageBox import MessageBox
+					self._vpn_aratat = True
+					self.session.openWithCallback(lambda *_a: self._start(), MessageBox, Rusia.textVpn(),
+						MessageBox.TYPE_INFO, timeout=Rusia.FEREASTRA_S, title=_(Rusia.TEXT_TITLU))
+					return
+			except Exception as e:
+				print("[HdsAsistenta] sfatul VPN: %r" % (e,))
 		# fara intrebari: asistenta completa, durata de pe randul "Cât timp", nevoia "Nimic anume"
-		if self.asteapta_internet.value != A.asteaptaInternet():
+		if self._internet_disponibil and self.asteapta_internet.value != A.asteaptaInternet():
 			A.salveazaAsteaptaInternet(self.asteapta_internet.value)
 		reusit, mesaj = Semn.porneste(self.session, nivel=A.NIVEL_PORNIRE, durata_min=self._durataAleasa(),
 			de_la=self.de_la)

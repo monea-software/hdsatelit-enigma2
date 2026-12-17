@@ -5,6 +5,9 @@ import base64
 import json
 import os
 import re
+import ssl
+from email.utils import parsedate_to_datetime
+from http.client import HTTPException
 import tempfile
 import threading
 import time
@@ -51,7 +54,32 @@ def account_steps(state, page=False, _=lambda text: text):
 
 
 class Error(Exception):
-	pass
+	def __init__(self, message="", kind="service"):
+		super().__init__(message)
+		self.kind = kind
+
+
+def list_message(kind, linked=True, _=lambda text: text):
+	title = {"subscriptions":N_("abonamentele"), "history":N_("istoricul contului"),
+		"watch-later":N_("lista Vizionez mai târziu"), "playlists":N_("playlisturile tale")}.get(kind, N_("această listă"))
+	if not linked:
+		return _("Leagă contul Google ca să vezi %s. Apasă butonul Cont.") % _(title)
+	return _("Lista nu s-a putut încărca. Apasă OK ca să încerci din nou.")
+
+
+def _diagnostic(url, status=0, size=0, failure="", date="", attempt=1):
+	# Numai date tehnice: nici cererea, nici raspunsul, nici adresa cu parametri.
+	p = urlsplit(url)
+	path = p.path if p.path in ("/o/oauth2/token", "/o/oauth2/device/code", "/token", "/device/code",
+		"/revoke", "/youtubei/v1/browse", "/youtubei/v1/account/accounts_list",
+		"/youtube/v3/channels", "/youtube/v3/subscriptions", "/youtube/v3/playlists", "/youtube/v3/playlistItems") else "/"
+	skew = "?"
+	try:
+		skew = str(round(time.time() - parsedate_to_datetime(date).timestamp()))
+	except (ValueError, TypeError, OverflowError):
+		pass
+	print("[HdsYouTubeCont] host=%s path=%s http=%d bytes=%d cause=%s attempt=%d clock_skew_s=%s" %
+		(p.hostname, path, status, size, failure or "ok", attempt, skew))
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -63,7 +91,7 @@ def transport(url, form=None, bearer=None):
 	parsed = urlsplit(url)
 	tv = url.startswith(TV_OAUTH) or url.startswith(TV_API)
 	if parsed.scheme != "https" or (not tv and parsed.netloc not in ("oauth2.googleapis.com", "www.googleapis.com")):
-		raise Error(N_("Invalid Google service address."))
+		raise Error(N_("Adresa serviciului Google nu este validă."))
 	headers = {"Accept":"application/json"}
 	data = None
 	if form is not None:
@@ -74,21 +102,49 @@ def transport(url, form=None, bearer=None):
 	if bearer:
 		headers["Authorization"] = "Bearer " + bearer
 	request = Request(url, data=data, headers=headers)
-	try:
+	# O singura reluare pentru o intrerupere sau eroare temporara. Refuzul de acces
+	# si certificatele invalide raman distincte; verificarea TLS nu este ocolita.
+	for attempt in (1, 2):
+		status, size, date = 0, 0, ""
 		try:
-			response = build_opener(_NoRedirect()).open(request, timeout=10)
-		except HTTPError as error:
-			response = error
-		with response:
-			body = response.read(2 * 1024 * 1024 + 1)
-			if len(body) > 2 * 1024 * 1024:
-				raise Error(N_("Google returned too much data."))
-			result = json.loads(body.decode("utf-8")) if body else {}
-			if not isinstance(result, dict):
-				raise ValueError()
-			return result
-	except (OSError, URLError, ValueError):
-		raise Error(N_("Google is unavailable. Please try again.")) from None
+			try:
+				response = build_opener(_NoRedirect()).open(request, timeout=10)
+			except HTTPError as error:
+				response = error
+			with response:
+				status = response.getcode()
+				date = response.headers.get("Date", "")
+				body = response.read(2 * 1024 * 1024 + 1)
+				size = len(body)
+				if size > 2 * 1024 * 1024:
+					_diagnostic(url, status, size, "response-size", date, attempt)
+					raise Error(N_("Lista Google este prea mare. Încearcă din nou."))
+				if status in (500, 502, 503, 504):
+					_diagnostic(url, status, size, "temporary-http", date, attempt)
+					if attempt == 1:
+						continue
+					raise Error(N_("Cererea Google nu a reușit acum. Încearcă din nou."))
+				if status == 401 and bearer:
+					_diagnostic(url, status, size, "authorization", date, attempt)
+					raise Error(N_("Accesul Google trebuie reînnoit."), "authorization")
+				try:
+					result = json.loads(body.decode("utf-8")) if body else {}
+					if not isinstance(result, dict):
+						raise ValueError()
+				except (ValueError, UnicodeError):
+					_diagnostic(url, status, size, "non-json", date, attempt)
+					raise Error(N_("Google a trimis un răspuns neașteptat. Încearcă din nou.")) from None
+				_diagnostic(url, status, size, "http-error" if status >= 400 else "", date, attempt)
+				return result
+		except (OSError, URLError, HTTPException) as error:
+			cause = getattr(error, "reason", error)
+			certificate = isinstance(cause, ssl.SSLCertVerificationError)
+			_diagnostic(url, status, size, "certificate" if certificate else type(cause).__name__, date, attempt)
+			if certificate:
+				raise Error(N_("Certificatul Google nu poate fi verificat. Verifică data și ora calculatorului."), "certificate") from None
+			if attempt == 2:
+				raise Error(N_("Cererea Google a fost întreruptă. Încearcă din nou."), "network") from None
+
 
 
 def tv_fetch(url):
@@ -128,7 +184,7 @@ def tv_client():
 
 def _read(path):
 	if os.path.islink(path):
-		raise Error(N_("The Google account file is unavailable."))
+		raise Error(N_("Fișierul contului Google nu este disponibil."))
 	try:
 		with open(path, "rb") as stream:
 			result = json.loads(stream.read(32768).decode("utf-8"))
@@ -169,7 +225,7 @@ class Account:
 		client = self._client or {}
 		if not all(isinstance(client.get(k), str) and client[k].strip() and len(client[k]) <= 4096
 			and client[k].isascii() and not any(c.isspace() for c in client[k]) for k in ("client_id", "client_secret")):
-			raise Error(N_("This image needs its own registered Google TV client before account linking is available."))
+			raise Error(N_("Conectarea Google nu este disponibilă acum. Încearcă din nou."))
 		return {k:str(client[k]) for k in ("client_id", "client_secret")}
 
 	def status(self):
@@ -182,9 +238,10 @@ class Account:
 				self.pending = None
 				seconds = 0
 				if available:
-					self.message = N_("The Google code expired. Request another code.")
+					self.message = N_("Codul Google a expirat. Cere un cod nou.")
 			state = {"linked":bool(self.tokens.get("refresh_token") or self.tokens.get("access_token")),
 				"client_available":available,
+				"display_name":self.tokens.get("display_name", ""),
 				"mode":self.mode, "qr":pending.get("qr", []) if seconds else [],
 				"pending":bool(seconds), "code":pending.get("user_code", "") if seconds else "",
 				"url":pending.get("url", "") if seconds else "", "seconds":seconds,
@@ -202,7 +259,7 @@ class Account:
 			with self.lock:
 				data, generation = dict(self.tokens), self.generation
 			if os.path.islink(self.token_path):
-				raise Error(N_("The Google account file is unavailable."))
+				raise Error(N_("Fișierul contului Google nu este disponibil."))
 			folder = os.path.dirname(os.path.abspath(self.token_path))
 			fd, path = tempfile.mkstemp(prefix=".hds-google-", dir=folder)
 			try:
@@ -250,7 +307,7 @@ class Account:
 			if not (isinstance(result.get("device_code"), str) and result["device_code"]
 				and isinstance(code, str) and 0 < len(code) <= 64 and code.isascii() and code.isprintable() and parsed.scheme == "https"
 				and parsed.netloc in ("www.google.com", "google.com", "accounts.google.com", "youtube.com", "www.youtube.com", "yt.be")):
-				raise Error(N_("Google account linking could not be started."))
+				raise Error(N_("Conectarea contului Google nu a putut fi pornită. Încearcă din nou."))
 			interval = max(5, min(60, int(result.get("interval") or 5)))
 			# Generarea QR este CPU; sta pe acelasi lucrator ca cererea, niciodata in tick().
 			from Components.HdsQr import matrice
@@ -273,7 +330,7 @@ class Account:
 					return self.status()
 				if self.clock() >= p["expires"]:
 					self.pending = None
-					self.message = N_("The Google code expired. Request another code.")
+					self.message = N_("Codul Google a expirat. Cere un cod nou.")
 					return self.status()
 				self.pending["next"] = self.clock() + p["interval"]
 			client = self.client()
@@ -295,34 +352,34 @@ class Account:
 					if self.mode == "tv":
 						self.tokens["tv_client"] = dict(self._client)
 					self.pending = None
-					self.message = N_("Google account linked.")
+					self.message = N_("Contul Google este legat.")
 				else:
 					self.pending = None
 					if error in ("invalid_client", "unauthorized_client"):
 						self.rejected_client = client
-					self.message = N_("Google account linking was declined or expired. Request another code.")
+					self.message = N_("Conectarea Google a fost refuzată sau a expirat. Cere un cod nou.")
 			if result.get("access_token"):
 				self._save()
 		return self.status()
 
-	def token(self):
+	def token(self, rejected=None):
 		with self.io:
 			with self.lock:
-				if self.tokens.get("access_token") and self.clock()+60 < self.tokens.get("expires", 0):
+				if self.tokens.get("access_token") and self.tokens.get("access_token") != rejected and self.clock()+60 < self.tokens.get("expires", 0):
 					return self.tokens["access_token"]
 				refresh = self.tokens.get("refresh_token")
 				generation = self.generation
 			if not refresh:
-				raise Error(N_("Link a Google account first."))
+				raise Error(N_("Leagă mai întâi contul Google din butonul Cont."))
 			result = self.http((TV_OAUTH if self.mode == "tv" else OAUTH) + "token", dict(self.client(), refresh_token=refresh, grant_type="refresh_token"))
 			error = None
 			with self.lock:
 				if generation != self.generation:
-					raise Error(N_("The Google account was disconnected."))
+					raise Error(N_("Contul Google a fost deconectat."))
 				if not result.get("access_token"):
 					if result.get("error") == "invalid_grant":
 						self.tokens = {}
-					error = Error(N_("Google authorization could not be renewed. Link the account again."))
+					error = Error(N_("Accesul Google nu a putut fi reînnoit. Încearcă din nou din butonul Cont."))
 				else:
 					self.tokens.update(access_token=result["access_token"], refresh_token=result.get("refresh_token") or refresh,
 						expires=self.clock()+int(result.get("expires_in") or 3600))
@@ -331,8 +388,37 @@ class Account:
 				raise error
 			with self.lock:
 				if generation != self.generation:
-					raise Error(N_("The Google account was disconnected."))
+					raise Error(N_("Contul Google a fost deconectat."))
 				return self.tokens["access_token"]
+
+	def request(self, url, form=None):
+		"""Reinnoieste o singura data accesul respins, chiar daca ora locala spune ca e valid."""
+		with self.lock:
+			generation = self.generation
+		token = self.token()
+		for attempt in (1, 2):
+			try:
+				result = self.http(url, form, bearer=token) if form is not None else self.http(url, bearer=token)
+			except Error as error:
+				if error.kind != "authorization":
+					raise
+				result = {"error":{"code":401}}
+			with self.lock:
+				if generation != self.generation:
+					raise Error(N_("Contul Google a fost deconectat."))
+			error = result.get("error")
+			if not (isinstance(error, dict) and error.get("code") == 401):
+				return result
+			if attempt == 1:
+				token = self.token(rejected=token)
+		raise Error(N_("Accesul Google a fost refuzat. Leagă din nou contul din butonul Cont."))
+
+	def remember_name(self, generation, name):
+		with self.lock:
+			if generation != self.generation or not self.tokens or not name:
+				return
+			self.tokens["display_name"] = name
+		self._save()
 
 	def disconnect(self):
 		# Local removal happens immediately, including while an older request is in flight.
@@ -341,7 +427,7 @@ class Account:
 			self.generation += 1
 			generation = self.generation
 			self.tokens, self.pending = {}, None
-			self.message = N_("Google account disconnected on this receiver.")
+			self.message = N_("Contul Google a fost deconectat aici.")
 		self._save()
 		if token:
 			try:
@@ -351,7 +437,7 @@ class Account:
 			except Error:
 				with self.lock:
 					if generation == self.generation:
-						self.message = N_("Disconnected on this receiver. Google revocation could not be confirmed.")
+						self.message = N_("Contul a fost deconectat aici. Retragerea accesului la Google nu a fost confirmată.")
 		return self.status()
 
 	def lista(self, kind, playlist="", page=""):
@@ -360,7 +446,7 @@ class Account:
 		if kind in ("history", "watch-later"):
 			raise Error(N_("Clientul Google configurat oferă abonamente și playlisturi. Pentru istoricul contului și Vizionez mai târziu folosește conectarea TV."))
 		if kind not in ("subscriptions", "playlists", "items") or (kind == "items" and not re.fullmatch(r"[A-Za-z0-9_-]{2,128}", playlist)):
-			raise Error(N_("Invalid account list."))
+			raise Error(N_("Lista contului Google nu este validă."))
 		params = {"part":"snippet", "maxResults":50}
 		if kind == "items":
 			params["playlistId"] = playlist
@@ -370,12 +456,12 @@ class Account:
 			params["pageToken"] = page[:2048]
 		with self.lock:
 			generation = self.generation
-		result = self.http(API + {"items":"playlistItems"}.get(kind,kind) + "?" + urlencode(params), bearer=self.token())
+		result = self.request(API + {"items":"playlistItems"}.get(kind,kind) + "?" + urlencode(params))
 		with self.lock:
 			if generation != self.generation:
-				raise Error(N_("The Google account was disconnected."))
+				raise Error(N_("Contul Google a fost deconectat."))
 		if result.get("error"):
-			raise Error(N_("Google could not read this account list. Check the account and API access."))
+			raise Error(N_("Această listă Google nu a putut fi citită. Verifică accesul contului din butonul Cont."))
 		items = []
 		for item in (result.get("items") or [])[:50]:
 			s = item.get("snippet") or {}
@@ -396,23 +482,39 @@ class Account:
 			continuation = "GACC." + base64.urlsafe_b64encode(data).decode("ascii")
 		return items, continuation
 
+	def player(self, video, language="ro"):
+		"""Use only the locally linked TV account; tokens stay inside this transport."""
+		from Components import HdsYouTube as Y
+		with self.lock:
+			if self.mode != "tv" or not self.tokens:
+				raise Error(N_("Link a Google account first."))
+			generation = self.generation
+		version = (self._client or {}).get("version") or Y.CLIENTI_IMPLICITI["tv"]["clientVersion"]
+		body = {"videoId": video, "contentCheckOk": True, "racyCheckOk": True,
+			"context": {"client": {"clientName": "TVHTML5", "clientVersion": version, "hl": language}}}
+		result = self.http(TV_API + "player?prettyPrint=false", body, bearer=self.token())
+		with self.lock:
+			if generation != self.generation:
+				raise Error(N_("The Google account was disconnected."))
+		return result
+
 	def _tv_lista(self, kind, playlist="", page=""):
 		from Components import HdsYouTube as Y
 		pages = {"subscriptions":"FEsubscriptions", "history":"FEhistory", "watch-later":"VLWL", "playlists":"FElibrary"}
 		if kind not in pages and kind != "items":
-			raise Error(N_("Invalid account list."))
+			raise Error(N_("Lista contului Google nu este validă."))
 		if kind == "items" and not re.fullmatch(r"[A-Za-z0-9_-]{2,128}", playlist):
-			raise Error(N_("Invalid account list."))
+			raise Error(N_("Lista contului Google nu este validă."))
 		body = {"continuation":page} if page else {"browseId":("VL" + playlist) if kind == "items" else pages[kind]}
 		with self.lock:
 			generation = self.generation
 		version = (self._client or {}).get("version") or Y.CLIENTI_IMPLICITI["tv"]["clientVersion"]
 		body["context"] = {"client":{"clientName":"TVHTML5", "clientVersion":version,
 			"hl":Y._limba_tara(_menu_language())[0]}}
-		result = self.http(TV_API + "browse?prettyPrint=false", body, bearer=self.token())
+		result = self.request(TV_API + "browse?prettyPrint=false", body)
 		with self.lock:
 			if generation != self.generation:
-				raise Error(N_("The Google account was disconnected."))
+				raise Error(N_("Contul Google a fost deconectat."))
 		if result.get("error"):
 			raise Error(N_("Lista contului YouTube nu a putut fi citită. Încearcă din nou sau reconectează contul."))
 		items, cont = Y.elemente_tv(result)
@@ -441,7 +543,7 @@ class Account:
 			if not all(isinstance(v,str) for v in (kind,playlist,page)):
 				raise ValueError()
 		except (ValueError, TypeError):
-			raise Error(N_("Invalid account list.")) from None
+			raise Error(N_("Lista contului Google nu este validă.")) from None
 		return self.lista(kind,playlist,page)
 
 

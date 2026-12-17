@@ -354,6 +354,11 @@ class OAWeather(Converter):
 	iconfilename = property(getIconFilename)
 
 
+class XWeather(OAWeather):
+	"""Contractul declarativ meteo al temei, pe datele serviciului HDS."""
+	pass
+
+
 class MSNWeather(OAWeather):
 	"""Argumentele meteo istorice, cu index curent -1 si aceleasi date reale ale imaginii."""
 	def _ownIconFilename(self):
@@ -2162,6 +2167,16 @@ class ConverterRotator(Poll, Converter, object):
 	def poll(self):
 		self.hdsPas += 1
 		self.changed((self.CHANGED_POLL,))
+
+
+class MetrixMenuDescription(Converter):
+	"""Textul descrierii meniului, furnizat deja de sursa ecranului."""
+	@cached
+	def getText(self):
+		text = getattr(self.source, "text", "")
+		return text if isinstance(text, str) else ""
+
+	text = property(getText)
 
 
 class TextCase(Converter, object):

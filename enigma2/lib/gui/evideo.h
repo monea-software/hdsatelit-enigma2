@@ -17,6 +17,11 @@ public:
 	~eVideoWidget();
 	void setDecoder(int target);
 	void setFBSize(eSize size);
+#ifndef SWIG
+	/* RPA0612A (AS568): primul eveniment video al canalului redat (servicedvb.cpp); pe DM900/DM920 ecranul intreg se
+	   aplica din nou dupa el (lib/gui/evideo.cpp) */
+	static void hdsDupaCadru(int decoder);
+#endif
 protected:
 	int event(int event, void *data=0, void *data2=0);
 	void updatePosition(int disable = 0);

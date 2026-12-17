@@ -9,11 +9,13 @@
 #include <lib/driver/rc.h>
 #include <lib/driver/input_fake.h>
 #include <lib/driver/rcsdl.h>
+#include <lib/driver/hdsentrari.h>
 
 #include <SDL.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <cstring>
+#include <cstdio>
 #include <sys/mman.h>
 
 /*
@@ -31,6 +33,58 @@ static void sdlSendRcKey(int code)
 		return;
 	input->keyPressed(eRCKey(device, code, eRCKey::flagMake));
 	input->keyPressed(eRCKey(device, code, eRCKey::flagBreak));
+}
+
+/* PCX1112A: o tasta cu starea ei (apasata/eliberata), pentru controlere: cat timp butonul e tinut, tasta e tinuta */
+static void sdlRcKeyFlag(int code, int flags)
+{
+	eRCInput *input = eRCInput::getInstance();
+	eRCDevice *device = input ? input->getDevice("SDL") : nullptr;
+	if (!device || input->islocked() || !code)
+		return;
+	input->keyPressed(eRCKey(device, code, flags));
+}
+
+/* controlerele (SDL GameController): deschise la conectare, inchise la scoatere; potrivirea cu tastele: lib/driver/hdsentrari.h */
+static SDL_GameController *s_controlere[16];
+static hdsentrari::StareAxe s_axe;
+
+static void sdlControlerEvent(const SDL_Event &event)
+{
+	using namespace hdsentrari;
+	switch (event.type) {
+	case SDL_CONTROLLERDEVICEADDED: {
+		SDL_GameController *c = SDL_GameControllerOpen(event.cdevice.which);
+		if (c) {
+			for (int i = 0; i < 16; ++i)
+				if (!s_controlere[i]) { s_controlere[i] = c; break; }
+			eWarning("[gSDLDC] controler: %s", SDL_GameControllerName(c));
+		}
+		break;
+	}
+	case SDL_CONTROLLERDEVICEREMOVED: {
+		SDL_GameController *c = SDL_GameControllerFromInstanceID(event.cdevice.which);
+		for (int i = 0; i < 16; ++i)
+			if (s_controlere[i] == c) s_controlere[i] = nullptr;
+		if (c)
+			SDL_GameControllerClose(c);
+		break;
+	}
+	case SDL_CONTROLLERBUTTONDOWN:
+		sdlRcKeyFlag(butonTasta(event.cbutton.button), eRCKey::flagMake);
+		break;
+	case SDL_CONTROLLERBUTTONUP:
+		sdlRcKeyFlag(butonTasta(event.cbutton.button), eRCKey::flagBreak);
+		break;
+	case SDL_CONTROLLERAXISMOTION: {
+		int e = 0, a = 0;
+		if (axa(s_axe, event.caxis.axis, event.caxis.value, e, a)) {
+			if (e) sdlRcKeyFlag(e, eRCKey::flagBreak);
+			if (a) sdlRcKeyFlag(a, eRCKey::flagMake);
+		}
+		break;
+	}
+	}
 }
 
 static void sdlWriteFifo(const char *linie)
@@ -57,6 +111,14 @@ static void sdlMouseEvent(const SDL_Event &event)
 		int y = event.wheel.y;
 		if (event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED)
 			y = -y;
+		/* PCX1112A: cu Ctrl apasat rotita da volumul (pe imagine, cand nu e nimic de derulat, tot cu Ctrl) */
+		if (SDL_GetModState() & KMOD_CTRL) {
+			if (y > 0)
+				sdlSendRcKey(KEY_VOLUMEUP);
+			else if (y < 0)
+				sdlSendRcKey(KEY_VOLUMEDOWN);
+			return;
+		}
 		if (y > 0)
 			sdlSendRcKey(KEY_UP);
 		else if (y < 0)
@@ -154,13 +216,20 @@ static void sdlOsdShm(SDL_Surface *osd)
 	memcpy(mem + 16, &seq, 4);
 }
 
-gSDLDC::gSDLDC() : m_window(0), m_renderer(0), m_texture(0), m_screen(0), m_old_screen(0), m_texture_w(0), m_texture_h(0), m_pump(eApp, 1)
+gSDLDC *gSDLDC::s_instance = nullptr;
+
+gSDLDC::gSDLDC() : m_window(0), m_renderer(0), m_texture(0), m_screen(0), m_old_screen(0), m_texture_w(0), m_texture_h(0), m_pump(eApp, 1),
+	m_video_texture(0), m_video_w(0), m_video_h(0), m_video_new(false), m_flip_cerut(false)
 {
+	s_instance = this;
 	if (SDL_Init(SDL_INIT_VIDEO) < 0) {
 		eWarning("Could not initialize SDL: %s", SDL_GetError());
 		return;
 	}
 
+	/* PCX1112A: controlerele (SDL GameController); lipsa subsistemului nu opreste nimic */
+	if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) < 0)
+		eWarning("[gSDLDC] fara controlere: %s", SDL_GetError());
 	CONNECT(m_pump.recv_msg, gSDLDC::pumpEvent);
 
 	m_surface.type = 0;
@@ -177,6 +246,7 @@ gSDLDC::gSDLDC() : m_window(0), m_renderer(0), m_texture(0), m_screen(0), m_old_
 
 gSDLDC::~gSDLDC()
 {
+	s_instance = nullptr;
 	pushEvent(EV_QUIT);
 	kill();
 	destroyVideo();
@@ -209,6 +279,13 @@ void gSDLDC::pumpEvent(const SDL_Event &event)
 	case SDL_MOUSEMOTION:
 	case SDL_MOUSEWHEEL:
 		sdlMouseEvent(event);
+		break;
+	case SDL_CONTROLLERDEVICEADDED:
+	case SDL_CONTROLLERDEVICEREMOVED:
+	case SDL_CONTROLLERBUTTONDOWN:
+	case SDL_CONTROLLERBUTTONUP:
+	case SDL_CONTROLLERAXISMOTION:
+		sdlControlerEvent(event);
 		break;
 	case SDL_QUIT:
 		eDebug("SDL Quit");
@@ -277,6 +354,9 @@ void gSDLDC::setResolution(int xres, int yres)
 
 void gSDLDC::destroyVideo()
 {
+	if (m_video_texture)
+		SDL_DestroyTexture(m_video_texture);
+	m_video_texture = 0;
 	if (m_texture)
 		SDL_DestroyTexture(m_texture);
 	if (m_renderer)
@@ -294,6 +374,43 @@ void gSDLDC::destroyVideo()
 	m_old_screen = 0;
 }
 
+/* PCX1112B (cerinta 4K, Eduard 16:46): cat din ecranul fizic poate lua fereastra. Cadrul interfetei ramane xres x yres (de ex. 3840x2160, skinul
+   desenat NATIV la 4K, ScaraEcran din skin.py); fereastra se potriveste pe ecran (aceleasi proportii), iar SDL_RenderSetLogicalSize scaleaza cadrul in
+   ea, deci 4K pe un monitor 1080p se vede micsorat, nu taiat. Cu HDS_ECRAN_INTREG=1 (imaginea HD Satelit OS, fara fereastra de birou) fereastra e pe
+   ecran intreg la rezolutia lui (KMS/DRM sau fereastra fara chenar). */
+static void hdsPotrivesteFereastra(int xres, int yres, int &w, int &h, Uint32 &flags)
+{
+	w = xres;
+	h = yres;
+	flags = 0;
+	const char *intreg = getenv("HDS_ECRAN_INTREG");
+	if (intreg && *intreg == '1')
+	{
+		flags = SDL_WINDOW_FULLSCREEN_DESKTOP;
+		return;
+	}
+	/* ecranul fizic, pentru Automata de pe PC (Components/HdsRezolutieTv.autoPC): 4K nativ cand ecranul e 4K */
+	SDL_DisplayMode dm;
+	if (SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.w > 0 && dm.h > 0)
+	{
+		FILE *f = fopen("/tmp/hds-ecran-fizic", "w");
+		if (f)
+		{
+			fprintf(f, "%dx%d\n", dm.w, dm.h);
+			fclose(f);
+		}
+	}
+	SDL_Rect r;
+	if (SDL_GetDisplayUsableBounds(0, &r) == 0 && r.w > 0 && r.h > 0 && (xres > r.w || yres > r.h))
+	{
+		/* cea mai mica scara care incape; 95% ca sa ramana loc pentru chenar si bara */
+		double sx = r.w * 0.95 / xres, sy = r.h * 0.95 / yres;
+		double sc = sx < sy ? sx : sy;
+		w = (int)(xres * sc);
+		h = (int)(yres * sc);
+	}
+}
+
 void gSDLDC::evSetVideoMode(int xres, int yres)
 {
 	std::lock_guard<std::mutex> lock(m_lock);
@@ -301,13 +418,16 @@ void gSDLDC::evSetVideoMode(int xres, int yres)
 	if (m_window && m_texture && m_texture_w == xres && m_texture_h == yres)
 		return;
 
+	int fw, fh;
+	Uint32 fflags;
+	hdsPotrivesteFereastra(xres, yres, fw, fh, fflags);
 	if (m_window) {
-		SDL_SetWindowSize(m_window, xres, yres);
+		SDL_SetWindowSize(m_window, fw, fh);
 		/* a resize keeps the old corner: center again, or a 1920x1080 skin starts at 600,252 */
 		SDL_SetWindowPosition(m_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 	} else {
 		m_window = SDL_CreateWindow("HD Satelit", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
-			xres, yres, SDL_WINDOW_RESIZABLE);
+			fw, fh, SDL_WINDOW_RESIZABLE | fflags);
 		if (!m_window) {
 			eFatal("Could not create SDL window: %s", SDL_GetError());
 			return;
@@ -338,6 +458,7 @@ void gSDLDC::evSetVideoMode(int xres, int yres)
 
 void gSDLDC::evFlip()
 {
+	m_flip_cerut = false; /* inainte de orice iesire: urmatorul cadru video poate cere alt EV_FLIP */
 	std::lock_guard<std::mutex> lock(m_lock);
 
 	/* between a resolution change and its EV_SET_VIDEO_MODE the sizes differ: skip that frame */
@@ -346,8 +467,84 @@ void gSDLDC::evFlip()
 	SDL_UpdateTexture(m_texture, NULL, m_screen->pixels, m_screen->pitch);
 	SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, 255);
 	SDL_RenderClear(m_renderer);
+	/* PCX1112A: video sub meniu, pastrand proportiile (bare negre); meniul (alfa) se amesteca peste el. Cadrul se ia sub un lacat
+	   propriu, scurt: firul decodorului nu asteapta niciodata desenarea (pe un desenator software una dureaza zeci de ms) */
+	std::vector<uint8_t> cadru;
+	int vw = 0, vh = 0;
+	bool cadru_nou = false;
+	{
+		std::lock_guard<std::mutex> lv(m_video_lock);
+		vw = m_video_w;
+		vh = m_video_h;
+		if (m_video_new) {
+			cadru.swap(m_video_frame);
+			m_video_new = false;
+			cadru_nou = true;
+		}
+	}
+	if (vw > 0 && vh > 0) {
+		if (m_video_texture) {
+			int tw = 0, th = 0;
+			SDL_QueryTexture(m_video_texture, NULL, NULL, &tw, &th);
+			if (tw != vw || th != vh) {
+				SDL_DestroyTexture(m_video_texture);
+				m_video_texture = 0;
+			}
+		}
+		if (!m_video_texture)
+			m_video_texture = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_IYUV, SDL_TEXTUREACCESS_STREAMING, vw, vh);
+		if (m_video_texture) {
+			if (cadru_nou && cadru.size() >= (size_t)vw * vh * 3 / 2) {
+				const uint8_t *y = cadru.data();
+				const uint8_t *u = y + (size_t)vw * vh;
+				const uint8_t *v = u + (size_t)(vw / 2) * (vh / 2);
+				SDL_UpdateYUVTexture(m_video_texture, NULL, y, vw, u, vw / 2, v, vw / 2);
+			}
+			int lw = m_texture_w, lh = m_texture_h;
+			SDL_Rect r = { 0, 0, lw, lh };
+			if ((long)vw * lh > (long)vh * lw) { /* mai lat decat ecranul: bare sus si jos */
+				r.h = (int)((long)vh * lw / vw);
+				r.y = (lh - r.h) / 2;
+			} else {
+				r.w = (int)((long)vw * lh / vh);
+				r.x = (lw - r.w) / 2;
+			}
+			SDL_RenderCopy(m_renderer, m_video_texture, NULL, &r);
+		}
+	}
 	SDL_RenderCopy(m_renderer, m_texture, NULL, NULL);
 	SDL_RenderPresent(m_renderer);
+}
+
+void gSDLDC::setVideoFrame(const uint8_t *i420, int w, int h)
+{
+	gSDLDC *d = s_instance;
+	if (!d || !i420 || w <= 0 || h <= 0 || (w & 1) || (h & 1))
+		return;
+	{
+		std::lock_guard<std::mutex> lock(d->m_video_lock);
+		d->m_video_frame.assign(i420, i420 + (size_t)w * h * 3 / 2);
+		d->m_video_w = w;
+		d->m_video_h = h;
+		d->m_video_new = true;
+	}
+	if (!d->m_flip_cerut.exchange(true))
+		d->pushEvent(EV_FLIP);
+}
+
+void gSDLDC::clearVideoFrame()
+{
+	gSDLDC *d = s_instance;
+	if (!d)
+		return;
+	{
+		std::lock_guard<std::mutex> lock(d->m_video_lock);
+		d->m_video_w = d->m_video_h = 0;
+		d->m_video_frame.clear();
+		d->m_video_new = false;
+	}
+	if (!d->m_flip_cerut.exchange(true))
+		d->pushEvent(EV_FLIP);
 }
 
 void gSDLDC::thread()
@@ -367,6 +564,11 @@ void gSDLDC::thread()
 			case SDL_MOUSEBUTTONUP:
 			case SDL_MOUSEMOTION:
 			case SDL_MOUSEWHEEL:
+			case SDL_CONTROLLERDEVICEADDED:
+			case SDL_CONTROLLERDEVICEREMOVED:
+			case SDL_CONTROLLERBUTTONDOWN:
+			case SDL_CONTROLLERBUTTONUP:
+			case SDL_CONTROLLERAXISMOTION:
 				m_pump.send(event);
 				break;
 			case SDL_WINDOWEVENT:

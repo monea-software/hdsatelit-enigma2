@@ -275,6 +275,9 @@ T_INDEMN = N_("EXIT ascunde mesajul")
 # MOT1 (26.11 23:05, ploaie): antena dovedita la locul ei, receptorul reacordeaza fara sa roteasca antena
 T_SEMNAL_SLAB_TITLU = N_("Semnal slab")
 T_SEMNAL_SLAB = N_("Semnal slab (posibil vreme rea), reîncerc...")
+# AS717 (vuuno4kse, 7.0W): nivel masurat fara sincronizare; nivelul singur nu confirma receptia, deci numai verificari, fara
+# verdict despre antena sau cablu
+T_NIVEL_FARA_LOCK = N_("Tunerul măsoară un nivel, dar nu se sincronizează. Nivelul singur nu confirmă recepția. Verifică satelitul ales și setările LNB/DiSEqC, apoi legăturile cablului (cu receptorul oprit) și orientarea antenei.")
 T_TP_NU_EMITE = N_("Transponderul acestui canal nu emite acum. Antena e la locul ei: alt transponder al aceluiași satelit se recepționează.")
 D_TP_PRINS = N_("alt transponder se recepționează: %s")
 # antena pe alt satelit (AS26, asistenta la un GigaBlue UHD Quad 4K Pro): tunerul prinde semnal pe doua sau mai multe frecvente ale satelitului,
@@ -503,6 +506,8 @@ def analizeaza(d):
 				bare=True)
 		elif d.get("reincercare_acordare"):
 			text = _t(T_REINCEARCA_ACORDAREA)
+		elif d.get("fel") == "s" and (d.get("nivel") or 0) > 0 and d.get("calitate") == 0:
+			text = _t(T_NIVEL_FARA_LOCK)
 		return _verdict(FARA_SEMNAL, d, text=text, detaliu=_detaliu(*parti), bare=True)
 	if prins is False:
 		return None
@@ -710,6 +715,15 @@ def text_fereastra(v):
 	if v.get("detaliu"):
 		parti.append(v["detaliu"])
 	return u"\n\n".join(p for p in parti if p)
+
+
+def _eveniment_acordat():
+	"""eDVBServicePMTHandler.eventTuned (acordarea reusita), sau None fara enigma2."""
+	try:
+		from enigma import eDVBServicePMTHandler as P
+		return getattr(P, "eventTuned", None)
+	except Exception:
+		return None
 
 
 def eroare_acordare(stare_dvb):
@@ -1204,6 +1218,12 @@ class Urmaritor(object):
 		# s-au facut de atunci numai cu contorul (_pasRapid)
 		self._rapid = None
 		self._rapid_n = 0
+		# RPA0612A (AS560, JAKITAKI, H9S SE cu un singur tuner): referinta canalului al carui ultim evTuneFailed a venit cu
+		# eventNoResources (tunerul tinut pe alt transponder de o inregistrare sau de un flux 8001). Starea se citeste in
+		# clipa evenimentului (servicedvb pune sDVBState chiar inainte de evTuneFailed); in fotografiile de dupa (reluarea
+		# pazita reporneste serviciul, programul din cache) sDVBState nu mai spunea "fara resurse", iar ecranul arata
+		# verdictul de acces conditionat, desi hds-zap.log scria corect "fara resurse". Uitata la evTunedIn si la alt canal.
+		self.fara_tuner = None
 
 	# ---- evenimentele serviciului (InfoBarGenerics)
 
@@ -1224,12 +1244,27 @@ class Urmaritor(object):
 			dinNou()
 
 	def laStart(self):
+		self.fara_tuner = None
 		self._dinNou(self.ceas())
 		_cam_start()
 		self._planifica(500)
 
+	def _stareDvb(self):
+		"""sDVBState al serviciului redat acum, sau None."""
+		try:
+			from enigma import iServiceInformation
+			service = self.session.nav.getCurrentService()
+			info = service.info() if service is not None else None
+			return info.getInfo(iServiceInformation.sDVBState) if info is not None else None
+		except Exception:
+			return None
+
 	def laEveniment(self, nume):
 		self._rapid = None
+		if nume == "evTuneFailed":
+			self.fara_tuner = self._refRedata() if eroare_acordare(self._stareDvb()) == E_FARA_TUNER else None
+		elif nume == "evTunedIn":
+			self.fara_tuner = None
 		if nume == "evVideoSizeChanged":
 			self.video_ev = True
 		elif nume == "evEnd":
@@ -1327,6 +1362,13 @@ class Urmaritor(object):
 		d = self.fotografie()
 		self._ultima = d
 		v = analizeaza(d)
+		if v is not None and v.get("cod") in (FARA_TUNER, TUNER_NESETAT, MULTISTREAM_FARA_TUNER):
+			# TRD1212A: niciun tuner local nu poate primi canalul: se cauta singur tunere in retea (o intrebare, Da/Nu/Nu mai intreba)
+			try:
+				from Components import HdsTunerCautaRetea
+				HdsTunerCautaRetea.laVerdict(self.session, v, d)
+			except Exception as e:
+				print("[HdsEcranNegru] cautarea tunerelor din retea: %s: %s" % (type(e).__name__, e))
 		self.stare_fond = self.stareFond(d)
 		urmarit = not d.get("nimic") and not d.get("radio") and (d.get("fel") in FEL_DVB or bool(d.get("flux_dvb")))
 		if d.get("flux_gst") and not d.get("nimic"):
@@ -1379,6 +1421,10 @@ class Urmaritor(object):
 			return None
 		if self.cadre_la >= self.pornit_la:
 			return None
+		# A failed tune without a program has no decoder to count frames on.
+		# Cover the retained frame with the OSD until the service recovers.
+		if d.get("eroare") and d.get("pmt") is False and d.get("imagine") is False and not self.video_ev:
+			return "negru"
 		if not self.sigur:
 			return "nestiut"
 		return "negru" if (d.get("secunde") or 0.0) >= PRAG_FOND else "asteapta"
@@ -1469,6 +1515,10 @@ class Urmaritor(object):
 		d["furnizor"] = r.gets("sProvider")
 		stare_dvb = r.geti("sDVBState")
 		d["eroare"] = eroare_acordare(stare_dvb)
+		if d["eroare"] is None and self.fara_tuner is not None and self.fara_tuner == ref.toString() and \
+				stare_dvb != _eveniment_acordat():
+			# RPA0612A: tunerul n-a fost liber la ultima acordare a acestui canal si de atunci nu s-a acordat (evTunedIn)
+			d["eroare"] = E_FARA_TUNER
 		paza = getattr(nav, "hdsReincercareAcordare", None)
 		d["reincercare_serviciu"] = bool(paza is not None and paza.asteptare_s)
 		if d["eroare"] == E_FARA_PAT:

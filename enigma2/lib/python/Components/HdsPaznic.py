@@ -70,6 +70,9 @@
 #      procesor, deci o pagina web de cateva secunde trecea de 120 s si paznicul oprea o interfata care mergea. Firul principal
 #      care nu lucreaza deloc (asteapta un lacat, e blocat) sau care are procesor din plin (o bucla a noastra) nu primeste
 #      semnul: paznicul face ce facea. Aceleasi plafoane (DURATA_PLUGIN_EXTERN_S, TOTAL_PLUGIN_EXTERN_S).
+#      9c (PZI0612A, 06.12.2026): dupa PRAG_RAPORT_PLUGIN_S de asteptare pleaca raportul pluginului (cauza "tine-interfata",
+#      cu stiva si pachetul lui), iar dupa blocare omul vede un mesaj mic: ce plugin, cat, ca nu am oprit nimic si ce facem
+#      (sectiunea "punctul 9c" de mai jos). Pluginul nu se dezactiveaza.
 #  10. CINE TINE FIRUL PRINCIPAL (0.7.5, lotul PRN: blocajele din primele minute pe Viper 4K V10, SF8008, Trio, Ustym).
 #      Bataia de 10 s si pragul paznicului (120 s) nu vad tacerile de cateva secunde, cand tastele stau la coada si apare
 #      rotita. Un ceas de TIC_S pe firul principal (numai in memorie) si firul de supraveghere (la PAS_FIR_S) scriu un
@@ -182,10 +185,123 @@ PAS_PLUGIN_EXTERN_S = 5                    # cat de des se uita firul de suprave
 DURATA_PLUGIN_EXTERN_S = 60                # cat asteapta paznicul dupa fiecare privire in care pluginul inca lucreaza
 TOTAL_PLUGIN_EXTERN_S = 10 * 60            # cel mult atat de la ultima bataie; dupa, paznicul face ce face la orice blocaj
 TEXT_AFISAJ_PLUGIN = "bUSY"                # pe afisajul de 4 cifre cat asteapta paznicul (se citeste „busy”)
+# punctul 9c (PZI0612A, 06.12.2026): raportul pluginului care tine interfata si mesajul de dupa
+PRAG_RAPORT_PLUGIN_S = ASTEPTARE_IMPLICITA_S   # de cand tine pluginul firul pleaca raportul (pragul implicit al paznicului)
+CALE_PLUGIN_TINUT = "/var/run/hds-paznic.plugin"   # marcajul (RAM): pluginul, cat a tinut, raportul, mesajul aratat
+PLUGIN_TINUT_ARATA_S = 30 * 60             # dupa repornire, mesajul numai pentru o blocare terminata de cel mult atat
+DURATA_MESAJ_PLUGIN_MS = 20000             # cat sta mesajul mic pe ecran
+INTARZIERE_MESAJ_PLUGIN_MS = 15000         # dupa repornire: mesajul vine dupa ce s-a asezat interfata
+INTARZIERE_COADA_PLUGIN_S = 60             # dupa repornire: coada rapoartelor pleaca dupa ce reteaua e gata
+ASTEAPTA_RAPORT_PLUGIN_S = 2 * BATAIE_S    # pluginul a terminat singur: mesajul asteapta raspunsul serverului cel mult atat
+ASTEPT = "astept"
 # punctul 9b: firele unui plugin extern tin procesorul, iar firul principal lucreaza incet (0.7.8)
 PRAG_FIRE_PLUGIN = 0.5                     # cat procesor (in nuclee) iau firele pluginului intre doua priviri ca sa conteze
 PRAG_PRINCIPAL_PLIN = 0.6                  # firul principal care ia atat sau mai mult nu e infometat: tacerea e a lui
 CALE_FIR_STAT = "/proc/self/task/%d/stat"
+
+
+# MemTotal este criteriul general; modelele vechi cer aceeasi grija si cu mai mult RAM.
+MODELE_RAM_PUTIN = frozenset(("dm800se", "dm800sev2", "dm800", "dm500hd",
+	"dm500hdv2", "dm7020hd", "dm7020hdv2", "vusolo", "vuduo"))
+_memoriePutina = None
+_infoBarLa = 0.0
+_pornireDurata = 0.0
+
+
+def memoriePutina():
+	global _memoriePutina
+	if _memoriePutina is None:
+		_memoriePutina = False
+		try:
+			with open("/proc/meminfo") as f:
+				for rand in f:
+					if rand.startswith("MemTotal:"):
+						_memoriePutina = 0 < int(rand.split()[1]) < 300 * 1024
+						break
+		except (OSError, ValueError):
+			pass
+		if not _memoriePutina:
+			for cale in ("/proc/stb/info/model", "/proc/stb/info/boxtype"):
+				try:
+					with open(cale) as f:
+						model = f.read(64).strip().lower().replace("-", "").replace(" ", "")
+					if model in MODELE_RAM_PUTIN:
+						_memoriePutina = True
+						break
+				except OSError:
+					pass
+	return _memoriePutina
+
+
+def infoBarPornit():
+	global _infoBarLa
+	if not _infoBarLa:
+		_infoBarLa = monotonic()
+		bataie().scrie()
+		pregatire = sys.modules.get("Tools.HdsImportPregatit")
+		if getattr(pregatire, "_pregatireAmanata", False):
+			pregatire._pregatireAmanata = False
+			dupaPornire(pregatire.pregateste)
+
+
+def pornireInCurs(liniste=120):
+	return not _infoBarLa or monotonic() < _infoBarLa + liniste
+
+
+def lucruLung(functie):
+	"""Semnul este al firului GUI; un import pe lucrator nu fabrica batai."""
+	from functools import wraps
+	@wraps(functie)
+	def apel(*args, **kwargs):
+		if _unic[0] is None or _unic[0].timer is None or threading.current_thread() is not threading.main_thread():
+			return functie(*args, **kwargs)
+		cheie = object()
+		ocupat(cheie, "incarcare:" + functie.__name__, 600)
+		try:
+			return functie(*args, **kwargs)
+		finally:
+			liber(cheie)
+	return apel
+
+
+def dupaPornire(functie, modul=None):
+	"""Asteapta InfoBar si linistea initiala; numai importul merge pe lucrator.
+	Configurarea eTimer si a componentelor ramane pe GUI.
+	"""
+	from enigma import eTimer
+	ceas = eTimer()
+	gata = threading.Event()
+	stare = [False, None]
+	def importa():
+		try:
+			__import__(modul)
+		except Exception as e:
+			stare[1] = e
+		finally:
+			gata.set()
+	def pas():
+		if pornireInCurs():
+			ceas.start(1000, True)
+			return
+		if modul and not stare[0]:
+			stare[0] = True
+			threading.Thread(target=importa, daemon=True).start()
+		if modul and not gata.is_set():
+			ceas.start(1000, True)
+			return
+		_amanate.discard(ceas)
+		try:
+			if stare[1] is not None:
+				raise stare[1]
+			functie()
+		except Exception as e:
+			_jurnal("pornire amanata: %s" % type(e).__name__)
+	ceas.callback.append(pas)
+	_amanate.add(ceas)
+	ceas.start(1000, True)
+
+
+_amanate = set()
 
 
 def _(text):
@@ -274,6 +390,7 @@ class Bataie(object):
 		# de pe firul principal (firul de supraveghere scrie cu ea, nu cu ora lui)
 		self.lacat = threading.RLock()
 		self.ultimaBataie = None
+		self.primaBataie = None
 		self._scrieFundal = fundal
 		self._scriereConditie = threading.Condition()
 		self._scriereCeruta = None
@@ -281,6 +398,9 @@ class Bataie(object):
 		self._scriereActiva = False
 		self._scriereStop = False
 		self.supraveghetor = None
+		# punctul 9c: firul de supraveghere a scris marcajul pluginului care tine interfata; prima bataie noua il citeste
+		self.pluginTinut = False
+		self.pluginTinutDe = None
 		# punctul 10: ceasul de 1 s si firul de supraveghere care spune cine tine firul principal
 		self.firOcupat = None
 		self.timerTic = None
@@ -352,9 +472,20 @@ class Bataie(object):
 				if plugin is not None and self.ultimaBataie is not None:
 					_jurnal("%s a tinut firul principal %d s; paznicul a asteptat" % (plugin[0], int(acum - self.ultimaBataie)))
 				self._curata(acum)
+				if self.primaBataie is None:
+					self.primaBataie = acum
 				self.scrie(acum)
 			if plugin is not None:
 				_afisajInapoi()
+			# punctul 9c: pluginul a lasat firul in acest proces dupa ce a pornit raportul: mesajul mic (o data); cat
+			# raportul inca pleaca, cel mult ASTEAPTA_RAPORT_PLUGIN_S, ca mesajul sa spuna daca datele au ajuns
+			if self.pluginTinut:
+				if self.pluginTinutDe is None:
+					self.pluginTinutDe = acum
+				asteapta = acum - self.pluginTinutDe < ASTEAPTA_RAPORT_PLUGIN_S
+				if dupaPluginTinut(self.pid, acum, asteapta=asteapta) != ASTEPT:
+					self.pluginTinut = False
+					self.pluginTinutDe = None
 		except Exception as e:
 			_jurnal("bataia: %r" % (e,))
 		self.verificaMemoriaDriver()
@@ -396,6 +527,9 @@ class Bataie(object):
 	def verificaMemoriaDriver(self):
 		"""Memoria decodorului (Components/HdsMemorieDriver.py): citirile memoriei (crezute numai dupa un minut sub
 		prag), cea mai mica masuratoare din afara standby-ului si repornirea in standby. Nimic pe ecran. Nu arunca."""
+		from Components.HdsResursePC import pePC
+		if pePC():
+			return
 		try:
 			from Components import HdsMemorieDriver as M
 		except ImportError:
@@ -439,9 +573,10 @@ class Bataie(object):
 		"""bataie: ceasul scris in campul bataie=; implicit acum (o bataie adevarata, de pe firul principal)."""
 		motive, pana = self.semn(acum)
 		return ("pid=%d\nbataie=%.3f\nocupat=%s\nocupat_pana=%.3f\nredare=%s\ninregistrare=%d\ncriptat=%d\nvideo=%d\n"
-			"acord=%s\n"
+			"acord=%s\nprima_bataie=%s\ninfobar=%.3f\npornire=%.3f\n"
 			% (self.pid, acum if bataie is None else bataie, ",".join(motive), pana, self.redareFel, self.inregistrare,
-			self.criptat, self.video, self.acord))
+			self.criptat, self.video, self.acord,
+			"" if self.primaBataie is None else "%.3f" % self.primaBataie, _infoBarLa, _pornireDurata))
 
 	def scrie(self, acum=None, bataieVeche=False):
 		"""bataieVeche: scrierea firului de supraveghere (punctul 9): numai semnul „ocupat” e nou, bataia ramane cea de
@@ -540,7 +675,8 @@ class Bataie(object):
 		self.firOcupat.tic()
 		self.timerTic.start(TIC_S * 1000, False)
 		if self.supraveghetor is None:
-			self.supraveghetor = SupraveghetorPluginExtern(self)
+			self.supraveghetor = SupraveghetorPluginExtern(self, raporteaza=_raportorTineInterfata(),
+				marcaj=CALE_PLUGIN_TINUT)
 			self.supraveghetor.porneste()
 
 	def opreste(self):
@@ -754,13 +890,256 @@ def _afisajInapoi():
 		_jurnal("afisajul dupa pluginul extern: %r" % (e,))
 
 
+# ---------------------------------------------------------------- punctul 9c: raportul si mesajul (PZI0612A, 06.12.2026)
+# Pana acum, cand un plugin extern tinea firul principal (THAMER 7 Channels pe Novaler 4K PRO, 05.12: ~26 de minute de
+# calcul in fiecare ora), omul vedea 10 minute ecranul inghetat, fara nicio explicatie, apoi repornirea; echipa nu primea
+# nimic. Acum:
+#   - cand pluginul tine firul de PRAG_RAPORT_PLUGIN_S (pragul implicit al paznicului), firul de supraveghere porneste
+#     raportul pluginului (Components/HdsPluginExtern.raporteazaTineInterfata, cauza "tine-interfata", stiva firului
+#     principal si pachetul de fisiere), cu minute bune inainte de oprire: dupa scoaterea semnului paznicul opreste
+#     interfata in cel mult 15 s, prea putin pentru raport;
+#   - marcajul CALE_PLUGIN_TINUT (in RAM) tine pluginul, de cand tine firul, starea raportului si daca paznicul a renuntat
+#     (scris INAINTE ca semnul sa dispara);
+#   - pluginul termina singur: la prima bataie noua, un mesaj mic pe ecran (cat a tinut, datele primite); paznicul
+#     renunta si opreste interfata: dupa repornire acelasi mesaj, cu "am repornit interfata" si "pluginul a ramas pornit".
+#     Nimic nu se dezactiveaza (Eduard, 05.12 22:51). Ecranul si pagina paznicului arata ultima blocare (stare()).
+# Fara raportor si fara marcaj (probele vechi), supravegherea face ce facea.
+_lacatMarcaj = threading.Lock()
+
+
+def _cadreDinFir(cadru, adancime=200):
+	"""[(fisier, rand, functie)] de la cel mai de jos cadru (mytest.py) la `cadru`, copiate pe loc (firul acela merge mai
+	departe). Fara importuri: se cheama din firul de supraveghere."""
+	rez = []
+	while cadru is not None and adancime > 0:
+		cod = getattr(cadru, "f_code", None)
+		try:
+			rand = int(getattr(cadru, "f_lineno", 0) or 0)
+		except Exception:
+			rand = 0
+		rez.append((getattr(cod, "co_filename", None) or "?", rand, getattr(cod, "co_name", None) or "?"))
+		cadru = getattr(cadru, "f_back", None)
+		adancime -= 1
+	rez.reverse()
+	return rez
+
+
+def pluginSiFelInStiva(cadru, pluginDinCale=None, adancime=200):
+	"""(fel, nume) al pluginului extern al celui mai adanc cadru din stiva, sau None (ca pluginExternInStiva, cu felul)."""
+	pluginDinCale = pluginDinCale or _pluginDinCale
+	while cadru is not None and adancime > 0:
+		try:
+			p = pluginDinCale(cadru.f_code.co_filename)
+		except Exception:
+			p = None
+		if p:
+			return tuple(p[:2])
+		cadru = cadru.f_back
+		adancime -= 1
+	return None
+
+
+def scrieMarcaj(schimbari, cale=None, nou=False):
+	"""Marcajul pluginului care tine interfata (cheie=valoare, in RAM): citit, schimbat, scris intreg. nou=True: altul
+	in locul celui vechi. True daca s-a scris. Nu arunca."""
+	cale = cale or CALE_PLUGIN_TINUT
+	with _lacatMarcaj:
+		d = {} if nou else (citesteCheiValori(cale) or {})
+		for k, v in schimbari.items():
+			d[k] = " ".join(str(v).split())
+		try:
+			with open(cale + ".nou", "w") as f:
+				f.write("".join("%s=%s\n" % (k, d[k]) for k in sorted(d)))
+			os.replace(cale + ".nou", cale)
+			return True
+		except (OSError, IOError) as e:
+			_jurnal("marcajul pluginului care tine interfata: %s" % e)
+			return False
+
+
+def textMesajPluginTinut(d, repornit=False, pentruOm=True):
+	"""Mesajul mic de pe ecran (si randul din ecranul si pagina paznicului, cu pentruOm=False) dupa o blocare: ce plugin,
+	cat, ce s-a facut si ce facem noi. d: marcajul."""
+	nume = d.get("nume") or "?"
+	durata = textDurata(_intreg(d.get("secunde")))
+	if repornit:
+		text = "%s %s" % (_("Pluginul %s a ținut receptorul ocupat %s, așa că am repornit interfața.") % (nume, durata),
+			_("Pluginul a rămas pornit, nu am oprit nimic."))
+	else:
+		text = _("Pluginul %s a ținut receptorul ocupat %s. A terminat, iar receptorul merge mai departe.") % (nume, durata)
+	raport = d.get("raport") or ""
+	if raport == "trimis":
+		echipa = _("Am primit datele și ne uităm cum îl facem să meargă fără blocări.")
+	elif raport in ("pornit", "coada"):
+		echipa = _("Datele ajung la noi imediat ce receptorul are internet, apoi ne uităm cum îl facem să meargă fără blocări.")
+	else:
+		echipa = _("Ne uităm cum îl facem să meargă fără blocări.")
+	text = "%s %s" % (text, echipa)
+	if pentruOm:
+		text = "%s %s" % (text, _("Nu trebuie să faci nimic."))
+	return text
+
+
+def textPluginTinut(d):
+	"""Randul din ecranul si pagina paznicului: ultima blocare de la un plugin extern (din marcaj), sau "" cand nu e
+	niciuna terminata in aceasta pornire a receptorului."""
+	if not d or not d.get("nume") or (d.get("aratat") != "1" and d.get("terminat") != "1"):
+		return ""
+	ora = _intreg(d.get("ora"))
+	cand = time.strftime("%d.%m %H:%M", time.localtime(ora)) if ora else "?"
+	return "%s %s" % (_("Ultima blocare, %s:") % cand, textMesajPluginTinut(d, d.get("repornit") == "1", pentruOm=False))
+
+
+def _arataMesajPlugin(text):
+	"""Mesajul mic care se inchide singur (Screens/HdsAnuntRetea), pe firul principal. True daca s-a aratat."""
+	try:
+		from Screens.InfoBar import InfoBar
+		sesiune = InfoBar.instance.session if InfoBar.instance is not None else None
+		if sesiune is None:
+			return False
+		from Screens import HdsAnuntRetea
+		HdsAnuntRetea.arata(sesiune, text, "", DURATA_MESAJ_PLUGIN_MS)
+		return True
+	except Exception as e:
+		_jurnal("mesajul pluginului care a tinut interfata: %r" % (e,))
+		return False
+
+
+def dupaPluginTinut(pid, acum, cale=None, arata=None, ceasPerete=None, asteapta=False):
+	"""Pe firul principal, la prima bataie dupa ce pluginul a lasat firul in acelasi proces (interfata n-a fost
+	oprita): mesajul mic, o singura data. Textul; ASTEPT cand asteapta=True si raportul inca pleaca; None fara mesaj.
+	Nu arunca."""
+	try:
+		cale = cale or CALE_PLUGIN_TINUT
+		d = citesteCheiValori(cale)
+		if not d or _intreg(d.get("pid")) != pid or d.get("aratat") == "1":
+			return None
+		if asteapta and d.get("raport") == "pornit":
+			return ASTEPT
+		try:
+			inceput = float(d.get("inceput") or 0)
+		except ValueError:
+			inceput = 0
+		secunde = max(_intreg(d.get("secunde")), int(acum - inceput) if inceput else 0)
+		schimbari = {"terminat": 1, "secunde": secunde, "ora": int((ceasPerete or time.time)())}
+		scrieMarcaj(schimbari, cale)
+		d.update(dict((k, str(v)) for k, v in schimbari.items()))
+		text = textMesajPluginTinut(d, repornit=False)
+		aratat = (arata or _arataMesajPlugin)(text)
+		if not aratat and asteapta:
+			return ASTEPT        # sesiunea nu e gata: din nou la bataia urmatoare
+		# aratat=1 numai dupa ce mesajul chiar a aparut (sau dupa ultima incercare), ca sa nu se piarda
+		scrieMarcaj({"aratat": 1}, cale)
+		jurnalPaznic("pluginul extern %s a tinut firul principal %d s si a terminat; raportul: %s; mesajul pe ecran: %s"
+			% (d.get("nume"), secunde, d.get("raport") or "nu", "da" if aratat else "nu"))
+		return text
+	except Exception as e:
+		_jurnal("dupa pluginul care a tinut interfata: %r" % (e,))
+		return None
+
+
+_ceasMesajPlugin = [None]
+
+
+INCERCARI_MESAJ_PLUGIN = 8                 # dupa repornire: cate incercari (la INTARZIERE_MESAJ_PLUGIN_MS) pana apare sesiunea
+
+
+def incearcaMesajPlugin(text, cheie, ramase, cale=None, arata=None, din_nou=None):
+	"""Din eTimer, dupa repornire: mesajul; aratat=1 in marcaj numai dupa ce a aparut (sau dupa ultima incercare) si
+	numai daca marcajul e tot al aceleiasi blocari (cheie = (pid, inceput)). Altfel incearca din nou. True = aratat."""
+	cale = cale or CALE_PLUGIN_TINUT
+	aratat = (arata or _arataMesajPlugin)(text)
+	if not aratat and ramase > 0:
+		(din_nou or _programeazaMesajPlugin)(text, cheie, ramase - 1)
+		return False
+	d = citesteCheiValori(cale) or {}
+	if (d.get("pid"), d.get("inceput")) == cheie:
+		scrieMarcaj({"aratat": 1}, cale)
+	jurnalPaznic("dupa repornire: mesajul pluginului %s pe ecran: %s" % (d.get("nume") or "?", "da" if aratat else
+		"nu (sesiunea n-a fost gata)"))
+	return aratat
+
+
+def _programeazaMesajPlugin(text, cheie, ramase=INCERCARI_MESAJ_PLUGIN):
+	"""Mesajul dupa repornire, dintr-un eTimer (interfata abia porneste)."""
+	from enigma import eTimer
+	t = eTimer()
+	t.callback.append(lambda: incearcaMesajPlugin(text, cheie, ramase))
+	_ceasMesajPlugin[0] = t
+	t.start(INTARZIERE_MESAJ_PLUGIN_MS, True)
+
+
+def pluginTinutDeDinainte(pid=None, acum=None, cale=None, programeaza=None, coada=None):
+	"""Din porneste(), in procesul pornit dupa ce paznicul a oprit interfata tinuta de un plugin extern: mesajul (cu
+	"am repornit interfata") si coada rapoartelor trimisa pe loc. Numai o data pe marcaj, numai pentru o blocare
+	terminata de cel mult PLUGIN_TINUT_ARATA_S. Textul, sau None. Nu arunca."""
+	try:
+		cale = cale or CALE_PLUGIN_TINUT
+		pid = os.getpid() if pid is None else pid
+		acum = monotonic() if acum is None else acum
+		d = citesteCheiValori(cale)
+		if not d or d.get("aratat") == "1" or _intreg(d.get("pid")) == pid:
+			return None
+		try:
+			sfarsit = float(d.get("inceput") or 0) + _intreg(d.get("secunde"))
+		except ValueError:
+			sfarsit = -1
+		if d.get("renuntat") != "1" or not 0 <= acum - sfarsit <= PLUGIN_TINUT_ARATA_S:
+			scrieMarcaj({"aratat": 1}, cale)
+			return None
+		# o singura data pe marcaj: procesul acesta il ia (repornit); aratat=1 vine dupa ce mesajul chiar apare
+		scrieMarcaj({"repornit": 1}, cale)
+		d.update({"repornit": "1"})
+		text = textMesajPluginTinut(d, repornit=True)
+		if d.get("raport") in ("pornit", "coada"):
+			try:
+				if coada is not None:
+					coada()
+				else:
+					from Components import HdsPluginExtern
+					HdsPluginExtern.trimiteCoadaAcum(INTARZIERE_COADA_PLUGIN_S)
+			except Exception as e:
+				_jurnal("coada rapoartelor dupa repornire: %r" % (e,))
+		(programeaza or _programeazaMesajPlugin)(text, (d.get("pid"), d.get("inceput")))
+		jurnalPaznic("dupa repornire: pluginul extern %s tinuse firul principal %d s (raportul: %s); mesajul urmeaza"
+			% (d.get("nume"), _intreg(d.get("secunde")), d.get("raport") or "nu"))
+		return text
+	except Exception as e:
+		_jurnal("pluginul care a tinut interfata, dupa repornire: %r" % (e,))
+		return None
+
+
+def _raportorTineInterfata():
+	"""Functia care porneste raportul pluginului care tine interfata, legata aici, pe firul principal (firul de
+	supraveghere nu importa nimic). None fara HdsPluginExtern."""
+	try:
+		from Components import HdsPluginExtern as E
+	except Exception as e:
+		_jurnal("raportul pluginului care tine interfata fara HdsPluginExtern: %r" % (e,))
+		return None
+	jurnal = os.environ.get("HDS_WATCHDOG_LOG", CALE_JURNAL)
+
+	def raporteaza(fel, nume, cadre, secunde, fire):
+		return E.raporteazaTineInterfata(fel, nume, cadre, secunde, fire, jurnal=jurnal)
+	return raporteaza
+
+
 class SupraveghetorPluginExtern(object):
 	"""Punctul 9 din capul fisierului. pas() e o singura privire (testele o cheama direct); porneste() o face pe un fir
 	al lui, la fiecare PAS_PLUGIN_EXTERN_S secunde."""
 
 	def __init__(self, bataie, cadru=None, pluginDinCale=None, semn=None, fire=None, cpu=None, principal=None,
-			ticuri=None):
+			ticuri=None, raporteaza=None, marcaj=None, ceasPerete=None):
 		self.b = bataie
+		# punctul 9c: raporteaza(fel, nume, cadre, secunde, fire) porneste raportul (Bataie.porneste da raportorul legat
+		# pe firul principal); marcaj: calea marcajului. Fara ele (probele vechi): nici raport, nici marcaj.
+		self.raporteaza = raporteaza
+		self.marcaj = marcaj
+		self.ceasPerete = ceasPerete or time.time
+		self.raportPentru = None    # ultimaBataie a tacerii pentru care a pornit raportul
+		self.lucru = None           # firul raportului (sau _Raportat), cu .gata, .ok, .in_coada
+		self.stareRaport = ""       # "", "pornit", "trimis", "coada", "lasat"
+		self.fireRaport = False     # 9b: firele pluginului tin procesorul, firul principal merge incet (nu e tinut)
 		self.cadru = cadru or _cadrulFiruluiPrincipal
 		self.semn = semn if semn is not None else _semnAfisaj()
 		# punctul 9b: celelalte fire, timpul lor de procesor, firul principal (probele le dau false)
@@ -792,10 +1171,15 @@ class SupraveghetorPluginExtern(object):
 		b = self.b
 		acum = b.ceas()
 		ultima = b.ultimaBataie
+		try:
+			self._raportLaZi()
+		except Exception as e:
+			_jurnal("starea raportului pluginului: %r" % (e,))
 		if ultima is None or acum - ultima < PRAG_PLUGIN_EXTERN_S:
 			self.esantion = None
 			return "viu"
-		nume = pluginExternInStiva(self.cadru(), self.pluginDinCale)
+		cadru = self.cadru()
+		nume = pluginExternInStiva(cadru, self.pluginDinCale)
 		fire = 0
 		if not nume:
 			try:
@@ -811,6 +1195,12 @@ class SupraveghetorPluginExtern(object):
 				return "nu-e-plugin"
 			motiv = "%s:%s" % (MOTIV_PLUGIN_EXTERN, nume)
 			if acum - ultima >= TOTAL_PLUGIN_EXTERN_S:
+				# punctul 9c: marcajul pentru mesajul de dupa repornire, INAINTE ca semnul sa dispara (dupa el paznicul
+				# opreste interfata in cel mult o verificare); un fisier mic in RAM
+				try:
+					self._renunta(nume, cadru, ultima, acum, fire)
+				except Exception as e:
+					_jurnal("marcajul pluginului care tine interfata: %r" % (e,))
 				self._scoate(acum)
 				if self.anuntat != (ultima, "prea-mult"):
 					self.anuntat = (ultima, "prea-mult")
@@ -833,7 +1223,85 @@ class SupraveghetorPluginExtern(object):
 				self.semn()
 			except Exception:
 				pass
+		try:
+			self._poateRaporta(nume, fire, cadru, ultima, acum)
+		except Exception as e:
+			_jurnal("raportul pluginului care tine interfata: %r" % (e,))
 		return ("asteapta-fire:" if fire else "asteapta:") + nume
+
+	# ---- punctul 9c: raportul si marcajul (firul de supraveghere: fara importuri, fara eTimer) ----
+
+	def _felSiFire(self, nume, cadru, fire):
+		"""(fel, [(firul, cadre)]): felul pluginului (Extensions, SystemPlugins) si, cand firele lui tin procesorul (9b),
+		stivele lor."""
+		p = pluginSiFelInStiva(cadru, self.pluginDinCale)
+		fel = p[0] if p and p[1] == nume else None
+		alte = []
+		if fire or fel is None:
+			for nativ, c in self.fire():
+				q = pluginSiFelInStiva(c, self.pluginDinCale)
+				if q and q[1] == nume:
+					fel = fel or q[0]
+					if fire:
+						alte.append(("fir %s" % nativ, _cadreDinFir(c)))
+		return fel, alte
+
+	def _poateRaporta(self, nume, fire, cadru, ultima, acum):
+		"""Pluginul tine firul de cel putin PRAG_RAPORT_PLUGIN_S: raportul (o data pe tacere) si marcajul."""
+		if self.raporteaza is None or self.raportPentru == ultima or acum - ultima < PRAG_RAPORT_PLUGIN_S:
+			return
+		self.raportPentru = ultima
+		fel, alte = self._felSiFire(nume, cadru, fire)
+		if fel is None:
+			return
+		self.lucru = self.raporteaza(fel, nume, _cadreDinFir(cadru), acum - ultima, alte)
+		self.stareRaport = "pornit" if self.lucru is not None else ""
+		self.fireRaport = bool(fire)
+		if self.b.ultimaBataie != ultima:
+			return      # firul principal a lasat pluginul chiar acum: fara marcaj, mesajul nu mai are rost
+		self._marcheaza(fel, nume, ultima, acum, nou=True)
+		self._raportLaZi()
+		_jurnal("pluginul extern %s tine firul principal de %d s: raportul %s" % (nume, int(acum - ultima),
+			"pornit" if self.stareRaport == "pornit" else (self.stareRaport or "nepornit")))
+
+	def _marcheaza(self, fel, nume, ultima, acum, nou=False, **alte):
+		if self.marcaj is None:
+			return
+		date = {"pid": self.b.pid, "nume": nume, "inceput": "%.3f" % ultima, "secunde": int(acum - ultima),
+			"raport": self.stareRaport, "ora": int(self.ceasPerete())}
+		if fel is not None or nou:
+			date["fel"] = fel or ""
+		if nou:
+			date.update({"renuntat": 0, "aratat": 0, "terminat": 0, "repornit": 0, "fire": int(self.fireRaport)})
+		date.update(alte)
+		# 9b: firul principal nu e tinut, numai infometat, deci o bataie poate veni cat firele pluginului inca lucreaza:
+		# fara mesajul "a terminat" in acelasi proces (ar fi neadevarat); raportul, marcajul si mesajul de dupa o repornire
+		# raman
+		if scrieMarcaj(date, self.marcaj, nou=nou) and not self.fireRaport:
+			self.b.pluginTinut = True
+
+	def _renunta(self, nume, cadru, ultima, acum, fire=0):
+		"""Paznicul nu mai asteapta: marcajul spune ca interfata va fi oprita (mesajul de dupa repornire)."""
+		if self.marcaj is None:
+			return
+		nou = self.raportPentru != ultima
+		fel = None
+		if nou:
+			self.fireRaport = bool(fire)
+			fel, _alte = self._felSiFire(nume, cadru, 0)
+		self._marcheaza(fel, nume, ultima, acum, nou=nou, renuntat=1)
+
+	def _raportLaZi(self):
+		"""Raportul pornit s-a terminat: starea lui in marcaj (trimis, coada, lasat)."""
+		lucru = self.lucru
+		if lucru is None or self.stareRaport != "pornit" or not getattr(lucru, "gata", False):
+			return
+		self.stareRaport = "trimis" if lucru.ok is True else ("coada" if getattr(lucru, "in_coada", False) else "lasat")
+		if self.marcaj is not None:
+			d = citesteCheiValori(self.marcaj)
+			if d and _intreg(d.get("pid")) == self.b.pid and d.get("inceput") == "%.3f" % self.raportPentru:
+				scrieMarcaj({"raport": self.stareRaport}, self.marcaj)
+		_jurnal("raportul pluginului care tine interfata: %s" % self.stareRaport)
 
 	def _pluginPeFire(self, acum):
 		"""Punctul 9b: (numele, cate fire) al pluginului extern ale carui fire au luat cel putin PRAG_FIRE_PLUGIN nuclee de
@@ -884,6 +1352,13 @@ class SupraveghetorPluginExtern(object):
 		trecut = 0.0
 		inceput = monotonic()
 		while not self.stop.wait(pas_s):
+			# Reuse this heartbeat for slow UI calls. No extra sampling thread.
+			sampler = sys.modules.get("Components.HdsApelLent")
+			if getattr(sampler, "_activ", None) is not None:
+				try:
+					sampler._mostra()
+				except Exception:
+					pass
 			# PLG 0.7.7: cat a stat firul acesta peste pas_s ca sa ruleze din nou (lacatul Python tinut de alt cod)
 			intarziere = monotonic() - inceput - pas_s
 			fir = getattr(self.b, "firOcupat", None)
@@ -1091,10 +1566,16 @@ def _cadreleAltorFire(ticuri=None):
 		fire = dict((t.ident, t) for t in threading.enumerate())
 		eu, principal = threading.get_ident(), threading.main_thread().ident
 		rez, vazute = [], {}
+		# PRN0712A (07.12.2026): nici firul hds-stive al paznicului (StiveLaCerere): lucreaza numai cand hds-watchdog ii cere
+		# stivele chiar in tacerea firului principal, deci randul "ocupat" il numea pe el ca firul care tine lacatul (pachetele
+		# 18992, 19016, 19056, 19146: "hds-stive HdsPaznic.py _bucla (20)"), in locul cauzei
+		servitor = getattr(_stiveLaCerere[0], "fir", None)
 		for i, c in cadre.items():
 			if i in (eu, principal):
 				continue
 			t = fire.get(i)
+			if t is not None and t is servitor:
+				continue
 			nid = getattr(t, "native_id", None)
 			acum = ticuri(nid) if nid is not None else None
 			inainte = _ticuriVazute.get(nid)
@@ -1517,8 +1998,12 @@ class FirOcupat(object):
 	def _lacat(self, durata, total):
 		"""Privirile rare arata o intarziere, fara a dovedi care fir tinea lacatul."""
 		asteptate = max(1.0, (durata - _pragPriviri() + TIC_S) / float(PAS_FIR_S or 1))
-		if total * 2 >= asteptate or not self.altele:
+		if total * 2 >= asteptate:
 			return ""
+		if not self.altele:
+			# PRN0712A (REV-PRN0712A G5): intarzierea ramane in rand si cand niciun alt fir nu e numit (de ex. numai hds-stive
+			# lucra, iar el nu mai e numit)
+			return "; esantionare intarziata (%d priviri in loc de ~%d)" % (total, int(asteptate))
 		loc, n = max(self.altele.items(), key=lambda x: x[1])
 		return "; esantionare intarziata (%d priviri in loc de ~%d), alt fir observat: %s (%d)" % (total, int(asteptate), loc, n)
 
@@ -2319,6 +2804,8 @@ def bataie():
 
 def porneste():
 	"""Din mytest.py, dupa pornirea sesiunii: setarile si bataia."""
+	global _pornireDurata
+	_pornireDurata = _secundeDeLaPornire() or 0.0
 	# 0.7.8 (SSO): inainte, cat a tinut de fapt iesirea procesului de dinainte (randul "iesirea de dinainte")
 	try:
 		rand = randIesireDeDinainte()
@@ -2332,6 +2819,8 @@ def porneste():
 	except OSError:
 		pass
 	initConfig()
+	# punctul 9c: dupa o repornire facuta din cauza unui plugin care tinea interfata, mesajul (o data) si coada rapoartelor
+	pluginTinutDeDinainte()
 	bataie().porneste()
 	_jurnal("bataia pornita (%s, la %d s)" % (bataie().cale, BATAIE_S))
 	# punctul 10: cat a tinut pornirea si pasii ei lenti (pluginurile), un rand in jurnalul paznicului
@@ -2441,7 +2930,13 @@ def stare(cale_stare=None, acum=None, pid_paznic_viu=None):
 		"memorie_es_cheie": "",
 		"avertisment": "",
 		"memorie_driver": {},
+		"plugin_tinut": "",
 	}
+	# punctul 9c: ultima blocare de la un plugin extern (marcajul din RAM), ca rand de informatie
+	try:
+		rez["plugin_tinut"] = textPluginTinut(citesteCheiValori(CALE_PLUGIN_TINUT))
+	except Exception:
+		pass
 	# memoria decodorului (vmalloc) se masoara aici, pe receptor: nu depinde de paznic; numai informatie
 	try:
 		from Components import HdsMemorieDriver
@@ -2556,6 +3051,8 @@ def textStare(s):
 		text = _("Paznicul așteaptă primul semn de viață al interfeței.")
 	elif fel == "web-raspunde":
 		text = _("Interfața nu a mai trimis semn de viață, dar interfața web răspunde. Paznicul nu o repornește.")
+	elif fel == "limita-reporniri":
+		text = _("Paznicul a oprit repornirile automate după două încercări în 30 de minute. Supravegherea plăcii continuă.")
 	elif fel == "blocat":
 		text = _("Interfața nu a mai răspuns. Paznicul a repornit-o.")
 	else:

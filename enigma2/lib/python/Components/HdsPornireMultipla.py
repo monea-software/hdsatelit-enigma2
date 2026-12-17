@@ -233,6 +233,13 @@ MOTIV_FORMA = N_("formă necunoscută")
 MOTIV_PARTITIE = N_("partiția nu este prezentă sau UUID-ul nu este unic")
 MOTIV_CITIRE = N_("nu pot citi partiția imaginii")
 MOTIV_UUID = N_("suportul UUID al nucleului ales nu este dovedit")
+# Locurile de pe un disc care nu e pus deloc (AS561, 06.12.2026, asistentele 460259 si 936993, Novaler Multibox 4K, DZ:
+# "arata 7 locuri, sterge-le pe cele goale"; STARTUP_LINUX_6..12 cu root=UUID al unui disc USB scos). Din fabrica raman
+# aratate, cu motivul (purtarea de pana acum: omul afla ca trebuie pus discul); cu setarea pornita (GALBEN in ecran,
+# comutatorul din pagina web /power) nu mai apar, nici in web. Un UUID gasit pe doua discuri sau o partitie de alta
+# forma raman aratate cu motivul.
+BUTON_ASCUNDE_FARA_DISC = N_("Ascunde locurile fără disc")
+BUTON_ARATA_FARA_DISC = N_("Arată locurile fără disc")
 NOTA_DISC = N_("Alegi imaginea și apeși OK: receptorul repornește în ea. Lista arată imaginile din memoria receptorului "
 	"și de pe card sau stick.")
 NOTA_DISCURI = N_("Sunt mai multe discuri puse în receptor, iar la pornire numele lor se pot încurca. Scoate discurile de "
@@ -358,6 +365,8 @@ def _stareGtMedia(radacina=None, numai=None):
 def disponibil(radacina=None):
 	"""Capacitatea receptorului: bootoptions sau pornire kexec deja instalata.
 	Nu instaleaza si nu initializeaza pornirea multipla."""
+	if _dreamBoot(radacina):
+		return True
 	gtmedia = _stareGtMedia(radacina)
 	if gtmedia is not None:
 		return bool(gtmedia["locuri"])
@@ -1268,6 +1277,9 @@ def _verificaNativ(st, cmd, radacina=None):
 
 def dosarBoot(radacina=None):
 	"""Punctul de montare al partitiei bootoptions din /proc/mounts (vfat, rw), cu radacina; None cand nu e montata."""
+	dream = _dreamBoot(radacina)
+	if dream:
+		return dream
 	dev = _dispozitivBoot(radacina)
 	if not dev:
 		return None
@@ -1402,6 +1414,9 @@ def startupuri(dosar, radacina=None):
 
 def _dosarBootMontat(radacina=None):
 	"""Punctul de montare al partitiei de pornire (vfat), montata rw sau ro; None cand nu e montata."""
+	dream = _dreamBoot(radacina)
+	if dream:
+		return dream
 	dev = _dispozitivBoot(radacina)
 	if not dev:
 		return None
@@ -1557,6 +1572,61 @@ def sablonFabrica(n):
 	return ("usb0.sda%d" % (2 * k - 9), "/dev/sda%d" % (2 * k - 8))
 
 
+def setareAscundeFaraDisc():
+	"""Setarea "Ascunde locurile fara disc" (config.misc.hds_pornire_ascunde_fara_disc, Nu din fabrica)."""
+	from Components.config import config, ConfigYesNo
+	if not hasattr(config.misc, "hds_pornire_ascunde_fara_disc"):
+		config.misc.hds_pornire_ascunde_fara_disc = ConfigYesNo(default=False)
+	return config.misc.hds_pornire_ascunde_fara_disc
+
+
+def ascundeFaraDisc():
+	"""Setarea de mai sus; False cand configul enigma2 lipseste (probele de pe PC, uneltele din linia de comanda)."""
+	try:
+		return bool(setareAscundeFaraDisc().value)
+	except Exception:
+		return False
+
+
+def schimbaAscundeFaraDisc(valoare):
+	"""Pune setarea (ecranul cu GALBEN, pagina web /power) si o salveaza in settings. -> valoarea noua."""
+	s = setareAscundeFaraDisc()
+	s.value = bool(valoare)
+	s.save()
+	from Components.config import configfile
+	configfile.save()
+	print("[HdsPornireMultipla] ascunde locurile fara disc: %s" % s.value)
+	return s.value
+
+
+def _discLipsa(ref, partitii_, radacina=None):
+	"""Discul locului nu e pus deloc: partitia /dev/sdXN (sau a cardului) numita direct lipseste din /proc/partitions, sau
+	niciun dispozitiv nu are UUID-ul / PARTUUID-ul din root=. Doua discuri cu acelasi UUID sau o citire cazuta: False."""
+	if PARTITIE_SCOASA.fullmatch(ref or ""):
+		return ref[5:] not in partitii_
+	m = UUID_DISC.fullmatch(ref or "")
+	cheie, fals = "UUID", "dev/uuid/"
+	if not m:
+		m = PARTUUID_DISC.fullmatch(ref or "")
+		cheie, fals = "PARTUUID", "dev/partuuid/"
+	if not m:
+		return False
+	valoare = m.group(1).lower()
+	if radacina:
+		_de, part = discuriScoase(radacina)
+		return not any(_text(_cale(radacina, fals + x)).strip().lower() == valoare for x in part)
+	toate = _dispozitiveFaraNand()
+	if not toate:
+		return True
+	try:
+		iesire = subprocess.run(["blkid", "-c", "/dev/null", "-t", cheie + "=" + valoare, "-o", "device"] + toate,
+			stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5)
+	except (OSError, ValueError, subprocess.SubprocessError):
+		return False
+	# blkid: 0 = gasit, 2 = niciun dispozitiv cu eticheta ceruta; altceva (o eroare) lasa locul aratat
+	return iesire.returncode == 2 and not iesire.stdout.strip()
+
+
 def _locDisc(n, nume_fisier, date, st, cmd, discuri, partitii_, montate, radacina, monteaza, oriunde=None, ascunse=None):
 	"""Randul unui loc care nu e din memorie (card, stick sau o forma necunoscuta); None cand locul e gol sau discul lui nu
 	e pus (STARTUP_5 si STARTUP_6 ale fabricii stau pe orice receptor, si fara disc). `ascunse`: {loc: de ce nu apare},
@@ -1579,6 +1649,9 @@ def _locDisc(n, nume_fisier, date, st, cmd, discuri, partitii_, montate, radacin
 	if not dev or dev[5:] not in partitii_:
 		if fabrica:
 			ascunse[n] = {"de_ce": "sablonul fabricii, fara disc", "partitia": dev or ref}
+			return None
+		if ascundeFaraDisc() and _discLipsa(ref, partitii_, radacina):
+			ascunse[n] = {"de_ce": "discul locului nu e pus (setarea Ascunde locurile fara disc)", "partitia": dev or ref}
 			return None
 		return _rand(n, nume_fisier, date, _(FARA_NUME), motiv=MOTIV_PARTITIE)
 	sub = p.get("rootsubdir", "")
@@ -1876,7 +1949,7 @@ def _baStare(radacina=None, numai=None):
 			not re.fullmatch(r"/dev/sd[a-z][1-9][0-9]*", medii[-1][2]) or
 			os.path.islink(_cale(radacina, "media")) or
 			os.path.islink(baza) or os.path.islink(lista) or not os.path.isdir(lista) or
-			_text(_cale(radacina, "proc/stb/info/model"), 64).strip() != "dm900" or
+			_text(_cale(radacina, "proc/stb/info/model"), 64).strip() not in ("dm900", "dm920") or
 			not re.search(r"(?m)\bmmcblk0p2\s*$", _text(_cale(radacina, "proc/partitions"))) or
 			parametri(linieComanda(radacina)).get("root") != "/dev/mmcblk0p2"):
 			raise ValueError(BA_INDISPONIBIL)
@@ -2039,6 +2112,8 @@ def locuri(radacina=None, monteaza=None, numai=None):
 	"""{"locuri": [...], "pe_stick": bool, "eroare": bool}. Fiecare loc: loc, imagine, acum, alegere (se poate scrie),
 	fel (emmc / stick, adica orice nu e din memorie), strica, motiv (de ce nu se alege). Locurile goale (fara radacina) nu
 	apar. `numai`: numai locul acela (alegerea il verifica din nou)."""
+	if _dreamBoot(radacina):
+		return _dreamLocuri(radacina, monteaza, numai)
 	gtmedia = _stareGtMedia(radacina, numai)
 	if gtmedia is not None:
 		return gtmedia
@@ -2494,6 +2569,8 @@ def maiMulteDiscuri(stare):
 
 def nota(stare):
 	"""Textul de sub lista."""
+	if stare.get("limita_usb_gt"):
+		return _("Meniul de pornire GT Media acceptă cel mult %d imagini pe stick. Alege imaginea din acel meniu.") % stare["limita_usb_gt"]
 	if stare.get("schema") == FEL_BA:
 		return (_(stare["motiv_ba"]) + " " if stare.get("motiv_ba") else "") + _(BA_NOTA)
 	lista = stare.get("locuri", [])
@@ -2643,6 +2720,8 @@ def _semnAlegere(vechi, nou, radacina=None):
 
 def reiaPornireIntrerupta(radacina=None, monteaza=None):
 	"""Restabileste alegerea dinaintea unei iesiri cazute. Nu atinge o alegere scrisa intre timp de alt program."""
+	if os.path.exists(_cale(radacina, DREAM_JURNAL)):
+		return _dreamInapoi(radacina)
 	cale = _cale(radacina, SEMN_ALEGERE)
 	if not os.path.exists(cale):
 		return False
@@ -2676,6 +2755,169 @@ def reiaPornireIntrerupta(radacina=None, monteaza=None):
 	finally:
 		if demonteaza:
 			demonteaza()
+
+
+# Dream GPT: /data contine STARTUP_N si configuratia meniului incarcatorului.
+# Alegerea apartine backendului comun ecranului si paginii /power.
+DREAM_CONFIG = "bootconfig.txt"
+DREAM_JURNAL = "var/run/hds-dreamboot-in-asteptare.json"
+
+
+def _dreamBoot(radacina=None):
+	if not (_masiniReceptor(radacina) & {"dreamone", "dreamtwo"}):
+		return None
+	d = _cale(radacina, "data")
+	return d if os.path.isfile(os.path.join(d, DREAM_CONFIG)) else None
+
+
+def _dreamSectiune(config, startup):
+	"""Indexul sectiunii care porneste partitia STARTUP, independent de ordinea locurilor."""
+	if not startup or startup.get("repetate"):
+		return None
+	p = startup["p"]
+	m = re.fullmatch(r"/dev/mmcblk([01])p([1-9][0-9]*)", p.get("root", ""))
+	if not m:
+		return None
+	sectiuni = re.split(br"(?m)^\[[^\r\n]+\]\r?$", config)[1:]
+	potrivite = []
+	for i, sectiune in enumerate(sectiuni):
+		comenzi = re.findall(br"(?m)^cmd=([^\r\n]+)", sectiune)
+		if len(comenzi) != 1:
+			continue
+		cmd = comenzi[0].decode("ascii", "replace")
+		if p.get("rootsubdir"):
+			bun = ("root=" + p["root"] in cmd.split() and
+				"rootsubdir=" + p["rootsubdir"] in cmd.split())
+		elif m[1] == "0":
+			bun = bool(re.search(r"\bmmc\s+1:" + m[2] + r"\b", cmd))
+		else:
+			bun = bool(re.search(r"\bmmc\s+0:1\b", cmd) and re.search(r"/kernel" + m[2] + r"\.img\b", cmd))
+		if bun:
+			potrivite.append(i)
+	return potrivite[0] if len(potrivite) == 1 else None
+
+
+def _dreamLocuri(radacina=None, monteaza=None, numai=None):
+	boot = _dreamBoot(radacina)
+	rez = {"locuri": [], "pe_stick": False, "eroare": False, "schema": "dream-gpt"}
+	config = _citeste(os.path.join(boot, DREAM_CONFIG), MAXIM_STARTUP + 1) if boot else None
+	if not config or len(config) > MAXIM_STARTUP:
+		rez["eroare"] = True
+		return rez
+	cmd = parametri(linieComanda(radacina))
+	for n, fisier, date in startupuri(boot, radacina):
+		if numai is not None and str(numai) != n:
+			continue
+		st = citesteStartup(date)
+		idx = _dreamSectiune(config, st)
+		if idx is None:
+			continue
+		p = st["p"]
+		d, demonteaza = None, None
+		try:
+			d, demonteaza = (monteaza or _monteazaReal)(
+				_cale(radacina, p["root"]) if radacina else p["root"], "ext4", OPTIUNI_CITIRE)
+			if not d:
+				rez["eroare"] = True
+				continue
+			sub = p.get("rootsubdir", "")
+			if sub and not re.fullmatch(r"linuxrootfs[1-9][0-9]*", sub):
+				continue
+			sistem = os.path.join(d, sub)
+			if not os.path.isdir(os.path.join(sistem, "etc")):
+				continue
+			acum = cmd.get("root") == p["root"] and cmd.get("rootsubdir", "") == sub
+			bun = radacinaValida(sistem)
+			rez["locuri"].append({"loc": n, "fel": "dream-gpt", "imagine": numeImagine(sistem),
+				"acum": acum, "alegere": bool(bun and not acum), "strica": not bun,
+				"fisier": fisier, "date": date, "sectiune": idx, "config": config})
+			if acum and p["root"].startswith("/dev/mmcblk1"):
+				rez["pe_stick"] = True
+		except (IOError, OSError) as e:
+			_log("Dream GPT: %r" % (e,))
+			rez["eroare"] = True
+		finally:
+			if demonteaza:
+				demonteaza()
+	return rez
+
+
+def _dreamAlege(loc, radacina, monteaza, asteptat):
+	lista = _dreamLocuri(radacina, monteaza, numai=loc)["locuri"]
+	if not lista:
+		return False, _(NEGASIT)
+	l = lista[0]
+	if asteptat is not None and (l["date"], l["imagine"]) != asteptat:
+		return False, _(NEGASIT)
+	if l["acum"]:
+		return False, _(DEJA)
+	if not l["alegere"]:
+		return False, textRefuz(l)
+	boot = _dreamBoot(radacina)
+	config = l["config"]
+	if len(re.findall(br"(?m)^default=[0-9]+\r?$", config)) != 1:
+		return False, _(EROARE)
+	nou_config = re.sub(br"(?m)^(default=)[0-9]+(?=\r?$)", lambda m: m[1] + str(l["sectiune"]).encode(), config)
+	vechi = _citeste(os.path.join(boot, FISIER_STARTUP), MAXIM_STARTUP + 1)
+	vechi = ABSENT if vechi is None else vechi
+	# Recitire dupa montarea locului: nu suprascriem o generatie schimbata intre timp.
+	if (_citeste(os.path.join(boot, l["fisier"]), MAXIM_STARTUP + 1) != l["date"] or
+		_citeste(os.path.join(boot, DREAM_CONFIG), MAXIM_STARTUP + 1) != config):
+		return False, _(NEGASIT)
+	jurnal = {"boot_id": _text(_cale(radacina, "proc/sys/kernel/random/boot_id"), 80).strip(),
+		"cmdline": linieComanda(radacina), "vechi": [base64.b64encode(x).decode("ascii") for x in (vechi, config)],
+		"nou": [base64.b64encode(x).decode("ascii") for x in (l["date"], nou_config)]}
+	cale = _cale(radacina, DREAM_JURNAL)
+	try:
+		os.makedirs(os.path.dirname(cale), exist_ok=True)
+		with open(cale + ".nou", "w") as f:
+			json.dump(jurnal, f)
+			f.flush()
+			os.fsync(f.fileno())
+		os.replace(cale + ".nou", cale)
+		if not _scrieAtomic(boot, FISIER_STARTUP, l["date"]):
+			raise OSError("STARTUP")
+		if not _scrieAtomic(boot, DREAM_CONFIG, nou_config):
+			raise OSError("bootconfig")
+		return True, l["imagine"]
+	except (IOError, OSError) as e:
+		_log("Dream GPT alegere: %r" % (e,))
+		try:
+			if not _restaureazaStartup(boot, vechi) or not _scrieAtomic(boot, DREAM_CONFIG, config):
+				raise OSError("restaurare incompleta")
+			if os.path.exists(cale):
+				os.unlink(cale)
+		except (IOError, OSError) as e:
+			_log("Dream GPT revenire: %r" % (e,))
+		return False, _(EROARE)
+
+
+def _dreamInapoi(radacina=None):
+	cale = _cale(radacina, DREAM_JURNAL)
+	boot = _dreamBoot(radacina)
+	try:
+		j = json.loads(_text(cale, 30000))
+		if (j["boot_id"] != _text(_cale(radacina, "proc/sys/kernel/random/boot_id"), 80).strip() or
+			j["cmdline"] != linieComanda(radacina)):
+			os.unlink(cale)
+			return False
+		if not boot:
+			return False
+		vechi = [base64.b64decode(x, validate=True) for x in j["vechi"]]
+		nou = [base64.b64decode(x, validate=True) for x in j["nou"]]
+		if len(vechi) != 2 or len(nou) != 2:
+			return False
+		curent = [_citeste(os.path.join(boot, n), MAXIM_STARTUP + 1) for n in (FISIER_STARTUP, DREAM_CONFIG)]
+		# Si o tranzactie intrerupta intre cele doua scrieri poate fi refacuta.
+		if any(c not in (v, n, None if v == ABSENT else v) for c, v, n in zip(curent, vechi, nou)):
+			return False
+		if not _restaureazaStartup(boot, vechi[0]) or not _scrieAtomic(boot, DREAM_CONFIG, vechi[1]):
+			return False
+		os.unlink(cale)
+		return True
+	except (IOError, OSError, ValueError, KeyError, TypeError) as e:
+		_log("Dream GPT inapoi: %r" % (e,))
+		return False
 
 
 def _dual(radacina=None):
@@ -2821,6 +3063,8 @@ def _inapoiFlag(radacina=None):
 
 def alege(loc, radacina=None, monteaza=None, asteptat=None, revenire=False):
 	"""Scrie STARTUP din STARTUP_<loc> dupa o verificare din nou a locului. (True, imaginea) sau (False, motivul)."""
+	if _dreamBoot(radacina):
+		return _dreamAlege(loc, radacina, monteaza, asteptat)
 	if _stareGtMedia(radacina) is not None:
 		from Components.HdsGtMediaBoot import MOTIV_MENIU
 		return False, _(MOTIV_MENIU)
@@ -2912,6 +3156,8 @@ def alege(loc, radacina=None, monteaza=None, asteptat=None, revenire=False):
 def inapoi(radacina=None, monteaza=None):
 	"""STARTUP inapoi din STARTUP.hds-inainte (repornirea a fost oprita pe ecran). True daca s-a pus la loc.
 	Pe DUAL 4K: octetul flag de dinainte de alegere."""
+	if os.path.exists(_cale(radacina, DREAM_JURNAL)):
+		return _dreamInapoi(radacina)
 	if _dual(radacina):
 		return _inapoiFlag(radacina)
 	boot, demonteaza = _deschideBoot(radacina, monteaza)
@@ -3514,7 +3760,12 @@ def kexecComandaPachet(masina):
 	"""Comanda care aduce pachetul masinii din feedul extern (rulata de ecran sau de web, nu aici)."""
 	if masina not in [v[0] for v in KEXEC_PLACI.values()]:
 		raise ValueError(masina)
-	return "opkg update; opkg install %s" % (KEXEC_PACHET % masina)
+	# RPA0612A: un /etc/opkg/*.conf cu CRLF ar ascunde sursele de opkg; se curata inainte (HdsSurseOpkg.CAPETE_SH)
+	try:
+		from Components.HdsSurseOpkg import CAPETE_SH
+	except ImportError:  # probe pe PC: modulul incarcat din dosarul Components
+		from HdsSurseOpkg import CAPETE_SH
+	return "%s; opkg update; opkg install %s" % (CAPETE_SH, KEXEC_PACHET % masina)
 
 
 def _kexecDispozitiv(cale, radacina):

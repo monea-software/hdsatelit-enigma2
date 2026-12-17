@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <fcntl.h>
 #include <sys/ioctl.h>
@@ -110,6 +111,9 @@ fbClass::fbClass(const char *fb)
 	fd=open(fb, O_RDWR);
 	if (fd<0)
 	{
+		const int eroare = errno;
+		eWarning("[fb] open %s: errno=%d", fb, eroare);
+		errno = eroare;
 		perror(fb);
 		goto nolfb;
 	}
@@ -117,6 +121,9 @@ fbClass::fbClass(const char *fb)
 
 	if (ioctl(fd, FBIOGET_VSCREENINFO, &screeninfo)<0)
 	{
+		const int eroare = errno;
+		eWarning("[fb] FBIOGET_VSCREENINFO %s: errno=%d", fb, eroare);
+		errno = eroare;
 		perror("FBIOGET_VSCREENINFO");
 		goto nolfb;
 	}
@@ -126,6 +133,9 @@ fbClass::fbClass(const char *fb)
 	fb_fix_screeninfo fix;
 	if (ioctl(fd, FBIOGET_FSCREENINFO, &fix)<0)
 	{
+		const int eroare = errno;
+		eWarning("[fb] FBIOGET_FSCREENINFO %s: errno=%d", fb, eroare);
+		errno = eroare;
 		perror("FBIOGET_FSCREENINFO");
 		goto nolfb;
 	}
@@ -141,6 +151,9 @@ fbClass::fbClass(const char *fb)
 	lfb=(unsigned char*)mmap(0, available, PROT_WRITE|PROT_READ, MAP_SHARED, fd, 0);
 	if (lfb == MAP_FAILED)
 	{
+		const int eroare = errno;
+		eWarning("[fb] mmap %s: errno=%d", fb, eroare);
+		errno = eroare;
 		perror("mmap");
 		eWarning("[fb] maparea memoriei ecranului a esuat: %u octeti", fix.smem_len);
 		goto nolfb;

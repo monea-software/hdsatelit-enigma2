@@ -1512,7 +1512,7 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 		bool serviceAvail = true;
 		bool notPlayable = false;
 
-		if (!marked && isPlayable && service_info && m_is_playable_ignore.valid())
+		if (!marked && isPlayable && service_info && (m_is_playable_ignore.valid() || m_fallback_enabled))
 		{
 			/* the question is whether the live service could switch to this service: network streams that stop for it
 			   do not keep the service grey (lib/dvb/hdscedare.h) */
@@ -1521,7 +1521,10 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 		}
 		if (notPlayable)
 		{
-			if (m_color_set[serviceNotAvail])
+			int fallback_color = selected ? serviceSelectedFallback : serviceItemFallback;
+			if (m_fallback_enabled && ref.type == eServiceReference::idDVB && ref.path.empty() && m_color_set[fallback_color])
+				painter.setForegroundColor(m_color[fallback_color]);
+			else if (m_color_set[serviceNotAvail])
 				painter.setForegroundColor(m_color[serviceNotAvail]);
 			else
 				painter.setForegroundColor(gRGB(0xbbbbbb));
@@ -1610,7 +1613,13 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 				int flags=gPainter::RT_VALIGN_CENTER,
 					yoffs = 0,
 					xoffs = xoffset;
-				eRect &area = e == celServiceName ? service_name_area : m_element_position[e];
+				eRect area = e == celServiceName ? service_name_area : m_element_position[e];
+				if (!isPlayable && e == celServiceName && m_nonplayable_margin)
+				{
+					int margin = std::min(m_nonplayable_margin, std::max(0, area.width() / 2));
+					area.moveBy(ePoint(margin, 0));
+					area.setWidth(std::max(0, area.width() - 2 * margin));
+				}
 				std::string text = "<n/a>";
 				int reserved = 0;  // width kept free at the right for the label
 				xoffset=0;
@@ -1665,6 +1674,12 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 						else if (selected && m_color_set[serviceDescriptionColorSelected])
 							painter.setForegroundColor(m_color[serviceDescriptionColorSelected]);
 					}
+					else if (m_fallback_enabled && ref.type == eServiceReference::idDVB && ref.path.empty())
+					{
+						int color = selected ? serviceDescriptionColorSelectedFallback : serviceDescriptionColorFallback;
+						if (m_color_set[color])
+							painter.setForegroundColor(m_color[color]);
+					}
 					if (source_size)
 					{
 						painter.clip(eRect(offset.x(), offset.y(), m_itemsize.width(), m_itemsize.height()));
@@ -1701,12 +1716,12 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 				eRect tmp = area;
 				tmp.setWidth(tmp.width()-xoffs-reserved);
 				/* HDSatelit 0.7.5 (LCS): with the event column (setInfoColumn) the name ends before the column */
-				if (isPlayable && e == celServiceName && m_info_column > area.left() + xoffs + 8)
-					tmp.setWidth(std::min(tmp.width(), m_info_column - 8 - area.left() - xoffs));
+				if (isPlayable && e == celServiceName && m_info_column > area.left() + xoffs + m_items_distance)
+					tmp.setWidth(std::min(tmp.width(), m_info_column - m_items_distance - area.left() - xoffs));
 				/* HDSatelit 0.8.0 (API1): setColumnWidth, from the themes written for other images: the width of the name column
 				   after the number and the picon (setInfoColumn, when set, stays first) */
-				else if (isPlayable && e == celServiceName && m_info_column <= 0 && m_column_width > 8)
-					tmp.setWidth(std::min(tmp.width(), m_column_width - 8));
+				else if (isPlayable && e == celServiceName && m_info_column <= 0 && m_column_width > m_items_distance)
+					tmp.setWidth(std::min(tmp.width(), m_column_width - m_items_distance));
 				if (tmp.width() <= 0)
 					continue;
 
@@ -1717,10 +1732,10 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 				if (isPlayable && e == celServiceName)
 				{
 					eRect bbox = para->getBoundBox();
-					int name_width = bbox.width()+8;
-					if (m_info_column > area.left() + xoffs + 8 && m_info_column < area.left() + area.width())
+					int name_width = bbox.width() + m_items_distance;
+					if (m_info_column > area.left() + xoffs + m_items_distance && m_info_column < area.left() + area.width())
 						name_width = m_info_column - area.left() - xoffs;
-					else if (m_info_column <= 0 && m_column_width > 8 && xoffs + m_column_width < area.width())
+					else if (m_info_column <= 0 && m_column_width > m_items_distance && xoffs + m_column_width < area.width())
 						name_width = m_column_width;
 					m_element_position[celServiceInfo].setLeft(area.left()+name_width+xoffs);
 					m_element_position[celServiceInfo].setTop(area.top());
@@ -1930,4 +1945,30 @@ void eListboxServiceContent::setItemHeight(int height)
 	m_itemheight = height;
 	if (m_listbox)
 		m_listbox->setItemHeight(height);
+}
+
+void eListboxServiceContent::setItemsDistances(int distance)
+{
+	distance = std::max(0, std::min(100, distance));
+	if (distance == m_items_distance)
+		return;
+	m_items_distance = distance;
+	if (m_listbox)
+		m_listbox->invalidate();
+}
+
+void eListboxServiceContent::setNonplayableMargins(int margin)
+{
+	m_nonplayable_margin = std::max(0, margin);
+	if (m_listbox)
+		m_listbox->invalidate();
+}
+
+void eListboxServiceContent::setFallbackEnabled(bool enabled)
+{
+	if (m_fallback_enabled == enabled)
+		return;
+	m_fallback_enabled = enabled;
+	if (m_listbox)
+		m_listbox->invalidate();
 }

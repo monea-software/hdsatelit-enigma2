@@ -22,13 +22,15 @@ SECTION = "extra"
 LICENSE = "GPL-2.0-only"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171dd6425610833a22dbe6"
 PV = "0.1.0"
-PR = "r3.kod1112a"
+PR = "r3.kod1112a.kod2"
+PR:append = ".dab1212a1"
 
 SRC_URI = "file://plugin.py file://__init__.py file://hds-kodi-sesiune file://hds-kodi-asteptare.py"
 S = "${UNPACKDIR}"
 
 INHIBIT_DEFAULT_DEPS = "1"
 PACKAGE_ARCH = "all"
+PACKAGE_ARCH:h8se = "${MACHINE_ARCH}"
 do_configure[noexec] = "1"
 do_compile[noexec] = "1"
 
@@ -41,6 +43,18 @@ do_install() {
     sed 's/\r$//' ${S}/hds-kodi-sesiune > ${D}${libdir}/kodi/hds-kodi-sesiune
     chmod 0755 ${D}${libdir}/kodi/hds-kodi-sesiune
     install -m 0644 ${S}/hds-kodi-asteptare.py ${D}${libdir}/kodi/
+}
+
+# H8 SE has a 400 MiB root filesystem. A local profile needs room for its
+# database and thumbnails, rather than a recording disk sized reserve.
+do_install:append:h8se() {
+    p=${D}${PLUGINDIR}/plugin.py
+    sed -i \
+        -e 's/^INTERN_MIN_KB = 512 \* 1024$/INTERN_MIN_KB = 32 * 1024/' \
+        -e 's/^INTERN_NOU_KB = 2 \* 1024 \* 1024$/INTERN_NOU_KB = 64 * 1024/' \
+        "$p"
+    grep -qx 'INTERN_MIN_KB = 32 \* 1024' "$p" || bbfatal "Media Center: rezerva profilului nu s-a aplicat"
+    grep -qx 'INTERN_NOU_KB = 64 \* 1024' "$p" || bbfatal "Media Center: rezerva profilului nou nu s-a aplicat"
 }
 
 # Lansatorul privat foloseste ctypes/prctl, resource/rlimit si fcntl. Nu depindem accidental
@@ -60,6 +74,6 @@ pkg_postrm:${PN}() {
 case "$1" in
     upgrade) exit 0 ;;
 esac
-rm -rf /usr/lib/enigma2/python/Plugins/Extensions/HdsMediaCenter /tmp/hds-kodi.stare /tmp/hds-kodi.stare.citit /tmp/hds-kodi.videomode
+rm -rf /usr/lib/enigma2/python/Plugins/Extensions/HdsMediaCenter /tmp/hds-kodi.stare /tmp/hds-kodi.stare.citit /tmp/hds-kodi.videomode || :
 exit 0
 }

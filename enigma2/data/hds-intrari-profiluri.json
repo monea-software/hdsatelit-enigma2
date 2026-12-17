@@ -1,0 +1,817 @@
+{
+ "actiuni": [
+  {
+   "cod": 352,
+   "eticheta": "OK",
+   "id": "ok"
+  },
+  {
+   "cod": 174,
+   "eticheta": "Ieșire (EXIT)",
+   "id": "iesire"
+  },
+  {
+   "cod": 139,
+   "eticheta": "Meniu",
+   "id": "meniu"
+  },
+  {
+   "cod": 358,
+   "eticheta": "Info",
+   "id": "info"
+  },
+  {
+   "cod": 365,
+   "eticheta": "EPG (ghidul TV)",
+   "id": "epg"
+  },
+  {
+   "cod": 103,
+   "eticheta": "Sus",
+   "id": "sus"
+  },
+  {
+   "cod": 108,
+   "eticheta": "Jos",
+   "id": "jos"
+  },
+  {
+   "cod": 105,
+   "eticheta": "Stânga",
+   "id": "stanga"
+  },
+  {
+   "cod": 106,
+   "eticheta": "Dreapta",
+   "id": "dreapta"
+  },
+  {
+   "cod": 402,
+   "eticheta": "Canal +",
+   "id": "canal_plus"
+  },
+  {
+   "cod": 403,
+   "eticheta": "Canal -",
+   "id": "canal_minus"
+  },
+  {
+   "cod": 115,
+   "eticheta": "Volum +",
+   "id": "volum_plus"
+  },
+  {
+   "cod": 114,
+   "eticheta": "Volum -",
+   "id": "volum_minus"
+  },
+  {
+   "cod": 398,
+   "eticheta": "Roșu",
+   "id": "rosu"
+  },
+  {
+   "cod": 399,
+   "eticheta": "Verde",
+   "id": "verde"
+  },
+  {
+   "cod": 400,
+   "eticheta": "Galben",
+   "id": "galben"
+  },
+  {
+   "cod": 401,
+   "eticheta": "Albastru",
+   "id": "albastru"
+  },
+  {
+   "cod": 388,
+   "eticheta": "Text (teletext)",
+   "id": "text"
+  },
+  {
+   "cod": 392,
+   "eticheta": "Audio",
+   "id": "audio"
+  },
+  {
+   "cod": 370,
+   "eticheta": "Subtitrări",
+   "id": "subtitrari"
+  },
+  {
+   "cod": 377,
+   "eticheta": "TV (înapoi la televizor)",
+   "id": "tv"
+  },
+  {
+   "cod": 113,
+   "eticheta": "Fără sunet",
+   "id": "mut"
+  },
+  {
+   "cod": 385,
+   "eticheta": "Radio",
+   "id": "radio"
+  },
+  {
+   "cod": 119,
+   "eticheta": "Pauză",
+   "id": "pauza"
+  },
+  {
+   "cod": 207,
+   "eticheta": "Redare",
+   "id": "redare"
+  },
+  {
+   "cod": 128,
+   "eticheta": "Stop",
+   "id": "stop"
+  },
+  {
+   "cod": 167,
+   "eticheta": "Înregistrare",
+   "id": "inregistrare"
+  },
+  {
+   "cod": 168,
+   "eticheta": "Derulare înapoi",
+   "id": "derulare_inapoi"
+  },
+  {
+   "cod": 208,
+   "eticheta": "Derulare înainte",
+   "id": "derulare_inainte"
+  },
+  {
+   "cod": 412,
+   "eticheta": "< (anterior)",
+   "id": "anterior"
+  },
+  {
+   "cod": 407,
+   "eticheta": "> (următor)",
+   "id": "urmator"
+  },
+  {
+   "cod": 364,
+   "eticheta": "FAV",
+   "id": "fav"
+  },
+  {
+   "cod": 116,
+   "eticheta": "Pornire / standby (POWER)",
+   "id": "power"
+  },
+  {
+   "cod": 2,
+   "eticheta": "1",
+   "id": "cifra_1"
+  },
+  {
+   "cod": 3,
+   "eticheta": "2",
+   "id": "cifra_2"
+  },
+  {
+   "cod": 4,
+   "eticheta": "3",
+   "id": "cifra_3"
+  },
+  {
+   "cod": 5,
+   "eticheta": "4",
+   "id": "cifra_4"
+  },
+  {
+   "cod": 6,
+   "eticheta": "5",
+   "id": "cifra_5"
+  },
+  {
+   "cod": 7,
+   "eticheta": "6",
+   "id": "cifra_6"
+  },
+  {
+   "cod": 8,
+   "eticheta": "7",
+   "id": "cifra_7"
+  },
+  {
+   "cod": 9,
+   "eticheta": "8",
+   "id": "cifra_8"
+  },
+  {
+   "cod": 10,
+   "eticheta": "9",
+   "id": "cifra_9"
+  },
+  {
+   "cod": 11,
+   "eticheta": "0",
+   "id": "cifra_0"
+  }
+ ],
+ "asezari": {
+  "generic": {
+   "butoane": {
+    "0x120": "b1",
+    "0x121": "b2",
+    "0x122": "b3",
+    "0x123": "b4",
+    "0x124": "b5",
+    "0x125": "b6",
+    "0x126": "b7",
+    "0x127": "b8",
+    "0x128": "b9",
+    "0x129": "b10",
+    "0x12a": "b11",
+    "0x12b": "b12",
+    "0x12c": "b13",
+    "0x12d": "b14",
+    "0x12e": "b15",
+    "0x12f": "b16",
+    "0x130": "sud",
+    "0x131": "est",
+    "0x133": "nord",
+    "0x134": "vest",
+    "0x136": "l1",
+    "0x137": "r1",
+    "0x138": "l2",
+    "0x139": "r2",
+    "0x13a": "select",
+    "0x13b": "start",
+    "0x13c": "mod",
+    "0x13d": "l3",
+    "0x13e": "r3",
+    "0x220": "dpad_sus",
+    "0x221": "dpad_jos",
+    "0x222": "dpad_stanga",
+    "0x223": "dpad_dreapta"
+   },
+   "stick_dreapta": [
+    2,
+    5
+   ],
+   "stick_stanga": [
+    0,
+    1
+   ],
+   "tragaci": null
+  },
+  "generic_rx": {
+   "butoane": {
+    "0x120": "b1",
+    "0x121": "b2",
+    "0x122": "b3",
+    "0x123": "b4",
+    "0x124": "b5",
+    "0x125": "b6",
+    "0x126": "b7",
+    "0x127": "b8",
+    "0x128": "b9",
+    "0x129": "b10",
+    "0x12a": "b11",
+    "0x12b": "b12",
+    "0x12c": "b13",
+    "0x12d": "b14",
+    "0x12e": "b15",
+    "0x12f": "b16",
+    "0x130": "sud",
+    "0x131": "est",
+    "0x133": "nord",
+    "0x134": "vest",
+    "0x136": "l1",
+    "0x137": "r1",
+    "0x138": "l2",
+    "0x139": "r2",
+    "0x13a": "select",
+    "0x13b": "start",
+    "0x13c": "mod",
+    "0x13d": "l3",
+    "0x13e": "r3",
+    "0x220": "dpad_sus",
+    "0x221": "dpad_jos",
+    "0x222": "dpad_stanga",
+    "0x223": "dpad_dreapta"
+   },
+   "stick_dreapta": [
+    3,
+    4
+   ],
+   "stick_stanga": [
+    0,
+    1
+   ],
+   "tragaci": null
+  },
+  "sony_nou": {
+   "butoane": {
+    "0x130": "sud",
+    "0x131": "est",
+    "0x133": "nord",
+    "0x134": "vest",
+    "0x136": "l1",
+    "0x137": "r1",
+    "0x138": "l2",
+    "0x139": "r2",
+    "0x13a": "select",
+    "0x13b": "start",
+    "0x13c": "mod",
+    "0x13d": "l3",
+    "0x13e": "r3"
+   },
+   "stick_dreapta": [
+    3,
+    4
+   ],
+   "stick_stanga": [
+    0,
+    1
+   ],
+   "tragaci": null
+  },
+  "sony_vechi": {
+   "butoane": {
+    "0x130": "vest",
+    "0x131": "sud",
+    "0x132": "est",
+    "0x133": "nord",
+    "0x134": "l1",
+    "0x135": "r1",
+    "0x136": "l2",
+    "0x137": "r2",
+    "0x138": "select",
+    "0x139": "start",
+    "0x13a": "l3",
+    "0x13b": "r3",
+    "0x13c": "mod",
+    "0x13d": "touchpad",
+    "0x13e": "mute"
+   },
+   "stick_dreapta": [
+    2,
+    5
+   ],
+   "stick_stanga": [
+    0,
+    1
+   ],
+   "tragaci": null
+  },
+  "xbox_bt": {
+   "butoane": {
+    "0x130": "sud",
+    "0x131": "est",
+    "0x133": "vest",
+    "0x134": "nord",
+    "0x136": "l1",
+    "0x137": "r1",
+    "0x13a": "select",
+    "0x13b": "start",
+    "0x13c": "mod",
+    "0x13d": "l3",
+    "0x13e": "r3",
+    "0x2c0": "dpad_stanga",
+    "0x2c1": "dpad_dreapta",
+    "0x2c2": "dpad_sus",
+    "0x2c3": "dpad_jos"
+   },
+   "stick_dreapta": [
+    2,
+    5
+   ],
+   "stick_stanga": [
+    0,
+    1
+   ],
+   "tragaci": [
+    10,
+    9
+   ]
+  },
+  "xbox_usb": {
+   "butoane": {
+    "0x130": "sud",
+    "0x131": "est",
+    "0x133": "vest",
+    "0x134": "nord",
+    "0x136": "l1",
+    "0x137": "r1",
+    "0x13a": "select",
+    "0x13b": "start",
+    "0x13c": "mod",
+    "0x13d": "l3",
+    "0x13e": "r3",
+    "0x2c0": "dpad_stanga",
+    "0x2c1": "dpad_dreapta",
+    "0x2c2": "dpad_sus",
+    "0x2c3": "dpad_jos"
+   },
+   "stick_dreapta": [
+    3,
+    4
+   ],
+   "stick_stanga": [
+    0,
+    1
+   ],
+   "tragaci": [
+    2,
+    5
+   ]
+  }
+ },
+ "despre": "Profilurile de taste ale controlerelor (PlayStation, Xbox, generice) si ale receptoarelor IR pe USB. actiuni: tastele telecomenzii receptorului (cod = codul Linux din input-event-codes.h). familii: butoanele (nume dupa loc: sud = X/Cruce sau A, est = Cerc sau B, vest = Patrat sau X, nord = Triunghi sau Y; dpad_*, st_* = stick stanga, dr_* = stick dreapta; b1..b16 = butoanele numerotate ale joystickurilor; ir_<cod hex> = codul IR decodat (MSC_SCAN), key_<cod> = tasta data de nucleu) si profilul din fabrica (buton -> actiune; actiunea poate fi si cod:N = orice tasta Linux). asezari: codul evdev -> buton, dupa driverul care s-a legat, si axele (stick stanga, stick dreapta, tragacii). Alegerea: familia dupa ID (vendor), asezarea dupa capabilitati (vezi alege_asezarea in Components/HdsControlere.py).",
+ "detectie": {
+  "ir_usb": {
+   "protocoale": [
+    "nec",
+    "rc-5",
+    "rc-6"
+   ],
+   "rc_core": true,
+   "usb": [
+    "03ee:2501",
+    "045e:006d",
+    "0471:0815",
+    "0609:031d",
+    "0609:0322",
+    "0609:0334",
+    "0609:0353",
+    "0bc7:0006",
+    "0dfc:0001",
+    "1308:c001",
+    "1460:9150",
+    "147a:e015",
+    "147a:e016",
+    "147a:e017",
+    "147a:e018",
+    "1509:9242",
+    "15c2:0034",
+    "15c2:0036",
+    "15c2:0038",
+    "15c2:003c",
+    "15c2:0041",
+    "15c2:0042",
+    "15c2:0043",
+    "15c2:0044",
+    "15c2:0045",
+    "15c2:ffdc",
+    "1784:0001",
+    "1784:0006",
+    "1784:0007",
+    "1784:0008",
+    "1784:000a",
+    "1784:0011",
+    "1934:5168",
+    "1b80:d3b2",
+    "2304:0225"
+   ]
+  },
+  "playstation": {
+   "vendor": [
+    "054c"
+   ]
+  },
+  "xbox": {
+   "driver": [
+    "xpad"
+   ],
+   "vendor": [
+    "045e"
+   ]
+  }
+ },
+ "familii": {
+  "generic": {
+   "butoane": {
+    "b1": "Butonul 1",
+    "b10": "Butonul 10",
+    "b11": "Butonul 11",
+    "b12": "Butonul 12",
+    "b13": "Butonul 13",
+    "b14": "Butonul 14",
+    "b15": "Butonul 15",
+    "b16": "Butonul 16",
+    "b2": "Butonul 2",
+    "b3": "Butonul 3",
+    "b4": "Butonul 4",
+    "b5": "Butonul 5",
+    "b6": "Butonul 6",
+    "b7": "Butonul 7",
+    "b8": "Butonul 8",
+    "b9": "Butonul 9",
+    "dpad_dreapta": "Crucea dreapta",
+    "dpad_jos": "Crucea jos",
+    "dpad_stanga": "Crucea stânga",
+    "dpad_sus": "Crucea sus",
+    "dr_dreapta": "Stick dreapta dreapta",
+    "dr_jos": "Stick dreapta jos",
+    "dr_stanga": "Stick dreapta stânga",
+    "dr_sus": "Stick dreapta sus",
+    "est": "Butonul din dreapta",
+    "l1": "Umăr stânga",
+    "l2": "Trăgaci stânga",
+    "l3": "L3",
+    "mod": "Home",
+    "nord": "Butonul de sus",
+    "r1": "Umăr dreapta",
+    "r2": "Trăgaci dreapta",
+    "r3": "R3",
+    "select": "Select / Back",
+    "st_dreapta": "Stick stânga dreapta",
+    "st_jos": "Stick stânga jos",
+    "st_stanga": "Stick stânga stânga",
+    "st_sus": "Stick stânga sus",
+    "start": "Start",
+    "sud": "Butonul de jos",
+    "vest": "Butonul din stânga"
+   },
+   "fabrica": {
+    "b1": "ok",
+    "b10": "meniu",
+    "b11": "audio",
+    "b12": "subtitrari",
+    "b2": "iesire",
+    "b3": "info",
+    "b4": "epg",
+    "b5": "canal_minus",
+    "b6": "canal_plus",
+    "b7": "volum_minus",
+    "b8": "volum_plus",
+    "b9": "text",
+    "dpad_dreapta": "dreapta",
+    "dpad_jos": "jos",
+    "dpad_stanga": "stanga",
+    "dpad_sus": "sus",
+    "dr_dreapta": "galben",
+    "dr_jos": "albastru",
+    "dr_stanga": "rosu",
+    "dr_sus": "verde",
+    "est": "iesire",
+    "l1": "canal_minus",
+    "l2": "volum_minus",
+    "l3": "audio",
+    "mod": "tv",
+    "nord": "epg",
+    "r1": "canal_plus",
+    "r2": "volum_plus",
+    "r3": "subtitrari",
+    "select": "text",
+    "st_dreapta": "dreapta",
+    "st_jos": "jos",
+    "st_stanga": "stanga",
+    "st_sus": "sus",
+    "start": "meniu",
+    "sud": "ok",
+    "vest": "info"
+   },
+   "nume": "Alte controlere și telecomenzi"
+  },
+  "ir_usb": {
+   "butoane": {
+    "ir_02cd00": "telecomanda receptorului (Viper)",
+    "ir_02cd01": "telecomanda receptorului (Viper)",
+    "ir_02cd02": "telecomanda receptorului (Viper)",
+    "ir_02cd03": "telecomanda receptorului (Viper)",
+    "ir_02cd04": "telecomanda receptorului (Viper)",
+    "ir_02cd05": "telecomanda receptorului (Viper)",
+    "ir_02cd06": "telecomanda receptorului (Viper)",
+    "ir_02cd09": "telecomanda receptorului (Viper)",
+    "ir_02cd0a": "telecomanda receptorului (Viper)",
+    "ir_02cd0b": "telecomanda receptorului (Viper)",
+    "ir_02cd0c": "telecomanda receptorului (Viper)",
+    "ir_02cd10": "telecomanda receptorului (Viper)",
+    "ir_02cd11": "telecomanda receptorului (Viper)",
+    "ir_02cd13": "telecomanda receptorului (Viper)",
+    "ir_02cd14": "telecomanda receptorului (Viper)",
+    "ir_02cd15": "telecomanda receptorului (Viper)",
+    "ir_02cd18": "telecomanda receptorului (Viper)",
+    "ir_02cd1a": "telecomanda receptorului (Viper)",
+    "ir_02cd1c": "telecomanda receptorului (Viper)",
+    "ir_02cd31": "telecomanda receptorului (Viper)",
+    "ir_02cd32": "telecomanda receptorului (Viper)",
+    "ir_02cd33": "telecomanda receptorului (Viper)",
+    "ir_02cd40": "telecomanda receptorului (Viper)",
+    "ir_02cd41": "telecomanda receptorului (Viper)",
+    "ir_02cd42": "telecomanda receptorului (Viper)",
+    "ir_02cd43": "telecomanda receptorului (Viper)",
+    "ir_02cd44": "telecomanda receptorului (Viper)",
+    "ir_02cd45": "telecomanda receptorului (Viper)",
+    "ir_02cd46": "telecomanda receptorului (Viper)",
+    "ir_02cd47": "telecomanda receptorului (Viper)",
+    "ir_02cd4a": "telecomanda receptorului (Viper)",
+    "ir_02cd4b": "telecomanda receptorului (Viper)",
+    "ir_02cd4c": "telecomanda receptorului (Viper)",
+    "ir_02cd4d": "telecomanda receptorului (Viper)",
+    "ir_02cd50": "telecomanda receptorului (Viper)",
+    "ir_02cd51": "telecomanda receptorului (Viper)",
+    "ir_02cd52": "telecomanda receptorului (Viper)",
+    "ir_02cd54": "telecomanda receptorului (Viper)",
+    "ir_02cd55": "telecomanda receptorului (Viper)",
+    "ir_02cd56": "telecomanda receptorului (Viper)",
+    "ir_02cd59": "telecomanda receptorului (Viper)",
+    "ir_02cd5b": "telecomanda receptorului (Viper)",
+    "ir_02cd5d": "telecomanda receptorului (Viper)",
+    "ir_02cd60": "telecomanda receptorului (Viper)",
+    "ir_02cd61": "telecomanda receptorului (Viper)",
+    "ir_02cd62": "telecomanda receptorului (Viper)",
+    "ir_02cd63": "telecomanda receptorului (Viper)",
+    "ir_02cd64": "telecomanda receptorului (Viper)",
+    "ir_02cd65": "telecomanda receptorului (Viper)",
+    "ir_02cd66": "telecomanda receptorului (Viper)",
+    "ir_02cd67": "telecomanda receptorului (Viper)",
+    "ir_02cd68": "telecomanda receptorului (Viper)",
+    "ir_02cd69": "telecomanda receptorului (Viper)"
+   },
+   "fabrica": {
+    "ir_02cd00": "subtitrari",
+    "ir_02cd01": "anterior",
+    "ir_02cd02": "mut",
+    "ir_02cd03": "stanga",
+    "ir_02cd04": "tv",
+    "ir_02cd05": "cifra_0",
+    "ir_02cd06": "cifra_1",
+    "ir_02cd09": "cifra_9",
+    "ir_02cd0a": "volum_plus",
+    "ir_02cd0b": "pauza",
+    "ir_02cd0c": "power",
+    "ir_02cd10": "verde",
+    "ir_02cd11": "text",
+    "ir_02cd13": "fav",
+    "ir_02cd14": "rosu",
+    "ir_02cd15": "cod:395",
+    "ir_02cd18": "canal_minus",
+    "ir_02cd1a": "ok",
+    "ir_02cd1c": "canal_plus",
+    "ir_02cd31": "cod:373",
+    "ir_02cd32": "cod:227",
+    "ir_02cd33": "cod:438",
+    "ir_02cd40": "volum_minus",
+    "ir_02cd41": "dreapta",
+    "ir_02cd42": "iesire",
+    "ir_02cd43": "urmator",
+    "ir_02cd44": "epg",
+    "ir_02cd45": "cod:359",
+    "ir_02cd46": "meniu",
+    "ir_02cd47": "cod:150",
+    "ir_02cd4a": "cod:138",
+    "ir_02cd4b": "cod:393",
+    "ir_02cd4c": "info",
+    "ir_02cd4d": "cod:165",
+    "ir_02cd50": "audio",
+    "ir_02cd51": "inregistrare",
+    "ir_02cd52": "galben",
+    "ir_02cd54": "radio",
+    "ir_02cd55": "sus",
+    "ir_02cd56": "albastru",
+    "ir_02cd59": "redare",
+    "ir_02cd5b": "jos",
+    "ir_02cd5d": "stop",
+    "ir_02cd60": "cifra_2",
+    "ir_02cd61": "cifra_3",
+    "ir_02cd62": "cifra_4",
+    "ir_02cd63": "cifra_5",
+    "ir_02cd64": "cifra_6",
+    "ir_02cd65": "cifra_7",
+    "ir_02cd66": "cifra_8",
+    "ir_02cd67": "derulare_inapoi",
+    "ir_02cd68": "derulare_inainte",
+    "ir_02cd69": "cod:163"
+   },
+   "nume": "Telecomanda prin receptor IR pe USB"
+  },
+  "playstation": {
+   "butoane": {
+    "dpad_dreapta": "Crucea dreapta",
+    "dpad_jos": "Crucea jos",
+    "dpad_stanga": "Crucea stânga",
+    "dpad_sus": "Crucea sus",
+    "dr_dreapta": "Stick dreapta dreapta",
+    "dr_jos": "Stick dreapta jos",
+    "dr_stanga": "Stick dreapta stânga",
+    "dr_sus": "Stick dreapta sus",
+    "est": "Cerc",
+    "l1": "L1",
+    "l2": "L2",
+    "l3": "L3 (stick stânga apăsat)",
+    "mod": "PS",
+    "mute": "Mute (PS5)",
+    "nord": "Triunghi",
+    "r1": "R1",
+    "r2": "R2",
+    "r3": "R3 (stick dreapta apăsat)",
+    "select": "Share / Create",
+    "st_dreapta": "Stick stânga dreapta",
+    "st_jos": "Stick stânga jos",
+    "st_stanga": "Stick stânga stânga",
+    "st_sus": "Stick stânga sus",
+    "start": "Options",
+    "sud": "X (Cruce)",
+    "touchpad": "Touchpad apăsat",
+    "vest": "Pătrat"
+   },
+   "fabrica": {
+    "dpad_dreapta": "dreapta",
+    "dpad_jos": "jos",
+    "dpad_stanga": "stanga",
+    "dpad_sus": "sus",
+    "dr_dreapta": "galben",
+    "dr_jos": "albastru",
+    "dr_stanga": "rosu",
+    "dr_sus": "verde",
+    "est": "iesire",
+    "l1": "canal_minus",
+    "l2": "volum_minus",
+    "l3": "audio",
+    "mod": "tv",
+    "mute": "mut",
+    "nord": "epg",
+    "r1": "canal_plus",
+    "r2": "volum_plus",
+    "r3": "subtitrari",
+    "select": "text",
+    "st_dreapta": "dreapta",
+    "st_jos": "jos",
+    "st_stanga": "stanga",
+    "st_sus": "sus",
+    "start": "meniu",
+    "sud": "ok",
+    "touchpad": "meniu",
+    "vest": "info"
+   },
+   "nume": "PlayStation 4 / 5"
+  },
+  "xbox": {
+   "butoane": {
+    "dpad_dreapta": "Crucea dreapta",
+    "dpad_jos": "Crucea jos",
+    "dpad_stanga": "Crucea stânga",
+    "dpad_sus": "Crucea sus",
+    "dr_dreapta": "Stick dreapta dreapta",
+    "dr_jos": "Stick dreapta jos",
+    "dr_stanga": "Stick dreapta stânga",
+    "dr_sus": "Stick dreapta sus",
+    "est": "B",
+    "l1": "LB",
+    "l2": "LT",
+    "l3": "LS (stick stânga apăsat)",
+    "mod": "Xbox",
+    "nord": "Y",
+    "r1": "RB",
+    "r2": "RT",
+    "r3": "RS (stick dreapta apăsat)",
+    "select": "View / Back",
+    "st_dreapta": "Stick stânga dreapta",
+    "st_jos": "Stick stânga jos",
+    "st_stanga": "Stick stânga stânga",
+    "st_sus": "Stick stânga sus",
+    "start": "Menu / Start",
+    "sud": "A",
+    "vest": "X"
+   },
+   "fabrica": {
+    "dpad_dreapta": "dreapta",
+    "dpad_jos": "jos",
+    "dpad_stanga": "stanga",
+    "dpad_sus": "sus",
+    "dr_dreapta": "galben",
+    "dr_jos": "albastru",
+    "dr_stanga": "rosu",
+    "dr_sus": "verde",
+    "est": "iesire",
+    "l1": "canal_minus",
+    "l2": "volum_minus",
+    "l3": "audio",
+    "mod": "tv",
+    "nord": "epg",
+    "r1": "canal_plus",
+    "r2": "volum_plus",
+    "r3": "subtitrari",
+    "select": "text",
+    "st_dreapta": "dreapta",
+    "st_jos": "jos",
+    "st_stanga": "stanga",
+    "st_sus": "sus",
+    "start": "meniu",
+    "sud": "ok",
+    "vest": "info"
+   },
+   "nume": "Xbox"
+  }
+ },
+ "format": 1,
+ "praguri": {
+  "apasare": 0.55,
+  "eliberare": 0.35,
+  "invatare_s": 15,
+  "ir_eliberare_ms": 200,
+  "repetare_ms": 110,
+  "repetare_prima_ms": 400
+ }
+}

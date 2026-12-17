@@ -407,8 +407,11 @@ def buchete(s, a):
 	radio = a.get("radio") == "1"
 	arbore = [[b.id, b.nume, b.n, adancime, b.parinte, 1 if b.favorite else 0, 1 if b.blocat else 0,
 		1 if _de_internet(s, b.id) else 0] for b, adancime in s.toate_buchetele(radio)]
+	# Match TV defaults. Never silently target a generated or hidden list.
+	libere = [b for b in s.buchete(radio) if not b.ascuns and not b.blocat and not _E().buchet_automat(b.id)]
+	destinatie = next((b.id for b in libere if b.favorite), libere[0].id if libere else "")
 	nelegate = [[b.id, b.nume, b.n] for b in s.nelegate(radio)]
-	return 200, {"result": True, "radacina": s.radacina(radio), "arbore": arbore, "nelegate": nelegate,
+	return 200, {"result": True, "radacina": s.radacina(radio), "arbore": arbore, "nelegate": nelegate, "destinatie": destinatie,
 		"de_pus": len(_nelegate_de_pus(s, radio, False))}
 
 
@@ -1615,7 +1618,7 @@ PAGINA = r"""<!DOCTYPE html>
   .comutare{display:none;}
   .comutare .file{display:flex;width:100%;}
   .comutare .file button{flex:1 1 50%;padding:0 8px;}
-  .coloane{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:12px;}
+  .coloane{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
   .panou{background:var(--panou);border:1px solid var(--bordura);border-radius:12px;display:flex;flex-direction:column;
     height:var(--inaltime-panou, calc(100vh - 150px));min-height:380px;min-width:0;}
   .cap{padding:10px 10px 6px;border-bottom:1px solid var(--bordura);display:flex;flex-direction:column;gap:8px;}
@@ -1627,6 +1630,14 @@ PAGINA = r"""<!DOCTYPE html>
   .drum .nota-auto{flex-basis:100%;font-size:.85rem;color:var(--text-slab);border-left:3px solid var(--galben);padding:2px 8px;}
   input[type=search],input[type=text],input[type=number],input[type=url],select{background:var(--fundal);color:var(--text);
     border:1px solid var(--bordura);border-radius:10px;padding:0 12px;min-height:44px;font:inherit;width:100%;}
+  #transfer{width:100%;font-size:1.13rem;font-weight:700;min-height:54px;background:#67e4ef;color:#0b1c32;border:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  #transfer:hover{background:#96f4fc;}
+  #panouSursa .rand-cap .file{max-width:100%;overflow-x:auto;}
+  #panouSursa .file button{padding:0 10px;}
+  #panouSursa .cautare{display:flex;gap:8px;}
+  #panouSursa .cautare input{min-width:0;}
+  #drumBuchet button{font-size:1.1rem;overflow-wrap:anywhere;}
+  #drumBuchet button:first-child{border:1px solid var(--bordura);border-radius:8px;padding:8px 14px;}
   .filtre{display:flex;flex-wrap:wrap;gap:6px;}
   .filtre button{background:transparent;color:var(--text);border:1px solid var(--bordura);border-radius:999px;
     padding:0 12px;min-height:36px;cursor:pointer;font-size:.9rem;}
@@ -1675,6 +1686,9 @@ PAGINA = r"""<!DOCTYPE html>
     z-index:1000;padding:16px;}
   #foaie .cutie{background:var(--panou);border:1px solid var(--bordura);border-radius:14px;width:min(520px,100%);
     max-height:calc(100vh - 32px);overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px;}
+  @media(min-width:1000px){
+    #foaie .cutie.langa-rand{position:fixed;left:var(--x);top:var(--y);width:min(420px,45vw);max-height:min(520px,calc(100vh - 32px));}
+  }
   #foaie h2{font-size:1.1rem;margin:0;}
   #foaie p{margin:0;line-height:1.5;}
   #foaie .lista-actiuni{display:flex;flex-direction:column;gap:6px;}
@@ -1770,7 +1784,7 @@ PAGINA = r"""<!DOCTYPE html>
     <section class="panou" id="panouSursa" aria-label="Adaugă canale">
       <div class="cap">
         <div class="rand-cap">
-          <span class="titlu-panou">Adaugă canale</span>
+          <span class="titlu-panou">Sursa</span>
           <div class="file" role="tablist" aria-label="De unde">
             <button type="button" role="tab" id="sursaToate" aria-selected="true">Toate</button>
             <button type="button" role="tab" id="sursaSateliti" aria-selected="false">Sateliți</button>
@@ -1778,8 +1792,11 @@ PAGINA = r"""<!DOCTYPE html>
             <button type="button" role="tab" id="sursaBuchete" aria-selected="false">Buchete</button>
           </div>
         </div>
+        <div class="cautare">
         <input id="cauta" type="search" maxlength="60" autocomplete="off" placeholder="Caută după nume, furnizor, SID sau frecvență" aria-label="Caută după nume, furnizor, SID sau frecvență">
-        <div class="filtre" id="filtre" aria-label="Filtre">
+        <button class="buton" type="button" id="arataFiltre" aria-controls="filtre" aria-expanded="false">Filtre</button>
+        </div>
+        <div class="filtre ascuns" id="filtre" aria-label="Filtre">
           <button type="button" data-f="hd" aria-pressed="false">HD și 4K</button>
           <button type="button" data-f="sd" aria-pressed="false">SD</button>
           <button type="button" data-f="fta" aria-pressed="false">Necriptate</button>
@@ -1793,6 +1810,7 @@ PAGINA = r"""<!DOCTYPE html>
           <button type="button" id="maiMulteFiltre" aria-pressed="false">Limba, subtitrări și altele</button>
         </div>
         <div class="drum" id="drumSursa"></div>
+        <button class="buton ascuns" type="button" id="transfer"></button>
       </div>
       <div class="lista" id="listaSursa" tabindex="0" aria-label="Canalele receptorului"></div>
       <div class="bara-jos" id="baraSursa"></div>
@@ -1822,11 +1840,15 @@ PAGINA = r"""<!DOCTYPE html>
   <span data-k="adauga">Adaugă</span>
   <span data-k="adauga_in">Adaugă în buchet</span>
   <span data-k="adauga_canale">Adaugă canale</span>
+  <span data-k="muta">Mută</span>
+  <span data-k="lasa">Lasă aici</span>
+  <span data-k="bifa">OK bifează sau debifează</span>
   <span data-k="muta_sus">Mută sus</span>
   <span data-k="muta_jos">Mută jos</span>
   <span data-k="muta_poz">Mută la poziția...</span>
   <span data-k="muta_in">Mută în...</span>
   <span data-k="copiaza_in">Copiază în...</span>
+  <span data-k="scoate_aici">Șterge din buchet</span>
   <span data-k="sterge">Șterge</span>
   <span data-k="sterge_receptor">Șterge din receptor</span>
   <span data-k="redenumeste">Redenumește</span>
@@ -1996,6 +2018,11 @@ PAGINA = r"""<!DOCTYPE html>
   <span data-k="alte_variante">Alte variante</span>
   <span data-k="criptat_semn">Criptat</span>
   <span data-k="internet_semn">internet</span>
+  <span data-k="liste_retele">Liste virtuale de rețea</span>
+  <span data-k="retea_arata">Arată lista</span>
+  <span data-k="retea_ascunde">Ascunde lista</span>
+  <span data-k="retele_nota">Schimbările se aplică imediat; canalele și buchetele rămân păstrate.</span>
+  <span data-k="retele_goale">Nu există liste virtuale de rețea.</span>
   <span data-k="detalii">Detalii</span>
   <span data-k="scoate_din_unul">Scoate dintr-un buchet...</span>
   <span data-k="din_care_buchet">Din ce buchet îl scoți?</span>
@@ -2181,6 +2208,8 @@ function mesaj(text, eroare){
 // ---------------------------------------------------------------- foaia (o singura fereastra simpla)
 function foaie(titlu, continut, butoane){
   var c = $("cutie");
+  c.classList.remove("langa-rand");
+  c.scrollTop = 0;
   gol(c);
   if(titlu){ c.appendChild(el("h2", "", titlu)); }
   (continut || []).forEach(function(x){ if(x){ c.appendChild(typeof x === "string" ? el("p", "", x) : x); } });
@@ -2196,9 +2225,22 @@ function foaie(titlu, continut, butoane){
   }
   $("foaie").classList.remove("ascuns");
   var f = c.querySelector("input,button");
-  if(f){ setTimeout(function(){ f.focus(); }, 30); }
+  if(f){ f.focus({preventScroll:true}); }
 }
-function inchideFoaia(){ $("foaie").classList.add("ascuns"); }
+var listaDeRevenire = null;
+function langaRand(d, sursa){
+  if(!d){ return; }
+  listaDeRevenire = $(sursa ? "listaSursa" : "listaBuchet");
+  var c = $("cutie"), r = d.getBoundingClientRect();
+  c.classList.add("langa-rand");
+  var x = sursa ? r.right + 6 : r.left - c.offsetWidth - 6;
+  c.style.setProperty("--x", Math.max(16, Math.min(x, innerWidth - c.offsetWidth - 16)) + "px");
+  c.style.setProperty("--y", Math.max(16, Math.min(r.top, innerHeight - c.offsetHeight - 16)) + "px");
+}
+function inchideFoaia(){
+  $("foaie").classList.add("ascuns");
+  if(listaDeRevenire){ listaDeRevenire.focus({preventScroll:true}); listaDeRevenire = null; }
+}
 $("foaie").addEventListener("click", function(ev){ if(ev.target === $("foaie")){ inchideFoaia(); } });
 function listaActiuni(titlu, actiuni, nota){
   var l = el("div", "lista-actiuni");
@@ -2264,6 +2306,8 @@ function cursor(d, da){
 }
 // selectia si randul ales puse pe randurile deja desenate, fara sa le faca din nou: un rand facut din nou sub mouse sau
 // sub deget pierde tragerea inceputa pe el si dublul clic
+$("listaSursa").title = L("bifa") + "  ·  ← " + L("actiuni_rand");
+$("listaBuchet").title = L("bifa") + "  ·  → " + L("actiuni_rand");
 function redaSel(){
   var k, d, c;
   for(k in VB.desenate){
@@ -2360,11 +2404,7 @@ function incarcaTot(){
   document.body.classList.add("cu-editor");
   potrivesteInaltimea();
   S.drum = [radacina()];
-  if(!citeste("hds-editor-sfaturi")){
-    tine("hds-editor-sfaturi", "1");
-    setTimeout(function(){ foaie(L("ajutor"), [L("sfat_1"), L("ajutor_text"), L("ajutor_taste")], [{text: L("ok"), clasa: "principal"}]); }, 600);
-  }
-  incarcaArbore().then(incarcaBuchet).then(incarcaServicii).then(function(){
+  incarcaPereche().then(function(){
     return cerere("/api/channel-editor-tools?fel=probleme");
   }).then(function(r){
     if(!r.result || !r.probleme){ return; }
@@ -2388,15 +2428,26 @@ $("listaSursa").addEventListener("scroll", function(){
   if(strans !== $("panouSursa").classList.contains("strans")){ $("panouSursa").classList.toggle("strans", strans); VS.arata(); }
 }, {passive: true});
 
+function incarcaPereche(){
+  var rad = radacina();
+  S.drum = [rad];
+  return incarcaArbore().then(function(r){
+    if(rad !== radacina() || !r.result){ return; }
+    if(r.destinatie && laRadacina()){ S.drum.push(r.destinatie); }
+    return Promise.all([incarcaBuchet(), incarcaServicii()]);
+  });
+}
 function incarcaArbore(){
+  var radio = S.radio;
   return cerere("/api/channel-editor-bouquets?radio=" + (S.radio ? 1 : 0)).then(function(r){
-    if(r.result){ S.arbore = r.arbore; S.nelegate = r.nelegate; S.dePus = r.de_pus || 0; r.arbore.forEach(function(b){ S.numeDrum[b[0]] = b[1]; }); }
+    if(r.result && radio === S.radio){ S.arbore = r.arbore; S.nelegate = r.nelegate; S.dePus = r.de_pus || 0; r.arbore.forEach(function(b){ S.numeDrum[b[0]] = b[1]; }); }
     return r;
   });
 }
 function incarcaBuchet(pastreaza){
   var bid = buchetAcum();
   return cerere("/api/channel-editor-inputs?buchet=" + encodeURIComponent(bid)).then(function(r){
+    if(bid !== buchetAcum()){ return; }
     if(r.pierdut){ S.gata = false; arataOcupat(r.ocupat); return; }
     if(!r.result){
       if(S.drum.length > 1){ S.drum.pop(); return incarcaBuchet(); }
@@ -2416,7 +2467,7 @@ function incarcaBuchet(pastreaza){
     if(S.focus >= r.randuri.length){ S.focus = r.randuri.length - 1; }
     puneStarea(r);
     deseneazaDrum();
-    VB.pune(r.randuri.length, laRadacina() ? "" : L("lista_goala"));
+    VB.pune(S.randuri.length, laRadacina() ? "" : L("lista_goala"));
     if(!pastreaza){ /* locul ramane */ }
     deseneazaBaraBuchet();
     deseneazaBaraSursa();
@@ -2489,17 +2540,18 @@ function desenRandBuchet(i){
     d.appendChild(intra);
   }
   var mai = el("button", "mai", "⋯"); mai.type = "button"; mai.setAttribute("aria-label", L("actiuni_rand"));
-  mai.onclick = function(ev){ ev.stopPropagation(); if(!S.sel[r[0]]){ alegeNumai(i); } meniuBuchet(); };
+  mai.onclick = function(ev){ ev.stopPropagation(); if(!S.nsel){ alegeNumai(i); } S.focus = i; redaSel(); meniuBuchet(); langaRand(d, false); };
   d.appendChild(mai);
   d.addEventListener("click", function(ev){
-    if(ev.target.closest("button,input,.maner")){ return; }
+    if(ev.target.closest("button,input,.maner,.bifa")){ return; }
+    $("listaBuchet").focus({preventScroll:true});
     clicRand(i, ev);
   });
   d.addEventListener("dblclick", function(ev){
     if(ev.target.closest("button,input")){ return; }
     if(r[1] === "b" || r[1] === "a"){ intraIn(r[7], r[2]); }
   });
-  d.addEventListener("contextmenu", function(ev){ ev.preventDefault(); if(!S.sel[r[0]]){ alegeNumai(i); } meniuBuchet(); });
+  d.addEventListener("contextmenu", function(ev){ ev.preventDefault(); if(!S.nsel){ alegeNumai(i); } S.focus = i; redaSel(); meniuBuchet(); langaRand(d, false); });
   return d;
 }
 function intraIn(bid, nume){
@@ -2602,10 +2654,14 @@ function meniuBuchet(){
   var a = alesele(), bid = buchetAcum(), act = [];
   var unul = a.length === 1 ? a[0] : null, chei = cheiAlese();
   if(a.length){
+    act.push({text: L("muta"), fa: alegeLocul});
+    act.push({text: L("muta_sus"), fa: function(){ op({op:"muta_sus", buchet:bid, ids:idsAlese()}); }});
+    act.push({text: L("muta_jos"), fa: function(){ op({op:"muta_jos", buchet:bid, ids:idsAlese()}); }});
     act.push({text: L("muta_poz"), fa: mutaLaPozitie});
     act.push({text: L("muta_in"), fa: function(){ alegeBuchetTinta(L("unde_muti"), "muta_in"); }});
     act.push({text: L("copiaza_in"), fa: function(){ alegeBuchetTinta(L("unde_copiezi"), "copiaza"); }});
     if(unul){ act.push({text: L("redenumeste"), fa: function(){ redenumeste(unul, false); }}); }
+    if(!laRadacina()){ act.push({text:L("scoate_aici"), clasa:"rosu", fa:stergeAlese}); }
     if(unul && unul[1] === "c" && !(unul[4] & 4)){ act.push({text: L("redenumeste_tot"), fa: function(){ redenumeste(unul, true); }}); }
     if(unul && (unul[1] === "b" || unul[1] === "a")){ act.push({text: L("deschide"), fa: function(){ intraIn(unul[7], unul[2]); }}); }
     if(unul && unul[1] === "b"){ act.push({text: unul[4] & 1 ? L("arata_buchet") : L("ascunde_buchet"), fa: function(){ op({op: "ascunde_buchet", buchet: unul[7], da: !(unul[4] & 1)}).then(function(){ incarcaArbore(); }); }}); }
@@ -2678,6 +2734,7 @@ function meniuBuchet(){
     act.push({text: L("sorteaza"), fa: function(){ sortare(false); }});
     act.push({text: L("sel_tot"), fa: function(){ selTot(true); }});
   }
+  act.push({text:L("mai_mult"), fa: function(){ comenziEditor(false); }});
   listaActiuni(a.length ? nAlese(a.length) : (S.numeDrum[bid] || L("buchet")), act);
 }
 function alegeGrupa(i){
@@ -2686,6 +2743,33 @@ function alegeGrupa(i){
     var id = S.randuri[k][0]; if(!S.sel[id]){ S.sel[id] = true; S.nsel++; }
   }
   redaSel(); deseneazaBaraBuchet();
+}
+// Preview the insertion slot in the list with the selected block removed.
+function alegeLocul(){
+  var bid = buchetAcum(), rows = S.randuri, ids = idsAlese();
+  var rest = rows.filter(function(r){ return !S.sel[r[0]]; });
+  var slot = rows.findIndex(function(r){ return S.sel[r[0]]; });
+  if(slot < 0){ return; }
+  var preview = el("p");
+  preview.setAttribute("aria-live", "polite");
+  function show(){
+    var prev = slot ? rest[slot - 1][2] : "", next = slot < rest.length ? rest[slot][2] : "";
+    preview.textContent = [prev, "▶ " + (slot + 1) + " · " + nAlese(ids.length), next].join("\n");
+  }
+  preview.style.whiteSpace = "pre-line";
+  show();
+  foaie(L("muta") + "  ↑ ↓", [preview], [{text:L("lasa"), clasa:"principal", fa:function(){
+    if(rows === S.randuri && bid === buchetAcum()){
+      op({op:"muta", buchet:bid, ids:ids, pozitie:slot + 1});
+    }
+  }}, {text:L("renunta")}]);
+  listaDeRevenire = $("listaBuchet");
+  $("cutie").querySelector("button").onkeydown = function(ev){
+    if(ev.key !== "ArrowUp" && ev.key !== "ArrowDown"){ return; }
+    ev.preventDefault(); ev.stopPropagation();
+    slot = Math.max(0, Math.min(rest.length, slot + (ev.key === "ArrowDown" ? 1 : -1)));
+    show();
+  };
 }
 function mutaLaPozitie(){
   cereText(L("muta_poz"), L("pozitia") + " (1 - " + S.randuri.length + ")", "", function(v){
@@ -3376,6 +3460,8 @@ function filtreaza(pastreaza){
       rez = r0.concat(r1, r2);
     }
   }
+  if(!pastreaza){ S.sancora = -1; S.sfocus = 0; }
+  S.sfocus = rez && rez.length ? Math.max(0, Math.min(S.sfocus, rez.length - 1)) : -1;
   S.vazute = rez;
   deseneazaDrumSursa();
   if(rez === null){
@@ -3383,6 +3469,7 @@ function filtreaza(pastreaza){
       : S.sursa === "sateliti" && S.sursaPoz !== null ? transpondere()
       : S.sursa === "sateliti" ? S.sateliti.map(function(s){ return {fel: "sat", poz: s[0], text: s[1] + (s[2] ? "  " + s[2] : ""), n: s[3]}; })
       : furnizori().map(function(p){ return {fel: "furn", nume: p[0], text: textFurn(p[0]), n: p[1]}; });
+    S.sfocus = S.lista.length ? 0 : -1;
     VS.pune(S.lista.length, L("nimic_gasit"));
   } else {
     S.lista = null;
@@ -3485,6 +3572,7 @@ function desenRandSursa(i){
   var d = el("div", "rand hds-derulant-rand");
   if(S.lista){
     var g = S.lista[i];
+    cursor(d, i === S.sfocus);
     if(g.fel === "sat" || g.fel === "furn"){
       // bifa: mai multe buchete deodata, cate unul din fiecare satelit / furnizor bifat
       var kl = g.fel === "sat" ? "s" + g.poz : "f" + g.nume;
@@ -3534,8 +3622,11 @@ function desenRandSursa(i){
   var t2 = el("div", "txt");
   t2.appendChild(el("div", "n hds-derulant", x[2] || "?"));
   var pz = "";
-  for(var k = 0; k < S.sateliti.length; k++){ if(S.sateliti[k][0] === x[4]){ pz = S.sateliti[k][1]; break; } }
-  t2.appendChild(el("div", "d hds-derulant", [pz, x[12], "SID " + x[7], x[3]].filter(Boolean).join(" · ")));
+  for(var k = 0; k < S.sateliti.length; k++){
+    var sat = S.sateliti[k];
+    if(sat[0] === x[4]){ pz = [sat[1], x[3], sat[2]].filter(Boolean).join(" · "); break; }
+  }
+  t2.appendChild(el("div", "d hds-derulant", [pz || x[3], x[12], "SID " + x[7]].filter(Boolean).join(" · ")));
   d.appendChild(t2);
   if(x[8] === "HD" || x[8] === "UHD"){ d.appendChild(el("span", "semn hd", x[8])); }
   var alte = (S.variante || {})[S.vazute[i]];
@@ -3543,12 +3634,13 @@ function desenRandSursa(i){
   if(x[10] & 16){ d.appendChild(el("span", "semn nou", L("nou_semn"))); }
   if(x[10] & 1){ d.appendChild(el("span", "semn", L("ascuns"))); }
   if(x[11]){ var sb = el("span", "semn", "✓ " + x[11]); sb.title = L("in_buchete") + x[11]; d.appendChild(sb); }
-  t2.title = [x[2], x[3], pz, x[12], "SID " + x[7], x[1]].filter(Boolean).join("\n");
+  t2.title = [x[2], pz || x[3], x[12], "SID " + x[7], x[1]].filter(Boolean).join("\n");
   var p = el("button", "plus", "+"); p.type = "button"; p.setAttribute("aria-label", L("adauga_in"));
   p.onclick = function(ev){ ev.stopPropagation(); adaugaCanale([x[0]]); };
   d.appendChild(p);
   d.addEventListener("click", function(ev){
-    if(ev.target.closest("button,input,.maner")){ return; }
+    if(ev.target.closest("button,input,.maner,.bifa")){ return; }
+    $("listaSursa").focus({preventScroll:true});
     S.sfocus = i;
     if(ev.shiftKey && S.sancora >= 0){
       var de = Math.min(S.sancora, i), la = Math.max(S.sancora, i);
@@ -3556,7 +3648,7 @@ function desenRandSursa(i){
       redaSel(); deseneazaBaraSursa();
     } else { comutaSSel(i, !S.ssel[x[0]]); S.sancora = i; }
   });
-  d.addEventListener("contextmenu", function(ev){ ev.preventDefault(); if(!S.ssel[x[0]]){ comutaSSel(i, true); } meniuSursa(); });
+  d.addEventListener("contextmenu", function(ev){ ev.preventDefault(); if(!S.nssel){ comutaSSel(i, true); } S.sfocus = i; redaSel(); meniuSursa(); langaRand(d, true); });
   return d;
 }
 function comutaSSel(i, da){
@@ -3566,14 +3658,39 @@ function comutaSSel(i, da){
   S.sfocus = i;
   redaSel(); deseneazaBaraSursa();
 }
-function cheiSursa(){ var l = []; for(var k in S.ssel){ l.push(k); } return l; }
+function cheiSursa(){
+  // Transfer visible rows in list order, retaining checked services hidden by a filter.
+  var l = [], seen = Object.create(null);
+  (S.vazute || []).forEach(function(i){
+    var k = S.sv[i][0];
+    if(S.ssel[k] && !seen[k]){ l.push(k); seen[k] = true; }
+  });
+  Object.keys(S.ssel).forEach(function(k){ if(!seen[k] && S.svIndex[k] !== undefined){ l.push(k); } });
+  return l;
+}
 function selTotSursa(da){
   S.ssel = {}; S.nssel = 0;
   if(da && S.vazute){ S.vazute.forEach(function(i){ S.ssel[S.sv[i][0]] = true; }); S.nssel = S.vazute.length; }
   redaSel(); deseneazaBaraSursa();
 }
 function numeBuchetAcum(){ return laRadacina() ? "" : (S.numeDrum[buchetAcum()] || ""); }
+function arataTransfer(){
+  var a = $("transfer"), x = S.vazute && S.sv[S.vazute[S.sfocus]];
+  a.classList.toggle("ascuns", !!S.lista || (!S.nssel && !x));
+  a.textContent = laRadacina() ? L("buchete") + " ›" :
+    L("adauga_in") + " → " + numeBuchetAcum() + (S.nssel ? " (" + S.nssel + ")" : "");
+}
+$("transfer").onclick = function(){
+  if(laRadacina()){ comutaPanou("buchet"); $("listaBuchet").focus(); return; }
+  var x = S.vazute && S.sv[S.vazute[S.sfocus]];
+  if(S.nssel || x){ adaugaCanale(S.nssel ? cheiSursa() : [x[0]]); }
+};
+$("arataFiltre").onclick = function(){
+  this.setAttribute("aria-expanded", String(!$("filtre").classList.toggle("ascuns")));
+  VS.arata(true);
+};
 function deseneazaBaraSursa(){
+  arataTransfer();
   var b = $("baraSursa");
   gol(b);
   if(S.lista && !S.nssel){
@@ -3599,10 +3716,7 @@ function deseneazaBaraSursa(){
       var d = el("button", "", L("desel_tot")); d.type = "button"; d.onclick = function(){ selTotSursa(false); };
       info.appendChild(d); b.appendChild(info);
     }
-    var a = buton(L("adauga_in") + (numeBuchetAcum() ? ": " + numeBuchetAcum() : "") + (ingust() ? " (" + S.nssel + ")" : ""), function(){ adaugaCanale(cheiSursa()); }, "principal");
-    b.appendChild(a);
     if(!ingust()){ b.appendChild(buton(L("buchet_din_alese"), function(){ buchetNou(null, cheiSursa()); })); }
-    else { a.style.flex = "2 1 0"; }
     b.appendChild(buton(L("mai_mult"), meniuSursa));
   } else if(S.vazute && S.vazute.length){
     b.appendChild(buton(L("sel_tot"), function(){ selTotSursa(true); }));
@@ -3635,9 +3749,10 @@ function meniuSursa(){
   var toateBlocate = chei.every(function(k){ return S.sv[S.svIndex[k]][10] & 2; });
   act.push({text: toateAscunse ? L("arata") : L("ascunde"), fa: function(){ op({op: "ascunde", chei: chei, da: !toateAscunse}); }});
   act.push({text: toateBlocate ? L("deblocheaza") : L("blocheaza"), fa: function(){ op({op: "blocheaza", chei: chei, da: !toateBlocate}); }});
-  act.push({text: L("sterge_receptor"), clasa: "rosu", fa: function(){ stergeDinReceptor(chei); selTotSursa(false); }});
+  act.push({text: L("sterge_receptor"), clasa: "rosu", fa: function(){ stergeDinReceptor(chei); }});
   act.push({text: L("sel_tot"), fa: function(){ selTotSursa(true); }});
   act.push({text: L("desel_tot"), fa: function(){ selTotSursa(false); }});
+  act.push({text:L("mai_mult"), fa: function(){ comenziEditor(true); }});
   listaActiuni(nCanale(chei.length), act);
 }
 function alteVariante(alte){
@@ -3750,7 +3865,7 @@ function comutaPanou(p){
 }
 $("arataBuchet").onclick = function(){ comutaPanou("buchet"); };
 $("arataSursa").onclick = function(){ comutaPanou("sursa"); };
-comutaPanou("buchet");
+comutaPanou("sursa");
 function alegeFila(radio){
   if(radio === S.radio){ return; }
   S.radio = radio;
@@ -3758,7 +3873,8 @@ function alegeFila(radio){
   $("filaRadio").setAttribute("aria-selected", radio ? "true" : "false");
   S.drum = [radacina()]; S.sel = {}; S.nsel = 0; S.ssel = {}; S.nssel = 0; S.sv = []; S.focus = -1; S.sursaTp = null; S.lsel = {};
   S.sursaBuchet = null; S.sursaRanduri = null;
-  incarcaArbore(); incarcaBuchet(); incarcaServicii();
+  S.vazute = []; S.lista = null; S.sfocus = -1; S.randuri = [];
+  VB.pune(0, ""); VS.pune(0, ""); arataTransfer(); incarcaPereche();
 }
 $("filaTv").onclick = function(){ alegeFila(false); };
 $("filaRadio").onclick = function(){ alegeFila(true); };
@@ -3803,6 +3919,12 @@ function miscaTragerea(ev){
 function lasaTragerea(ev){
   if(!T || ev.pointerId !== T.id){ return; }
   var t = T; opresteTragerea(ev);
+  var hit = document.elementFromPoint(ev.clientX, ev.clientY);
+  if(t.din === "buchet" && !laRadacina() && hit && hit.closest("#panouBuchet .cap")){
+    alegeBuchetTinta(L("unde_muti"), "muta_in");
+    listaDeRevenire = $("listaBuchet");
+    return;
+  }
   if(t.tinta < 0){ return; }
   var inainte = t.tinta < S.randuri.length ? S.randuri[t.tinta][0] : null;
   if(t.din === "buchet"){
@@ -3827,6 +3949,23 @@ function opresteTragerea(ev){
 
 // ---------------------------------------------------------------- tastele (numai scurtaturi)
 // sageata apasata trece de la un capat al listei la celalalt, ca pe televizor; tinuta apasata sau cu Shift se opreste la capat
+// Use the original controls, including their translated labels and enabled state.
+function comenziEditor(source){
+  var list = $(source ? "listaSursa" : "listaBuchet"), actions = [];
+  var selector = ".sus .file button, #actiuniSus button, " +
+    (source ? "#panouSursa .cap button:not(#arataFiltre), #baraSursa button" :
+              "#drumBuchet button, #baraBuchet button");
+  if(source){
+    actions.push({text:$("cauta").placeholder, fa:function(){ $("cauta").focus(); }});
+  }
+  document.querySelectorAll(selector).forEach(function(button){
+    if(button.disabled || !button.textContent.trim() || button.closest(".ascuns:not(#filtre)")){ return; }
+    var state = button.getAttribute("aria-pressed") === "true" ? "✓ " : "";
+    actions.push({text:state + button.textContent, fa:function(){ button.click(); }});
+  });
+  listaActiuni(L("mai_mult"), actions);
+  listaDeRevenire = list;
+}
 function pasSageata(i, pas, n, ev){
   var nou = i + pas;
   if(nou >= 0 && nou < n){ return nou; }
@@ -3834,16 +3973,53 @@ function pasSageata(i, pas, n, ev){
   return nou < 0 ? n - 1 : 0;
 }
 document.addEventListener("keydown", function(ev){
+  if(ev.key === "Enter" && ev.repeat){ ev.preventDefault(); return; }
   if(!S.gata || S.vedere){ if(ev.key === "Escape"){ if(!$("foaie").classList.contains("ascuns")){ inchideFoaia(); } else if(S.vedere){ inchideVederea(); } } return; }
-  if(!$("foaie").classList.contains("ascuns")){ if(ev.key === "Escape"){ inchideFoaia(); } return; }
+  if(!$("foaie").classList.contains("ascuns")){
+    if(ev.key === "Escape"){ inchideFoaia(); }
+    if(ev.key.indexOf("Arrow") === 0 && ev.target.tagName === "BUTTON"){
+      var opt = $("cutie").querySelectorAll("button:not(:disabled)");
+      if(opt.length){
+        ev.preventDefault();
+        var iOpt = Array.prototype.indexOf.call(opt, document.activeElement);
+        opt[(iOpt + (ev.key === "ArrowDown" || ev.key === "ArrowRight" ? 1 : -1) + opt.length) % opt.length].focus();
+      }
+    }
+    return;
+  }
   var tinta = ev.target, inCamp = tinta && (tinta.tagName === "INPUT" && tinta.type !== "checkbox" || tinta.tagName === "SELECT" || tinta.tagName === "TEXTAREA");
   var ctrl = ev.ctrlKey || ev.metaKey, k = ev.key;
   if(ctrl && (k === "s" || k === "S")){ ev.preventDefault(); salveaza(); return; }
   if(ctrl && (k === "f" || k === "F")){ ev.preventDefault(); if(ingust()){ comutaPanou("sursa"); } $("cauta").focus(); $("cauta").select(); return; }
-  if(inCamp){ if(k === "Escape"){ tinta.blur(); } return; }
+  if(inCamp){
+    if(tinta === $("cauta") && (k === "Escape" || k === "Enter" || k === "ArrowDown")){
+      ev.preventDefault(); $("listaSursa").focus();
+    } else if(k === "Escape"){ tinta.blur(); }
+    return;
+  }
   var inSursa = document.activeElement && $("panouSursa").contains(document.activeElement) && !$("panouBuchet").contains(document.activeElement);
   if(ctrl && (k === "z" || k === "Z") && !ev.shiftKey){ ev.preventDefault(); $("anuleaza").click(); return; }
   if(ctrl && ((k === "y" || k === "Y") || ((k === "z" || k === "Z") && ev.shiftKey))){ ev.preventDefault(); $("reface").click(); return; }
+  if(tinta && (tinta.tagName === "BUTTON" && (k === "Enter" || k === " ") || tinta.type === "checkbox" && k === " ")){ return; }
+  if(k === "ArrowLeft" || k === "ArrowRight"){
+    ev.preventDefault();
+    var st = k === "ArrowLeft";
+    if(st && tinta === $("listaSursa")){
+      if(S.lista || S.sfocus < 0){ comenziEditor(true); }
+      else { tasteSursa(ev, false, "ContextMenu"); }
+      return;
+    }
+    if(!st && tinta === $("listaBuchet")){
+      if(S.focus < 0 && S.randuri.length){ S.focus = 0; }
+      if(!S.nsel && S.randuri[S.focus]){ alegeNumai(S.focus); }
+      meniuBuchet(); langaRand(VB.desenate[S.focus], false);
+      listaDeRevenire = $("listaBuchet"); return;
+    }
+    comutaPanou(st ? "sursa" : "buchet");
+    $(st ? "listaSursa" : "listaBuchet").focus();
+    if(!st && S.focus < 0 && S.randuri.length){ S.focus = 0; redaSel(); }
+    return;
+  }
   if(inSursa){ tasteSursa(ev, ctrl, k); return; }
   var n = S.randuri.length;
   if(k === "ArrowDown" || k === "ArrowUp"){
@@ -3868,7 +4044,14 @@ document.addEventListener("keydown", function(ev){
     VB.laVedere(S.focus); VB.arata(); redaSel(); return;
   }
   if(k === " " && S.focus >= 0){ ev.preventDefault(); comutaSel(S.focus, !S.sel[S.randuri[S.focus][0]]); S.ancora = S.focus; return; }
-  if(k === "Enter" && S.focus >= 0){ var r = S.randuri[S.focus]; if(r[1] === "b" || r[1] === "a"){ intraIn(r[7], r[2]); } return; }
+  if((k === "Enter" || k === "ContextMenu") && S.randuri[S.focus]){
+    ev.preventDefault();
+    var r = S.randuri[S.focus];
+    if(k === "Enter" && (r[1] === "b" || r[1] === "a")){ intraIn(r[7], r[2]); }
+    else if(k === "Enter"){ clicRand(S.focus, ev); }
+    else { if(!S.nsel){ alegeNumai(S.focus); } meniuBuchet(); langaRand(VB.desenate[S.focus], false); }
+    return;
+  }
   if(k === "Delete"){ if(!S.nsel && S.focus >= 0){ alegeNumai(S.focus); } ev.preventDefault(); stergeAlese(); return; }
   if(k === "Escape"){ if(S.nsel){ selTot(false); } else if(S.drum.length > 1){ S.drum.pop(); incarcaBuchet(); } return; }
   if(k === "F2"){ ev.preventDefault(); if(!S.nsel && S.focus >= 0){ alegeNumai(S.focus); } var a = alesele(); if(a.length === 1){ redenumeste(a[0], false); } return; }
@@ -3892,6 +4075,14 @@ document.addEventListener("keydown", function(ev){
   }
 });
 function tasteSursa(ev, ctrl, k){
+  if(S.lista && S.lista.length && (k === "ArrowDown" || k === "ArrowUp" || k === "Enter")){
+    ev.preventDefault();
+    if(k !== "Enter"){ S.sfocus = pasSageata(S.sfocus, k === "ArrowDown" ? 1 : -1, S.lista.length, ev); }
+    VS.laVedere(S.sfocus); VS.arata();
+    for(var j in VS.desenate){ cursor(VS.desenate[j], +j === S.sfocus); }
+    if(k === "Enter" && VS.desenate[S.sfocus]){ VS.desenate[S.sfocus].click(); }
+    return;
+  }
   var n = S.vazute ? S.vazute.length : 0;
   if(k === "ArrowDown" || k === "ArrowUp"){
     ev.preventDefault();
@@ -3900,8 +4091,22 @@ function tasteSursa(ev, ctrl, k){
     if(ev.shiftKey){ comutaSSel(nou, true); }
     S.sfocus = nou; VS.laVedere(nou); VS.arata(); redaSel(); return;
   }
-  if(k === " " && S.sfocus >= 0 && n){ ev.preventDefault(); comutaSSel(S.sfocus, !S.ssel[S.sv[S.vazute[S.sfocus]][0]]); return; }
-  if(k === "Enter" && S.sfocus >= 0 && n){ ev.preventDefault(); adaugaCanale(S.nssel ? cheiSursa() : [S.sv[S.vazute[S.sfocus]][0]]); return; }
+  if((k === " " || k === "Enter") && S.sfocus >= 0 && n){
+    ev.preventDefault();
+    if(!ev.repeat){ S.sancora = S.sfocus; comutaSSel(S.sfocus, !S.ssel[S.sv[S.vazute[S.sfocus]][0]]); }
+    return;
+  }
+  if((k === "ContextMenu" || k === "F2" || k === "Delete") && S.sfocus >= 0 && n){
+    ev.preventDefault();
+    if(!S.nssel){ comutaSSel(S.sfocus, true); }
+    var chei = cheiSursa();
+    if(k === "Delete"){ stergeDinReceptor(chei); }
+    else if(k === "F2" && chei.length === 1){
+      cereText(L("redenumeste_tot"), L("nume"), S.sv[S.svIndex[chei[0]]][2],
+        function(v){ op({op:"redenumeste_serviciu", chei:chei, nume:v}); });
+    } else { meniuSursa(); langaRand(VS.desenate[S.sfocus], true); }
+    return;
+  }
   if(ctrl && (k === "a" || k === "A")){ ev.preventDefault(); selTotSursa(true); return; }
   if(ctrl && (k === "c" || k === "C") && S.nssel){ ev.preventDefault(); S.clip = {fel: "canale", chei: cheiSursa()}; mesaj(L("copiat")); return; }
   if(k === "Escape"){ selTotSursa(false); }
@@ -4125,15 +4330,31 @@ function trimiteM3u(buf, nume, grupe){
   });
 }
 function importa(fel){ FEL_IMPORT = fel; $("fisier").click(); }
+function listeRetele(){
+  return cerere("/api/channels-network-lists").then(function(r){
+    if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; }
+    var actiuni = (r.liste || []).map(function(x){
+      return {text: (x.ascunsa ? L("retea_arata") : L("retea_ascunde")) + ": " + x.nume, fa: function(){
+        var q = "?cheie=" + encodeURIComponent(x.cheie) + "&vrea=" + (x.ascunsa ? "0" : "1");
+        return cerere("/api/channels-network-lists-change" + q, "POST").then(function(d){
+          if(!d.result){ mesaj(d.message || L("eroare_retea"), true); return; }
+          return listeRetele();
+        });
+      }};
+    });
+    listaActiuni(L("liste_retele"), actiuni, actiuni.length ? L("retele_nota") : L("retele_goale"));
+  });
+}
 $("maiMultSus").onclick = function(){
   if(!S.gata){ return; }
   listaActiuni(L("mai_mult"), [
+    {text: L("liste_retele"), fa: listeRetele},
     S.deRefacut ? {text: L("reface") + ": " + S.deRefacut, fa: function(){ $("reface").click(); }} : null,
     S.nesalvate ? {text: L("schimbari"), fa: arataSchimbari} : null,
     {text: L("satbase_actualizeaza"), fa: actualizeazaListaSatbase},
     {text: L("avansat"), fa: meniuAvansat},
     {text: L("marime_litere"), fa: marimeLitere},
-    {text: L("ajutor"), fa: function(){ foaie(L("ajutor"), [L("ajutor_text"), L("ajutor_taste")], [{text: L("ok"), clasa: "principal"}]); }},
+    {text: L("ajutor"), fa: function(){ foaie(L("ajutor"), ["Enter = OK · " + L("bifa") + " · ← / → " + L("actiuni_rand"), L("ajutor_text"), L("ajutor_taste")], [{text: L("ok"), clasa: "principal"}]); }},
     {text: L("inchide_editor"), fa: inchideEditorul}
   ]);
 };
@@ -4214,6 +4435,13 @@ deschide(false);
 # ---------------------------------------------------------------- traducerea paginilor
 TEXTE_PAGINA = {
 	"html": (
+		N_("Sursa"),
+		N_("Șterge din buchet"),
+		N_("Liste virtuale de rețea"),
+		N_("Arată lista"),
+		N_("Ascunde lista"),
+		N_("Schimbările se aplică imediat; canalele și buchetele rămân păstrate."),
+		N_("Nu există liste virtuale de rețea."),
 		N_("Actualizează lista sateliților de pe SatBase"),
 		N_("Salvează schimbările editorului înainte de actualizarea listei SatBase."),
 		N_("Avansat"),
@@ -4242,6 +4470,9 @@ TEXTE_PAGINA = {
 		N_("Fără furnizor"),
 		N_("Adaugă"),
 		N_("Adaugă în buchet"),
+		N_("Mută"),
+		N_("Lasă aici"),
+		N_("OK bifează sau debifează"),
 		N_("Mută sus"),
 		N_("Mută jos"),
 		N_("Mută la poziția..."),

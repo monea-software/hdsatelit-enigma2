@@ -1,0 +1,15 @@
+#!/bin/sh
+# Leaga interfata BT a adaptorului Realtek pe nucleele cu tabela USB veche.
+case "$1" in
+    c820|c821|b82c) ;;
+    *) exit 0 ;;
+esac
+if [ ! -w /sys/bus/usb/drivers/btusb/new_id ]; then
+    /sbin/modprobe btusb 2>/dev/null || :
+fi
+if [ -w /sys/bus/usb/drivers/btusb/new_id ]; then
+    # Campul e0 limiteaza si identificatorul dinamic la clasa Bluetooth.
+    if ! grep -qi "^0bda $1 e0$" /sys/bus/usb/drivers/btusb/new_id 2>/dev/null; then
+        printf '0bda %s e0\n' "$1" > /sys/bus/usb/drivers/btusb/new_id
+    fi
+fi

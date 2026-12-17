@@ -26,3 +26,28 @@ HDS_XBOX_IN_IMAGINE = "${@' hdsatelit-tunere-usb' if d.getVar('HDS_XBOX_DISPONIB
 # Pe 4.4.35 (h9se, h9combo, h9combose) AUTOSELECT nu e pus si TDA18250 ramane y: acolo nu se schimba nimic.
 HDS_XBOX_TDA_MODUL:append:h7 = " h7"
 HDS_XBOX_TDA_MODUL:append:h17 = " h17"
+# FCP1412A (14.12.2026, feedul complet 0.8.1): vusolo2 si vuzero (linux-vuplus 3.13.5), dagsmv200 (linux-dags 4.4.35) si et1x000
+# (linux-etxx00 4.1.37) lipseau din lista, desi defconfig-urile lor din meta-oe-alliance au DVB_USB_DIB0700=m si DVB_USB_V2=m:
+# vusolo2/vuzero identice cu vuduo2/vusolose (care sunt in lista, cu TDA18250 modul) la toate optiunile tunerului Xbox
+# (MEDIA_SUBDRV_AUTOSELECT nesetat, DIB3000MC/DIB7000P=m); dagsmv200 ca h9combo (4.4.35, DVB_MN88472=m, TDA18250=y, AUTOSELECT
+# nesetat); et1x000 ca h7 (MEDIA_SUBDRV_AUTOSELECT=y si TDA18250=y in defconfig, deci TDA18250 iese modul din select-ul lui
+# DIB0700). Fara ele hdsatelit-tunere-usb nu se face pe aceste masini (COMPATIBLE_MACHINE) si feedul lor nu e complet (poarta
+# feedului). Tot cu :append pe masina, ca valoarea listei si semnaturile sa ramana neschimbate pe celelalte masini.
+# ATENTIE: schimba nucleul (do_hds_xbox_config) si imaginea (HDS_XBOX_IN_IMAGINE) acestor patru masini; NAND-ul Solo2 e la
+# limita (153,8 din 150 MiB in verifica-model): hotararea o ia FIN1312A (agent:FCP1412A:strat).
+HDS_XBOX_MASINI:append:vusolo2 = " vusolo2"
+HDS_XBOX_MASINI:append:vuzero = " vuzero"
+HDS_XBOX_MASINI:append:dagsmv200 = " dagsmv200"
+HDS_XBOX_MASINI:append:et1x000 = " et1x000"
+HDS_XBOX_TDA_MODUL:append:vusolo2 = " vusolo2"
+HDS_XBOX_TDA_MODUL:append:vuzero = " vuzero"
+HDS_XBOX_TDA_MODUL:append:et1x000 = " et1x000"
+
+# Dinobot loads a private DVB stack. Keep the firmware package required by
+# the image catalog and feed, without claiming Linux Xbox driver support.
+HDS_XBOX_MASINI:remove:u57 = "u57"
+HDS_XBOX_MASINI:remove:u571 = "u571"
+HDS_XBOX_TDA_MODUL:remove:u57 = "u57"
+HDS_XBOX_TDA_MODUL:remove:u571 = "u571"
+HDS_XBOX_IN_IMAGINE:u57 = " hdsatelit-tunere-usb"
+HDS_XBOX_IN_IMAGINE:u571 = " hdsatelit-tunere-usb"

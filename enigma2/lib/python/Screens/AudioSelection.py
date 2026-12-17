@@ -301,7 +301,11 @@ class AudioSelection(Screen, ConfigListScreen):
 				self.settings.downmix = ConfigOnOff(default=_downmixAcum("ac3", config.av.downmix_ac3.value))
 				self.settings.downmix.addNotifier(self.changeAC3Downmix, initial_call = False)
 				self.colorRows[0] = len(conflist)
-				conflist.append(getConfigListEntry(_("AC3 downmix"), self.settings.downmix))
+				eticheta, ajutor = "AC3 downmix", None
+				if SystemInfo.get("HdsDolbyComun"):
+					from Components.HdsSunet import randDolby
+					eticheta, ajutor = randDolby()
+				conflist.append(getConfigListEntry(_(eticheta), self.settings.downmix, _(ajutor) if ajutor else ""))
 				self["key_red"].setBoolean(True)
 
 			# DTS downmix, ca in enigma2-ul mai nou, fara tasta colorata
@@ -363,6 +367,17 @@ class AudioSelection(Screen, ConfigListScreen):
 			film = _film()
 			stare = film.stare(self.session) if film is not None else {"film": False}
 			self.laFilm = bool(stare["film"])
+			self.canalIntarziere = None
+			if not self.laFilm:
+				from Components import HdsSubtitrariCanal
+				nativ = HdsSubtitrariCanal.stare(self.session)
+				if nativ["disponibil"]:
+					self.canalIntarziere = nativ["cheie"]
+					self.settings.intarziere = _ConfigIntarziere(nativ["ms"], getattr(self, "pasIntarziere", 100), HdsSubtitrariCanal.MAXIM)
+					self.settings.intarziere.addNotifier(self.changeIntarziere, initial_call=False)
+					self.randIntarziere = len(conflist)
+					conflist.append(getConfigListEntry(_("Întârzierea subtitrării"), self.settings.intarziere,
+						_("DVB/teletext, pe acest canal. Plus întârzie, minus grăbește cât permite sosirea subtitrării. Se ține minte. Filmul, traducerea și sunetul au reglaje separate.")))
 			if stare["film"]:
 				self.settings.intarziere = _ConfigIntarziere(stare["intarziere_ms"], getattr(self, "pasIntarziere", 100))
 				self.settings.intarziere.addNotifier(self.changeIntarziere, initial_call=False)
@@ -597,6 +612,11 @@ class AudioSelection(Screen, ConfigListScreen):
 			s.seteazaIntarzierePista(int(element.value))
 
 	def changeIntarziere(self, element):
+		if getattr(self, "canalIntarziere", None):
+			from Components import HdsSubtitrariCanal
+			if not HdsSubtitrariCanal.alege(self.session, int(element.value), self.canalIntarziere):
+				self.fillList()
+			return
 		f = _film()
 		if f is not None:
 			reusit, ms = f.alegeIntarziere(ms=element.value)
@@ -646,6 +666,11 @@ class AudioSelection(Screen, ConfigListScreen):
 		if isinstance(track, int):
 			if self.session.nav.getCurrentService().audioTracks().getNumberOfTracks() > track:
 				self.audioTracks.selectTrack(track)
+				try:
+					from Components import HdsSunet
+					HdsSunet.laSchimbareaPistei(self.session.nav.getCurrentService())
+				except Exception as err:
+					print("[AudioSelection] iesirea Dolby dupa pista: %s" % err)
 				s = _setariSunet()
 				if s is not None:
 					s.laSchimbareaPistei()   # intarzierea pistei noi, dupa ce placa o porneste

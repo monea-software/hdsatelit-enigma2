@@ -284,9 +284,13 @@ int eMPEGStreamInformation::getNextAccessPoint(pts_t &ts, const pts_t &start, in
 			if (i == m_access_points.end())
 				return -1;
 			++i;
+			if (i == m_access_points.end())
+				return -1;
 			c2 = i->second - getDelta(i->first);
 			if (c1 == c2) { // Discontinuity
 				++i;
+				if (i == m_access_points.end())
+					return -1;
 				c2 = i->second - getDelta(i->first);
 			}
 			c1 = c2;
@@ -302,6 +306,8 @@ int eMPEGStreamInformation::getNextAccessPoint(pts_t &ts, const pts_t &start, in
 			--i;
 			c2 = i->second - getDelta(i->first);
 			if (c1 == c2) { // Discontinuity
+				if (i == m_access_points.begin())
+					return -1;
 				--i;
 				c2 = i->second - getDelta(i->first);
 			}

@@ -58,6 +58,8 @@ public:
 		/* every service read in this scan, old and new, and every transponder tried (lib/dvb/scan.h);
 		   read only, empty lists before start */
 	PyObject *getFoundServices();
+		/* Keys of services marked scrambled by SDT or PMT, matching fields 0..4 of getFoundServices. */
+	PyObject *getScrambledServiceKeys();
 	PyObject *getScannedTransponders();
 		/* every network whose NIT the scan read (network id and name, announced transponders, logical channel
 		   numbers; lib/dvb/scan.h), read only, empty list before start */

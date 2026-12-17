@@ -27,6 +27,8 @@ DEPENDS = " \
 # reda pe decodorul placii). Serviciul vine mai tarziu prin actualizari, dar bibliotecile trebuie sa fie deja in
 # imagine (hdsatelit-base): o actualizare prin pachete nu aduce biblioteci noi de sistem.
 DEPENDS += "libdvdread libdvdnav libdreamdvd"
+# PCX1112A: calculatorul x64 (marcajul hdspcdec) deseneaza prin SDL2 (lib/gdi/sdl.cpp) si decodeaza cu GStreamer software (lib/dvb/hdspcdecoder)
+DEPENDS:append = "${@bb.utils.contains('MACHINE_FEATURES', 'hdspcdec', ' libsdl2 gstreamer1.0-plugins-good gstreamer1.0-plugins-bad', '', d)}"
 # CI+ in enigma2 (lib/dvb_ci, din sursele GPL enigma2 OE-Alliance, commitul 29d951a6ec2e019680741efdad5ca7e7902b20e4,
 # 12.11.2026): autentificarea si descifrarea CI+ folosesc libcrypto (OpenSSL 3, recipes-local/openssl). La rulare
 # libcrypto3 vine singura (shlibs). Certificatele aparatului NU sunt in imagine: le pune omul in /etc/ciplus.
@@ -52,8 +54,12 @@ PV = "0.8.1+git${SRCPV}"
 # comuna din staging pastreaza constructia reproductibila si permite Python
 # sa verifice numai data/marimea; o sursa editata pe receptor se recompileaza.
 SRC_URI += " file://hds-pyc-pornire.py"
+HDS_PYC_ARGUMENTE ?= ""
+HDS_PYC_ARGUMENTE:hdsflashmic = "-X no_debug_ranges"
+PR:append:hdsflashmic = ".vzm1212a"
+# PYC1512A: a treia valoare e limita SOURCE_DATE_EPOCH_FALLBACK; data din pachet e EPOCA_PYC fixa (vezi scriptul).
 do_install:append() {
-    ${PYTHON} ${UNPACKDIR}/hds-pyc-pornire.py ${D} ${libdir}/enigma2/python ${SOURCE_DATE_EPOCH} ${PYTHON_BASEVERSION}
+    ${PYTHON} ${HDS_PYC_ARGUMENTE} ${UNPACKDIR}/hds-pyc-pornire.py ${D} ${libdir}/enigma2/python ${SOURCE_DATE_EPOCH_FALLBACK} ${PYTHON_BASEVERSION}
 }
 
 # Orice cale persistenta noua trebuie acoperita de copia setarilor sau motivata in inventar.
@@ -69,7 +75,7 @@ do_configure:prepend() {
 # (unknown-configure-option e in ERROR_QA). Invers, configure.ac cel nou se opreste singur daca vine --with-libhiaccel
 # fara o masina HiSilicon sau nobox, iar do_configure:append de mai jos verifica rezultatul.
 EXTRA_OECONF = " \
-    --with-libsdl=no \
+    ${@bb.utils.contains('MACHINE_FEATURES', 'hdspcdec', '--with-libsdl=yes', '--with-libsdl=no', d)} \
     --with-gstreamer=yes \
     --with-debug \
     --with-boxtype=${MACHINE} \
@@ -197,13 +203,31 @@ do_configure:append:gbtrio4k() {
 # (asa a iesit 0.7.8 pe H8 cu paza). PR r1: pachetul refacut din aceeasi sursa 0.7.8 trece peste cel publicat (-r0).
 CXXFLAGS:append:h8 = " -DHDS_FARA_MEMORIE_ES=1"
 CXXFLAGS:append:h8se = " -DHDS_FARA_MEMORIE_ES=1"
+
+# On these integrated players a failed tune must not start a still-picture
+# session on video0. Keep the separate reader and picture daemons unchanged.
+HDS_TUNE_FAILURE_OSD_MACHINES = "h8 h8se h9se h9combo h9combose multibox multiboxse multiboxpro pulse4k pulse4kmini"
+CXXFLAGS:append = "${@' -DHDS_TUNE_FAILURE_OSD=1' if d.getVar('MACHINE') in d.getVar('HDS_TUNE_FAILURE_OSD_MACHINES').split() else ''}"
 # REL80 (28.11.2026): 0.8.0 se publica cu imaginile intregi din lant (enigma2 0.8.0+git0+4d3bb21c95-r0) si cu o actualizare a
 # bazei 0.8.0 din varful de dupa lant: PR r1 (r2 pe ZGEMMA) face pachetul nou sa treaca peste cel din imagine oricum ar iesi
 # prefixul hash-ului git (opkg compara hash-ul ca text si cifre: 3f... ar fi mai vechi decat 4d...).
 # UPD2 (28.11.2026): Actualizarea 2 de 0.8.0 (varful de dupa HBL3): PR r2 (r3 pe ZGEMMA) trece peste r1 din feed si r2 din imaginile ZGEMMA.
 PR = "r7"
+PR:append = ".ass1212g1"
 PR:h8 = "r7"
 PR:h8se = "r7"
+PR:append:h8se = ".kod2"
+
+# Keep the launcher's storage check identical to the H8 SE Media Center card.
+do_install:append:h8se() {
+    p=${D}${bindir}/enigma2.sh
+    sed -i \
+        -e 's/HDS_KODI_INTERN_MIN_KB:-524288/HDS_KODI_INTERN_MIN_KB:-32768/' \
+        -e 's/HDS_KODI_INTERN_NOU_KB:-2097152/HDS_KODI_INTERN_NOU_KB:-65536/' \
+        "$p"
+    grep -q 'HDS_KODI_INTERN_MIN_KB:-32768' "$p" || bbfatal "Media Center: rezerva de lansare nu s-a aplicat"
+    grep -q 'HDS_KODI_INTERN_NOU_KB:-65536' "$p" || bbfatal "Media Center: rezerva de lansare noua nu s-a aplicat"
+}
 # UPD2 (28.11.2026): PR-ul NU ajunge: opkg compara intai versiunea (PV), iar acolo hash-ul git e text: 0.8.0+git0+a1cb8819c8 iese
 # MAI VECHI decat 0.8.0+git0+c5710f67b5 (a < c), deci actualizarea n-ar fi luat pachetul. Versiunea din pachet (PKGV) primeste
 # numaratoarea git 1 in loc de 0: 0.8.0+git1+a1cb8819c8-r2 > 0.8.0+git0+c5710f67b5-r1. In 6.0 PV e 0.8.0+git, iar hash-ul il lipeste
@@ -220,14 +244,20 @@ PR:h8se = "r7"
 # git60+ffd8ef9fdc al Actualizarii 6 pentru aproape orice inceput de hash; si peste git59+pf2 al Novaler (a24).
 # Actualizarea 8 (UNI1012A, 10.12.2026; pus de FNC1012A): git62, din acelasi motiv fata de git61+77b839e110 al A7.
 # Numerotarea veche ramane numai pentru 0.8.0; 0.8.1+git0 > 0.8.0+git62.
+# UPC1312A/UNF1312A (13.12.2026), 0.8.1 refacuta: git1, fiindca 0.8.1+git0+<hash nou> ar iesi mai vechi decat
+# 0.8.1+git0+918694ffb3 al imaginilor 0.8.1 de proba pentru aproape orice inceput de hash. Urmatoarea: git2.
 python package_setup_pkgv:append() {
     v = d.getVar('PKGV', False)
-    if not v.startswith('0.8.0+git'):
+    if v.startswith('0.8.1+git'):
+        n = '+git1+'
+    elif v.startswith('0.8.0+git'):
+        n = '+git62+'
+    else:
         return
     if '+git${PRSERV_PV_AUTOINC}+' in v:
-        d.setVar('PKGV', v.replace('+git${PRSERV_PV_AUTOINC}+', '+git62+', 1))
+        d.setVar('PKGV', v.replace('+git${PRSERV_PV_AUTOINC}+', n, 1))
     elif '+gitAUTOINC+' in v:
-        d.setVar('PKGV', v.replace('+gitAUTOINC+', '+git62+', 1))
+        d.setVar('PKGV', v.replace('+gitAUTOINC+', n, 1))
     else:
         bb.fatal('UPD2: PKGV fara +git<numar>+: %s' % v)
 }
@@ -381,11 +411,40 @@ FILES:${PN}:append = " ${sysconfdir}/hds-limbi-feed ${sysconfdir}/hds-completari
 # (13,8 MB: pozele 480x320 si 400x240, orbita, fonturile) il folosesc numai receptoarele cu LCD color (HDS_AFISAJ_COLOR,
 # conf/distro/hdsatelit.conf). Pe celelalte nimic nu citeste dosarul (meniul Afisaj, pagina web si vremea intreaba intai
 # esteColor()), deci se sterge la constructie; pe Vu+ 4K ramane, si merge din prima secunda, fara internet.
+#
+# AFC1512A (15.12.2026): tableta sau telefonul ca afisaj color (/display, Components/HdsAfisajTableta.py) deseneaza ecranele
+# LCD-ului de 800x480, marite, si pe receptoarele FARA LCD color (cererea lui Eduard pentru Viper 4K V20). Dosarul sters
+# intreg lasa /display gol pe ele (vazut pe .122 si .132, 15.12). Raman deci numai pozele tabletei (HDS_AFISAJ_TABLETA:
+# orbita/800x480 3,1 MB, fonturi 1,1 MB, 480x320/stari 2,1 MB pentru Personaj, ~6,3 MB), in pachetul ${PN}-afisaj-tableta:
+# cerut de ${PN} pe receptoarele fara LCD color, iar pe cele cu memorie mica (hdsflashmic) pus automat pe stick
+# (HDS_COMPLETARI_AUTOMATE_STICK in conf/distro/hdsatelit.conf), nu in memoria interna. Restul se sterge ca pana acum.
+# Pe receptoarele cu LCD color dosarul intreg ramane in ${PN}, neschimbat.
+HDS_AFISAJ_TABLETA = "orbita/800x480 fonturi 480x320/stari"
 do_install:append() {
     if [ "${HDS_AFISAJ_COLOR}" != "1" ]; then
-        rm -rf ${D}${datadir}/enigma2/HDSatelit/afisaj-color
+        c=${D}${datadir}/enigma2/HDSatelit/afisaj-color
+        # FIN1412A: dosarul de lucru in ${D}, ca pseudo sa tina proprietarul (in ${WORKDIR} cp -a cadea cu Operation not permitted)
+        p=${D}${datadir}/enigma2/HDSatelit/.afisaj-tableta-lucru
+        rm -rf $p
+        mkdir -p $p
+        for d in ${HDS_AFISAJ_TABLETA}; do
+            if [ ! -d $c/$d ]; then
+                bbfatal "afisaj-color/$d lipseste: tableta n-ar avea ce desena pe ${MACHINE}"
+            fi
+            mkdir -p $p/$(dirname $d)
+            cp -a $c/$d $p/$d
+        done
+        rm -rf $c
+        mv $p $c
     fi
 }
+PACKAGES =+ "${PN}-afisaj-tableta"
+SUMMARY:${PN}-afisaj-tableta = "HD Satelit: ecranele afisajului color pentru telefon sau tableta"
+FILES:${PN}-afisaj-tableta = "${@'' if d.getVar('HDS_AFISAJ_COLOR') == '1' else '${datadir}/enigma2/HDSatelit/afisaj-color'}"
+RREPLACES:${PN}-afisaj-tableta = "${PN} (< ${EXTENDPKGV})"
+HDS_AFISAJ_TABLETA_PACHET = "${@'' if d.getVar('HDS_AFISAJ_COLOR') == '1' else '${PN}-afisaj-tableta'}"
+HDS_AFISAJ_TABLETA_PACHET:hdsflashmic = ""
+RDEPENDS:${PN}:append = " ${HDS_AFISAJ_TABLETA_PACHET}"
 
 # /etc/image-version (in acest pachet, scris de Makefile.am din AC_INIT) si versiunea pachetului (PV, pusa de uneltele de
 # constructie in copia stratului) trebuie sa spuna aceeasi versiune: pe 11.11.2026 o constructie 0.7.4 facuta dintr-o comitere
@@ -444,6 +503,19 @@ do_configure:append:meson64() {
 	grep -q 'HDS_DREAM_VIDEO_SET_FRAME' ${S}/lib/dvb/hdsdreammeson.h || bbfatal "lib/dvb/hdsdreammeson.h lipseste: sursa e mai veche decat MES0412A"
 }
 
+# GT Media GT Combo (C20) si GTX Combo (C21), Amlogic SM1 (GTX1312A, 13.12.2026): configure.ac le pune in
+# HAVE_DREAMBOX_MESON (sunetul prin gtx-dreamaudiod, acelasi serviciu ca la Dreambox One/Two) si in HAVE_HDS_AMLOGIC
+# (imaginea canalului cadru cu cadru in /dev/amstream_vframe; video0 al placii decodeaza numai fisiere). Fara ele canalele
+# ies negre si fara sunet: constructia se opreste.
+RDEPENDS:${PN}:append:gtmedia-combo = " gtx-dreamaudiod"
+do_configure:append:gtmedia-combo() {
+	grep -q '^#define HAVE_DREAMBOX_MESON 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h fara HAVE_DREAMBOX_MESON pe ${MACHINE}: --with-boxtype=${MACHINE} nu a ajuns la configure"
+	grep -q '^#define HAVE_HDS_AMLOGIC 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h fara HAVE_HDS_AMLOGIC pe ${MACHINE}: sursa e mai veche decat GTX1312A sau masina lipseste din configure.ac"
+	grep -q 'COMANDA_PORNESTE_PORTUL' ${S}/lib/dvb/hdsamlogicframe.h || bbfatal "lib/dvb/hdsamlogicframe.h lipseste: sursa e mai veche decat GTX1312A"
+}
+
 # python3-cryptography: semnatura Ed25519 a actualizarilor (Components/HdsSemnatura.py); fara ea nicio actualizare
 # semnata nu se instaleaza, deci se cere aici, nu se lasa pe seama altor pachete care o aduc intamplator. E reteta
 # separata (nu vine din python3), deci si in DEPENDS: numai pentru ordinea constructiei si proba QA build-deps.
@@ -488,10 +560,10 @@ RRECOMMENDS:${PN} += "hdsatelit-ajutor"
 RRECOMMENDS:${PN}:remove:hdsflashmic = "hdsatelit-ajutor"
 
 # dictionarul cautarii din meniu (reteta hdsatelit-cauta-dictionar, pachet allarch separat, CAU0512A 05.12.2026): cum cauta
-# oamenii setarile, in limbile meniului; il citeste a doua trecere a „Cauta in meniu” (Components/HdsCautaSetari.py). Recomandat,
-# ca ajutorul: fara el cautarea merge ca inainte. Pe hdsflashmic (memoria mica) nu.
-RRECOMMENDS:${PN} += "hdsatelit-cauta-dictionar"
-RRECOMMENDS:${PN}:remove:hdsflashmic = "hdsatelit-cauta-dictionar"
+# oamenii setarile, in limbile meniului; il citeste a doua trecere a „Cauta in meniu” (Components/HdsCautaSetari.py). Cerut explicit,
+# ca inchiderea Depends a culegerii feedului sa-l pastreze. Pe hdsflashmic (memoria mica) nu.
+RDEPENDS:${PN} += "hdsatelit-cauta-dictionar"
+RDEPENDS:${PN}:remove:hdsflashmic = "hdsatelit-cauta-dictionar"
 
 # PRB8 (22.11.2026): probele 0.7.7 (pachetele enigma2-plugin-hds-proba-*, puse de asistenta sau din Extensii) tin in
 # /usr/lib/hds-proba/<cod>/vechi copiile fisierelor 0.7.7 si o paza care le pune la loc (la cadere, la 30 de minute fara
@@ -669,6 +741,12 @@ if [ -e "$D${libdir}/enigma2/python/Plugins/Extensions/YTN1Proba" ] || [ -L "$D$
 	rm -rf -- "$D${libdir}/enigma2/python/Plugins/Extensions/YTN1Proba"
 fi
 # YTN1Proba cleanup end
+# HdsAuto2530 cleanup begin
+# Varianta integrata in reglajele video inlocuieste proba HDS din AS442.
+if [ -e "$D${libdir}/enigma2/python/Plugins/Extensions/HdsAuto2530" ] || [ -L "$D${libdir}/enigma2/python/Plugins/Extensions/HdsAuto2530" ]; then
+	rm -rf -- "$D${libdir}/enigma2/python/Plugins/Extensions/HdsAuto2530"
+fi
+# HdsAuto2530 cleanup end
 # Catalogul salvat la migrare revine inainte sa poata reporni interfata. Un catalog
 # nou instalat din pachetul limbii are prioritate si nu este suprascris.
 if [ -z "$D" ]; then

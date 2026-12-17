@@ -402,6 +402,15 @@ class EcranPrincipal(Screen):
 
     @_pazit
     def scaneaza(self):
+        cur = self['lista'].getCurrent()
+        if cur and isinstance(cur[1], tuple) and cur[1][0] == 'feed':
+            if getattr(self.ctrl, 'mod', None) == 'invata' and self.ctrl.stare != 'oprit':
+                return
+            f, tp = self.ctrl.cauta_feed(buchete._curata_id(cur[1][1]))
+            if f is not None:
+                self._feed_ales = (f, tp)
+                self._feed_ales_cb((None, 'invata'))
+            return
         from . import scanare
         tp = scanare.transponder_curent(self.session)
         if tp is None:
@@ -472,7 +481,8 @@ class EcranPrincipal(Screen):
                 self['stare'].setText((_('Buchet refacut. Intrari: %d, fluxuri: %d.') if r['schimbat'] else
                                        _('Buchetul era la zi. Intrari: %d, fluxuri: %d.'))
                                       % (r['intrari'], r['feeduri']))
-        if self.ctrl.reface_in_fundal(gata) is False:
+        # RPA0612A: cerut de om, deci un buchet scos din lista se pune iar
+        if self.ctrl.reface_in_fundal(gata, readuce=True) is False:
             gata(False, None)
 
     @_pazit

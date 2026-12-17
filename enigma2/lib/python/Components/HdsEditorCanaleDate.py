@@ -24,6 +24,7 @@
 #
 # Nimic din enigma2 la incarcare: modulul se probeaza pe PC.
 
+import errno
 import os
 import re
 import unicodedata
@@ -39,13 +40,119 @@ LUNGIME_MAXIMA = 250          # octeti pentru textul introdus explicit in editor
 DIRECTOR = "/etc/enigma2"
 SATELITI = "/etc/tuxbox/satellites.xml"           # locul obisnuit (numele vechi; ce citeste nucleul da cale_sateliti())
 SATELITI_ENIGMA2 = "/etc/enigma2/satellites.xml"   # lista pusa de om aici are intaietate, ca in OE-Alliance
+# Ordinea nucleului (lib/dvb/db.cpp, eDVBDB::readSatellites). /usr/share/tuxbox/satellites.xml (de obicei legatura spre
+# /etc/tuxbox) ramane numai a treia sursa a numelor afisate de convertoare (Converter/HdsCommon.py): nucleul nu-l citeste,
+# iar editorul nu scrie acolo. Candidatii se iau din SATELITI_ENIGMA2 si SATELITI la fiecare alegere (nu la import).
+
+# Starea unui satellites.xml, aceeasi la toti cititorii
+BUN = "bun"                   # se poate citi si e XML bine format (si cand nu are niciun <sat>: lista goala)
+LIPSA = "lipsa"
+NECITIBIL = "necitibil"       # exista, dar nu se poate citi (drepturi, dosar)
+STRICAT = "stricat"           # se citeste, dar nu e XML bine format (stricat sau trunchiat): nucleul nu-l poate folosi
+
+_STARI_SATELITI = {}          # cale -> (semnatura, stare, [(pozitie, nume)])
+_ALEGERE_JURNAL = [None]
+
+
+def semnatura_sateliti(cale):
+	"""Ce se schimba cand fisierul se schimba: inode, marime, mtime, ctime si dreptul de citire. Cheia cache-ului:
+	orice schimbare a fisierului (sau a dreptului) il face citit din nou, deci o lista reparata e folosita imediat."""
+	try:
+		st = os.stat(cale)
+	except OSError as e:
+		return ("eroare", e.errno)
+	return (st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, os.access(cale, os.R_OK))
+
+
+def _pozitie_nucleu(text):
+	"""Pozitia unui <sat> exact ca in readSatellites: strtol in baza 10 care trebuie sa foloseasca tot textul (spatii
+	numai in fata, semn optional; textul gol da 0, ca acolo); negativ -> +3600. None cand nucleul il sare."""
+	if text == "":
+		return 0
+	m = re.match(r"[ \t\n\v\f\r]*([+-]?[0-9]+)\Z", text)
+	if m is None:
+		return None
+	p = int(m.group(1))
+	return p + 3600 if p < 0 else p
+
+
+def sateliti_din_octeti(date):
+	"""[(pozitie, nume)] in ordinea din fisier, ca readSatellites: copiii radacinii care au name si position. None cand
+	octetii nu sunt XML bine format (libxml2 fara recover, in nucleu, nu citeste atunci nimic). Parserul e expat, pe
+	octeti, deci declaratia XML hotaraste codarea; un <sat> gasit in text nu face documentul bun."""
+	from xml.parsers import expat
+	lista = []
+	adancime = [0]
+
+	def inceput(nume, atribute):
+		adancime[0] += 1
+		if adancime[0] == 2 and "name" in atribute and "position" in atribute:
+			p = _pozitie_nucleu(atribute["position"])
+			if p is not None:
+				lista.append((p, atribute["name"]))
+
+	def sfarsit(nume):
+		adancime[0] -= 1
+
+	parser = expat.ParserCreate()
+	parser.StartElementHandler = inceput
+	parser.EndElementHandler = sfarsit
+	try:
+		parser.Parse(date, True)
+	except expat.ExpatError:
+		return None
+	return lista
+
+
+def stare_sateliti(cale):
+	"""(stare, [(pozitie, nume)] sau None) pentru un satellites.xml; tinute pana se schimba semnatura_sateliti(cale)."""
+	semn = semnatura_sateliti(cale)
+	vechi = _STARI_SATELITI.get(cale)
+	if vechi is not None and vechi[0] == semn:
+		return vechi[1], vechi[2]
+	lista = None
+	if semn[0] == "eroare":
+		stare = LIPSA if semn[1] in (errno.ENOENT, errno.ENOTDIR) else NECITIBIL
+	elif not semn[4]:
+		stare = NECITIBIL
+	else:
+		date = _citeste_fisier(cale)
+		if date is None:
+			return NECITIBIL, None        # eroare de citire cu dreptul dat: poate fi trecatoare, nu se tine minte
+		lista = sateliti_din_octeti(date)
+		stare = STRICAT if lista is None else BUN
+	if len(_STARI_SATELITI) > 32:
+		_STARI_SATELITI.clear()
+	_STARI_SATELITI[cale] = (semn, stare, lista)
+	return stare, lista
+
+
+def alege_sateliti():
+	"""(cale, [(cale, stare)]): fisierul satellites.xml citit de nucleu, cu aceeasi regula ca lib/dvb/db.cpp: primul din
+	(SATELITI_ENIGMA2, SATELITI) care se poate citi si e XML bine format; cand niciunul nu e bun, SATELITI (locul istoric; nucleul
+	nu incarca atunci niciun satelit, iar editorul scrie tot acolo). Un fisier stricat sau trunchiat se trece in jurnal,
+	altfel decat unul care lipseste."""
+	stari = []
+	ales = SATELITI
+	for cale in (SATELITI_ENIGMA2, SATELITI):
+		stare = stare_sateliti(cale)[0]
+		stari.append((cale, stare))
+		if stare == BUN:
+			ales = cale
+			break
+	jurnal = (ales, tuple(stari))
+	if _ALEGERE_JURNAL[0] != jurnal:
+		_ALEGERE_JURNAL[0] = jurnal
+		sarite = ["%s %s" % (c, s) for c, s in stari if s in (NECITIBIL, STRICAT)]
+		if sarite:
+			print("[HdsEditorCanaleDate] satellites.xml: %s; folosesc %s" % (", ".join(sarite), ales))
+	return ales, stari
 
 
 def cale_sateliti():
-	"""Fisierul satellites.xml citit de nucleu (lib/dvb/db.cpp, eDVBDB::readSatellites, aceeasi regula):
-	/etc/enigma2/satellites.xml cand exista si se poate citi, altfel /etc/tuxbox/satellites.xml. Se intreaba la fiecare
-	folosire (nu la import), ca editorul sa scrie fisierul pe care il citeste nucleul."""
-	return SATELITI_ENIGMA2 if os.access(SATELITI_ENIGMA2, os.R_OK) else SATELITI
+	"""Fisierul satellites.xml citit de nucleu (alege_sateliti). Se intreaba la fiecare folosire (nu la import), ca
+	editorul sa scrie fisierul pe care il citeste nucleul; fisierul se reciteste numai cand se schimba."""
+	return alege_sateliti()[0]
 
 # steagurile referintei (eServiceReference)
 DOSAR = 1                     # isDirectory
@@ -1002,30 +1109,12 @@ def _citeste_lista(cale):
 	return tuple(r.strip() for r in text.decode("utf-8", "surrogateescape").split("\n") if r.strip())
 
 
-_SAT = re.compile(r"<sat\b([^>]*)>", re.S)
-_ATR = re.compile(r'(\w+)="([^"]*)"')
-
-
 def citeste_sateliti(cale=None):
-	"""{pozitie 0..3599: nume} din satellites.xml (numai etichetele <sat>, fara transpondere); implicit cel citit de nucleu."""
-	cale = cale or cale_sateliti()
-	text = _citeste_fisier(cale)
-	if not text:
-		return {}
-	try:
-		text = text.decode("utf-8")
-	except UnicodeDecodeError:
-		text = text.decode("latin-1")
+	"""{pozitie 0..3599: nume} din satellites.xml (numai satelitii, fara transpondere); implicit cel citit de nucleu.
+	Aceleasi pozitii ca nucleul (stare_sateliti): {} cand fisierul lipseste, nu se poate citi sau nu e XML bine format;
+	la aceeasi pozitie de doua ori ramane ultimul nume, ca in dictionarul facut de readSatellites."""
 	rez = {}
-	for m in _SAT.finditer(text):
-		a = dict(_ATR.findall(m.group(1)))
-		try:
-			p = int(a.get("position", ""))
-		except ValueError:
-			continue
-		if p < 0:
-			p += 3600
-		nume = a.get("name", "").replace("&amp;", "&").replace("&quot;", '"').replace("&lt;", "<").replace("&gt;", ">")
+	for p, nume in stare_sateliti(cale or cale_sateliti())[1] or ():
 		rez[p] = nume
 	return rez
 

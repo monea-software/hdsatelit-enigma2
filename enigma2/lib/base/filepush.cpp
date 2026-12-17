@@ -97,10 +97,11 @@ int eFilePushStartup::tables(unsigned char *buffer, int length, int blocksize)
 	return kept;
 }
 #if HAVE_HISILICON
+/* the end of a file that grows (timeshift) on HiSilicon without libreader: hdsFinalRedareCrestere */
 #else
-/* the end of a file played into the dvr (Broadcom and the others; HiSilicon keeps its own playback path) */
-#include <lib/base/hdsfinalredare.h>
+/* the end of a file played into the dvr (Broadcom and the others): hdsFinalRedare */
 #endif
+#include <lib/base/hdsfinalredare.h>
 
 #define PVR_COMMIT 1
 
@@ -370,6 +371,7 @@ struct genericLoop
 {
 	unsigned char tail[188]; /* the start of a packet whose rest the demux has not given yet */
 	int tail_len;
+	int pending_error; /* report a recording error after writing the whole packets already gathered */
 	int64_t start_us, saved_us, read_end_us;
 	unsigned long long bytes, loop_dropped, resync;
 	unsigned long reads, gathers, eagain, eoverflow, errors, writes, loop_full, loop_slow, loop_retries;
@@ -428,8 +430,14 @@ struct genericLoop
 	/* Fills buf with whole packets from the live demux (descriptor without blocking): first the start of a packet kept
 	   from the last call, then reads until LOOP_GATHER_BYTES or until the first new byte is LOOP_GATHER_MS old. Returns
 	   the bytes in buf, a multiple of blocksize starting with a sync byte, or 0 when the thread stops. */
-	int read(int fd, unsigned char *buf, int maxread, int blocksize, const volatile int &stop)
+	int read(int fd, unsigned char *buf, int maxread, int blocksize, const volatile int &stop, bool retryErrors = true)
 	{
+		if (pending_error && !retryErrors)
+		{
+			errno = pending_error;
+			pending_error = 0;
+			return -1;
+		}
 		int have = 0;
 		if (tail_len > 0 && tail_len < blocksize && tail_len < maxread)
 		{
@@ -462,6 +470,15 @@ struct genericLoop
 				continue; /* the checks above decide: send what was gathered, or wait again */
 			if (p < 0)
 			{
+				if (!retryErrors && errno != EINTR)
+				{
+					if (whole > 0)
+					{
+						pending_error = errno;
+						break;
+					}
+					return -1;
+				}
 				if (errno != EINTR)
 					loopPause(LOOP_ERROR_US);
 				continue;
@@ -495,7 +512,17 @@ struct genericLoop
 				have -= have % blocksize;
 				continue;
 			}
-			/* any other error, or 0: the demux of a live service has no end; read again after a pause */
+			/* Ordinary recordings still report fatal errors/EOF to their caller. Only the loop retries them. */
+			if (!retryErrors)
+			{
+				if (have - have % blocksize > 0)
+				{
+					pending_error = r < 0 ? errno : 0;
+					break;
+				}
+				return r < 0 ? -1 : 0;
+			}
+			/* The loop has no end; read again after a pause. */
 			errors++;
 			last_errno = r < 0 ? errno : 0;
 			loopPause(LOOP_ERROR_US);
@@ -637,16 +664,22 @@ void eFilePushThread::thread()
 		hisi_stats.begin(m_fd_dest);
 		hisi_cycle_us = hisiNowUs();
 	}
+#if HAVE_HISILICON_LIBREADER
 #else
-	/* SoftCSA loop into a dvr on the generic path (see LOOP_GATHER_BYTES); other threads go on as before */
+	hdsFinalRedareCrestere final_crestere; /* end of a file that grows (timeshift): see lib/base/hdsfinalredare.h */
+#endif
+#else
+	/* Live recordings need the same bounded demux reads as the loop: a small PAT/PMT filter must not wait
+	   for READ_SIZE bytes. File playback keeps its source and scatter/gather path. */
 	bool loop = m_dvr_loop && m_fd_source >= 0;
+	bool live = m_fd_source >= 0 && !m_sg && m_blocksize == 188;
 	genericLoop loop_state;
-	if (loop)
+	if (live || loop)
 	{
 		loop_state.begin();
 		int fl = fcntl(m_fd_source, F_GETFL, 0);
 		if (fl < 0 || fcntl(m_fd_source, F_SETFL, fl | O_NONBLOCK) < 0)
-			eWarning("[eFilePushThread] SoftCSA loop: the demux stays blocking (%m)");
+			eWarning("[eFilePushThread] live demux stays blocking (%m)");
 	}
 	hdsFinalRedare final_redare; /* end of file: the decoder plays out its buffer before evtEOF */
 #endif
@@ -926,10 +959,10 @@ void eFilePushThread::thread()
 		hisi_at_once = hisi_now;
 		int64_t hisi_r0 = m_fd_source >= 0 ? hisiNowUs() : 0;
 #else
-		if (loop)
+		if (live || loop)
 		{
-			m_buf_end = maxread ? loop_state.read(m_fd_source, m_buffer, maxread, m_blocksize, m_stop) : 0;
-			if (m_buf_end <= 0)
+			m_buf_end = maxread ? loop_state.read(m_fd_source, m_buffer, maxread, m_blocksize, m_stop, loop) : 0;
+			if ((loop || m_stop) && m_buf_end <= 0)
 				continue; /* only when stopping: a live demux has no end, so no EOF event */
 		}
 		else
@@ -1065,6 +1098,12 @@ void eFilePushThread::thread()
 				startup->wait(startup_phase, true);
 				continue;
 			}
+#if HAVE_HISILICON
+#if HAVE_HISILICON_LIBREADER
+#else
+			final_crestere.capat();
+#endif
+#endif
 				/* on EOF, try COMMITting once. */
 			if (m_send_pvr_commit)
 			{
@@ -1079,6 +1118,18 @@ void eFilePushThread::thread()
 					case 1:
 						eDebug("wait for driver eof ok");
 #if HAVE_HISILICON
+#if HAVE_HISILICON_LIBREADER
+#else
+						/* this driver also answers "eof ok" while the decoder still holds seconds of picture: once the
+						   file has grown during playback (timeshift), this answer at the end of the file is not the end;
+						   read again every hdsFinalRedareCrestere::PAS_MS, send evtEOF only when nothing new came for
+						   PASI_MAX steps; not while winding (setTrickPlay): the end there means "back to live" */
+						if (hisi_dvr && !m_trick_play && final_crestere.maiAsteapta())
+						{
+							hisiPause(hdsFinalRedareCrestere::PAS_MS * 1000L); /* SIGUSR1 from stop() ends it early */
+							continue; /* m_stop is checked by the while */
+						}
+#endif
 #else
 						/* the driver has taken everything, but the decoder still holds a few seconds of picture
 						   and sound: read the file again every second (a timeshift file can still grow), and
@@ -1112,6 +1163,10 @@ void eFilePushThread::thread()
 		} else
 		{
 #if HAVE_HISILICON
+#if HAVE_HISILICON_LIBREADER
+#else
+			final_crestere.dateNoi();
+#endif
 #else
 			final_redare.dateNoi();
 #endif

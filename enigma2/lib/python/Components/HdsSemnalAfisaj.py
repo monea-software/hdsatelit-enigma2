@@ -4,6 +4,7 @@
 import math
 import struct
 import threading
+import time
 
 
 def procent(valoare):
@@ -26,6 +27,31 @@ def pcm(frecventa, rata=22050):
 	n = int(rata * 0.08)
 	return b"".join(struct.pack("<h", int(2800 * min(1, i / 80.0, (n - i) / 80.0) *
 		(2 / math.pi * math.asin(math.sin(2 * math.pi * frecventa * i / rata))))) for i in range(n))
+
+
+def partitura(stare):
+	"""Aceeasi regula ca bipPas din pagina web: calitate, nu nivelul fara lock."""
+	if stare.get('faza') in (None, 'oprita', 'fara_tuner'):
+		return None
+	q = procent(stare.get('calitate_la_suta')) if stare.get('blocat') else 0
+	if stare.get('blocat') and q >= 100:
+		return tuple((f, i * .09, .12, 1.) for i, f in enumerate((784, 988, 1175, 1568))), .420
+	if stare.get('blocat'):
+		gama = (262, 294, 330, 392, 440, 523, 587, 659, 784, 880, 1047, 1175, 1319, 1568)
+		i = min(len(gama) - 2, int(q / 100 * (len(gama) - 2)))
+		return ((gama[i], 0., .07, 1.), (gama[i + 1], .07, .1, 1.)), max(.220, 1 - q * .0075)
+	return ((196, 0., .09, .15 / .28),), 1.5
+
+
+def pcmPartitura(note, rata=22050):
+	n = int(max(t + d for f, t, d, g in note) * rata)
+	date = [0.] * n
+	for f, t, d, g in note:
+		start = int(t * rata)
+		for i in range(min(int(d * rata), n - start)):
+			anvelopa = min(1., i / max(1., .008 * rata)) * math.exp(-9. * i / (d * rata))
+			date[start + i] += 2800 * g * anvelopa * 2 / math.pi * math.asin(math.sin(2 * math.pi * f * i / rata))
+	return b''.join(struct.pack('<h', int(max(-2800, min(2800, v)))) for v in date)
 
 
 def deseneaza(c, stare, latime, inaltime, ac=False, led=False):
@@ -63,21 +89,24 @@ class Bip:
 		self.eroare = ""
 		self._stop = threading.Event()
 		self._fir = None
+		self._lacat = threading.RLock()
 
 	def actualizeaza(self, stare, pornit):
-		self.parametri = ton(stare) if pornit else None
-		if self.parametri is None:
-			self._stop.set()
-			self.eroare = ""
-			return
-		if self.parametri and self._fir is None and not self.eroare:
-			self._stop = threading.Event()
-			self._fir = threading.Thread(target=self._ruleaza, daemon=True)
-			self._fir.start()
+		with self._lacat:
+			self.parametri = partitura(stare) if pornit else None
+			if self.parametri is None:
+				self._stop.set()
+				self.eroare = ""
+				return
+			self._stop.clear()
+			if self._fir is None and not self.eroare:
+				self._fir = threading.Thread(target=self._ruleaza, daemon=True)
+				self._fir.start()
 
 	def opreste(self):
-		self.parametri = None
-		self._stop.set()
+		with self._lacat:
+			self.parametri = None
+			self._stop.set()
 
 	def _ruleaza(self):
 		import ctypes as C
@@ -91,16 +120,18 @@ class Bip:
 			alsa.snd_pcm_writei.restype = C.c_long
 			alsa.snd_pcm_close.argtypes = [C.c_void_p]
 			alsa.snd_pcm_prepare.argtypes = [C.c_void_p]
+			alsa.snd_pcm_drop.argtypes = [C.c_void_p]
 			if alsa.snd_pcm_open(C.byref(handle), self.dispozitiv.encode("ascii"), 0, 1) < 0:
 				raise RuntimeError("audio output unavailable")
 			if alsa.snd_pcm_set_params(handle, 2, 3, 1, 22050, 1, 100000) < 0:
 				raise RuntimeError("PCM output unavailable")
 			while not self._stop.is_set():
+				de_la = time.monotonic()
 				param = self.parametri
 				if param is None:
 					self._stop.wait(0.1)
 					continue
-				date = pcm(param[0])
+				date = pcmPartitura(param[0])
 				buffer = C.create_string_buffer(date)
 				poz, incercari = 0, 0
 				while poz < len(date) // 2 and incercari < 30 and not self._stop.is_set() and self.parametri:
@@ -114,11 +145,16 @@ class Bip:
 						self._stop.wait(0.01)
 				if incercari >= 30:
 					raise RuntimeError("PCM output not responding")
-				self._stop.wait(param[1])
+				self._stop.wait(max(0., param[1] - (time.monotonic() - de_la)))
 		except Exception as eroare:
 			self.eroare = str(eroare)
 			print("[HdsSemnalAfisaj] sound: %s" % self.eroare)
 		finally:
 			if alsa is not None and handle.value:
+				alsa.snd_pcm_drop(handle)
 				alsa.snd_pcm_close(handle)
-			self._fir = None
+			with self._lacat:
+				self._fir = None
+				if self.parametri is not None and not self.eroare:
+					self._fir = threading.Thread(target=self._ruleaza, daemon=True)
+					self._fir.start()

@@ -14,7 +14,7 @@ def argumente(callback, valori):
 			obligatorii = cod.co_argcount - len(functie.__defaults__ or ()) - inceput
 			chei = cod.co_varnames[cod.co_argcount:cod.co_argcount + cod.co_kwonlyargcount]
 			implicite = functie.__kwdefaults__ or {}
-			if obligatorii == 1 and cod.co_varnames[inceput] == "result" and all(n in implicite for n in chei):
+			if obligatorii == 1 and cod.co_varnames[inceput] in ("result", "answer", "choice", "retval", "raspuns") and all(n in implicite for n in chei):
 				return (None,)
 	return valori
 

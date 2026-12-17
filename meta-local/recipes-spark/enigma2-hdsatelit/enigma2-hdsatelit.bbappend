@@ -42,6 +42,8 @@ SRC_URI:append:spark = " file://hds-py-numai-pyc.py"
 #  0002: eEnv rezolva ${prefix}/${datadir}/${libdir} cu wordexp, pe care musl il refuza cu acolade (WRDE_BADCHAR): toate
 #        caile ieseau goale (PYTHONPATH, pal.png, mytest.py, teme, fonturi). Acum le rezolva pe loc, fara shell.
 SRC_URI:append:spark = " file://0001-libopen-sterge-dlerror-vechi-musl.patch file://0002-eenv-fara-wordexp-pe-musl.patch"
+# Peticele locale trebuie sa poata actualiza pachetul construit din acelasi commit.
+PR:append:spark = ".musl1"
 # SPK0912S (09.12.2026), proba 3 la Wlad: prima pornire a lui enigma2 cadea cu semnalul 11, iar fisierul de cauza spunea
 # numai "c++: semnalul 11, in" (pe sh4 bsod.cpp avea NO_OOPS_SUPPORT). 0003: pe __sh__ PC, PR, SP, registrii si adresa
 # gresita (si_addr) din ucontext, descrise prin dladdr (biblioteca+deplasarea) in fisierul de cauza si in jurnalul caderii.

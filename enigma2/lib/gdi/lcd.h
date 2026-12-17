@@ -64,6 +64,7 @@ public:
 	bool isOled() const { return !!is_oled; }
 	bool isHdsDuo2() const { return hds_duo2; }
 	int writeHdsDuo2(int first, int second, int third, int fourth);
+	int writeHdsDuo2(int first, int second, int third, int fourth, bool clock);
 	void update();
 };
 

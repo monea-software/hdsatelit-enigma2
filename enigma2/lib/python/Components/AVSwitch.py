@@ -28,6 +28,14 @@ def audioRoot():
 	return os.environ.get("HDS_PROBA_STB_AUDIO") or STB_AUDIO
 
 
+def _mesonAudio():
+	try:
+		from Components import HdsIesireMeson
+	except ImportError:
+		return None
+	return HdsIesireMeson if HdsIesireMeson.audioActiv() else None
+
+
 def _hdsSunet():
 	"""Components.HdsSunet sau None (modul lipsa sau stricat: sunetul merge ca pe Manual)."""
 	try:
@@ -105,6 +113,8 @@ def setDownmix(name, downmix):
 
 def readAudioChoices(name, root=None):
 	"""lista din /proc/stb/audio/<name>_choices; [] cand fisierul lipseste sau nu se poate citi"""
+	if name == "ac3" and _mesonAudio() is not None:
+		return ["downmix", "passthrough"]
 	try:
 		with open(os.path.join(root or audioRoot(), name + "_choices")) as f:
 			return f.read().split()
@@ -120,8 +130,13 @@ def writeAudioChoice(name, value, root=None):
 		return False
 	path = os.path.join(root or audioRoot(), name)
 	try:
-		with open(path, "w") as f:
-			f.write(value)
+		meson = _mesonAudio() if name == "ac3" else None
+		if meson is not None:
+			if not meson.audioScrie(value):
+				return False
+		else:
+			with open(path, "w") as f:
+				f.write(value)
 	except (IOError, OSError) as err:
 		print("[AVSwitch] writing %s to %s failed: %s" % (value, path, err))
 		return False
@@ -390,6 +405,10 @@ def InitAVSwitch():
 
 	# sunetul (vezi comentariul de la inceputul fisierului); cheile SystemInfo exista mereu, True sau False
 	root = audioRoot()
+	meson = _mesonAudio()
+	SystemInfo["HdsSunetMeson"] = meson is not None
+	if meson is not None:
+		meson.initAudioConfig()
 	for name in ("ac3", "dts"):
 		AUDIO_CHOICES[name] = readAudioChoices(name, root)
 

@@ -90,7 +90,7 @@ FS_RETEA = ("nfs", "nfs4", "cifs", "smb3", "smbfs", "fuse.sshfs", "autofs", "9p"
 PREFIXE_MEDII = ("/media/", "/run/media/", "/mnt/")
 
 # limbile din imagine, cand lista lipseste (reteta hds-ocr-modele, HDS_OCR_IMAGINE)
-IMAGINE_IMPLICIT = ("ron", "fra", "pol", "deu", "ces", "hun", "spa", "ita")
+IMAGINE_IMPLICIT = ("ron", "fra", "pol", "deu", "ces", "hun", "spa", "ita", "eng", "ara")
 
 # starea unui model
 S_IMAGINE = "imagine"

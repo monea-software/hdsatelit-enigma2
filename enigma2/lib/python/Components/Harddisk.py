@@ -281,6 +281,56 @@ def isSdCard(device):
 	except (IOError, OSError):
 		return False
 
+# LCD1412A (forum 948, gobi2000, Amiko Viper 4K V10): a Samsung SPF photo frame starts as a disk (Mass Storage) and
+# LCD4linux switches it over USB to Mini Monitor a moment later, so the disk goes away again. With LCD4linux installed the
+# disk of such a frame is not read (blkid on the main thread), not mounted and not announced, at start and when plugged in;
+# without LCD4linux the frame stays a normal disk. IDs: the "Mass Storage" entries of LCD4linux Photoframe.get_known_devices.
+PHOTO_FRAME_STORAGE_IDS = frozenset((
+	"04e8:200e", "04e8:2033", "04e8:2025", "04e8:200c", "04e8:2035", "04e8:201c", "04e8:2012", "04e8:200a",
+	"04e8:204f", "04e8:2016", "04e8:2027", "04e8:2039", "04e8:2037", "04e8:204b", "04e8:204d",
+))
+LCD4LINUX_DIR = "/usr/lib/enigma2/python/Plugins/Extensions/LCD4linux"
+_photo_frame_devices = set()
+
+def usbIdOfBlock(device):
+	"""vendor:product (lower case hex) of the USB device a disk or partition sits on; None when it is not on USB. Up from
+	the sysfs folder of the device; on old sysfs (Vu+ Duo2, kernel 3.13: /sys/block/<disk> is a real folder) up from
+	/sys/block/<disk>/device, the link to the place on the bus, as addHotplugPartition does"""
+	disk = re.sub(r"[0-9]+$", "", device)
+	for start in (sysBlockPath(device), SYS_BLOCK_DIR + disk + "/device"):
+		try:
+			p = path.realpath(start)
+		except (OSError, ValueError):
+			continue
+		for _ in range(24):
+			try:
+				return "%s:%s" % (readFile(p + "/idVendor").lower(), readFile(p + "/idProduct").lower())
+			except (IOError, OSError):
+				parent = path.dirname(p)
+				if parent == p:
+					break
+				p = parent
+	return None
+
+def isPhotoFrameStorage(device):
+	"""the disk (or a partition) of a Samsung photo frame in Mass Storage, left to LCD4linux when it is installed; read
+	from sysfs at every call (a remove lost in a burst does not hide the next disk with the same name)"""
+	if not device or not device.startswith("sd") or not path.isdir(LCD4LINUX_DIR):
+		return False
+	if usbIdOfBlock(device) in PHOTO_FRAME_STORAGE_IDS:
+		_photo_frame_devices.add(device)
+		return True
+	_photo_frame_devices.discard(device)
+	return False
+
+def photoFrameGone(device):
+	"""True when the device removed was the disk of a photo frame or one of its partitions (the frame seen at start has
+	only its disk in the list); the name is free again for the next disk"""
+	if device in _photo_frame_devices:
+		_photo_frame_devices.discard(device)
+		return True
+	return any(device.startswith(disk) and device[len(disk):].lstrip("p").isdigit() for disk in _photo_frame_devices)
+
 # 0.8.0 (SBD1, LinuxSat 164215, skylab, Octagon SF8008 4K): the card slot of some receivers is a USB card reader on the
 # internal hub, so the card is /dev/sdX like a stick (removable 0) and took /media/hdd before the disk of the user (also
 # when an image runs from a slot on the card). Its physdev ends in the hub port of the slot; OE-Alliance reads the same
@@ -369,18 +419,22 @@ def dreamDataIdentity():
 	disk = disks.pop()
 	if readFile(sysBlockPath(disk) + "/removable") != "0" or readFile(sysBlockPath(disk) + "/device/type") != "MMC":
 		return
-	names = _blocuri().sysBlockNames(listdir, path.exists, SYS_CLASS_BLOCK, SYS_BLOCK_DIR)
-	parts = [n for n in names if re.fullmatch(re.escape(disk) + r"p[1-9][0-9]*", n)]
+	# DAT1412A (14.12.2026): nucleul Dream (AS1102, juandon) numeste intrarile din sysfs dupa eticheta (boot, dreambox-data,
+	# dreambox-rootfs, ...), nu mmcblk0pN; /proc/partitions pastreaza mmcblk0pN cu acelasi major:minor (179:N). diskPartitions
+	# le leaga dupa major:minor; nucleul si radacina se exclud si dupa nume, si dupa major:minor.
+	parts = _blocuri().diskPartitions(disk, None, listdir, path.exists, readFile, SYS_CLASS_BLOCK, SYS_BLOCK_DIR, "/proc/partitions")
 	if len(parts) > 64:
 		return
+	excluded = (rules["kernel_part"], rules["rootfs_part"])
+	excludedDevno = set(p["devno"] for p in parts if p["device"] in excluded and p["devno"])
 	found = []
-	for name in parts:
-		values = dict(line.split("=", 1) for line in readFile(sysBlockPath(name) + "/uevent").splitlines() if "=" in line)
-		if values.get("PARTNAME") == "dreambox-data":
-			found.append(name)
-	if len(found) != 1 or found[0] in (rules["kernel_part"], rules["rootfs_part"]):
+	for p in parts:
+		values = dict(line.split("=", 1) for line in readFile(sysBlockPath(p["sysfs"]) + "/uevent").splitlines() if "=" in line)
+		if values.get("PARTNAME") == "dreambox-data" or p["sysfs"] == "dreambox-data":
+			found.append((p["sysfs"], p["device"], p["devno"]))
+	if len(found) != 1 or found[0][1] in excluded or found[0][2] in excludedDevno:
 		return
-	device = found[0]
+	sysName, device, devno = found[0]
 	# Fara cache blkid: o eticheta veche din udev nu autorizeaza montarea altei partitii.
 	probe = subprocess.run(["blkid", "-c", "/dev/null", "-o", "export", "/dev/" + device],
 		stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=2)
@@ -389,8 +443,7 @@ def dreamDataIdentity():
 		return
 	if not re.fullmatch(r"[0-9a-fA-F-]{36}", values.get("UUID", "")):
 		return
-	devno = readFile(sysBlockPath(device) + "/dev")
-	if not re.fullmatch(r"[0-9]+:[0-9]+", devno):
+	if readFile(sysBlockPath(sysName) + "/dev") != devno or not re.fullmatch(r"[0-9]+:[0-9]+", devno):
 		return
 	return {"device": device, "devno": devno, "uuid": values["UUID"], "fstype": values["TYPE"]}
 
@@ -1849,6 +1902,10 @@ class HarddiskManager:
 		return device in self.pending or any(x.device == device for x in self.partitions)
 
 	def addHotplugPartition(self, device, physdev = None):
+		if isPhotoFrameStorage(device):
+			# LCD1412A: the disk of a photo frame that LCD4linux switches to Mini Monitor (blacklisted: no partitions read)
+			print("[Harddisk] %s: disk of a photo frame, left to LCD4linux" % device)
+			return False, True, False, False, [], False
 		storageNamesChanged()
 		_not_boot_slots.discard(device)
 		# 0.8.0 (MNT1, AS268, Vu+ Duo2 cu nucleul 3.13): pe sysfs-ul vechi DEVPATH-ul evenimentului e /block/sdb/sdb1, fara
@@ -3001,6 +3058,7 @@ class HarddiskManager:
 				self.lazyUnmount(mountpoint, self.unmountFinished, [mountpoint])
 
 	def removeHotplugPartition(self, device):
+		_photo_frame_devices.discard(device)
 		storageNamesChanged()
 		_boot_slots.discard(device)
 		_not_boot_slots.discard(device)

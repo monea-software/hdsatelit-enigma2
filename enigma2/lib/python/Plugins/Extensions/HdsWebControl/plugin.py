@@ -2404,6 +2404,14 @@ def seteazaAplicatii(argumente):
 		config.plugins.hdswebcontrol.aplicatii_afara, configfile.save, cod_acasa=parolaWebCeruta())
 
 
+def _mesajFluxPanou(nav):
+	try:
+		from Components import HdsJurnalZapFlux
+		return HdsJurnalZapFlux.mesajCurent(nav)
+	except (ImportError, AttributeError):
+		return ""
+
+
 def _anuntActualizarePanou():
 	from .actualizari_web import banda_anunt
 	return banda_anunt()
@@ -2418,12 +2426,20 @@ def _configPanou(csrf, jeton, browser):
 
 
 def _anteteHtml(request):
+	# Imaginile pregatite in browser raman permise numai pe paginile care le folosesc.
+	cale = getattr(request, "path", b"").rstrip(b"/")
+	imagini = b""
+	if cale == b"/channel-editor":
+		imagini += b" blob:"
+	elif cale in (b"/screens", b"/logos-startup", b"/screensaver") or (
+			cale == b"/display" and b"panou" in request.args):
+		imagini += b" data:"
 	request.setHeader(b"content-type", b"text/html; charset=utf-8")
 	request.setHeader(b"cache-control", b"no-store")
 	request.setHeader(b"x-frame-options", b"DENY")
 	request.setHeader(b"referrer-policy", b"same-origin")
 	request.setHeader(b"content-security-policy",
-		b"default-src 'self'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+		b"default-src 'self'; img-src 'self'" + imagini + b"; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
 		b"frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 
 
@@ -3243,7 +3259,7 @@ def _construiesteResurse():
 				"result": True,
 				"currservice_name": nume_serviciu,
 				"pregatire": dict(getattr(_sesiune, "hdsPornireStare", {})),
-				"channel_error": getattr(getattr(nav, "_hdsChannelZapRunner", None), "motiv", ""),
+				"channel_error": getattr(getattr(nav, "_hdsChannelZapRunner", None), "motiv", "") or _mesajFluxPanou(nav),
 				"currservice_serviceref": ref_serviciu,
 				"volume": volum,
 				"muted": mut,
@@ -4123,7 +4139,7 @@ def _construiesteResurse():
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# YouTube without an account: the lists and play on the TV (youtube_web.py, pair of Screens/HdsYouTube.py, YTN1 0.8.0)
 	_YOUTUBE, _YOUTUBE_PAGINA = _ruteAmanate(
-		'youtube_web', (b'youtube', b'youtube-play', b'youtube-queue', b'youtube-settings', b'youtube-account', b'youtube-account-page'),
+		'youtube_web', (b'youtube', b'youtube-play', b'youtube-queue', b'youtube-settings', b'youtube-account', b'youtube-account-page', b'youtube-photo'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	_SERVICII_NATIVE, _SERVICII_NATIVE_PAGINA = _ruteAmanate(
 		'servicii_native_web', (b'native-services', b'native-services-action'),
@@ -4152,6 +4168,9 @@ def _construiesteResurse():
 		HdsJsonResource, resource, sesiune=lambda: _sesiune)
 	_PAZNIC, _PAZNIC_PAGINA = _ruteAmanate(
 		'paznic_web', (b'watchdog', b'watchdog-set'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
+	_CRON, _CRON_PAGINA = _ruteAmanate(
+		'cron_web', (b'cron', b'cron-write'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- Jurnalele celorlalte sloturi (sloturi_web.py)
 	# Aceeasi cautare si acelasi buton ca ecranul de pe receptor (Screens/HdsJurnaleSloturi.py,
@@ -4517,7 +4536,8 @@ def _construiesteResurse():
 		captura=ScreenshotResource))
 
 	_BLUETOOTH, _BLUETOOTH_PAGINA = _ruteAmanate(
-		'bluetooth_web', (b'bluetooth', b'bluetooth-command', b'bluetooth-audio', b'bluetooth-audio-command'),
+		'bluetooth_web', (b'bluetooth', b'bluetooth-command', b'bluetooth-audio', b'bluetooth-audio-command',
+			b'controllers', b'controllers-command'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
 	# ---------------------------------------------------------------- cadrul paginilor (cadru_web.py)
@@ -4608,6 +4628,9 @@ def _construiesteResurse():
 			self.putChild(b"scan-streams", _SCANARE[b"scan-streams"])
 			self.putChild(b"scan-tv", _SCANARE[b"scan-tv"])
 			self.putChild(b"antenna", _SCANARE[b"antenna"])
+			# satelitul ales in calculatorul de unghiuri, tinut minte ca pe televizor (TUR1212J, forum 829)
+			if b"antenna-calculator" in _SCANARE:
+				self.putChild(b"antenna-calculator", _SCANARE[b"antenna-calculator"])
 			# tunerul combinat DVB-T2/C: "Legat la" din cartela tunerelor (scanare_web.TunerLegatResource)
 			self.putChild(b"tuner-linked", _SCANARE[b"tuner-linked"])
 			# tunerul B porneste singur: "Încearcă din nou" din cartela tunerelor (scanare_web.TunerBProbaResource)
@@ -4677,6 +4700,8 @@ def _construiesteResurse():
 				self.putChild(nume_ruta, resursa)
 			self.putChild(b"watchdog", _PAZNIC[b"watchdog"])
 			self.putChild(b"watchdog-set", _PAZNIC[b"watchdog-set"])
+			self.putChild(b"cron", _CRON[b"cron"])
+			self.putChild(b"cron-write", _CRON[b"cron-write"])
 			# jurnalele celorlalte sloturi (sloturi_web.py): /api/logs-slots, -pune, -cauta
 			for nume_ruta, resursa in _SLOTURI.items():
 				self.putChild(nume_ruta, resursa)
@@ -4843,6 +4868,7 @@ def _construiesteResurse():
 			self.putChild(b"audio", _SUNET_PAGINA)
 			self.putChild(b"volume-delay", _VOLUM_INTARZIERE_PAGINA)
 			self.putChild(b"watchdog", _PAZNIC_PAGINA)
+			self.putChild(b"cron", _CRON_PAGINA)
 			self.putChild(b"logs-slots", _SLOTURI_PAGINA)
 			self.putChild(b"beta-tester", _BETA_PAGINA)
 			self.putChild(b"forum-receiver", _FORUM_PAGINA)

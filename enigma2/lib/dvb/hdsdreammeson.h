@@ -87,6 +87,8 @@ static const char *const FISIER_TSYNC_PORNIT = "/sys/class/tsync/enable";
 static const char *const FISIER_PCR_DECALAJ = "/proc/stb/pcr_offset";
 static const char *const FISIER_PCR_DECALAJ_AUTO = "/proc/stb/auto_pcr_offset";
 static const char *const DISPOZITIV_TSYNC = "/dev/tsync";
+static const char *const DISPOZITIV_AMVIDEO = "/dev/amvideo";
+#define HDS_AMSTREAM_IOC_VPAUSE _IOW('S', 0x17, int)
 static const char *const TSYNC_MOD_PCR = "2";
 static const char *const TSYNC_PORNIT = "1";
 static const char *const PCR_DECALAJ = "0x1a5e";
@@ -174,13 +176,15 @@ inline bool areSfarsitSecventa(const uint8_t *d, size_t n)
 
 /* trimite `n` octeti cu VIDEO_SET_FRAME pana ii ia pe toti: `trimite(cadru)` face ioctl-ul si da ce da el (octetii
    luati, 0 = nimic acum, <0 = eroare, cu `eroare` = errno). La 0 sau EAGAIN/EINTR se asteapta prin `asteapta()` si se
-   incearca din nou, de cel mult `incercari` ori. PTS-ul merge numai cu prima bucata. true cand a intrat tot. */
+   incearca din nou, de cel mult `incercari` ori. PTS-ul merge numai cu prima bucata. true cand a intrat tot.
+   `primulPts`: PTS-ul primei bucati; -1 (toti bitii 1) = fara PTS: pe GT Media (gtx-player-video) un PTS porneste ceasul
+   tsync pe VMASTER, ceea ce ar muta sunetul radioului de pe PCR (decoder.cpp il da -1 sub HAVE_HDS_AMLOGIC). */
 template <class Trimite, class Asteapta>
-bool trimiteCadru(const uint8_t *d, size_t n, Trimite trimite, Asteapta asteapta, int incercari)
+bool trimiteCadru(const uint8_t *d, size_t n, Trimite trimite, Asteapta asteapta, int incercari, int64_t primulPts = 0)
 {
 	CadruVideo cadru;
 	memset(&cadru, 0, sizeof(cadru));
-	cadru.pts = 0;
+	cadru.pts = primulPts;
 	while (n > 0)
 	{
 		cadru.data[0] = d;

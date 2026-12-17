@@ -1,17 +1,17 @@
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
 from fcntl import ioctl
-from struct import pack, unpack
+from struct import pack, unpack, error as StructError
 from os.path import isdir
 
 def getFPVersion():
 	ret = None
 	try:
 		ret = int(open("/proc/stb/fp/version", "r").read())
-	except IOError:
+	except (IOError, ValueError):
 		try:
-			fp = open("/dev/dbox/fp0")
-			ret = ioctl(fp.fileno(),0)
-		except IOError:
+			with open("/dev/dbox/fp0", "rb") as fp:
+				ret = ioctl(fp.fileno(),0)
+		except (IOError, ValueError, SystemError):
 			print("getFPVersion failed!")
 	return ret
 
@@ -42,11 +42,11 @@ def getFPWakeuptime():
 	ret = 0
 	try:
 		ret = int(open("/proc/stb/fp/wakeup_time", "r").read())
-	except IOError:
+	except (IOError, ValueError):
 		try:
-			fp = open("/dev/dbox/fp0")
-			ret = unpack('L', ioctl(fp.fileno(), 5, '    '))[0] # get wakeuptime
-		except IOError:
+			with open("/dev/dbox/fp0", "rb") as fp:
+				ret = unpack('L', ioctl(fp.fileno(), 5, pack('L', 0)))[0]
+		except (IOError, ValueError, SystemError, StructError):
 			print("getFPWakeupTime failed!")
 	return ret
 

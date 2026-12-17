@@ -258,7 +258,8 @@ class Unelte(object):
 				if termen is not None and time.monotonic() - inceput > termen:
 					self.opresteProces(p)
 					return COD_TERMEN
-				if memorie_minima:
+				from Components.HdsResursePC import pePC
+				if memorie_minima and not pePC():
 					libera = self.memorieLibera()
 					if libera is not None and libera < memorie_minima:
 						_jurnal("memorie libera %d kB, sub %d kB: opresc %s" % (libera, memorie_minima, argumente[0]))

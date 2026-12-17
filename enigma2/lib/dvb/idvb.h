@@ -479,7 +479,9 @@ class iDVBFrontend: public iDVBFrontend_ENUMS, public iObject
 {
 public:
 	virtual RESULT getFrontendType(int &SWIG_OUTPUT)=0;
-	virtual RESULT tune(const iDVBFrontendParameters &where)=0;
+	/* blindscan (RPA0612A, AS562): acordarea cautarii oarbe din driver (pluginul Blindscan OE-A cheama tune(parametri, True)),
+	   cu asteptarea de 60 s; fara al doilea argument purtarea e cea de pana acum */
+	virtual RESULT tune(const iDVBFrontendParameters &where, bool blindscan = false)=0;
 	virtual int closeFrontend(bool force = false, bool no_delayed = false)=0;
 	virtual void reopenFrontend()=0;
 #ifndef SWIG
@@ -643,6 +645,10 @@ public:
 		/* the decoder of this playback is paused (true) or plays again (false). eDVBChannel: on HiSilicon the push
 		   thread then stops writing into the dvr once the TS buffer of the driver is full (lib/base/filepush.cpp) */
 	virtual void setPlaybackPaused(bool paused) { }
+		/* fast forward or rewind of this playback (true) or normal play (false). eDVBChannel: on HiSilicon without
+		   libreader the push thread then sends evtEOF at the end of a growing file at once, so a timeshift that
+		   reaches the end while winding forward still returns to live (lib/base/filepush.cpp, hdsFinalRedareCrestere) */
+	virtual void setPlaybackTrick(bool trick) { }
 };
 
 class iDVBSectionReader;

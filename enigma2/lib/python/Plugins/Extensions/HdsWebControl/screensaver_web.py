@@ -115,6 +115,31 @@ def dupa(valoare, timp=None):
 	return {"result": True, "message": _t("Pornește după: %s") % c.getText()}
 
 
+def _live(session):
+	"""Compact live data for the browser. Native EPG access stays on the UI thread."""
+	import time
+	from Screens.HdsScreensaver import _emisiuni, _stiri, _vremeaAcum
+	S = _modul()
+	now = time.time()
+	data = {"result": True, "ora": time.strftime("%H:%M:%S", time.localtime(now)),
+		"data": S.textData(now), "automat": S.automat(), "temperatura": S.temperatura(),
+		"luna": _t(S.fazaLunii()[2])}
+	try:
+		channel, ref, events = _emisiuni(session)
+		data.update(canal=channel, epg=[S.textOra(t) + " " + title for t, duration, title in events])
+	except Exception:
+		pass
+	weather, unit = _vremeaAcum()
+	if weather.get("oras"):
+		from Components import HdsVremea as V
+		data["vremea"] = [weather["oras"], V.textTemperatura(weather.get("temperatura"), unit),
+			_t(weather.get("stare") or "")]
+	headlines = _stiri().citeste()
+	if headlines:
+		data["stiri"] = headlines[int(now // 12) % len(headlines)][0]
+	return data
+
+
 def rute(baza, resource, modul=None, sesiune=None):
 	def s():
 		if sesiune is not None:
@@ -131,6 +156,8 @@ def rute(baza, resource, modul=None, sesiune=None):
 
 	class ListaResource(baza):
 		def render_GET(self, request):
+			if _arg(request, b"viu") == "1":
+				return raspunde(self, request, _live(s()))
 			return raspunde(self, request, date(modul))
 
 	class PozaResource(baza):
@@ -202,7 +229,13 @@ h1{font-size:1.6rem;margin:0 0 8px;}
 .cartela button:focus-visible,.secundar:focus-visible{outline:3px solid var(--accent);outline-offset:3px;}
 .poza{display:flex;align-items:center;justify-content:center;aspect-ratio:16/9;background:#080c16;color:#bfc9dd;
  font-size:.85rem;text-align:center;}
-.poza img{display:block;width:100%;height:100%;object-fit:cover;}
+.poza{position:relative;overflow:hidden;container-type:inline-size;background-size:cover;background-position:center;}
+.poza span{display:block;position:relative;line-height:1.35;max-width:90%;font-size:4cqw;color:#e5edff;
+ white-space:pre-line;text-shadow:0 1px 5px #000;animation:drift 18s ease-in-out infinite alternate;}
+.poza strong{display:block;font-size:10cqw;color:#fff;font-variant-numeric:tabular-nums;}
+.poza.cer{background-image:radial-gradient(#91a8d1 1px, transparent 1px);background-size:27px 19px;}
+@keyframes drift{from{transform:translate(-3%,-4%)}to{transform:translate(3%,4%)}}
+@media(prefers-reduced-motion:reduce){.poza span{animation:none}}
 .titlu{display:flex;gap:8px;align-items:center;font-weight:600;font-size:1rem;margin:12px 14px 4px;}
 .eticheta{font-size:.75rem;font-weight:700;background:var(--accent);color:#fff;border-radius:6px;padding:2px 8px;}
 .descriere{display:block;color:var(--text-slab);font-size:.87rem;line-height:1.45;margin:0 14px 12px;}
@@ -243,12 +276,48 @@ async function cere(cale,post){
 function eroare(e){
  return e&&e.message&&e.name!=="TypeError"?e.message:"Receptorul nu răspunde. Verifică legătura și încearcă din nou.";
 }
+var CEAS, LIVE, MOMENT, SERIE=0, POZE=[];
+function cadru(){
+ if(!LIVE || document.hidden){return;}
+ var t=new Date(Date.parse("1970-01-01T"+LIVE.ora+"Z")+performance.now()-MOMENT);
+ var ore=t.toISOString().slice(11,19), s=Math.floor(Date.now()/1000);
+ var randuri={ceas:LIVE.data, calendar:LIVE.data, receptor:LIVE.temperatura?LIVE.temperatura+"°C":LIVE.data,
+  cer:LIVE.luna, sigla:LIVE.canal, urmeaza:[LIVE.canal].concat(LIVE.epg||[]).slice(0,4).join("\\n"),
+  mozaic:[(LIVE.vremea||[]).join(" · "),LIVE.canal,(LIVE.epg||[])[0]].join("\\n"),
+  vremea:(LIVE.vremea||[]).join("\\n"), stiri:LIVE.stiri, galerie:LIVE.data};
+ document.querySelectorAll(".poza[data-ssv]").forEach(function(p){
+  var id=p.dataset.ssv;
+  if(id==="automat"){id=LIVE.automat;}
+  if(id==="pe-rand"){id=Object.keys(randuri)[Math.floor(s/12)%10];}
+  p.classList.toggle("cer",id==="cer");
+  var foto=id==="galerie" && POZE.length ? POZE[Math.floor(s/20)%POZE.length] : "";
+  if(p.dataset.foto!==foto){p.style.backgroundImage=foto?'url("'+foto+'")':"";p.dataset.foto=foto;}
+  p.querySelector("strong").textContent=ore;
+  p.querySelector("small").textContent=randuri[id]||LIVE.data;
+ });
+}
+async function live(){
+ var serie=++SERIE;
+ clearInterval(CEAS);
+ if(document.hidden){return;}
+ try{
+  var d=await cere("/api/screensaver?viu=1");
+  if(serie!==SERIE || document.hidden){return;}
+  LIVE=d;MOMENT=performance.now();cadru();
+ }catch(e){}
+ if(serie===SERIE && !document.hidden){
+  CEAS=setInterval(function(){cadru();if(!LIVE || performance.now()-MOMENT>=12000){live();}},1000);
+ }
+}
+document.addEventListener("visibilitychange",live);
 function deseneaza(){
- var g=document.getElementById("grila");g.replaceChildren();var coada=[];
+ var g=document.getElementById("grila");g.replaceChildren();
  DATE.lista.forEach(function(i){
   var c=document.createElement("div");c.className="cartela"+(i.id===DATE.ales?" aleasa":"");
   var b=document.createElement("button");b.type="button";b.className="alege";
-  var p=document.createElement("span");p.className="poza";p.textContent=i.nume;
+  var p=document.createElement("span");p.className="poza";p.dataset.ssv=i.id;
+  var frame=document.createElement("span"), clock=document.createElement("strong");
+  clock.textContent=i.nume;frame.append(clock,document.createElement("small"));p.appendChild(frame);
   var t=document.createElement("span");t.className="titlu";t.textContent=i.nume;
   if(i.id===DATE.ales){var e=document.createElement("span");e.className="eticheta";e.textContent="Ales";t.appendChild(e);}
   var d=document.createElement("span");d.className="descriere";d.textContent=i.descriere;
@@ -256,15 +325,8 @@ function deseneaza(){
   var pr=document.createElement("button");pr.type="button";pr.className="secundar";pr.textContent="Probează pe televizor";
   pr.addEventListener("click",function(){proba(i);});
   c.append(b,pr);g.appendChild(c);
-  if(i.poza){coada.push({item:i,element:p});}
  });
- (async function(){
-  while(coada.length){var v=coada.shift();
-   try{var r=await cere("/api/screensaver-photo?id="+encodeURIComponent(v.item.id));
-    var img=document.createElement("img");img.alt=v.item.nume;img.src="data:"+r.mime+";base64,"+r.data;
-    v.element.replaceChildren(img);}catch(e){}
-  }
- })();
+ cadru();
 }
 function deseneazaDupa(){
  var rand=document.getElementById("randDupa"),s=document.getElementById("dupa");
@@ -274,7 +336,12 @@ function deseneazaDupa(){
  });rand.hidden=false;
 }
 async function incarca(){
- try{DATE=await cere("/api/screensaver");deseneaza();deseneazaDupa();
+ try{DATE=await cere("/api/screensaver");deseneaza();deseneazaDupa();live();
+  cere("/api/screens").then(function(d){
+   POZE=(d.ecrane||[]).filter(function(x){return x.are_poza;}).map(function(x){
+    return adresa("/api/screen-photo?sursa=galerie&id="+encodeURIComponent(x.id));
+   });
+  }).catch(function(){});
   mesaj("Apasă o cartelă ca să alegi screensaverul. Se păstrează singur.");
  }catch(e){mesaj(eroare(e),"rau");}
 }

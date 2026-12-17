@@ -150,6 +150,14 @@ RULES = [
 		" of the enigma2 base (Dream Multimedia)"),
 	("data/countries/bg.png", OTHER, "flag of Bulgaria drawn by HD Satelit; the shine taken from data/countries/ru.png"
 		" of the enigma2 base (Dream Multimedia)"),
+	("data/countries/ge.png", OTHER, "flag of Georgia drawn by HD Satelit (unelte/fa_steag_limba.py); the shine taken from"
+		" data/countries/ru.png of the enigma2 base (Dream Multimedia)"),
+	("data/countries/cn.png", OTHER, "flag of China drawn by HD Satelit (unelte/fa_steag_limba.py); the shine taken from"
+		" data/countries/ru.png of the enigma2 base (Dream Multimedia)"),
+	("po/fonturi/zh*", OTHER, "HdsLimba Zh: subset of Noto Sans SC (SIL OFL 1.1, google/fonts) with the glyphs of DejaVu Sans"
+		" Mono Bold it lacks (Bitstream Vera license); licenses in po/fonturi/zh-OFL.txt"),
+	("po/fonturi/ka*", OTHER, "HdsLimba Ka: subset of Noto Sans Georgian (SIL OFL 1.1, google/fonts) with the glyphs of DejaVu"
+		" Sans Mono Bold it lacks (Bitstream Vera license); licenses in po/fonturi/ka-OFL.txt"),
 	("data/skin_default/buttons/vkey_icon.png", OTHER, "copy of data/skin_default/vkey_icon.png of the enigma2 base"
 		" (Dream Multimedia), unchanged"),
 	("data/skin_default/icons/expandable.png", OURS, "icon drawn by HD Satelit"),

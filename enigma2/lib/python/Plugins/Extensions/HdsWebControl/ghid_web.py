@@ -244,12 +244,15 @@ def lista(argumente_, C=None, nav=None, acum=None, E=None):
 	mai_sunt = len(randuri) > cate
 	randuri = randuri[:cate]
 	timers = C._timer_list()
+	from Components.HdsGhidStil import dinTema
+	stil = dinTema('vertical')
 	emisiuni = []
 	in_lucru = 0
 	for eid, begin, dur, titlu in randuri:
 		original = curat(titlu, 200)
 		arata, tradus, lucru = _tradus(E, "titlu", original)
 		in_lucru += 1 if lucru else 0
+		fel = _fel_temporizator(C, ref, eid, begin, dur, timers)
 		emisiuni.append({
 			"id": eid,
 			"inceput": begin,
@@ -259,7 +262,10 @@ def lista(argumente_, C=None, nav=None, acum=None, E=None):
 			"ora": C.hhmm(begin),
 			"zi": _zi(C, begin, acum),
 			"acum": begin <= acum < begin + max(dur, 1),
-			"temporizator": _fel_temporizator(C, ref, eid, begin, dur, timers),
+			"temporizator": fel,
+			"stil": stil.webEmisiune(begin, dur, acum, False, fel, 'vertical'),
+			"stil_ales": stil.webEmisiune(begin, dur, acum, True, fel, 'vertical'),
+			"stil_timp": stil.webTimp(begin, dur),
 		})
 	urmatorul = 0
 	if emisiuni and (mai_sunt or len(emisiuni) == cate):
@@ -529,6 +535,9 @@ def grila(argumente_, C=None, S=None, epg=None, acum=None, E=None, GL=None):
 	date = GL.citeste(epg if epg is not None else _cache_epg(C), [c[0] for c in felie], t0, t1)
 	timers = C._timer_list()
 	marcaje = GL.marcajeTemporizatoare(timers)
+	from Components.HdsGhidStil import dinTema, oraSeara
+	stil = dinTema()
+	refCurenta = _ref_acum(None)[0]
 	canale = []
 	in_lucru = 0
 	for n, (cheie, ref, nume) in enumerate(felie):
@@ -537,17 +546,21 @@ def grila(argumente_, C=None, S=None, epg=None, acum=None, E=None, GL=None):
 			original = curat(e[3], 200)
 			arata, tradus, lucru = _tradus(E, "titlu", original)
 			in_lucru += 1 if lucru else 0
+			fel = GL.felTemporizator(marcaje, cheie, e)
 			emisiuni.append({
 				"id": e[0], "inceput": e[1], "durata": e[2], "titlu": curat(arata, 200),
 				"titlu_original": original if tradus else "", "ora": C.hhmm(e[1]),
-				"acum": e[1] <= acum < GL.sfarsitul(e), "temporizator": GL.felTemporizator(marcaje, cheie, e),
+				"acum": e[1] <= acum < GL.sfarsitul(e), "temporizator": fel,
+				"stil": stil.webEmisiune(e[1], e[2], acum, False, fel),
+				"stil_ales": stil.webEmisiune(e[1], e[2], acum, True, fel),
 			})
-		canale.append({"ref": ref, "numar": de + n + 1, "nume": curat(nume, 128), "emisiuni": emisiuni})
+		canale.append({"ref": ref, "numar": de + n + 1, "nume": curat(nume, 128), "emisiuni": emisiuni,
+			"actual": ref == refCurenta})
 	return 200, {"result": True, "acum": acum, "t0": t0, "t1": t1, "ore": ore, "minim": minim,
 		"zi": _zi(C, t0, acum), "marcaje": [{"t": t, "text": text} for t, text in GL.ore(t0, t1)],
 		"buchet": buchet, "buchete": [{"ref": r, "nume": nm} for r, nm in buchete],
 		"nume_buchet": next((nm for r, nm in buchete if r == buchet), ""), "de": de, "total": len(toate),
-		"canale": canale, "in_lucru": in_lucru}
+		"canale": canale, "in_lucru": in_lucru, "stil": stil.web(), "seara": oraSeara(t0)}
 
 
 def argumente(request):
@@ -810,8 +823,10 @@ function deseneazaLista(){
   EMISIUNI.forEach(function(e){
     if(e.zi !== ziVeche){ var z = document.createElement("div"); z.className = "zi"; z.textContent = e.zi; c.appendChild(z); ziVeche = e.zi; }
     var r = document.createElement("div"); r.className = "rand" + (e.acum ? " acum" : "") + (ALES && ALES.id === e.id ? " ales" : "");
+    Object.assign(r.style, (ALES && ALES.id === e.id ? e.stil_ales : e.stil) || {});
     r.setAttribute("role", "button"); r.tabIndex = 0;
     var o = document.createElement("span"); o.className = "ora"; o.textContent = e.ora;
+    Object.assign(o.style, e.stil_timp || {});
     var t = document.createElement("span"); t.className = "titlu"; t.textContent = text(e, "titlu");
     r.appendChild(o); r.appendChild(t);
     if(e.temporizator){ var s = document.createElement("span"); s.className = "semn " + e.temporizator; s.title = e.temporizator === "comutare" ? "Doar comutare" : "Înregistrare"; r.appendChild(s); }
@@ -1041,17 +1056,39 @@ function mesaj(text, eroare){ var m = $("mesaj"); m.textContent = text || ""; m.
 function x(t){ var d = STARE.date; return LATIME_CANAL + Math.round((Math.max(t, d.t0) - d.t0) / 60 * PX_MIN); }
 function deseneaza(){
   var d = STARE.date, c = $("interior"); c.textContent = "";
+  var stil = d.stil || {};
+  function puneFont(el, nume){ var f = stil[nume]; if(f){ el.style.fontFamily = JSON.stringify(f[0]) + ",system-ui,sans-serif"; el.style.fontSize = f[1] + "px"; el.style.fontWeight = f[0].toLowerCase().includes("bold") ? "bold" : "normal"; } }
   var latime = LATIME_CANAL + Math.round((d.t1 - d.t0) / 60 * PX_MIN);
   c.style.width = latime + "px";
   var rigla = document.createElement("div"); rigla.className = "rigla";
+  if(stil.TimeBackgroundColor){ rigla.style.backgroundColor = stil.TimeBackgroundColor; }
+  if(stil.TimeForegroundColor){ rigla.style.color = stil.TimeForegroundColor; }
+  if(stil.TimelineAlignment){ rigla.style.textAlign = stil.TimelineAlignment; }
+  puneFont(rigla, "TimelineFont");
   var cap = document.createElement("div"); cap.className = "canal"; rigla.appendChild(cap);
-  d.marcaje.forEach(function(m){ var o = document.createElement("div"); o.className = "ora"; o.style.left = x(m.t) + "px"; o.textContent = m.text; rigla.appendChild(o); });
+  d.marcaje.forEach(function(m){ var o = document.createElement("div"); o.className = "ora"; o.style.left = x(m.t) + "px"; o.textContent = m.text;
+    puneFont(o,"TimelineFont"); if(stil.TimeForegroundColor){o.style.color=stil.TimeForegroundColor;} rigla.appendChild(o); });
+  if(d.seara >= d.t0 && d.seara < d.t1 && (stil.PrimeTimeBackgroundColor || stil.PrimeTimeForegroundColor)){
+    var ps = document.createElement("div"); ps.className = "ora"; ps.style.left = x(d.seara) + "px";
+    puneFont(ps,"TimelineFont");
+    var dt = new Date(d.seara * 1000); ps.textContent = String(dt.getHours()).padStart(2,"0") + ":" + String(dt.getMinutes()).padStart(2,"0");
+    ps.style.backgroundColor = stil.PrimeTimeBackgroundColor || ""; ps.style.color = stil.PrimeTimeForegroundColor || ""; rigla.appendChild(ps);
+  }
   c.appendChild(rigla);
   STARE.canale.forEach(function(ch){
     var r = document.createElement("div"); r.className = "rand";
     var cn = document.createElement("div"); cn.className = "canal";
+    if(stil.ServiceBackgroundColor){ cn.style.backgroundColor = stil.ServiceBackgroundColor; }
+    if(stil.ServiceForegroundColor){ cn.style.color = stil.ServiceForegroundColor; }
+    if(ch.actual && stil.ServiceBackgroundColorNow){ cn.style.backgroundColor = stil.ServiceBackgroundColorNow; }
+    if(ch.actual && stil.ServiceForegroundColorNow){ cn.style.color = stil.ServiceForegroundColorNow; }
+    if(stil.ServiceBorderColor){ cn.style.borderColor = stil.ServiceBorderColor; }
+    if(stil.ServiceBorderWidth !== undefined){ cn.style.borderWidth = stil.ServiceBorderWidth + "px"; }
+    if(stil.ServiceNamePadding !== undefined){ cn.style.padding = "0 " + stil.ServiceNamePadding + "px"; }
+    puneFont(cn, "ServiceFontGraphical");
     var nr = document.createElement("span"); nr.className = "nr"; nr.textContent = ch.numar;
     var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = ch.nume; nm.title = ch.nume;
+    if(stil.ServiceFontGraphical){ nm.style.fontWeight=cn.style.fontWeight; }
     cn.appendChild(nr); cn.appendChild(nm); r.appendChild(cn);
     if(!ch.emisiuni.length){
       var g = document.createElement("div"); g.className = "gol"; g.style.left = LATIME_CANAL + "px"; g.style.width = (latime - LATIME_CANAL) + "px";
@@ -1060,6 +1097,8 @@ function deseneaza(){
     ch.emisiuni.forEach(function(e){
       var a = x(e.inceput), b = x(Math.min(e.inceput + Math.max(e.durata, 60), d.t1));
       var bl = document.createElement("div"); bl.className = "bloc" + (e.acum ? " acum" : "") + (STARE.ales && STARE.ales.e.id === e.id && STARE.ales.ch.ref === ch.ref ? " ales" : "");
+      var ales = STARE.ales && STARE.ales.e.id === e.id && STARE.ales.ch.ref === ch.ref;
+      Object.assign(bl.style, (ales ? e.stil_ales : e.stil) || {});
       bl.style.left = a + "px"; bl.style.width = Math.max(3, b - a - 2) + "px"; bl.tabIndex = 0; bl.setAttribute("role", "button");
       var t = document.createElement("span"); t.textContent = e.titlu; bl.title = e.ora + " " + e.titlu; bl.appendChild(t);
       if(e.temporizator){ var s = document.createElement("i"); s.className = "semn " + e.temporizator; bl.appendChild(s); }

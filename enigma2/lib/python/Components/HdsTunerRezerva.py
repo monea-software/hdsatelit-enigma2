@@ -512,6 +512,11 @@ def initConfig():
 		u.remote_fallback.save()
 	leagaZap()
 	try:
+		from Components import HdsTunerCautaRetea
+		HdsTunerCautaRetea.initConfig()
+	except Exception as e:
+		_jurnal("cautarea tunerelor din retea: %r" % (e,))
+	try:
 		config.misc.hds_fluxuri_retea_acasa.addNotifier(_anuntSchimbat, initial_call=False)
 		from enigma import eTimer
 		_CEAS_ANUNT.append(eTimer())

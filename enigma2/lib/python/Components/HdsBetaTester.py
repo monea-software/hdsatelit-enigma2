@@ -1042,7 +1042,7 @@ def limbaNotei(limba_=None):
 	"""Limba copiei livrate; engleza pentru limbile fara traducere integrala."""
 	limba_ = limba() if limba_ is None else limba_
 	cod = (limba_ or "").lower().replace("-", "_").split("_")[0]
-	return cod if cod in ("ar", "bg", "ca", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "fy", "hr", "hu", "is", "it", "lt", "lv", "nl", "no", "pl", "pt", "ro", "ru", "sk", "sl", "sq", "sr", "sv", "tr", "uk", "uz") else "en"
+	return cod if cod in ("ar", "bg", "ca", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "fy", "hr", "hu", "is", "it", "lt", "lv", "nl", "no", "pl", "pt", "ro", "ru", "sk", "sl", "sq", "sr", "sv", "tr", "uk", "uz", "ka", "zh") else "en"
 
 
 def adresaNotei(limba_=None):
@@ -1806,8 +1806,9 @@ def _nuclee(radacina=""):
 	return n or 1
 
 
-def _rssInterfata(radacina=""):
-	for rand in (_citesteText(_cale(radacina, "/proc/self/status"), 8192) or "").splitlines():
+def _rssInterfata(radacina="", pid=None):
+	cale_status = "/proc/%d/status" % pid if pid is not None else "/proc/self/status"
+	for rand in (_citesteText(_cale(radacina, cale_status), 8192) or "").splitlines():
 		if rand.startswith("VmRSS:"):
 			p = rand.split()
 			if len(p) > 1 and p[1].isdigit():
@@ -1912,7 +1913,7 @@ class Esantioane(object):
 		for lista in (self.memorie, self.incarcare, self.ocupat, self.temperatura):
 			del lista[:-200]
 
-	def citeste(self, radacina="", stat_inainte=None):
+	def citeste(self, radacina="", stat_inainte=None, pid=None):
 		"""Un esantion. stat_inainte: citirea _statProcesor de la ticul dinainte (procesorul ocupat de atunci pana acum;
 		None = fara procesor in acest esantion). -> citirea _statProcesor de acum."""
 		m = _meminfo(radacina)
@@ -1926,12 +1927,166 @@ class Esantioane(object):
 		except Exception:
 			t = None
 		stat = _statProcesor(radacina)
-		self.adauga(m.get("MemAvailable"), _incarcare(radacina), t, _rssInterfata(radacina),
+		self.adauga(m.get("MemAvailable"), _incarcare(radacina), t, _rssInterfata(radacina, pid),
 			procentOcupat(stat_inainte, stat))
 		return stat
 
 	def gol(self):
 		return not (self.memorie or self.incarcare or self.ocupat or self.temperatura)
+
+
+SONDAJ_TIMP_S = 5.0
+SONDAJ_OPRIRE_S = 1.0
+SONDAJ_PYTHON = "/usr/bin/python3"  # enigma2 nu este un interpretor Python
+_SONDAJ_COD = """import json, os, sys, time
+try:
+    os.nice(max(0, 19 - os.nice(0)))
+except (AttributeError, OSError):
+    pass
+sys.path.insert(0, sys.argv[1])
+from Components import HdsBetaTester as B
+es = B.Esantioane()
+stat = es.citeste(pid=int(sys.argv[2])) if sys.argv[3] == '1' else B._statProcesor()
+print(json.dumps(dict(es=vars(es), stat=stat, la=time.monotonic())))
+"""
+
+
+def _sondeazaSistem(cerere):
+	"""Numai pe lucrator: asteptari finite, inclusiv dupa oprirea copilului.
+
+	Un read de driver in D poate supravietui SIGKILL. Pastram atunci procesul
+	in cerere pana la reap, fara alt copil si fara wait nelimitat.
+	"""
+	import subprocess
+	proces = None
+	try:
+		if cerere.get('anulata'):
+			return
+		if not cerere['complet']:
+			# CPU1412A: intre esantioanele complete (ESANTION_S) se ia numai /proc/stat, care nu trece prin niciun
+			# driver (nu poate ramane in D): citit aici, pe lucrator, in loc de un python3 nou la fiecare TIC_S
+			# (~0,9 s CPU pe Zgemma H8.2H la fiecare minut, de 9 ori din 10).
+			cerere['date'] = dict(es=vars(Esantioane()), stat=_statProcesor(), la=time.monotonic())
+			return
+		proces = subprocess.Popen([SONDAJ_PYTHON, '-c', _SONDAJ_COD,
+			os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+			str(os.getpid()), '1' if cerere['complet'] else '0'],
+			stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+		cerere['proces'] = proces
+		if cerere.get('anulata'):
+			try:
+				proces.kill()
+			except OSError:
+				pass
+		try:
+			date, _err = proces.communicate(timeout=SONDAJ_TIMP_S)
+		except subprocess.TimeoutExpired:
+			cerere['eroare'] = 'termen depasit'
+			try:
+				proces.kill()
+			except OSError:
+				pass
+			try:
+				proces.communicate(timeout=SONDAJ_OPRIRE_S)
+			except subprocess.TimeoutExpired:
+				pass
+			return
+		if proces.returncode == 0:
+			cerere['date'] = json.loads(date)
+		else:
+			cerere['eroare'] = 'cod %s' % proces.returncode
+	except Exception as eroare:
+		cerere['eroare'] = type(eroare).__name__
+	finally:
+		cerere['gata'] = True
+
+
+class _SondajSistem:
+	"""Un slot; eTimer publica numai rezultatul generatiei si inscrierii curente."""
+	def __init__(self):
+		self.cerere = None
+		self.ceas = None
+		self.generatie = 0
+
+	def anuleaza(self):
+		self.generatie += 1
+		if self.ceas is not None:
+			self.ceas.stop()
+		cerere = self.cerere
+		if cerere is not None:
+			cerere['anulata'] = True
+			proces = cerere.get('proces')
+			if proces is not None and proces.poll() is None:
+				try:
+					proces.kill()
+				except OSError:
+					pass
+		# Nu uitam slotul unei citiri vechi: nici porneste() nu o poate dubla.
+
+	def cere(self, acum, identificator):
+		self.preia()
+		if self.cerere is not None:
+			return False
+		if self.ceas is None:
+			try:
+				from enigma import eTimer
+			except ImportError:  # unelte fara bucla GUI
+				return False
+			self.ceas = eTimer()
+			self.ceas.callback.append(self.preia)
+		ultim = _starea['ultim_esantion']
+		cerere = dict(gata=False, generatie=self.generatie, profil=_GENERATIE,
+			identificator=identificator, complet=ultim is None or acum - ultim >= ESANTION_S)
+		self.cerere = cerere
+		try:
+			_thread.start_new_thread(_sondeazaSistem, (cerere,))
+		except Exception as eroare:
+			cerere.update(gata=True, eroare=type(eroare).__name__)
+		self.ceas.start(100, False)
+		return True
+
+	def preia(self):
+		cerere = self.cerere
+		if cerere is None or not cerere['gata']:
+			return
+		if self.ceas is not None:
+			self.ceas.stop()
+		# poll este neblocant. Un copil ramas in D ocupa acelasi slot.
+		proces = cerere.get('proces')
+		if proces is None or proces.poll() is not None:
+			self.cerere = None
+		if cerere.get('preluata'):
+			return
+		cerere['preluata'] = True
+		b = initConfig()
+		if (cerere['generatie'] != self.generatie or cerere['profil'] != _GENERATIE
+				or not b.activ.value or b.id.value != cerere['identificator']):
+			return
+		if cerere.get('eroare'):
+			_jurnal('sondaj sistem: %s' % cerere['eroare'])
+			return
+		date = cerere.get('date') or {}
+		stat, acum = date.get('stat'), date.get('la')
+		if not isinstance(acum, (int, float)):
+			return
+		inainte = _starea.get('stat_procesor')
+		if inainte is not None and not (0 < acum - inainte[0] <= FEREASTRA_PROCESOR_S):
+			inainte = None
+		if cerere['complet']:
+			es, nou = _starea['es'], date.get('es') or {}
+			def primul(nume):
+				lista = nou.get(nume) or []
+				return lista[0] if lista else None
+			es.adauga(primul('memorie'), primul('incarcare'), primul('temperatura'), nou.get('rss_max'),
+				procentOcupat(inainte[1] if inainte else None, stat))
+			video = nou.get('video_max_kb')
+			if video is not None:
+				es.video_max_kb = max(es.video_max_kb or 0, video)
+			_starea['ultim_esantion'] = acum
+		_starea['stat_procesor'] = (acum, stat)
+
+
+_sondajSistem = _SondajSistem()
 
 
 def _medie(lista, zecimale=1):
@@ -4360,6 +4515,8 @@ def trimiteAcum():
 def porneste(sesiune):
 	"""Din mytest.py, la pornire: contorul, intrebarea, culegerea si trimiterea, pe un eTimer de un minut."""
 	b = initConfig()
+	_sondajSistem.anuleaza()
+	_starea['ultim_esantion'] = _starea['stat_procesor'] = None
 	_starea["ciclu_transport"] = _starea.get("ciclu_transport", 0) + 1
 	_starea["transport_amanat"] = False
 	_starea["transport_verifica_la"] = 0.0
@@ -4404,6 +4561,7 @@ def _laInregistrare(serviciu, ev):
 
 def opreste():
 	"""Din mytest.py, la iesirea interfetei: contorul scris (numai daca programul il mai scrie)."""
+	_sondajSistem.anuleaza()
 	_starea["ciclu_transport"] = _starea.get("ciclu_transport", 0) + 1
 	_starea["transport_amanat"] = False
 	try:
@@ -4484,14 +4642,7 @@ def _tic(acum=None):
 		return
 	# esantioanele felului "sistem"; procesorul ocupat din diferenta /proc/stat fata de ticul dinainte (o citire tinuta aici,
 	# nu in Esantioane, care se ia de la capat la fiecare trimitere; mai veche de FEREASTRA_PROCESOR_S nu se foloseste)
-	inainte = _starea.get("stat_procesor")
-	if inainte is not None and not (0 < acum - inainte[0] <= FEREASTRA_PROCESOR_S):
-		inainte = None
-	if _starea["ultim_esantion"] is None or acum - _starea["ultim_esantion"] >= ESANTION_S:
-		_starea["ultim_esantion"] = acum
-		_starea["stat_procesor"] = (acum, _starea["es"].citeste(stat_inainte=inainte[1] if inainte else None))
-	else:
-		_starea["stat_procesor"] = (acum, _statProcesor())
+	_sondajSistem.cere(acum, b.id.value)
 	if notaVeche(b):
 		# nimic nu pleaca; anuntul notei noi, cand omul e la televizor (o data pe zi)
 		if acum - pornit >= NOTA_ANUNT_DUPA_S and potIntreba(stare_tv) and anuntNotaDatorat(b):

@@ -71,6 +71,7 @@ import time
 import traceback
 
 from Tools.HardwareInfo import getModelName
+from Tools.HdsFirFundal import FirFundal
 
 RADACINA = ""
 SERVER = "https://stb.hdsatelit.com/api/testeri/"
@@ -750,6 +751,194 @@ def raporteazaRefuz(fel, nume, valoare, acum=None, mono=None, incarcare=False):
 		return True
 	except Exception as e:
 		_jurnal("raportul pluginului %s care nu s-a incarcat: %r" % (nume, e))
+		return False
+
+
+# ------------------------------------------------------------------ pluginul care tine interfata (PZI0612A, 06.12.2026)
+# Components/HdsPaznic.SupraveghetorPluginExtern vede un plugin extern care tine firul principal (sau procesorul, cu firele
+# lui) de cel putin HdsPaznic.PRAG_RAPORT_PLUGIN_S secunde. Pana acum paznicul astepta cel mult 10 minute si oprea
+# interfata, iar echipa nu primea nimic: la THAMER 7 Channels pe Novaler 4K PRO (05.12) pachetul pluginului a fost cautat de
+# mana. Acum pleaca raportul pluginului cu cauza CAUZA_TINE: stiva firului principal (si a firelor pluginului, cand ele tin
+# procesorul), cat a tinut, jurnalul paznicului si, la cererea serverului, pachetul de fisiere (aceleasi filtre ca la
+# erori). Fara jurnal de cadere (nu e o cadere) si fara mesaj din acest modul: mesajul il da HdsPaznic.
+# Un singur raport pe semnatura (pluginul si cadrul prin care firul a intrat in el) intr-o pornire a receptorului, si peste
+# repornirile interfetei: starea sta in RAPORTATE (in RAM). Un raport pierdut (interfata oprita cat trimitea) nu se
+# socoteste, deci pleaca din nou la urmatoarea blocare.
+# FIRUL: raporteazaTineInterfata se cheama din firul de supraveghere al paznicului, cat firul principal e tinut: numai
+# compunerea ieftina, fara importuri, fara eTimer, fara _pluginuri si _asteptari (sunt ale firului principal). Cadrele vin
+# deja copiate, ca (fisier, rand, functie). Randurile sursei, jurnalul si restul merg pe firul Lucru (pe_fir).
+CAUZA_TINE = "tine-interfata"
+EXCEPTIE_TINE = "TineInterfata"
+RAPORTATE = "/var/run/hds-plugin-tine.raportate"
+RAPORTATE_MAX = 64
+JURNAL_PAZNIC_MAX = 16000
+_lacatRaportate = threading.Lock()
+
+
+class _Raportat(object):
+	"""In locul firului Lucru, cand aceeasi semnatura a plecat deja in aceasta pornire: aceeasi forma (.gata, .ok,
+	.in_coada), plus .vechi."""
+
+	def __init__(self, stare):
+		self.gata = True
+		self.ok = stare == TRIMIS
+		self.in_coada = stare == "coada"
+		self.vechi = True
+
+
+def citesteRaportate(cale=None):
+	"""{semnatura: stare} (stare: TRIMIS sau "coada"). Nu arunca."""
+	rez = {}
+	try:
+		with open(cale or RAPORTATE, "r") as f:
+			for rand in f.read(65536).splitlines():
+				parti = rand.split("\t")
+				if len(parti) == 2 and re.fullmatch(r"[0-9a-f]{64}", parti[0]) and parti[1] in (TRIMIS, "coada"):
+					rez[parti[0]] = parti[1]
+	except (IOError, OSError):
+		pass
+	return rez
+
+
+def noteazaRaportat(sem, stare, cale=None):
+	"""Starea unui raport al pluginului care tine interfata, pentru pornirile urmatoare ale interfetei. Nu arunca."""
+	cale = cale or RAPORTATE
+	with _lacatRaportate:
+		toate = citesteRaportate(cale)
+		toate.pop(sem, None)
+		toate[sem] = stare
+		randuri = ["%s\t%s" % kv for kv in list(toate.items())[-RAPORTATE_MAX:]]
+		try:
+			with open(cale + ".nou", "w") as f:
+				f.write("\n".join(randuri) + "\n")
+			os.replace(cale + ".nou", cale)
+		except (IOError, OSError) as e:
+			_jurnal("rapoartele pluginurilor care tin interfata: %s" % e)
+
+
+def _cadruDeIntrare(fel, nume, cadre):
+	"""'Fel/Nume/fisier.py:rand' pentru primul cadru (de la mytest.py spre locul de acum) din plugin: locul prin care
+	firul a intrat in plugin, acelasi la fiecare privire (cel mai adanc se schimba la fiecare esantion)."""
+	for fisier, rand, _functie in cadre or ():
+		p = pluginDinCale(fisier)
+		if p == (fel, nume):
+			cale = fisier.replace("\\", "/")
+			return "%s:%d" % (cale[cale.rindex("/Plugins/") + len("/Plugins/"):], rand)
+	return "%s/%s/?:0" % (fel, nume)
+
+
+def _textCadre(cadre, surse=False):
+	"""Cadrele (fisier, rand, functie), de la mytest.py la locul de acum, ca in traceback; cu surse=True si randul din
+	fisier (numai pe firul Lucru: citeste de pe disc)."""
+	randuri = []
+	for fisier, rand, functie in cadre or ():
+		randuri.append('  File "%s", line %d, in %s' % (fisier, rand, functie))
+		if surse:
+			try:
+				import linecache
+				text = linecache.getline(fisier, rand).strip()
+			except Exception:
+				text = ""
+			if text:
+				randuri.append("    " + (text if len(text) <= RAND_STIVA_MAX else text[:RAND_STIVA_MAX] + " ..."))
+	return randuri
+
+
+def textTineInterfata(fel, nume, cadre, secunde, fire=None, surse=False):
+	"""Textul stivei pentru raport: cat a tinut, stiva firului principal si a firelor pluginului (fire: [(nume, cadre)])."""
+	randuri = ["Pluginul extern %s/%s tine firul principal al interfetei de %d s; paznicul asteapta." % (fel, nume,
+		int(secunde)), "Firul principal, de la mytest.py la locul de acum:"]
+	randuri += _textCadre(cadre, surse)
+	for nume_fir, cadre_fir in fire or ():
+		randuri.append("Firul %s:" % nume_fir)
+		randuri += _textCadre(cadre_fir, surse)
+	return "\n".join(randuri)
+
+
+def _coadaJurnal(cale, maxim=JURNAL_PAZNIC_MAX):
+	try:
+		with open(cale, "rb") as f:
+			try:
+				f.seek(-maxim, os.SEEK_END)
+			except (IOError, OSError):
+				f.seek(0)
+			return f.read(maxim).decode("utf-8", "replace")
+	except (IOError, OSError):
+		return ""
+
+
+def raporteazaTineInterfata(fel, nume, cadre, secunde, fire=None, jurnal=None, raportate=None, acum=None, mono=None,
+		porneste=True):
+	"""Raportul pluginului extern care tine interfata (sectiunea de mai sus), din firul de supraveghere al paznicului.
+	cadre: [(fisier, rand, functie)] ale firului principal, de la mytest.py la locul de acum; fire: [(numele firului,
+	cadre)] ale firelor pluginului care tin procesorul; jurnal: jurnalul paznicului (coada lui intra in [jurnal]).
+	Intoarce firul Lucru pornit, un _Raportat cand semnatura a plecat deja, sau None. porneste=False: raportul compus,
+	nepornit (probele). Nu arunca."""
+	try:
+		acum = time.time() if acum is None else acum
+		mono = time.monotonic() if mono is None else mono
+		if "%s/%s" % (fel, nume) in PLUGINURI_IMAGINE:
+			return None
+		mesaj = "firul principal tinut de pluginul extern %d s" % int(secunde)
+		sem = semnatura(nume, EXCEPTIE_TINE, _cadruDeIntrare(fel, nume, cadre), mesaj)
+		vechi = citesteRaportate(raportate).get(sem)
+		if vechi is not None and porneste:
+			_jurnal("pluginul extern %s tine interfata: raportul acestei semnaturi a plecat deja (%s)" % (nume, vechi))
+			return _Raportat(vechi)
+		antet = dict((k, "") for k in ANTET_CHEI)
+		antet.update({"format": "1", "cheie": os.urandom(16).hex(), "python": platform.python_version(),
+			"ora": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(acum)), "plugin": nume, "cale": "%s/%s" % (fel, nume),
+			"semnatura": sem, "cauza": CAUZA_TINE, "exceptie": EXCEPTIE_TINE, "mesaj": unRand(mesaj, MESAJ_MAX),
+			"erori_sesiune": "1"})
+		stiva = textTineInterfata(fel, nume, cadre, secunde, fire)
+		raport = {"antet": antet, "mono": mono, "acum": acum, "stiva": stiva, "jurnal_brut": "",
+			"jurnal_cadere": "%s\nPlugin extern: %s\n%s" % (ANTET, nume, stiva), "fara_jurnal_cadere": True}
+
+		def pe_fir(r):
+			# pe firul Lucru: randurile sursei si coada jurnalului paznicului (numai citiri de pe disc)
+			r["stiva"] = textTineInterfata(fel, nume, cadre, secunde, fire, surse=True)
+			r["jurnal_cadere"] = "%s\nPlugin extern: %s\n%s" % (ANTET, nume, r["stiva"])
+			if jurnal:
+				r["jurnal_brut"] = _coadaJurnal(jurnal)
+
+		def dupa(lucru):
+			if lucru.ok is True:
+				noteazaRaportat(sem, TRIMIS, raportate)
+			elif lucru.in_coada:
+				noteazaRaportat(sem, "coada", raportate)
+
+		raport["pe_fir"] = pe_fir
+		raport["dupa"] = dupa
+		if not porneste:
+			return raport
+		_jurnal("pluginul extern %s tine interfata de %d s: raportul pe fir" % (nume, int(secunde)))
+		lucru = Lucru(raport)
+		lucru.start()
+		return lucru
+	except Exception as e:
+		_jurnal("raportul pluginului %s care tine interfata: %r" % (nume, e))
+		return None
+
+
+def trimiteCoadaAcum(intarziere_s=0):
+	"""Coada rapoartelor trimisa acum, pe un fir (dupa o repornire facuta din cauza unui plugin care tinea interfata, ca
+	raportul ramas sa nu astepte ceasul de 15 minute). Nu arunca."""
+	try:
+		ciclu = _cicluCoada[0]
+
+		def lucru():
+			if intarziere_s:
+				time.sleep(intarziere_s)
+			if _firCoada[0] is not None and _firCoada[0].is_alive():
+				return
+			_lucruCoada(ciclu)
+
+		fir = threading.Thread(target=lucru, name="hds-plugin-coada-acum")
+		fir.daemon = True
+		fir.start()
+		return True
+	except Exception as e:
+		_jurnal("coada rapoartelor, acum: %r" % (e,))
 		return False
 
 
@@ -1576,7 +1765,6 @@ class Lucru(object):
 		self.cale_jurnal = None
 		self.text = ""
 		self.ciclu = _cicluCoada[0]
-		from Tools.HdsFirFundal import FirFundal
 		tinta = self.run
 		def lucreaza():
 			try:
@@ -1594,8 +1782,14 @@ class Lucru(object):
 			if not self.activ():
 				return
 			nume = self.raport["antet"]["plugin"]
-			self.cale_jurnal = scrieJurnalText(self.raport["jurnal_cadere"], self.raport["acum"])
-			_jurnal("jurnalul de cadere al pluginului %s: %s" % (nume, self.cale_jurnal or "nescris"))
+			# PZI0612A: raportul pluginului care tine interfata isi termina pe fir stiva (randurile sursei) si jurnalul,
+			# fara jurnal de cadere (nu e o cadere)
+			pe_fir = self.raport.pop("pe_fir", None)
+			if pe_fir is not None:
+				pe_fir(self.raport)
+			if not self.raport.get("fara_jurnal_cadere"):
+				self.cale_jurnal = scrieJurnalText(self.raport["jurnal_cadere"], self.raport["acum"])
+				_jurnal("jurnalul de cadere al pluginului %s: %s" % (nume, self.cale_jurnal or "nescris"))
 			completeaza(self.raport)
 			self.text = construieste(self.raport)
 			if not self.activ():
@@ -1618,6 +1812,12 @@ class Lucru(object):
 			# Nu pastram pana la inchiderea interfetei octetii unei arhive deja trimise.
 			self.raport.pop("fisiere", None)
 			self.gata = True
+			dupa = self.raport.pop("dupa", None)
+			if dupa is not None:
+				try:
+					dupa(self)
+				except Exception as e:
+					_jurnal("dupa raport: %r" % (e,))
 
 	def activ(self):
 		return not _coadaOprita[0] and self.ciclu == _cicluCoada[0]

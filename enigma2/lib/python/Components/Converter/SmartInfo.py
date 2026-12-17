@@ -27,10 +27,10 @@ class SmartInfo(Converter):
 		self._gol=False
 
 	def readSatXml(self):
-		if not C._sat_xml['loaded']:
-			C._load_sat_xml()
+		# acelasi fisier si aceleasi pozitii ca nucleul; recitit cand fisierul se schimba (HdsCommon._load_sat_xml)
+		names=C._load_sat_xml()
 		self.satNames.clear()
-		for pos,name in C._sat_xml['names'].items():
+		for pos,name in names.items():
 			key=_pozitie({'tuner_type':'DVB-S','orbital_position':pos})
 			if key:
 				self.satNames[key]=C._clean_sat(name)

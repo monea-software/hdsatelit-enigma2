@@ -431,10 +431,24 @@ def _citesteBucati(cale, de_la=0, maxim=RASPUNS_MAX, termen=10, mascat=False):
 	return (1 if stare["eroare"] else 0), octeti, stare["eroare"]
 
 
+def _prioritate(argv):
+	import sys
+	profil = getattr(sys.modules.get("Components.HdsPaznic"), "memoriePutina", lambda: False)
+	if not profil():
+		return argv
+	import shutil
+	prefix = []
+	if shutil.which("nice"):
+		prefix += ["nice", "-n", "19"]
+	if shutil.which("ionice"):
+		prefix += ["ionice", "-c", "3"]
+	return prefix + list(argv)
+
+
 def _ruleaza(argv, termen=TERMEN_S, limita=RASPUNS_MAX):
 	"""Un extern, cu lista de argumente (fara shell), termen si plafon. -> (cod_iesire, text)."""
 	try:
-		p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+		p = subprocess.Popen(_prioritate(argv), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
 			stdin=subprocess.DEVNULL, env={"LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"})
 	except Exception as e:
 		_eroareFD(e)
@@ -455,8 +469,42 @@ def _ruleaza(argv, termen=TERMEN_S, limita=RASPUNS_MAX):
 
 # ---------------------------------------------------------------- operatiile (nivelul A)
 
+def textActualizari(A=None):
+	"""Fotografia deja cunoscuta, fara cautare, credentiale sau migrarea feedurilor."""
+	if A is None:
+		import sys
+		A = sys.modules.get("Components.HdsActualizari")
+	canal = _("indisponibil în această versiune")
+	if callable(getattr(A, "testeri_pornit", None)):
+		try:
+			canal = _("pornit") if A.testeri_pornit() else _("oprit")
+		except (OSError, ValueError, AttributeError):
+			canal = _("necunoscut")
+	elif callable(getattr(getattr(A, "P", None), "citeste_configurarea", None)):
+		# Versiunile fara API-ul bifei au tot sursele opkg efective.
+		# Citirea configurarii nu deschide .netrc si nu cere feedul.
+		try:
+			conf = A.P.citeste_configurarea(getattr(getattr(A, "actualizari", None), "radacina", "/"))
+			pornit = any(re.match(r"^https?://stb\.hdsatelit\.com/feed/testeri/", adresa or "")
+				for _nume, adresa in conf.surse)
+			canal = _("pornit") if pornit else _("oprit")
+		except (OSError, ValueError, AttributeError):
+			canal = _("necunoscut")
+	lucru = getattr(A, "actualizari", None)
+	rez = dict(getattr(lucru, "rezultat", None) or {})
+	if rez.get("stare") in (getattr(A, "LA_ZI", "la-zi"), getattr(A, "DISPONIBILA", "disponibila")) and rez.get("cautat_la"):
+		import time
+		# Reinstalarile nu inseamna pachete ramase in urma.
+		n = len({p["nume"] for p in rez.get("pachete", []) if isinstance(p, dict) and
+			p.get("nume") and not p.get("reinstaleaza")})
+		ora = time.strftime("%d.%m.%Y %H:%M", time.localtime(rez["cautat_la"]))
+		return _("Canalul testerilor: %s; pachete în urmă la ultima căutare: %d (%s).") % (canal, n, ora)
+	return _("Canalul testerilor: %s; pachete în urmă: necunoscute, caută actualizări.") % canal
+
+
 def op_info(ctx, args):
 	parti = []
+	parti.append(textActualizari())
 	ver = _citeste(ctx.get("image_version", IMAGE_VERSION), 4096).strip()
 	if ver:
 		parti.append("Imagine:\n" + ver)
@@ -1186,15 +1234,18 @@ def op_setari(ctx, args):
 
 
 def op_captura(ctx, args):
-	"""Video cu OSD implicit; argumentul osd cere numai meniurile, tot curatate local."""
-	if args not in ([], ["osd"]):
-		return Rezultat(1, text=_("Mod de captură invalid. Folosește captura fără argument sau cu osd."))
+	"""Video cu OSD implicit; osd cere meniurile, video cere filmul. Tot curatate local."""
+	if args not in ([], ["osd"], ["video"]):
+		return Rezultat(1, text=_("Mod de captură invalid. Folosește captura fără argument, cu osd sau cu video."))
 	faca = ctx.get("captura")
 	if faca is None:
 		return Rezultat(1, text="(captura nu e disponibila)")
 	# Implicitul pastreaza contractul furnizorilor existenti. OSD nu cade inapoi
 	# pe captura video daca furnizorul nu cunoaste alegerea explicita.
-	octeti = faca(cu_imagine=False) if args else faca()
+	if args == ["video"]:
+		octeti = faca(numai_video=True)
+	else:
+		octeti = faca(cu_imagine=False) if args else faca()
 	if not octeti:
 		return Rezultat(1, text="(captura nu s-a putut face acum)")
 	if isinstance(octeti, str):
@@ -1213,6 +1264,15 @@ def op_captura(ctx, args):
 	return Rezultat(0, octeti=octeti, tip=tip)
 
 
+def op_hbbtv(ctx, args):
+	"""Starea aplicatiei si a tastelor, citita prin furnizorul firului enigma2."""
+	citeste = ctx.get("hbbtv")
+	stare = citeste() if citeste is not None else None
+	if stare is None:
+		return Rezultat(1, text=_("Starea HbbTV nu este disponibilă acum."))
+	return Rezultat(0, text=json.dumps(stare, ensure_ascii=False, sort_keys=True))
+
+
 def op_ecran(ctx, args):
 	"""Textul ecranului de sus (stiva, listele cu randul ales, setarile, textele), ca echipa sa mearga prin meniuri fara
 	poze (Components/HdsAsistentaControl.textEcran), la fel ca pe televizor; textul trece prin filtrul de mai jos."""
@@ -1223,6 +1283,12 @@ def op_ecran(ctx, args):
 	if text is None:
 		return Rezultat(1, text="(ecranul nu a raspuns la timp)")
 	return Rezultat(0, text=text)
+
+
+def op_taste_om(ctx, args):
+	"""Copie din inelul Enigma2, fara atingerea widgeturilor din firul asistentei."""
+	from Components.HdsTaste import ultimele
+	return Rezultat(0, text=json.dumps({"taste": ultimele()}, ensure_ascii=False))
 
 
 def op_taste(ctx, args):
@@ -1488,7 +1554,7 @@ def _ruleazaOpkg(argv, termen=TERMEN_S, limita=RASPUNS_MAX):
 		return _ruleaza(argv, termen, limita)
 	try:
 		try:
-			p = subprocess.Popen(argv, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+			p = subprocess.Popen(_prioritate(argv), stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
 				env={"LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}, start_new_session=True)
 		except Exception as e:
 			_eroareFD(e)
@@ -2126,6 +2192,18 @@ class _Iesire(object):
 
 
 def _ruleazaShell(comanda, termen, stop=None):
+	"""Textul comenzii sta intr-un script, astfel incat pgrep -f sa nu gaseasca propriul shell."""
+	import tempfile
+	fd, cale = tempfile.mkstemp(prefix="hds-asistenta-", suffix=".sh")
+	try:
+		with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as script:
+			script.write(comanda + "\n")
+		return _ruleazaShellScript(cale, termen, stop)
+	finally:
+		os.unlink(cale)
+
+
+def _ruleazaShellScript(cale, termen, stop=None):
 	"""Comanda prin /bin/sh -c, intr-un grup de procese nou. -> (cod_iesire, octeti pastrati, octeti in total,
 	a_trecut_termenul). Iesirea (stdout si stderr impreuna, in ordinea scrierii) se citeste pe un fir pana se inchide
 	(shellul si toti copiii care o tin deschisa au terminat) sau pana la termen / oprirea asistentei, oricare vine
@@ -2138,7 +2216,7 @@ def _ruleazaShell(comanda, termen, stop=None):
 	env = dict(os.environ)
 	env.update({"PATH": PATH_COMANDA, "HOME": "/home/root"})
 	cwd = "/home/root" if os.path.isdir("/home/root") else None
-	p = subprocess.Popen([CALE_SHELL, "-c", comanda], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+	p = subprocess.Popen(_prioritate([CALE_SHELL, cale]), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
 		stdin=subprocess.DEVNULL, env=env, cwd=cwd, start_new_session=True)
 	iesire = _Iesire()
 	gata = threading.Event()
@@ -2352,6 +2430,12 @@ def _copieDeSiguranta(ctx, plin, real):
 	return copie_real
 
 
+def _sursaOpkg(cale):
+	"""True pentru un fisier pe care opkg il citeste ca surse: /etc/opkg/*.conf (RPA0612A)"""
+	cale = (cale or "").replace("\\", "/")
+	return cale.startswith("/etc/opkg/") and cale.endswith(".conf") and "/" not in cale[len("/etc/opkg/"):]
+
+
 def op_scrie(ctx, args):
 	"""Scrie un fisier pe receptor dintr-o singura cerere: args = cale, continutul in base64 (cel mult 16384 de semne,
 	~12 KB; gol = fisier gol) si drepturile (de pilda 755; necerute, raman ale fisierului vechi, iar unul nou are 644).
@@ -2373,6 +2457,15 @@ def op_scrie(ctx, args):
 		return Rezultat(1, text="(%s: %s)" % (motiv, real))
 	if os.path.isdir(plin):
 		return Rezultat(1, text="(e un dosar: %s)" % real)
+	if real == "/etc/enigma2/oaweather_fav.dat":
+		try:
+			from Components.HdsAdaptariPluginuri import favoriteMeteoOcteti
+			date = favoriteMeteoOcteti(date)
+		except Exception as eroare:
+			return Rezultat(1, text="(favorite meteo invalide: %s)" % type(eroare).__name__)
+	if _sursaOpkg(real or cale):
+		# RPA0612A (AS562): un fisier de surse opkg trimis de pe Windows cu CRLF ar face opkg sa sara toate sursele lui
+		date = date.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
 	copie = ""
 	try:
 		os.makedirs(os.path.dirname(plin), exist_ok=True)
@@ -2478,6 +2571,8 @@ TABEL = {
 	"intrebare": op_intrebare,
 	"concluzii": op_concluzii,
 	"ecran": op_ecran,
+	"hbbtv": op_hbbtv,
+	"taste-om": op_taste_om,
 	"taste": op_taste,
 	"text": op_text,
 	"canal": op_canal,

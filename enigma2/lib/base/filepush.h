@@ -74,6 +74,11 @@ public:
 		   boxes: only kept, nothing changes. */
 	void setHoldWhenFull(bool hold);
 
+		/* fast forward or rewind of the playback (eDVBChannel::setPlaybackTrick): on HiSilicon without libreader the
+		   end of a growing file then sends evtEOF at once, as before, so a timeshift wound forward to the end still
+		   returns to live; in normal play the thread first waits for the file to grow (hdsFinalRedareCrestere). */
+	void setTrickPlay(bool trick) { m_trick_play = trick ? 1 : 0; }
+
 		/* SoftCSA (lib/service/servicedvbsoftdecoder.h): the source is a live demux and the target the dvr of a playback
 		   demux. Set before start(). On HiSilicon writes go in parts of at most DVR_LOOP_PART bytes; a part the driver has
 		   no room for (EAGAIN) is dropped and the thread waits DVR_LOOP_FULL_US outside the driver before it reads on (a
@@ -113,6 +118,7 @@ private:
 	off_t m_current_position;
 	int m_fd_source; /* descriptor given to start(int, int), or -1: the thread may wait on it with poll */
 	volatile int m_hold_when_full = 0; /* setHoldWhenFull */
+	volatile int m_trick_play = 0; /* setTrickPlay */
 	int m_dvr_loop = 0; /* setDvrLoop */
 	enum { DVR_LOOP_PART = 348 * 188 }; /* 65424 bytes, whole packets, about the write of a playback (READ_SIZE) */
 

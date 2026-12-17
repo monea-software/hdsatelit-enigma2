@@ -102,6 +102,16 @@ class SetupError(Exception):
     def __str__(self):
         return self.msg
 
+
+def _iconTastatura():
+	"""Unele teme cer un widget cu nume, altele o sursa booleana cu acelasi nume."""
+	from Components.Pixmap import Pixmap
+
+	class Icon(Pixmap):
+		boolean = property(lambda self: self.visible,
+			lambda self, value: self.show() if value else self.hide())
+	return Icon()
+
 class SetupSummary(Screen):
 
 	def __init__(self, session, parent):
@@ -182,6 +192,12 @@ class Setup(ConfigListScreen, Screen):
 				break
 		# Actiunea este numai a ecranului de volum; foloseste aceeasi memorie ca butonul din web.
 		if self.setup == "hds_setari_sunet":
+			from Components.HdsSetariSunet import notaVolum
+			nota = notaVolum(SystemInfo)
+			if nota:
+				indicatie = ConfigNothing()
+				list.insert(0, (_("Egalizare automată indisponibilă"), indicatie))
+				self.descriptions[id(indicatie)] = nota
 			if self.uitaVolumeSetare is None:
 				self.uitaVolumeSetare = ConfigNothing()
 			list.append((_("Uită volumele ținute minte"), self.uitaVolumeSetare))
@@ -255,6 +271,9 @@ class Setup(ConfigListScreen, Screen):
 			}, -2)
 
 		ConfigListScreen.__init__(self, list, session = session, on_change = self.changedEntry)
+		from Components.Sources.Boolean import Boolean
+		if adauga(self, "VKeyIcon", lambda: Boolean(fixed=False)) is not None:
+			ConfigListScreen.handleInputHelpers(self)
 		if setup == "sec":
 			if "key_blue" not in self:
 				self["key_blue"] = Label("")
@@ -382,6 +401,14 @@ class Setup(ConfigListScreen, Screen):
 			self["description"].setText(pagini[self.paginaAjutor])
 
 	# for summary:
+	def hdsPregatesteComponenteTema(self, nume):
+		if "VKeyIcon" in nume:
+			vechi = self.get("VKeyIcon")
+			if vechi is not None and not hasattr(vechi, "GUI_WIDGET"):
+				vechi.destroy()
+				self["VKeyIcon"] = _iconTastatura()
+				ConfigListScreen.handleInputHelpers(self)
+
 	def changedEntry(self):
 		if self.conditionale and "config" in self:
 			self.refaConditionale()
@@ -632,11 +659,15 @@ class Setup(ConfigListScreen, Screen):
 					self.pendingHeading = (self.formatItemText(item_text, x.get("data")),)
 					continue
 				try:
-					b = eval(x.text or "");
+					b = eval(x.text)
 				except Exception as e:
-					if self.plugin is None:
+					# SetareLipsa inherits KeyError. Indexed config lists can raise IndexError.
+					# Plugins retain their own fallback for arbitrary expressions.
+					missing = x.text.strip().startswith("config.") and isinstance(e, (KeyError, IndexError))
+					if self.plugin is None and not missing:
 						raise
-					print("[Setup] %s: randul %r: %r" % (self.plugin, x.text, e))
+					section = getattr(self, "setup", None) or "?"
+					print("[Setup] %s/%s: skipping %r: %r" % (self.plugin or "core", section, x.text, e))
 					continue
 				item_text = self.formatItemText(item_text, x.get("data"))
 				if b == "":

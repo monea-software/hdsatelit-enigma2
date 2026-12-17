@@ -6,6 +6,8 @@
 #define _GNU_SOURCE
 #include <ctype.h>
 #include <errno.h>
+#include <dirent.h>
+#include <sys/reboot.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
@@ -28,7 +30,11 @@ static const char *dirs[] = {"dev", "proc", "sys", "run", "tmp"};
 
 static void note(const char *step)
 {
-    dprintf(STDERR_FILENO, "[hds-stick] %s errno=%d\n", step, errno);
+    int error = errno;
+    int fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC | O_NONBLOCK);
+    dprintf(fd >= 0 ? fd : STDERR_FILENO, "[hds-stick] %s errno=%d\n", step, error);
+    if (fd >= 0) close(fd);
+    errno = error;
 }
 
 /* Folosit numai in binarul separat de proba. Pachetul nu contine injectia. */
@@ -97,8 +103,15 @@ static int restore_init(void)
     target[n] = 0;
     const char *name = strrchr(target, '/'); name = name ? name+1 : target;
     if (strcmp(name, "hds-pornire-stick")) return -1;
-    unlink("/sbin/init.hds-inapoi");
-    if (symlink(HOST_INIT, "/sbin/init.hds-inapoi") || rename("/sbin/init.hds-inapoi", "/sbin/init")) return -1;
+    const char *original = "/sbin/init.hds-original";
+    n = readlink(original, target, sizeof(target)-1);
+    if (n >= 0) target[n] = 0;
+    if (n < 0 || (strcmp(target, HOST_INIT) && strcmp(target, "init.sysvinit"))) {
+        original = "/sbin/init.hds-inapoi";
+        unlink(original);
+        if (symlink(HOST_INIT, original)) return -1;
+    }
+    if (rename(original, "/sbin/init")) return -1;
     int fd = open("/sbin", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     int ok = fd >= 0 && fsync(fd) == 0;
     if (fd >= 0) close(fd);
@@ -135,45 +148,62 @@ static int read_request(char *uuid, char *sub)
         uuid[i] = (char)tolower((unsigned char)uuid[i]);
     }
     if (strncmp(sub, "linuxrootfs", 11) || sub[11]<'1' || sub[11]>'9') return -1;
-    if (sub[12] && (sub[12]<'0' || sub[12]>'9' || sub[13])) return -1;
+    for (const char *p = sub + 12; *p; ++p)
+        if (*p < '0' || *p > '9') return -1;
     return 0;
 }
 
+/* Înainte de udev lipsesc legăturile by-uuid și cache-ul din /run.
+ * Citim identificatorul din superbloc, numai pe partiții sdXn. */
 static int find_device(const char *uuid, char *device)
 {
-    char output[32768], needle[64];
-    snprintf(needle, sizeof(needle), " UUID=\"%s\"", uuid);
-    double end = clock_s() + 15;
+    double end = clock_s()+15;
     do {
-        char *args[] = {"/sbin/blkid", NULL};
-        if (access(args[0], X_OK)) args[0] = "/usr/sbin/blkid";
-        if (!helper(args, output, sizeof(output), 3)) {
-            int matches = 0;
-            char *save=NULL;
-            for (char *line=strtok_r(output, "\n", &save); line; line=strtok_r(NULL, "\n", &save)) {
-                if (strcasestr(line, needle)) {
-                    char *colon=strchr(line, ':');
-                    if (!colon || strncmp(line, "/dev/", 5) || colon-line > 120) return -1;
-                    *colon=0; strcpy(device, line); matches++;
-                }
-            }
-            if (matches > 1) return -1;
-            if (matches == 1) {
-                struct stat root, disk;
-#ifndef HDS_BOOT_TEST
-                const char *part=device+7;
-                if (strncmp(device,"/dev/sd",7)) return -1;
-                while (*part>='a' && *part<='z') part++;
-                if (!(*part>='1' && *part<='9')) return -1;
-                while (*part>='0' && *part<='9') part++;
-                if (*part) return -1;
+        DIR *dir = opendir("/dev");
+        if (!dir) return -1;
+        struct dirent *entry;
+        int matches = 0;
+        while ((entry = readdir(dir))) {
+            const char *name = entry->d_name;
+#ifdef HDS_BOOT_TEST
+            /* WSL folosește un disc loop temporar, QEMU un disc virtio. */
+            if (strncmp(name,"loop",4) && strcmp(name,"vda")) continue;
+            const char *part = name + (name[0]=='v' ? 3 : 4);
+#else
+            if (strncmp(name,"sd",2) || !islower((unsigned char)name[2])) continue;
+            const char *part = name+3;
+            while (*part>='a' && *part<='z') part++;
+            if (*part<'1' || *part>'9') continue;
 #endif
-                if (stat("/", &root) || stat(device, &disk) || !S_ISBLK(disk.st_mode) || root.st_dev==disk.st_rdev) return -1;
-                return 0;
+            while (*part>='0' && *part<='9') part++;
+            if (*part || strlen(name)>100) continue;
+            char path[128];
+            snprintf(path,sizeof(path),"/dev/%.100s",name);
+            struct stat root,disk;
+            if (stat("/",&root) || lstat(path,&disk) || !S_ISBLK(disk.st_mode) || root.st_dev==disk.st_rdev)
+                continue;
+            int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+            if (fd<0) continue;
+            unsigned char block[128];
+            ssize_t n=pread(fd,block,sizeof(block),1024);
+            close(fd);
+            if (n!=sizeof(block) || block[56]!=0x53 || block[57]!=0xef) continue;
+            char id[37];
+            int pos=0;
+            for (int i=0;i<16;i++) {
+                if (i==4 || i==6 || i==8 || i==10) id[pos++]='-';
+                pos+=snprintf(id+pos,3,"%02x",(unsigned)block[104+i]);
+            }
+            if (!strcasecmp(id,uuid)) {
+                strcpy(device,path);
+                matches++;
             }
         }
+        closedir(dir);
+        if (matches>1) return -1;
+        if (matches==1) return 0;
         usleep(200000);
-    } while (clock_s() < end);
+    } while (clock_s()<end);
     return -1;
 }
 
@@ -201,15 +231,77 @@ static void fallback(const char *reason, char **argv, char **envp)
     for (;;) pause();
 }
 
+/* Dupa execve nu ne mai putem intoarce in procesul 1. Un fiu asteapta
+ * interfata inainte sa renunte la supraveghere. Nu depinde de retea.
+ * Fereastra acopera si configurarea initiala fara posturi sau semnal. */
+static pid_t interface_pid(void)
+{
+    DIR *dir = opendir("/proc");
+    if (!dir) return 0;
+    struct dirent *entry;
+    pid_t pid = 0;
+    while ((entry = readdir(dir))) {
+        if (!isdigit((unsigned char)entry->d_name[0])) continue;
+        char path[300], name[32] = {0};
+        snprintf(path, sizeof(path), "/proc/%s/comm", entry->d_name);
+        int fd = open(path, O_RDONLY | O_CLOEXEC);
+        if (fd < 0) continue;
+        ssize_t n = read(fd, name, sizeof(name)-1);
+        close(fd);
+        if (n > 0 && !strcmp(name, "enigma2\n")) {
+            pid = (pid_t)atoi(entry->d_name);
+            break;
+        }
+    }
+    closedir(dir);
+    return pid;
+}
+
+static void supervise(void)
+{
+    setsid();
+    close(hostfd);
+    double end = clock_s() + 240, since = 0;
+    pid_t previous = 0;
+    while (clock_s() < end) {
+        sleep(2);
+        pid_t current = interface_pid();
+        if (current != previous) since = clock_s();
+        if (current > 1 && clock_s() - since >= 20) _exit(0);
+        previous = current;
+    }
+    note("interfata-usb-absenta");
+#ifndef HDS_BOOT_TEST
+    sync();
+    reboot(RB_AUTOBOOT);
+#endif
+    _exit(1);
+}
+
 int main(int argc, char **argv, char **envp)
 {
-    (void)argc;
-    if (getpid()!=1) { fputs("hds-pornire-stick: numai procesul 1\n", stderr); return 2; }
+    if (getpid()!=1) {
+        if (argc==3 && !strcmp(argv[1],"--uuid")) {
+            char device[128];
+            if (find_device(argv[2],device)) return 1;
+            puts(device);
+            return 0;
+        }
+        /* telinit este uneori o legatura catre init inclusiv la oprire. */
+        const char *name = strrchr(argv[0], '/');
+        name = name ? name+1 : argv[0];
+        if (!strcmp(name, "telinit") || !strcmp(name, "init"))
+            execve(HOST_INIT, argv, envp);
+        return 2;
+    }
     hostfd=open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (hostfd<0 || restore_init()) fallback("restaurare-init", argv, envp);
     char uuid[37]={0}, sub[32]={0}, device[128]={0};
     if (read_request(uuid, sub)) fallback("cerere-invalida-sau-absenta", argv, envp);
     if (find_device(uuid, device)) fallback("uuid-absent-duplicat-sau-intern", argv, envp);
+    errno=0;
+    note("uuid-gasit");
+    if (mkdir("/media",0755) && errno!=EEXIST) fallback("dosar-media",argv,envp);
     if (mkdir(BASE, 0700) && errno!=EEXIST) fallback("dosar-usb", argv, envp);
     struct stat st;
     if (lstat(BASE,&st) || !S_ISDIR(st.st_mode)) fallback("cale-usb",argv,envp);
@@ -242,9 +334,15 @@ int main(int argc, char **argv, char **envp)
     if (checkpoint("chroot") || chroot(guest)) fallback("schimbare-radacina",argv,envp);
     rooted=1;
     if (chdir("/")) fallback("dosar-radacina",argv,envp);
+    pid_t guard = fork();
+    if (guard < 0) fallback("supraveghere-usb",argv,envp);
+    if (!guard) supervise();
+    errno=0;
     note("execut-init-usb");
     argv[0]="/sbin/init";
     if (!checkpoint("exec")) execve("/sbin/init",argv,envp);
+    kill(guard, SIGKILL);
+    while (waitpid(guard,NULL,0)<0 && errno==EINTR) {}
     fallback("init-usb-refuzat",argv,envp);
     return 1;
 }

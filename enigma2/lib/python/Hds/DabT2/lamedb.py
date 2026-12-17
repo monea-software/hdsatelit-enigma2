@@ -90,7 +90,14 @@ def _nume_purtator(f, pid):
     if not nume or nume.startswith('Abertis'):
         nume = ''
     biss = str(f.get('acces') or '').upper() == 'BISS'
-    return ('Abertis %d %s%s' % (pid, nume, ' (BISS)' if biss else '')).replace('  ', ' ').strip()
+    text = ('Abertis %d %s%s' % (pid, nume, ' (BISS)' if biss else '')).replace('  ', ' ').strip()
+    if f.get('fel') == 'abertis':
+        try:
+            indrumare = _("Purtător; deschide buchetul Abertis 30°W")
+        except NameError:
+            indrumare = "Purtător; deschide buchetul Abertis 30°W"
+        text += ' - ' + compat.text_nativ(indrumare)
+    return text
 
 
 def _ns_satelit(p):

@@ -458,7 +458,7 @@ def _incomplete(radacina):
 
 
 def _listaSkin(radacina, ales, aspect, aspecte, activ, refuz, stare_tema, lucrare):
-	skinuri = _dep("HdsSkinuri").lista(radacina)
+	skinuri = _dep("HdsSkinuri").lista(radacina) or [activ]
 	incomplete = _incomplete(radacina)
 	return stareSkin(skinuri, ales, aspect, aspecte, activ, refuz, stare_tema,
 		_planuri(skinuri + [x for x in incomplete if x not in skinuri], radacina, activ, ales), lucrare, incomplete,
@@ -466,15 +466,23 @@ def _listaSkin(radacina, ales, aspect, aspecte, activ, refuz, stare_tema, lucrar
 
 
 def _aspecte(config):
-	text = {"lista": _t("Listă"), "dale": _t("Dale")}
+	text = {"lista": _t("Listă"), "dale": _t("Dale"), "coloane": _t("Coloane")}
 	return [[v, text.get(v, t)] for v, t in _alegeri(config.skin.layout_meniu)]
+
+
+_STEAG_LOCALE = [False]
+_STEAG_OFERTE = [False]
 
 
 def cereSkin(request):
 	"""GET /api/skin: setarile pe firul enigma2, cautarea skinurilor pe un fir."""
 	S = _dep("HdsSkinuri")
 	config = _dep("config")
-	if _STEAG_SKIN[0]:
+	pas = (getattr(request, "args", None) or {}).get(b"pas", [b""])[0]
+	if pas == b"oferte":
+		return _dep("peFir")(request, lambda: {"result": True, "oferte": S.temeDisponibile()},
+			_STEAG_OFERTE, 90)
+	if pas != b"locale" and _STEAG_SKIN[0]:
 		return {"result": False, "message": _t("Lista skinurilor se citește deja. Încearcă din nou peste câteva secunde.")}
 	ales = S.curent(config)
 	aspect = S.aspect(config)
@@ -484,6 +492,9 @@ def cereSkin(request):
 	refuz = S.textRefuz(S.refuzDeSpus(_dep("refuz")), _t)
 	stare_tema = S.textStareTema(_t)
 	lucrare = _lucrareTema()
+	if pas == b"locale":
+		return _dep("peFir")(request, lambda: stareSkin(S.lista(radacina) or [activ], ales,
+			aspect, aspecte, activ, refuz, stare_tema, lucrare=lucrare), _STEAG_LOCALE, 20)
 	return _dep("peFir")(request, lambda: _listaSkin(radacina, ales, aspect, aspecte, activ, refuz, stare_tema, lucrare),
 		_STEAG_SKIN, 20)
 
@@ -654,7 +665,7 @@ def aspectMeniu(request):
 	a = _mc().argumente(request, ("aspect",), 12)
 	v = a.get("aspect", "")
 	if v not in [x[0] for x in _alegeri(config.skin.layout_meniu)]:
-		return {"result": False, "message": _t("Se alege aspect=lista sau aspect=dale.")}
+		return {"result": False, "message": _t("Valorile primite: %s.") % "aspect=lista, aspect=dale, aspect=coloane"}
 	S.seteazaAspect(v, config)
 	configfile = _dep("configfile")
 	getattr(configfile, "saveInBackground", configfile.save)()
@@ -871,7 +882,7 @@ def pagina_dispozitive(stil, config_pagina):
 
 
 def pagina_taste(stil, config_pagina):
-	return _sablon(_traducePagina(PAGINA_TASTE), stil, config_pagina, "hds_button_setup")
+	return _sablon(_traducePagina(PAGINA_TASTE), stil, config_pagina, "hds_taste_rapide")
 
 
 def pagina_skin(stil, config_pagina):
@@ -987,6 +998,7 @@ __STIL_PAGINI__
 <body>
 <main>
 <h1>Butoane colorate și taste rapide</h1>
+<p><a href="/settings?id=hds_butoane_power">Butonul Power</a></p>
 <p class="sub">Alege o funcție sau un plugin instalat pentru fiecare tastă, cât te uiți la televizor. Funcția obișnuită urmează profilul curent. Cifrele lungi se alocă în afara timeshiftului.</p>
 <p class="mesaj" id="incarcare">Se citesc butoanele...</p>
 <div id="continut" class="ascuns">
@@ -1184,6 +1196,7 @@ __STIL_PAGINI__
   <p class="nota ascuns" id="partiTema"></p>
   <div class="butoane ascuns" id="setariPartiTema"></div>
   <div class="skinuri" id="skinuri"></div>
+  <div class="skinuri" id="oferte"></div>
   <section class="card">
     <h2>Aspectul meniului</h2>
     <div class="rand">
@@ -1193,7 +1206,7 @@ __STIL_PAGINI__
   </section>
   <section class="card">
     <h2>Tema și culorile</h2>
-    <p class="nota">Tema skinului HD Satelit (Clasic, Pro sau Simplu) și culorile lui au paginile lor.</p>
+    <p class="nota">Tema skinului HD Satelit (Clasic, Pro sau Cascada) și culorile lui au paginile lor.</p>
     <div class="butoane">
       <button type="button" id="spreTema">Tema interfeței</button>
       <button type="button" id="spreCulori">Culorile skinului</button>
@@ -1201,7 +1214,7 @@ __STIL_PAGINI__
   </section>
   <p class="mesaj" id="mesaj"></p>
   <div id="confirmare" class="card ascuns"></div>
-  <p class="nota">Skinul ales se încarcă la pornirea interfeței. Ecranele pe care skinul ales nu le are (cele ale receptorului HD Satelit) vin din skinul HD Satelit, potrivite la rezoluția skinului ales, deci încap întregi, cu culorile și literele lor; pe un skin mai îngust de 1024 de puncte (720x576) literele lor sunt mici. Dacă skinul ales nu pornește (lipsește, e stricat sau interfața se oprește cu el), receptorul revine singur la skinul HD Satelit și spune de ce, aici și pe televizor. Tema Clasic, Pro sau Simplu e numai a skinului HD Satelit. Meniul rămâne deocamdată listă. Același ecran e pe televizor, în __DRUM_MENIU__.</p>
+  <p class="nota">Skinul ales se încarcă la pornirea interfeței. Ecranele pe care skinul ales nu le are (cele ale receptorului HD Satelit) vin din skinul HD Satelit, potrivite la rezoluția skinului ales, deci încap întregi, cu culorile și literele lor; pe un skin mai îngust de 1024 de puncte (720x576) literele lor sunt mici. Dacă skinul ales nu pornește (lipsește, e stricat sau interfața se oprește cu el), receptorul revine singur la skinul HD Satelit și spune de ce, aici și pe televizor. Tema Clasic, Pro sau Cascada e numai a skinului HD Satelit. Meniul rămâne deocamdată listă. Același ecran e pe televizor, în __DRUM_MENIU__.</p>
 </div>
 </main>
 <script>
@@ -1221,6 +1234,7 @@ function arata(d){
     var h = document.createElement("h2"); h.textContent = x.eticheta; cap.appendChild(h);
     var e = document.createElement("span"); e.className = "eticheta";
     e.textContent = x.incompleta ? "incompletă" : (x.ales && x.activ ? "ales, pe ecran acum" : (x.ales ? "ales, după repornire" : (x.activ ? "pe ecran până la repornire" : "")));
+    if(x.imaginii){ e.textContent += (e.textContent ? " · " : "") + "Tema imaginii"; }
     cap.appendChild(e);
     card.appendChild(cap);
     var img = document.createElement("img"); img.className = "poza"; img.alt = "Previzualizarea skinului " + x.eticheta;
@@ -1271,8 +1285,27 @@ function lucrarea(l){
   if(l && l.faza === "lucru"){ urmaresteLucrarea = true; mesaj(l.titlu); setTimeout(citeste, 2000); return; }
   if(l && urmaresteLucrarea){ urmaresteLucrarea = false; mesaj((l.titlu + " " + (l.stare || "")).trim(), !l.reusit); }
 }
+var serieTeme = 0;
 function citeste(){
-  return cerere("/api/skin").then(function(d){
+  var serie = ++serieTeme;
+  $("oferte").textContent = "";
+  cerere("/api/skin?pas=oferte").then(function(d){
+    if(serie !== serieTeme || !d.result){ return; }
+    d.oferte.forEach(function(x){
+      var a = document.createElement("a"); a.className = "card";
+      a.textContent = "Descarcă" + " · " + x[1];
+      a.href = adresa("/extensions?cauta=" + encodeURIComponent(x[0]));
+      $("oferte").appendChild(a);
+    });
+  }).catch(function(){});
+  return cerere("/api/skin?pas=locale").then(function(d){
+    if(serie !== serieTeme || !d.result){ return; }
+    $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
+    arata(d);
+  }).catch(function(){}).then(function(){
+    if(serie === serieTeme){ return cerere("/api/skin"); }
+  }).then(function(d){
+    if(serie !== serieTeme || !d){ return; }
     if(!d.result && urmaresteLucrarea){ setTimeout(citeste, 2000); return; }
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi skinurile."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
@@ -1334,6 +1367,7 @@ TEXTE_PAGINA = {
 		N_("Deschide Telecomenzi"),
 		N_("Aceleași setări sunt pe televizor, în __DRUM_MENIU__."),
 		N_("Butoane colorate și taste rapide"),
+		N_("Butonul Power"),
 		N_("Valori implicite"),
 		N_("Se citesc butoanele..."),
 		N_("Apăsarea scurtă"),
@@ -1345,10 +1379,11 @@ TEXTE_PAGINA = {
 		N_("Aspectul ecranelor"),
 		N_("Skinurile instalate pe receptor. Skinul ales se vede pe televizor după repornirea interfeței."),
 		N_("Se caută skinurile..."),
+		N_("Tema imaginii"),
 		N_("Aspectul meniului"),
 		N_("Meniul ca"),
 		N_("Tema și culorile"),
-		N_("Tema skinului HD Satelit (Clasic, Pro sau Simplu) și culorile lui au paginile lor."),
+		N_("Tema skinului HD Satelit (Clasic, Pro sau Cascada) și culorile lui au paginile lor."),
 		N_("Tema interfeței"),
 		N_("Culorile skinului"),
 		N_("Șterge scoate tema de pe receptor. Tema HD Satelit nu se șterge; tema de pe ecran se șterge după ce interfața "
@@ -1358,11 +1393,11 @@ TEXTE_PAGINA = {
 			"încap întregi, cu culorile și literele lor; pe un skin mai îngust de 1024 de puncte (720x576) "
 			"literele lor sunt mici. Dacă skinul ales nu pornește (lipsește, e stricat sau interfața se "
 			"oprește cu el), receptorul revine singur la skinul HD Satelit și spune de ce, aici și pe "
-			"televizor. Tema Clasic, Pro sau Simplu e numai a skinului HD Satelit. Meniul rămâne deocamdată listă. "
+			"televizor. Tema Clasic, Pro sau Cascada e numai a skinului HD Satelit. Meniul rămâne deocamdată listă. "
 			"Același ecran e pe televizor, în __DRUM_MENIU__."),
 	),
 	"js": (
-		N_("Aplică acum"),
+		N_("Aplică acum"), N_("Descarcă"),
 		N_("La următoarea pornire"),
 		N_("telecomandă"),
 		N_("tastatură"),
@@ -1411,7 +1446,7 @@ TEXTE_PAGINA["js"] += (N_("Alege un profil"), N_("Profilul este prea mare (maxim
 def pagina_albastru(stil, config_pagina):
 	from html import escape
 	text = PAGINA_ALBASTRU.replace("__T_PANOU_UNELTE__", escape(_t(N_("Tools panel")))).replace("__T_PANOU_SETARI__", escape(_t(N_("Panel display settings")))).replace("__T_PANOU_DESCHIDE__", escape(_t(N_("Open on receiver"))))
-	return _sablon(_traducePagina(text), stil, config_pagina, "hds_button_setup")
+	return _sablon(_traducePagina(text), stil, config_pagina, "hds_taste_rapide")
 
 
 def pagina_panou(stil, config_pagina):

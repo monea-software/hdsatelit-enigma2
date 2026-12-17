@@ -1162,6 +1162,7 @@ def laStick(device, stare):
 	"""hotplugNotifier: "1" = stick sau disc bagat, inainte de montare; mai multe partitii = o singura privire"""
 	if stare != "1":
 		# NAV8: stickul cu aplicatii scos: destinatia opkg se scoate (actualizarile nu scriu nimic pe un stick lipsa)
+		_STICK["pluginuri_prezente"] = False
 		_stick().repara()
 		return
 	# un stick bagat din nou se citeste din nou
@@ -1181,10 +1182,27 @@ def _intarzieStick(ms):
 	_STICK["ceas"].start(ms, True)
 
 
+def _recitestePluginuriStick(rezultat):
+	"""Recitire incrementala dupa refacerea legaturilor, o data la fiecare aparitie a stickului."""
+	if rezultat != _stick().STICK:
+		_STICK["pluginuri_prezente"] = False
+		return
+	if _STICK.get("pluginuri_prezente") or _SESIUNE[0] is None:
+		return
+	try:
+		from Components.PluginComponent import plugins
+		from Tools.Directories import resolveFilename, SCOPE_PLUGINS
+		plugins.readPluginList(resolveFilename(SCOPE_PLUGINS))
+	except Exception as e:
+		print("[HdsLimbaRestaurare] pluginurile de pe stick: %r" % (e,))
+		return
+	_STICK["pluginuri_prezente"] = True
+
+
 def stickMontat():
 	"""dupa montare: daca stickul are fisierul de completari, limba (si ce mai lipseste) si driverul stickului Wi-Fi"""
 	# NAV8: stickul cu aplicatii (navigatorul) pus la loc, oriunde l-a montat sistemul: legaturile duc iar la el
-	_stick().repara()
+	_recitestePluginuriStick(_stick().repara())
 	from Components import HdsCompletariAutomate
 	HdsCompletariAutomate.stickMontat()
 	# NAV10: un stick ext4 pus pe un receptor fara navigator (Solo SE V1): navigatorul se instaleaza singur pe el

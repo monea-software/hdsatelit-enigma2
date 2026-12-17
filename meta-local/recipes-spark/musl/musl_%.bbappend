@@ -11,3 +11,13 @@
 # nesfarsit. Peticul pastreaza gUSA (ca glibc pe SH4) si nu mai citeste AT_HWCAP. Numai :spark (musl e pachet sh4).
 FILESEXTRAPATHS:prepend:spark := "${THISDIR}/files:"
 SRC_URI:append:spark = " file://0001-sh-atomice-gusa-pe-stlinux-2.6.32.patch"
+# SVF1412A (14.12.2026), proba 4 la Wlad (11.12): enigma2 cadea cu semnalul 11 in ld-musl-sh.so.1+0x201ae/0x20258/0x1f6ce =
+# a_crash() din assert-urile mallocng (heap stricat de fire care alocau fara lacat). 0002: a_cas/a_sc declara bitul T
+# modificat ("t"; "cc" nu-l acopera pe SH). Fara el GCC 15/16 compila __lock cu conditia `need_locks < 0` calculata
+# inaintea CAS-ului si folosita dupa el, deci un lacat ocupat punea libc.need_locks = 0 cu fire vii, iar de atunci
+# malloc si celelalte lacate musl erau sarite. Dovada PC (qemu-sh4, libc-ul imaginii): R/STADIU-SVF1412A.md.
+SRC_URI:append:spark = " file://0002-sh-a_cas-declara-bitul-t-modificat.patch"
+SRC_URI:append:spark = " file://0002-sh-libgcc-fpscr-visible.patch"
+# Revizie distincta pentru peticul gUSA, inclusiv cand SRCREV ramane acelasi.
+# NEU1212A: .hds3 = .hds1 (bts1212d) + peticul FPSCR al btr1212q + peticul bitului T al svf1412a.
+PR:append:spark = ".hds3"

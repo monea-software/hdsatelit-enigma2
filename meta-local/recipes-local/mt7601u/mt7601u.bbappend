@@ -8,6 +8,7 @@
 # kcflags.inc, dat lui make prin mediu) atinge numai modulul. Pe celelalte masini reteta ramane neschimbata.
 KCFLAGS:append:u57 = " -mlong-calls"
 KCFLAGS:append:u571 = " -mlong-calls"
+KCFLAGS:append:u53 = " -mlong-calls"
 
 # ZER1: driverul furnizorului avea -DDBG si RTDebugLevel=RT_DEBUG_TRACE.
 # Se scoate numai optiunea exacta DBG, fara atingerea optiunilor BG_FT.

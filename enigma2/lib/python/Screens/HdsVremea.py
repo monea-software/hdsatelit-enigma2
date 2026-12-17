@@ -526,7 +526,7 @@ class HdsVremeaOsd(Screen):
 
 	def aseaza(self, loc, bara):
 		if self.instance is None:
-			return
+			return False
 		marime = getDesktop(0).size()
 		f = marime.width() / 1280.0
 		margine = int(48 * f)
@@ -543,9 +543,24 @@ class HdsVremeaOsd(Screen):
 				y = p.y() + s.height() + int(8 * f)
 		x = max(0, min(x, marime.width() - latime))
 		y = max(0, min(y, marime.height() - inaltime))
+		# O temă fără loc meteo rezervat poate avea InfoBar pe tot ecranul.
+		# Încadrarea în ecran nu trebuie să pună panoul înapoi peste bară.
+		if getattr(self, "fereste_bara", False) and bara.shown and bara.instance is not None:
+			bx, by, bw, bh = _cutie(bara.instance)
+			gap = int(8 * f)
+			candidati = ((x, y), (x, by - inaltime - gap), (x, by + bh + gap),
+				(bx - latime - gap, y), (bx + bw + gap, y))
+			for cx, cy in candidati:
+				if (0 <= cx <= marime.width() - latime and 0 <= cy <= marime.height() - inaltime and
+						(cx + latime <= bx or cx >= bx + bw or cy + inaltime <= by or cy >= by + bh)):
+					x, y = cx, cy
+					break
+			else:
+				return False
 		if (x, y) != self.pozitie:
 			self.instance.move(ePoint(x, y))
 			self.pozitie = (x, y)
+		return True
 
 
 def _cutie(inst):
@@ -817,8 +832,11 @@ class LegaturaVremea(object):
 			self.panou = nou
 			b.session.deleteDialog(vechi)
 		self.panou.actualizeaza(d, s.get("unitate", "C"))
-		self.panou.aseaza(loc, b)
-		self.panou.show()
+		self.panou.fereste_bara = self.loc is None
+		if self.panou.aseaza(loc, b) is False:
+			self.panou.hide()
+		else:
+			self.panou.show()
 
 	def _arataInBara(self, date, unitate):
 		"""Pictograma si temperatura in locul din bara; fara loc destul, intai pleaca pictograma, apoi tot."""

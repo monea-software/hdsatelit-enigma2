@@ -58,6 +58,13 @@
 
 namespace hdsegal
 {
+	/* Serviciul audio Meson detine PCM-urile placii 0. Iesirile externe raman independente. */
+	inline bool pcmMesonRezervat(bool meson, const char *nume)
+	{
+		return meson && (!nume || !*nume || !strcmp(nume, "default") || !strcmp(nume, "dreamhdmi") ||
+			!strcmp(nume, "hw:0") || !strcmp(nume, "plughw:0") ||
+			!strncmp(nume, "hw:0,", 5) || !strncmp(nume, "plughw:0,", 9));
+	}
 	enum { BENZI = 10, CANALE = 2 };
 	static constexpr int RATA = 48000;
 

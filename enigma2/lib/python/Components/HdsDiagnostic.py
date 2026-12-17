@@ -633,6 +633,13 @@ def dateCheie(v, M=None, adresa="", radacina=None):
 		gasit = nep.get(cheie) if cheie in nep else avert.get(cheie) if cheie in avert else M.valoareGasita(a_v, cheie)
 		semn = "NU" if cheie in nep else "avertisment" if cheie in avert else "da"
 		r.append("%s=%s | cerut=%s | potrivit=%s" % (cheie, gasit or "-", M.asteptat_text(reguli, cheie) or "-", semn))
+		# BTS1212N (forum 829 #6287, H9.2H SE din slotul 4): pe multiboot randul kernel arata slotul pornit, iar cerut=
+		# ramane nucleul slotului de baza al modelului (partitia dupa care se recunoaste receptorul, voit); verdictul se
+		# ia din tabela de partitii, nu din slotul pornit. Randul de mai jos spune asta, ca cele doua sa nu para o greseala.
+		# Pe calea reala (verdictul garzii de la pornire) kernel= vine din kernel_text al garzii, deci semnul e pornirea de
+		# multiboot (partitii_informative sau amprenta multiboot), nu egalitatea textelor.
+		if cheie == "kernel" and (v.get("partitii_informative") or a_v.get("multiboot")):
+			r.append("kernel_nota=citit = slotul pornit; cerut = slotul de baza al modelului (verdictul din tabela de partitii)")
 	if a_v.get("partitii"):
 		r.append("partitii_citite=%s" % a_v.get("partitii"))
 	if reguli.get("partitions"):
@@ -886,7 +893,7 @@ def jurnale(dosar=None, cale_caderi=None, cu_nucleu=True):
 
 CALE_SETARI = "/etc/enigma2/settings"
 DOSAR_PO = "/usr/share/enigma2/po"
-LIMBI = ('ar', 'bg', 'ca', 'cs', 'da', 'de', 'el', 'en', 'es', 'et', 'fi', 'fr', 'fy', 'hr', 'hu', 'is', 'it', 'lt', 'lv', 'nl', 'no', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sq', 'sr', 'sv', 'tr', 'uk', 'uz')
+LIMBI = ('ar', 'bg', 'ca', 'cs', 'da', 'de', 'el', 'en', 'es', 'et', 'fi', 'fr', 'fy', 'hr', 'hu', 'is', 'it', 'ka', 'lt', 'lv', 'nl', 'no', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sq', 'sr', 'sv', 'tr', 'uk', 'uz', 'zh')
 
 
 def _codLimba(valoare):

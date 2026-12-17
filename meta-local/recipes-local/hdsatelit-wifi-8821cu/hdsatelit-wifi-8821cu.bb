@@ -2,6 +2,9 @@ require recipes-connectivity/realtek/rt8821cu.bb
 
 SUMMARY = "Transport Wi-Fi USB RTL8811CU si RTL8821CU verificat"
 FILESEXTRAPATHS:prepend := "${THISDIR}/../rt8821cu/files:${THISDIR}/../hdsatelit-wifi-proba/files:"
+# GT Media (GTX1312A): rt8821cu.bb din OE-A pune pe gtmedia-combo peticul 0001-gtx-cfg80211-backport.patch din dosarul
+# lui files/; reteta noastra il cere prin require, deci dosarul acela intra si in FILESPATH-ul ei
+FILESEXTRAPATHS:prepend:gtmedia-combo := "${@os.path.dirname(bb.utils.which(d.getVar('BBPATH'), 'recipes-connectivity/realtek/rt8821cu.bb'))}/files:"
 SRCREV = "7f3b3d614ccf2a169173a60d8640b74006ad6c86"
 PV = "5.12.0.4+git"
 PKGV = "5.12.0.4+git${GITPKGV}"
@@ -10,6 +13,7 @@ SRC_URI += "file://0001-hds-mercusys-usb-ids.patch file://0002-hds-usb-rxagg-mod
 EXTRA_OEMAKE:append = " CONFIG_RTW_DEBUG=n"
 KCFLAGS:append:u57 = " -mlong-calls"
 KCFLAGS:append:u571 = " -mlong-calls"
+KCFLAGS:append:u53 = " -mlong-calls"
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 KERNEL_SPLIT_MODULES = "0"
 RDEPENDS:${PN} = "hdsatelit-wifi-usb linux-firmware-8821cu"

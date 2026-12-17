@@ -17,7 +17,11 @@ PV = "0.1.0"
 # r5 (0.7.8, GBT, asistenta 751207): tot dupa o oprire necurata, ora ultimului semn de viata in /var/run/hds-oprire-brusca;
 #     HdsCeas scrie la prima ora sigura cat a stat receptorul fara nucleu pornit (proba: teste/test_gbt_semn_oprire_078.py)
 # r8: adresele web vechi sunt instalate si pe receptoarele actualizate.
-PR = "r8"
+# r9 (BTS1212I): senzorii si ultimul serviciu pastrati in mostra de dinaintea resetului.
+# r10 (BTS1212N, AS546): randul "pornire dupa oprire brusca" si fara jurnalul sistemului (messages gol), daca interfata
+#     a scris inainte (proba: teste/test_rjf1212a_pornire_jurnal.py test_fara_messages_tot_se_noteaza)
+#     r10: NEU1212A, unirea 0.8.1 a celor doua r9 (BTS1212I si BTS1212N), ca pachetul sa urce pe receptoarele cu r9.
+PR = "r10"
 
 SRC_URI = "file://hds-jurnal file://hds-wifi-jurnal file://hds-rtl8188fu.conf"
 S = "${UNPACKDIR}"

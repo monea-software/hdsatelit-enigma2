@@ -69,7 +69,8 @@ struct Stare
 
 /* the first page of the queue: pagina_are_pts (teletext without PTS: shown at once, as before), show_time (90 kHz);
    updates s.fara_pts_de_la_ms */
-inline Hotarare hotarare(Stare &s, bool pagina_are_pts, int64_t show_time)
+inline Hotarare hotarare(Stare &s, bool pagina_are_pts, int64_t show_time,
+	int intarziere_ms = 0, int64_t sosire_ms = 0)
 {
 	Hotarare h;
 	if (s.pauza)
@@ -79,7 +80,20 @@ inline Hotarare hotarare(Stare &s, bool pagina_are_pts, int64_t show_time)
 		h.motiv = "paused";
 		return h;
 	}
-	if (!pagina_are_pts)
+	/* With no usable clock, a positive manual delay starts at arrival. A negative delay cannot bring
+	   a page that has not arrived yet. The zero setting keeps the original fallback. */
+	if (intarziere_ms > 0 && (!pagina_are_pts || (!s.are_pts && !s.din_fisier)))
+	{
+		int64_t ramas = sosire_ms + intarziere_ms - s.acum_ms;
+		if (ramas > 0)
+		{
+			h.fel = ASTEAPTA;
+			h.ms = (int)(ramas > REVERIFICARE_MS ? REVERIFICARE_MS : ramas);
+			h.motiv = "manual delay without PTS";
+			return h;
+		}
+	}
+	if (!pagina_are_pts || (intarziere_ms && !s.are_pts && !s.din_fisier))
 	{
 		h.fel = ARATA;
 		h.ms = 0;
@@ -115,18 +129,21 @@ inline Hotarare hotarare(Stare &s, bool pagina_are_pts, int64_t show_time)
 	}
 	int64_t diff = show_time - pos;
 	int64_t fereastra = s.din_fisier ? FEREASTRA_FISIER : FEREASTRA_CANAL;
-	if (diff < 0)
-	{
-		h.fel = ARATA;
-		h.ms = 0;
-		h.motiv = "late";
-		return h;
-	}
+	/* Validate the broadcaster's timestamp before adding the manual delay: the manual value must not
+	   turn a valid page at the edge of the window into an invalid one. */
 	if (diff > fereastra)
 	{
 		h.fel = ARATA;
 		h.ms = 0;
 		h.motiv = "invalid, immediate show";
+		return h;
+	}
+	diff += (int64_t)intarziere_ms * 90;
+	if (diff < 0)
+	{
+		h.fel = ARATA;
+		h.ms = 0;
+		h.motiv = "late";
 		return h;
 	}
 	if (diff / 90 < PRAG_MS)
@@ -140,7 +157,7 @@ inline Hotarare hotarare(Stare &s, bool pagina_are_pts, int64_t show_time)
 	h.ms = (int)(diff / 90);
 	/* from a file the wait can be long (up to FEREASTRA_FISIER): the PTS of the decoder is read again at least every
 	   REVERIFICARE_MS, so that a jump of it (a splice of the broadcaster kept in the timeshift buffer) is seen */
-	if (s.din_fisier && h.ms > REVERIFICARE_MS)
+	if ((s.din_fisier || intarziere_ms) && h.ms > REVERIFICARE_MS)
 		h.ms = REVERIFICARE_MS;
 	h.motiv = "subtitle delay";
 	return h;

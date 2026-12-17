@@ -41,12 +41,17 @@ class ProcesVariante:
         self._cititor = None
         self._stop = None
         self._numar = 0
+        self._io = threading.Lock()
+        from Tools.HdsRacireProces import racire
+        self._racire = racire('HdsVarianteProces')
 
-    def inchide(self):
+    def inchide(self, motiv=None):
         p, self.proces = self.proces, None
         if self._stop is not None:
             self._stop.set()
         if p is not None:
+            if motiv is not None:
+                self._racire.esec(p, motiv)
             if p.poll() is None:
                 p.kill()
             p.wait()
@@ -59,7 +64,9 @@ class ProcesVariante:
     def _porneste(self):
         if self.proces is not None and self.proces.poll() is None:
             return
-        self.inchide()
+        self.inchide('mort' if self.proces is not None else None)
+        # CPU1412A: fara pornire noua cat se raceste dupa un copil cazut.
+        self._racire.inainte_de_pornire()
         env = dict(os.environ)
         env['PYTHONPATH'] = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         env['PYTHONDONTWRITEBYTECODE'] = '1'
@@ -102,6 +109,13 @@ class ProcesVariante:
     def cere(self, cale, sem, anulat=lambda: False, timeout=180):
         if threading.current_thread() is threading.main_thread():
             raise RuntimeError('Variantele nu se asteapta pe GUI')
+        from Tools.HdsRam import repaus
+        with self._io:
+            result = self._cere(cale, sem, anulat, timeout)
+            repaus(self.inchide, self._io)
+            return result
+
+    def _cere(self, cale, sem, anulat, timeout):
         from Components import HdsVarianteCanal as V
         self._numar += 1
         ident = self._numar
@@ -160,13 +174,23 @@ class ProcesVariante:
                         and d[2:] == [len(grupe), nr, nr_numere]):
                     if any(len(l) < 2 for l in grupe.values()):
                         raise ValueError('Grupa incompleta')
+                    self._racire.raspuns()
                     return grupe, numere
                 else:
                     raise ValueError('Raspuns variante invalid')
                 # Obiectele sunt reconstruite numai pe lucrator, in blocuri scurte.
                 time.sleep(.002)
-        except BaseException:
-            self.inchide()
+        except BaseException as e:
+            from Tools.HdsRacireProces import Racita
+            # Anulat = cerere inlocuita, nu un copil bolnav: oprirea lui nu raceste. La fel cand lamedb s-a schimbat
+            # sub copil (el iese intentionat, „Sursa variante schimbata”): scanarea scrie de mai multe ori.
+            sanatos = isinstance(e, (Anulat, Racita))
+            if not sanatos and isinstance(e, ValueError):
+                try:
+                    sanatos = V._sem_lamedb(os.path.dirname(cale))[1] != tuple(sem)
+                except Exception:
+                    pass
+            self.inchide(None if sanatos else type(e).__name__)
             raise
 
 

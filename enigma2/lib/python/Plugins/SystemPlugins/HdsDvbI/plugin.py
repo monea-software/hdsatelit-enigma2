@@ -331,6 +331,13 @@ def _parseaza_servicii(xml_bytes, url_baza='', aplicatii=None, sigle=None):
 
         if not url_flux:
             continue  # ex. doar DVBTDeliveryParameters (triplet clasic, nu livrare IP) -- normal, se sare
+        # DRM0612A: canalele protejate (DRM) pe care postul le da si clare, pe pagina lui (ANT1, Alpha, Skai, Star din
+        # lista greceasca): adresa clara a postului intra in locul celei protejate, ca randul sa porneasca
+        try:
+            from Components.HdsDvbIClar import clar as _clar
+            url_flux = _clar(url_flux)
+        except ImportError:
+            pass
 
         id_serviciu = _id_stabil_serviciu(nume, url_flux)
         while id_serviciu in id_folosite:  # coliziune rara de CRC32 pe 16 biti -- pastram unicitatea
@@ -1650,6 +1657,8 @@ def sessionstart(reason, session=None, **kwargs):
     try:
         from Components import HdsDvbIRezerva
         _paznic_date[0] = HdsDvbIRezerva.porneste(session)
+        from Components import HdsTrisRezerva
+        HdsTrisRezerva.porneste(session)
     except Exception as e:
         print('[HdsDvbI] trecerea pe internet nu a pornit: %s' % e)
 

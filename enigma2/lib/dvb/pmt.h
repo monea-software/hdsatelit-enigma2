@@ -144,6 +144,9 @@ class eDVBServicePMTHandler: public sigc::trackable
 		   config.usage.hds_pmt_din_memorie. m_hds_pmt_rezerva = PID-ul pe care merge filtrul PMT asa, altfel -1; o
 		   actualizare a PAT-ului tot fara SID nu-l mai reporneste. pidPmtRezerva(): PID-ul tinut minte bun de folosit, sau -1. */
 	int m_hds_pmt_rezerva;
+	/* TUR1212I: codul lui allocateChannel la eventMisconfiguration (errChidNotFound, errNoChannelList, errChannelNotInList,
+	   errNoSourceFound); 0 altfel. Jurnalul zap-ului scrie din el cauza adevarata, nu „configurare gresita” la toate. */
+	int m_hds_alocare;
 	int pidPmtRezerva();
 	void hdsPmtSosit(int error);
 	
@@ -235,6 +238,7 @@ public:
 	/* Numai GUI live; serviceEvent isi pastreaza ordinea pentru ceilalti. */
 	sigc::signal<void()> infoLiveReady;
 	void amanaInfoLive() { m_info_live_amana = true; }
+	int hdsAlocare() const { return m_hds_alocare; }
 	enum { zapPmtPrimit, zapCaPmtTrimis };
 	sigc::signal<void(int, long long)> etapaZap;
 		/* din lib/dvb_ci/dvbci.cpp, cu optiunea config.cimisc.numai_ci: modulul CI a primit CA PMT-ul serviciului

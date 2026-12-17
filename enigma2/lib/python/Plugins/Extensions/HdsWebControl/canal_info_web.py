@@ -195,18 +195,21 @@ def stare(mediu=None, H=None):
 	ref_text = ref.toString() if ref else ""
 	rec_info = m.recInfo()
 	diagnostic = H.diagnosticTuner(feinfo, ref, nav)
+	flux = H.randuriFlux(service, ref)
 
 	def serviciu():
-		return (list(H.randuriServiciu(info, m.I, nume, refstr)) + randuriDebit(info, m.I, H.TYPE_TEXT) +
+		return (list(H.randuriServiciu(info, m.I, nume, refstr)) + flux + randuriDebit(info, m.I, H.TYPE_TEXT) +
 			([] if m.standby() else randuriDecodor(service, ref, H.TYPE_TEXT)))
 
 	def pid():
 		return H.randuriPid(info, m.I)
 
 	def multiplex():
-		return H.randuriTransponder(H.dateFrontend(feinfo, ref, info, m.centru, m.I), ref_text, rec_info, m.convertor)
+		return H.randuriTransponder({} if flux else H.dateFrontend(feinfo, ref, info, m.centru, m.I), ref_text, rec_info, m.convertor)
 
 	def tuner():
+		if flux:
+			return flux
 		mod = "" if rec_info["is_pc_emu"] else _t("Direct pe receptorul %s") % m.numeReceptor()
 		return H.randuriTuner(rec_info, feinfo, ref, m.centru, m.I, m.nimmanager, mod, diagnostic)
 
@@ -220,7 +223,7 @@ def stare(mediu=None, H=None):
 			pagini.append({"id": id_pagina, "randuri": [], "eroare": _t("Pagina aceasta nu s-a putut citi acum.")})
 	in_standby = m.standby()
 	try:
-		semnal = [] if in_standby else casete_semnal(feinfo, diagnostic=diagnostic, H=H)
+		semnal = [] if in_standby or flux else casete_semnal(feinfo, diagnostic=diagnostic, H=H)
 	except Exception as eroare:
 		_jurnal("casetele semnalului: %r" % eroare)
 		semnal = []

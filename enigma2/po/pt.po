@@ -143,6 +143,2836 @@ msgid ""
 "pentru acest standard."
 msgstr "%s: o sintonizador terrestre deste recetor é DVB-T/T2 e não tem descodificador para este sistema."
 
+msgid "  (acum)"
+msgstr "  (agora)"
+
+msgid "  (pornit acum)"
+msgstr "  (ligado agora)"
+
+msgid "  (în probă)"
+msgstr "  (em teste)"
+
+msgid "%d buchete în Favorite"
+msgstr "%d bouquets nos Favoritos"
+
+msgid "%s (fișiere lipsă)"
+msgstr "%s (ficheiros em falta)"
+
+msgid "%s (neconfirmat)"
+msgstr "%s (não confirmado)"
+
+msgid "%s cere motorului unghiul %s, dincolo de cursa obișnuită a motoarelor (cel mult aproximativ %d°): de obicei motorul nu se mișcă deloc spre el."
+msgstr "%s pede ao motor o ângulo %s, para além do curso habitual dos motores (no máximo cerca de %d°): normalmente o motor não se move de todo para ele."
+
+msgid "%s e sub orizont în locul antenei, deci nu se poate recepționa."
+msgstr "%s está abaixo do horizonte no local da antena, por isso não pode ser recebido."
+
+msgid "%s nu răspunde acum. Alege alt post sau încearcă mai târziu."
+msgstr "%s não responde agora. Escolhe outro canal ou tenta mais tarde."
+
+msgid "%s nu răspunde. Încerc altă adresă a postului."
+msgstr "%s não responde. Vou tentar outro endereço do canal."
+
+msgid "%s nu răspunde. Încerc din nou (%d din %d)."
+msgstr "%s não responde. Vou tentar de novo (%d de %d)."
+
+msgid "%s stă la numai %s deasupra orizontului din locul antenei: semnalul ajunge greu, iar motorul merge până aproape de capăt."
+msgstr "%s está apenas a %s acima do horizonte no local da antena: o sinal chega com dificuldade e o motor vai quase até ao fim."
+
+msgid "(citire limitată la 32 de octeți; valoare neinterpretată)"
+msgstr "(leitura limitada a 32 bytes; valor não interpretado)"
+
+msgid "(eroare de citire: %s)"
+msgstr "(erro de leitura: %s)"
+
+msgid "(eroare de enumerare: %s)"
+msgstr "(erro de enumeração: %s)"
+
+msgid "(fișier gol)"
+msgstr "(ficheiro vazio)"
+
+msgid "(valoare invalidă)"
+msgstr "(valor inválido)"
+
+msgid "0 dale"
+msgstr "0 mosaicos"
+
+msgid "0 listă"
+msgstr "0 lista"
+
+msgid "1. Apasă ALBASTRU pentru pagina YouTube de pe receptor."
+msgstr "1. Prime ALBASTRU para a página do YouTube no recetor."
+
+msgid "1. Apasă VERDE pentru a cere un cod Google pentru contul nativ."
+msgstr "1. Prime VERDE para pedir um código Google para a conta nativa."
+
+msgid "1. Deschide adresa de mai jos pe telefon sau calculator și introdu exact codul afișat."
+msgstr "1. Abre o endereço abaixo no teu telemóvel ou computador e introduz exatamente o código apresentado."
+
+msgid "2. Adresa și codul vor apărea aici după răspunsul Google. Confirmă apoi pe telefon."
+msgstr "2. O endereço e o código aparecerão aqui após a resposta da Google. Confirma depois no telemóvel."
+
+msgid "2. Alege contul Google, confirmă accesul și așteaptă confirmarea pe receptor."
+msgstr "2. Escolhe a conta Google, confirma o acesso e aguarda a confirmação no recetor."
+
+msgid "2. În pagină alege Sign in (Conectare) sau Adaugă un cont."
+msgstr "2. Na página, escolhe Sign in (Iniciar sessão) ou Adicionar uma conta."
+
+msgid "3. Dacă YouTube afișează un cod sau QR, scanează-l cu telefonul ori deschide yt.be/activate și introdu codul din pagină."
+msgstr "3. Se o YouTube apresentar um código ou QR, digitaliza-o com o telemóvel ou abre yt.be/activate e introduz o código da página."
+
+msgid "4. Alege contul Google pe telefon și confirmă. Așteaptă confirmarea în pagina YouTube."
+msgstr "4. Escolhe a conta Google no telemóvel e confirma. Aguarda a confirmação na página do YouTube."
+
+msgid "4K (3840x2160)"
+msgstr "4K (3840x2160)"
+
+msgid "A aprut o eroare n programul receptorului. Interfaa pornete din nou singur n cteva secunde."
+msgstr "Ocorreu um erro no programa do recetor. A interface reinicia sozinha em poucos segundos."
+
+msgid "A sosit text pe pista etichetată în limba aleasă. Limba etichetei nu este o verificare a limbii textului."
+msgstr "Chegou texto na faixa rotulada na língua escolhida. A língua do rótulo não é uma verificação da língua do texto."
+
+msgid "A/B: două porturi. A/B/C/D: patru porturi. Alege satelitul fiecărui port; salvează la final."
+msgstr "A/B: duas portas. A/B/C/D: quatro portas. Escolhe o satélite de cada porta; guarda no final."
+
+msgid "ALBASTRU: pointer. Săgeți: mișcare. OK: clic. TEXT: tastatură. EXIT: închide."
+msgstr "AZUL: apontador. Setas: movimento. OK: clique. TEXT: teclado. EXIT: fechar."
+
+msgid "Acces: cheia a fost refuzată în intervalul măsurat."
+msgstr "Acesso: a chave foi recusada no intervalo medido."
+
+msgid "Acces: cheia primită nu confirmă singură continuitatea imaginii."
+msgstr "Acesso: a chave recebida não confirma sozinha a continuidade da imagem."
+
+msgid "Acces: cheie primită și progres PTS video măsurat după răspuns."
+msgstr "Acesso: chave recebida e progresso PTS vídeo medido após a resposta."
+
+msgid "Acces: cheie primită, dar PTS video stă pe loc de cel puțin 6 secunde."
+msgstr "Acesso: chave recebida, mas o PTS vídeo está parado há pelo menos 6 segundos."
+
+msgid "Acces: răspunsul a expirat în intervalul măsurat."
+msgstr "Acesso: a resposta expirou no intervalo medido."
+
+msgid "Această formă Barry Allen nu are un contract de alegere verificat."
+msgstr "Esta forma Barry Allen não tem um contrato de escolha verificado."
+
+msgid "Aceeași cheie Grok se folosește la vorbire și la traducere."
+msgstr "A mesma chave Grok é usada na fala e na tradução."
+
+msgid "Acordare eșuată"
+msgstr "Sintonização falhada"
+
+msgid "Actualizare importantă"
+msgstr "Atualização importante"
+
+msgid "Actualizarea așteaptă să fie liber receptorul. Poți încerca din nou sau alege Mai târziu."
+msgstr "A atualizacao aguarda que o recetor esteja livre. Podes tentar de novo ou escolher Mais tarde."
+
+msgid "Actualizarea e în celălalt slot; calculatorul o încearcă la următoarea pornire."
+msgstr "A atualização está no outro slot; o computador tentará instalá-la no próximo arranque."
+
+msgid "Actualizarea listei a fost oprită."
+msgstr "A atualização da lista foi interrompida."
+
+msgid "Actualizarea se instalează și apoi interfața se repornește când receptorul este liber."
+msgstr "A atualização está a ser instalada e a interface será reiniciada quando o recetor estiver livre."
+
+msgid "Actualizează acum"
+msgstr "Atualizar agora"
+
+msgid "Actualizează lista sateliților de pe SatBase"
+msgstr "Atualizar a lista de satélites a partir do SatBase"
+
+msgid "Actualizez automat lista sateliților de pe SatBase"
+msgstr "A atualizar automaticamente a lista de satélites a partir do SatBase"
+
+msgid "Acțiunea acestei taste nu a pornit. Încearcă din meniu; detaliile sunt în jurnal."
+msgstr "A ação desta tecla não arrancou. Tenta a partir do menu; os detalhes estão no registo."
+
+msgid "Adresa postului duce la o pagină web, nu la sunet."
+msgstr "O endereço da emissão leva a uma página web, não a som."
+
+msgid "Adresa postului nu e bună."
+msgstr "O endereço da emissão não é válido."
+
+msgid "Afișare și animații"
+msgstr "Ecrã e animações"
+
+msgid "Ai ales instalarea pe toată partiția sistemelor: imaginile din celelalte locuri se șterg definitiv."
+msgstr "Escolheste a instalação em toda a partição dos sistemas: as imagens nos outros locais serão apagadas definitivamente."
+
+msgid "Ai schimbări noi nesalvate. Reia configurarea pentru ele."
+msgstr "Tens novas alterações não guardadas. Retoma a configuração para elas."
+
+msgid "Ajutor DAB+"
+msgstr "Ajuda DAB+"
+
+msgid "Albaneză"
+msgstr "Albanês"
+
+msgid "Alege explicit altă pistă pentru OCR și traducere"
+msgstr "Escolher explicitamente outra faixa para OCR e tradução"
+
+msgid "Alege modelul receptorului. Imaginea se descarcă de pe site, se verifică și se scrie pe un stick pregătit pentru el."
+msgstr "Escolhe o modelo do recetor. A imagem é descarregada do site, verificada e gravada numa pen USB preparada para ele."
+
+msgid "Alege o conectare valabilă a antenei."
+msgstr "Escolhe uma ligação válida da antena."
+
+msgid "Alege o țară ca să poți alege și regiunea."
+msgstr "Escolhe um país para poderes escolher também a região."
+
+msgid "Alege serialul din listă (nu e sigur care este)."
+msgstr "Escolhe a série da lista (não é certo qual é)."
+
+msgid "Alege un dosar de pe alt suport montat."
+msgstr "Escolhe uma pasta de outro suporte montado."
+
+msgid "Alege un post și apasă OK, sau caută posturi cu tasta verde."
+msgstr "Escolhe um canal e prime OK, ou procura canais com a tecla VERDE."
+
+msgid "Alege un satelit valabil pentru fiecare port."
+msgstr "Escolhe um satélite válido para cada porta."
+
+msgid "Alege întâi o țară"
+msgstr "Escolhe primeiro um país"
+
+msgid "Alegerea s-a schimbat. Alege din nou extensia."
+msgstr "A seleção foi alterada. Escolhe novamente a extensão."
+
+msgid "Alegi modelul receptorului și pregătești un stick cu imaginea lui, luată de pe site."
+msgstr "Escolhes o modelo do recetor e preparas uma pen USB com a respetiva imagem, descarregada do site."
+
+msgid "Alegi sistemul cu care pornește calculatorul data viitoare. Ordinea obișnuită de pornire rămâne neschimbată."
+msgstr "Escolhes o sistema com que o computador arranca da próxima vez. A ordem de arranque habitual permanece inalterada."
+
+msgid "Alegi sistemul cu care pornește calculatorul, ca Windows, și te întorci la versiunea dinainte."
+msgstr "Escolhes o sistema com que o computador arranca, como o Windows, e voltas à versão anterior."
+
+msgid "Alese: %d din cel mult %d. Stânga, Dreapta: pagină."
+msgstr "Selecionados: %d de no máximo %d. Esquerda, Direita: página."
+
+msgid "Am activat lista buchetelor: %d buchete TV cu canale erau ascunse."
+msgstr "Ativei a lista de bouquets: %d bouquets de TV com canais estavam ocultos."
+
+msgid "Am activat lista buchetelor: %d buchete radio cu posturi erau ascunse."
+msgstr "Ativei a lista de bouquets: %d bouquets de rádio com emissões estavam ocultos."
+
+msgid "Am actualizat %d referințe vechi din lista de canale."
+msgstr "Atualizei %d referências antigas da lista de canais."
+
+msgid "Am convertit coordonatele zecimale ale antenei la precizia receptorului: %d."
+msgstr "Converti as coordenadas decimais da antena para a precisão do recetor: %d."
+
+msgid "Am găsit %d posturi."
+msgstr "Encontrei %d canais."
+
+msgid "Am găsit tunerul receptorului %s (%s) în rețea, care poate recepționa semnalul. Îl folosești?"
+msgstr "Encontrei o sintonizador do recetor %s (%s) na rede, que pode receber o sinal. Queres usá-lo?"
+
+msgid "Am găsit tunerul receptorului %s în rețea, care poate recepționa semnalul. Îl folosești?"
+msgstr "Encontrei o sintonizador do recetor %s na rede, que pode receber o sinal. Queres usá-lo?"
+
+msgid "Am găsit un post."
+msgstr "Encontrei um canal."
+
+msgid "Am pus subtitrarea în %s de la %s."
+msgstr "Coloquei a legendagem em %s a partir de %s."
+
+msgid "Am păstrat valorile implicite verificate ale sursei pentru antenă: %d."
+msgstr "Mantive os valores predefinidos verificados da fonte para a antena: %d."
+
+msgid "Am salvat %(propus)s în loc de %(scris)s: locul scris e departe de %(tara)s, iar varianta cu emisferele sau coordonatele schimbate e lângă locul de până acum."
+msgstr "Guardei %(propus)s em vez de %(scris)s: o local escrito está longe de %(tara)s, e a variante com os hemisférios ou coordenadas trocadas está perto do local anterior."
+
+msgid "Amplificare"
+msgstr "Amplificação"
+
+msgid "Amprenta pachetului temei nu corespunde copiei verificate."
+msgstr "A impressão digital do pacote do tema não corresponde à cópia verificada."
+
+msgid "Amânarea cere un callback de eșec"
+msgstr "O adiamento requer um callback de falha"
+
+msgid "Antena s-a oprit din drum; merge unde trebuie la următorul canal de satelit."
+msgstr "A antena parou o movimento; vai para onde deve no próximo canal de satélite."
+
+msgid "Antena și porturile LNB (OK)"
+msgstr "Antena e portas LNB (OK)"
+
+msgid "Anulează previzualizarea"
+msgstr "Cancelar pré-visualização"
+
+msgid "Anunțuri importante"
+msgstr "Avisos importantes"
+
+msgid "Anunță când canalul nu trimite subtitrări"
+msgstr "Avisar quando o canal não envia legendas"
+
+msgid "Apasă tasta verde. Căutarea trece pe rând prin toate blocurile și arată ce găsește. Durează câteva minute. O poți opri oricând: lista anterioară rămâne."
+msgstr "Prime a tecla VERDE. A pesquisa percorre todos os blocos e mostra o que encontra. Demora alguns minutos. Podes pará-la a qualquer momento: a lista anterior mantém-se."
+
+msgid "Aplicații și extensii"
+msgstr "Aplicações e extensões"
+
+msgid "Arabă"
+msgstr "Árabe"
+
+msgid "Arată anunțul actualizărilor importante"
+msgstr "Mostrar aviso de atualizações importantes"
+
+msgid "Arată ca dale"
+msgstr "Mostrar como mosaico"
+
+msgid "Arată ca dale (tasta 0)"
+msgstr "Mostrar como mosaico (tecla 0)"
+
+msgid "Arată ca listă"
+msgstr "Mostrar como lista"
+
+msgid "Arată ca listă (tasta 0)"
+msgstr "Mostrar como lista (tecla 0)"
+
+msgid "Arată lista"
+msgstr "Mostrar lista"
+
+msgid "Arată posturile"
+msgstr "Mostrar canais"
+
+msgid "Arhiva IPAudioPro conține o cale nepermisă."
+msgstr "O arquivo IPAudioPro contém um caminho não permitido."
+
+msgid "Arhiva IPAudioPro conține o cale repetată."
+msgstr "O arquivo IPAudioPro contém um caminho repetido."
+
+msgid "Arhiva IPAudioPro este incompletă."
+msgstr "O arquivo IPAudioPro está incompleto."
+
+msgid "Arhiva IPAudioPro nu corespunde originalului verificat."
+msgstr "O arquivo IPAudioPro não corresponde ao original verificado."
+
+msgid "Arhiva IPAudioPro nu este un pachet IPK valid."
+msgstr "O arquivo IPAudioPro não é um pacote IPK válido."
+
+msgid "Arhiva imaginii nu e valida."
+msgstr "O arquivo da imagem não é válido."
+
+msgid "Arhiva temei conține căi nesigure."
+msgstr "O arquivo do tema contém caminhos inseguros."
+
+msgid "Arhivă: %s"
+msgstr "Arquivo: %s"
+
+msgid "Ascult 4 secunde... Sunetul este transcris prin serviciul Groq deja configurat."
+msgstr "A escutar 4 segundos... O som é transcrito através do serviço Groq já configurado."
+
+msgid "Ascunde lista"
+msgstr "Ocultar lista"
+
+msgid "Asistența de la distanță nu se poate deschide acum. Folosește adresa de la capătul ecranului, în rețeaua de acasă."
+msgstr "A assistência remota não pode ser aberta agora. Usa o endereço no fundo do ecrã, na tua rede doméstica."
+
+msgid "Aspectul extensiilor"
+msgstr "Aspeto das extensões"
+
+msgid "Automată (recomandat)"
+msgstr "Automática (recomendado)"
+
+msgid "Avantajele programului"
+msgstr "Vantagens do programa"
+
+msgid "Așteaptă să se termine căutarea."
+msgstr "Aguarda que a pesquisa termine."
+
+msgid "Banda C bandstacked (V=5150, H=5750)"
+msgstr "Banda C bandstacked (V=5150, H=5750)"
+
+msgid "Bandstacked: V folosește 5150 MHz, H folosește 5750 MHz, indiferent de frecvență sau tensiune. Tonul automat rămâne oprit. Tensiunea și tonul fix se aleg după instalație."
+msgstr "Bandstacked: V usa 5150 MHz, H usa 5750 MHz, independentemente da frequência ou tensão. O tom automático permanece desligado. A tensão e o tom fixo são escolhidos após a instalação."
+
+msgid "Bara de informații"
+msgstr "Barra de informações"
+
+msgid "Barry Allen: %s"
+msgstr "Barry Allen: %s"
+
+msgid "Barry Allen: cererea pregătită este separată de imaginea pornită. Alegerea automată la expirarea timpului nu este confirmată. Receptorul nu repornește."
+msgstr "Barry Allen: o pedido preparado está separado da imagem iniciada. A seleção automática no final do tempo não é confirmada. O recetor não reinicia."
+
+msgid "Bibliotecile IPAudioPro au altă arhitectură."
+msgstr "As bibliotecas IPAudioPro têm outra arquitetura."
+
+msgid "Bifează"
+msgstr "Selecionar"
+
+msgid "Binarul incompatibil nu are o sursă originală verificată pentru această versiune."
+msgstr "O binário incompatível não tem uma fonte original verificada para esta versão."
+
+msgid "Bine, nu mai caut tunere în rețea."
+msgstr "Está bem, não procuro mais sintonizadores na rede."
+
+msgid "Bine, nu îl folosesc."
+msgstr "Está bem, não o uso."
+
+msgid "Blocul %(bloc)s (%(nr)d din %(din)d). Posturi găsite: %(gasite)d"
+msgstr "Bloco %(bloc)s (%(nr)d de %(din)d). Canais encontrados: %(gasite)d"
+
+msgid "Blocuri căutate"
+msgstr "Blocos pesquisados"
+
+msgid "Browserul tău nu poate reda formatul postului (%s). Pe televizor merge; poți încerca alt browser."
+msgstr "O teu navegador não consegue reproduzir o formato do canal (%s). No televisor funciona; podes tentar outro navegador."
+
+msgid "Buchete IPTV existente"
+msgstr "Bouquets IPTV existentes"
+
+msgid "Buchetele DVB-I nu au fost încă aplicate. Încearcă din nou."
+msgstr "Os bouquets DVB-I ainda não foram aplicados. Tenta novamente."
+
+msgid "CH+/CH- schimbă fila"
+msgstr "CH+/CH- muda de separador"
+
+msgid "Ca meniul principal"
+msgstr "Como o menu principal"
+
+msgid "Calculatorul pornește data viitoare în sistemul ales."
+msgstr "O computador arranca da próxima vez no sistema escolhido."
+
+msgid "Calculatorul pornește în modul vechi (BIOS): sistemul se alege din meniul calculatorului, la pornire."
+msgstr "O computador arranca no modo antigo (BIOS): o sistema é escolhido no menu do computador, ao arrancar."
+
+msgid "Calculatorul revine la slotul %s la următoarea pornire. Repornești acum?"
+msgstr "O computador volta ao slot %s no próximo arranque. Queres reiniciar agora?"
+
+msgid "Calea instalării IPAudioPro nu este validă."
+msgstr "O caminho da instalação do IPAudioPro não é válido."
+
+msgid "Calea pachetului temei nu este sigură."
+msgstr "O caminho do pacote do tema não é seguro."
+
+msgid "Canalul nu a pornit la timp. Nu s-a primit un răspuns complet de la proxy; cauza nu este cunoscută."
+msgstr "O canal não arrancou a tempo. Não foi recebida uma resposta completa do proxy; a causa é desconhecida."
+
+msgid "Canalul testerilor"
+msgstr "Canal dos testadores"
+
+msgid "Captura pentru asistență nu a fost curățată local."
+msgstr "A captura para assistência não foi limpa localmente."
+
+msgid "Captura pentru asistență nu este disponibilă pe acest ecran sau ecranul s-a schimbat. Încearcă din nou."
+msgstr "A captura para assistência não está disponível neste ecrã ou o ecrã mudou. Tenta novamente."
+
+msgid "Catalană"
+msgstr "Catalão"
+
+msgid "Caut imaginile pe server..."
+msgstr "A procurar imagens no servidor..."
+
+msgid "Caut posturi. Cele găsite apar aici."
+msgstr "A procurar canais. Os encontrados aparecem aqui."
+
+msgid "Caută singur tunere în rețea"
+msgstr "Procurar sintonizadores na rede por conta própria"
+
+msgid "Ce am scris nu se potrivește cu imaginea; stickul nu e bun."
+msgstr "O que escreveste não corresponde à imagem; a pen USB não é adequada."
+
+msgid "Ce îți trebuie"
+msgstr "O que precisas"
+
+msgid "Cere ajutor de la distanță"
+msgstr "Pedir ajuda remota"
+
+msgid "Cere un răspuns mai rapid al televizorului cât ai meniuri sau liste deschise. Unele televizoare pot schimba vizibil imaginea. La închidere revine la semnalul anterior."
+msgstr "Pede uma resposta mais rápida do televisor enquanto tens menus ou listas abertas. Alguns televisores podem alterar visivelmente a imagem. Ao fechar, regressa ao sinal anterior."
+
+msgid "Cererea %d nu a fost executată: starea nu s-a putut salva. Trimite o cerere nouă pentru reîncercare."
+msgstr "O pedido %d não foi executado: o estado não pôde ser guardado. Envia um novo pedido para tentar novamente."
+
+msgid "Cererea Barry Allen a fost salvată și recitită. Alegerea automată la expirarea timpului rămâne neconfirmată. Receptorul nu repornește."
+msgstr "O pedido Barry Allen foi guardado e relido. A escolha automática após o tempo limite permanece não confirmada. O recetor não reinicia."
+
+msgid "Cererea a fost refuzată (HTTP "
+msgstr "O pedido foi recusado (HTTP "
+
+msgid "Cererea nu este confirmată. Datele completate au fost păstrate."
+msgstr "O pedido não está confirmado. Os dados preenchidos foram guardados."
+
+msgid "Cheia e bună, dar e pentru %s. Subtitrările din vorbire merg cu Gemini, Groq sau Grok (xAI): fă cheia de mai jos."
+msgstr "A chave é válida, mas é para %s. As legendas a partir da fala funcionam com Gemini, Groq ou Grok (xAI): cria a chave abaixo."
+
+msgid "Circulară stângă și dreaptă"
+msgstr "Circular esquerda e direita"
+
+msgid "Citirea depășește sursa."
+msgstr "A leitura excede a fonte."
+
+msgid "Citirea discurilor a eșuat. Apasă „Caută din nou”."
+msgstr "A leitura dos discos falhou. Prime \"Procurar de novo\"."
+
+msgid "Citirea stării a fost oprită. Poți reîncerca."
+msgstr "A leitura do estado foi interrompida. Podes tentar novamente."
+
+msgid "Cititor deconectat."
+msgstr "Leitor desligado."
+
+msgid "Cititorul de card al receptorului a fost adăugat în configurarea modulului: %s."
+msgstr "O leitor de cartões do recetor foi adicionado à configuração do módulo: %s."
+
+msgid "Coada de pornire a fost oprită"
+msgstr "A fila de arranque foi parada"
+
+msgid "Coada de pornire este închisă sau plină"
+msgstr "A fila de arranque está fechada ou cheia"
+
+msgid "Coada de pornire se administrează pe firul principal"
+msgstr "A fila de arranque é gerida no fio principal"
+
+msgid "Coada de pornire se creează pe firul principal"
+msgstr "A fila de arranque está a ser criada no fio principal"
+
+msgid "Completarea pentru vorbire nu este disponibilă încă. Reîncerc singur; până atunci folosesc internetul."
+msgstr "A funcionalidade de voz ainda não está disponível. Vou tentar sozinho; até lá, uso a internet."
+
+msgid "Completările imaginii se instalează automat pe stick, disc sau card. Când conectezi un suport cu sistem de fișiere ext4 și loc liber, instalarea pornește singură."
+msgstr "Os complementos de imagem são instalados automaticamente na pen USB, disco ou cartão. Quando ligas um suporte com sistema de ficheiros ext4 e espaço livre, a instalação arranca sozinha."
+
+msgid "Componentele extensiei au versiuni diferite. Sursa nu a fost înlocuită."
+msgstr "Os componentes da extensão têm versões diferentes. A fonte não foi substituída."
+
+msgid "Componentă IPAudioPro din altă versiune sau ABI: %s"
+msgstr "Componente IPAudioPro de outra versão ou ABI: %s"
+
+msgid "Componentă IPAudioPro lipsă: %s"
+msgstr "Componente IPAudioPro em falta: %s"
+
+msgid "Condiții necunoscute"
+msgstr "Condições desconhecidas"
+
+msgid "Conectarea antenei"
+msgstr "Ligação da antena"
+
+msgid "Conectarea nativă nu este disponibilă: clientul Google lipsește sau nu este valid. Folosește pagina YouTube."
+msgstr "A ligação nativa não está disponível: o cliente Google falta ou não é válido. Usa a página do YouTube."
+
+msgid "Conectarea rămâne în navigatorul receptorului, separat de contul nativ. Fără un cod emis de YouTube, yt.be/activate nu conectează contul."
+msgstr "A ligação permanece no navegador do recetor, separada da conta nativa. Sem um código emitido pelo YouTube, yt.be/activate não liga a conta."
+
+msgid "Conectat, cu carduri prezente. Accesul la acest canal nu este garantat."
+msgstr "Ligado, com cartões presentes. O acesso a este canal não é garantido."
+
+msgid "Conectat; numărul de carduri nu este cunoscut."
+msgstr "Ligado; o número de cartões não é conhecido."
+
+msgid "Conexiunea cu %s nu este disponibilă acum."
+msgstr "A ligação com %s não está disponível de momento."
+
+msgid "Configurarea nu s-a putut salva pe receptor. Proba serviciului nu confirmă salvarea."
+msgstr "A configuração não pôde ser guardada no recetor. O teste do serviço não confirma a gravação."
+
+msgid "Configurarea s-a schimbat între timp. Reia verificarea pentru valorile de acum."
+msgstr "A configuração mudou entretanto. Retoma a verificação para os valores atuais."
+
+msgid "Configurează un alt serviciu cu cheia sau adresa ta pentru a putea traduce."
+msgstr "Configura outro serviço com a tua chave ou endereço para poderes traduzir."
+
+msgid "Confirmarea privește tastele executate. Textul ecranului se cere separat cu op ecran."
+msgstr "A confirmação diz respeito às teclas executadas. O texto do ecrã é pedido separadamente com op ecrã."
+
+msgid "Contoarele native nu confirmă singure imaginea vizibilă; asocierea cu serviciul redat este necunoscută."
+msgstr "Os contadores nativos não confirmam por si a imagem visível; a associação com o serviço reproduzido é desconhecida."
+
+msgid "Contul nativ este conectat. Abonamentele și listele sunt disponibile din meniul YouTube."
+msgstr "A conta nativa está ligada. As subscrições e listas estão disponíveis no menu do YouTube."
+
+msgid "Copia Dreambox One nu s-a făcut: sursa sau discul ales nu mai poate fi folosit. Niciun fișier parțial nu este prezentat ca o copie reușită."
+msgstr "A cópia da Dreambox One não foi feita: a origem ou o disco escolhido já não pode ser usado. Nenhum ficheiro parcial é apresentado como uma cópia bem-sucedida."
+
+msgid "Copia Dreambox One păstrează imaginea, canalele, setările și pluginurile."
+msgstr "A cópia da Dreambox One mantém a imagem, os canais, as definições e os plugins."
+
+msgid "Copia de rezervă GPT lipsește."
+msgstr "A cópia de segurança GPT está em falta."
+
+msgid "Copia existentă s-a schimbat. Nu este suprascrisă."
+msgstr "A cópia existente mudou. Não é substituída."
+
+msgid "Copia nu a trecut verificarea SHA256."
+msgstr "A cópia não passou na verificação SHA256."
+
+msgid "Copie"
+msgstr "Cópia"
+
+msgid "Copiile FAT sunt diferite."
+msgstr "As cópias FAT são diferentes."
+
+msgid "Corecția orei sau revenirea modulului nu a putut fi confirmată."
+msgstr "A correção da hora ou o regresso do módulo não pôde ser confirmado."
+
+msgid "Cu Da, receptorul cu memorie puțină pune singur swap pe stick când nu-i ajunge memoria, și te anunță să nu scoți stickul cât e pornit. Cu Nu, swap-ul de pe stick pornește numai de aici. Swap-ul comprimat din memorie (zram) rămâne pornit oricum."
+msgstr "Com Sim, o recetor com pouca memória coloca automaticamente swap na pen USB quando a memória não chega, e avisa-te para não retirares a pen enquanto estiver ligado. Com Não, o swap da pen USB só arranca a partir daqui. O swap comprimido na memória (zram) permanece ligado de qualquer forma."
+
+msgid "Cu licență"
+msgstr "Com licença"
+
+msgid "Culegerea ecranului a fost anulată: ecranul s-a schimbat sau termenul a expirat. Cere din nou ecranul."
+msgstr "A captura de ecrã foi cancelada: o ecrã mudou ou o prazo expirou. Pede o ecrã novamente."
+
+msgid "Culegerea ecranului este ocupată. Cere din nou ecranul după terminarea celei în curs."
+msgstr "A captura de ecrã está ocupada. Pede o ecrã novamente após terminar a atual."
+
+msgid "Culoarea degradeului listei nu este validă."
+msgstr "A cor do degradê da lista não é válida."
+
+msgid "Cum arată extensiile instalate în Extensii. Ca meniul principal: listă sau dale, după meniu. Listă: pe rânduri, ca până acum. Dale: o grilă de pictograme cu numele sub ele. Se schimbă și din Extensii, cu tasta 0."
+msgstr "Como aparecem as extensões instaladas em Extensões. Como o menu principal: lista ou mosaicos, segundo o menu. Lista: em linhas, como até agora. Mosaicos: uma grelha de ícones com os nomes por baixo. Altera-se também em Extensões, com a tecla 0."
+
+msgid "Cum cauți"
+msgstr "Como procuras"
+
+msgid "Căutare text: OK / Galben     Anulare: Back / Roșu"
+msgstr "Pesquisa de texto: OK / AMARELO     Cancelar: Back / VERMELHO"
+
+msgid "Căutare vocală YouTube"
+msgstr "Pesquisa por voz YouTube"
+
+msgid "Căutarea nu s-a terminat. Lista anterioară a fost păstrată."
+msgstr "A pesquisa não terminou. A lista anterior foi mantida."
+
+msgid "Căutarea rulează deja."
+msgstr "A pesquisa já está a decorrer."
+
+msgid "Căutarea s-a oprit. Lista anterioară a fost păstrată."
+msgstr "A pesquisa parou. A lista anterior foi mantida."
+
+msgid "Căutarea vocală a depășit timpul de așteptare. Poți continua cu o căutare text."
+msgstr "A pesquisa por voz excedeu o tempo limite. Podes continuar com uma pesquisa de texto."
+
+msgid "Căutarea vocală a fost anulată. Poți continua cu o căutare text."
+msgstr "A pesquisa por voz foi cancelada. Podes continuar com uma pesquisa de texto."
+
+msgid "DAB+ terestru (USB)"
+msgstr "DAB+ terrestre (USB)"
+
+msgid "DVB"
+msgstr "DVB"
+
+msgid "Da (din fabrică): când niciun tuner al acestui receptor nu poate primi canalul (nu are tuner, e ocupat sau nu e setat pentru satelitul canalului), receptorul caută singur în rețeaua de acasă tunerele altor receptoare și, dacă găsește unul care poate recepționa semnalul, te întreabă o singură dată dacă îl folosești. Nu: nu se caută nimic, iar tunerul de rezervă îl alegi tu, mai sus."
+msgstr "Sim (predefinição): quando nenhum sintonizador deste recetor consegue receber o canal (não tem sintonizador, está ocupado ou não está configurado para o satélite do canal), o recetor procura sozinho na rede doméstica sintonizadores de outros recetores e, se encontrar um que consiga receber o sinal, pergunta-te uma única vez se o usas. Não: não se procura nada, e o sintonizador de reserva escolhes tu, acima."
+
+msgid "Da (din fabrică): la pornirea OSCam, OSCam-emu, OSCam Retuned, OSCam-SMOD sau NCam, modulul primește și serverele scrise de extensiile de liste în /etc/tuxbox/config (oscam.server, ncam.server), liniile C: din /etc/CCcam.cfg și serverele din dosarele celorlalte module. Un server care e deja nu se pune a doua oară, iar cele scoase din listă ies singure. Serverele scrise de tine rămân neatinse. Nu: modulul citește numai dosarul lui, ca înainte."
+msgstr "Sim (predefinição): ao iniciar o OSCam, OSCam-emu, OSCam Retuned, OSCam-SMOD ou NCam, o módulo recebe também os servidores escritos pelas extensões de listas em /etc/tuxbox/config (oscam.server, ncam.server), as linhas C: de /etc/CCcam.cfg e os servidores das pastas dos outros módulos. Um servidor que já existe não é colocado uma segunda vez, e os removidos da lista saem sozinhos. Os servidores escritos por ti ficam intocados. Não: o módulo lê apenas a sua pasta, como antes."
+
+msgid "Da, instalează pe toată partiția"
+msgstr "Sim, instalar em toda a partição"
+
+msgid "Da: AC3 și E-AC3 sunt decodate în receptor și trimise stereo. Nu: pleacă neschimbate prin HDMI spre televizor sau amplificator. Dolby Atmos se verifică separat cu o sursă și un sistem audio compatibile."
+msgstr "Sim: AC3 e E-AC3 são descodificados no recetor e enviados em estéreo. Não: saem inalterados por HDMI para o televisor ou amplificador. O Dolby Atmos verifica-se separadamente com uma fonte e um sistema de som compatíveis."
+
+msgid "Da: EXIT și Înapoi închid întâi bara sau meniul deschis, apoi revin la ecranul anterior. Aplicația se închide de la primul ei ecran. Nu: EXIT închide aplicația imediat; Înapoi rămâne pentru revenire."
+msgstr "Sim: EXIT e Voltar fecham primeiro a barra ou o menu aberto, depois regressam ao ecrã anterior. A aplicação fecha-se a partir do seu primeiro ecrã. Não: EXIT fecha a aplicação imediatamente; Voltar fica para regressar."
+
+msgid "Da: când pornește un film din fișier sau din lista IPTV, fără subtitrare în limba ta, receptorul o caută pe internet și o pune singur, dar numai dacă potrivirea e sigură. Nu: subtitrarea se caută numai la tasta SUB."
+msgstr "Sim: quando começa um filme a partir de um ficheiro ou da lista IPTV, sem legendas na tua língua, o recetor procura-as na internet e coloca-as sozinho, mas apenas se a correspondência for segura. Não: as legendas são procuradas apenas na tecla SUB."
+
+msgid "Da: fiecare secțiune se deschide întâi ca submeniu, pe receptor și în web. Nu: păstrează deschiderea directă de până acum."
+msgstr "Sim: cada secção abre primeiro como submenu, no recetor e na web. Não: manter a abertura direta de até agora."
+
+msgid "Da: filmul pornește după 1,5 secunde fără săgeți. Nu: confirmi cu OK. În ambele cazuri, după treapta de 60 de secunde, încă o apăsare reia redarea. Se aplică la redeschiderea YouTube."
+msgstr "Sim: o filme começa após 1,5 segundos sem setas. Não: confirmas com OK. Em ambos os casos, após o patamar de 60 segundos, outro toque retoma a reprodução. Aplica-se ao reabrir o YouTube."
+
+msgid "Da: preferințe împărțite pe subiecte, cu discuri, telecomenzi și aspect grupate la fel pe receptor și în web. Nu: organizarea de până acum."
+msgstr "Sim: preferências divididas por temas, com discos, telecomandos e aspeto agrupados da mesma forma no recetor e na web. Não: a organização de até agora."
+
+msgid "Da: prima bară arată debitul în Mbps, lângă ceas, în temele Pro și Clasic. Pe canalele DVB se adună videoul și sunetul; pe internet se folosește valoarea oferită de player. Caseta se ascunde când valoarea nu este cunoscută. Se actualizează numai cât bara se vede. Nu: fără casetă de debit în prima bară."
+msgstr "Sim: a primeira barra mostra o caudal em Mbps, junto ao relógio, nos temas Pro e Clássico. Nos canais DVB soma-se o vídeo e o som; na internet usa-se o valor fornecido pelo leitor. A caixa oculta-se quando o valor não é conhecido. Atualiza-se apenas enquanto a barra está visível. Não: sem caixa de caudal na primeira barra."
+
+msgid "Dacă nu găsești nimic"
+msgstr "Se não encontrares nada"
+
+msgid "Dacă scoți stickul"
+msgstr "Se retirares a pen USB"
+
+msgid "Dalele nu se pot arăta cu tema aleasă."
+msgstr "Os mosaicos não podem ser mostrados com o tema escolhido."
+
+msgid "Daneză"
+msgstr "Dinamarquês"
+
+msgid "Date interne"
+msgstr "Dados internos"
+
+msgid "Date tuner insuficiente"
+msgstr "Dados de sintonizador insuficientes"
+
+msgid "Datele de observare a tastelor nu sunt valide sau observarea este ocupată."
+msgstr "Os dados de observação de teclas não são válidos ou a observação está ocupada."
+
+msgid "De fabrică"
+msgstr "De fábrica"
+
+msgid "Debitul în prima bară"
+msgstr "O fluxo na primeira barra"
+
+msgid "Degradeul listei cere numere întregi."
+msgstr "O degradê da lista exige números inteiros."
+
+msgid "Descarc: %s din %s"
+msgstr "A descarregar: %s de %s"
+
+msgid "Descarci lista publică fără să trimiți date. Se adaugă numai noutățile, cu copie înainte; alegerile și ștergerile tale rămân."
+msgstr "Descarregas a lista pública sem enviar dados. Só se adicionam as novidades, com cópia de segurança prévia; as tuas escolhas e eliminações mantêm-se."
+
+msgid "Deschide asistența de la distanță: citești condițiile și o pornești tu, apoi echipa se uită la receptor. În modul sigur interfața nu pornește canalul și nici HbbTV."
+msgstr "Abres a assistência remota: lês as condições e inicias tu, depois a equipa olha para o recetor. No modo seguro, a interface não inicia o canal nem o HbbTV."
+
+msgid "Deschizi extensiile instalate pe receptor."
+msgstr "Abres as extensões instaladas no recetor."
+
+msgid "Deschizi lista pentru a alege tu altă pistă? OCR citește imaginile doar dacă traducerea DVB este pornită. Alegerea actuală rămâne până alegi alta."
+msgstr "Abres a lista para escolheres outra faixa sonora? O OCR lê as imagens apenas se a tradução DVB estiver ativada. A escolha atual mantém-se até escolheres outra."
+
+msgid "Descriptorii procesului (ultimul eșantion):"
+msgstr "Descritores do processo (última amostra):"
+
+msgid "Descărcarea a eșuat la citirea sau scrierea fișierului pe receptor."
+msgstr "A descarga falhou ao ler ou escrever o ficheiro no recetor."
+
+msgid "Descărcarea continuă. Mai sunt aproximativ %d minute."
+msgstr "A descarga continua. Faltam aproximadamente %d minutos."
+
+msgid "Descărcarea s-a oprit: %s"
+msgstr "A descarga parou: %s"
+
+msgid "Destinația este pe discul sursă. Alege alt suport."
+msgstr "O destino está no disco de origem. Escolhe outro suporte."
+
+msgid "Destinația s-a schimbat. Exportul a fost oprit."
+msgstr "O destino mudou. A exportação foi interrompida."
+
+msgid "Detaliile sunt salvate n %s"
+msgstr "Os detalhes estão guardados em %s"
+
+msgid "Dezinstalează și instalează din nou Radio DAB+ prin USB din Extensii."
+msgstr "Desinstala e instala novamente o rádio DAB+ por USB a partir de Extensões."
+
+msgid "Disc și RAM"
+msgstr "Disco e RAM"
+
+msgid "Discul a fost deconectat sau citirea este incompletă."
+msgstr "O disco foi desligado ou a leitura está incompleta."
+
+msgid "Discul ales nu e un stick care se poate scrie."
+msgstr "O disco escolhido não é uma pen USB em que se possa escrever."
+
+msgid "Discul conține întregul sistem pornit; copia nu poate fi scrisă în el."
+msgstr "O disco contém todo o sistema em execução; a cópia não pode ser escrita nele."
+
+msgid "Discul este montat numai citire; copia are nevoie de scriere."
+msgstr "O disco está montado apenas como leitura; a cópia precisa de escrita."
+
+msgid "Discul nu mai este montat în locul afișat."
+msgstr "O disco já não está montado no local indicado."
+
+msgid "Discul nu poate fi citit; montarea cu scriere a fost refuzată."
+msgstr "O disco não pode ser lido; a montagem com escrita foi recusada."
+
+msgid "Discul pentru înregistrări"
+msgstr "O disco para gravações"
+
+msgid "Discul s-a umplut în timpul copiei Dreambox One."
+msgstr "O disco ficou cheio durante a cópia Dreambox One."
+
+msgid "Dispozitivul montat nu mai este disponibil."
+msgstr "O dispositivo montado já não está disponível."
+
+msgid "Dolby Digital / Dolby Digital+ în stereo"
+msgstr "Dolby Digital / Dolby Digital+ em estéreo"
+
+msgid "Dosar dezarhivat"
+msgstr "Pasta descompactada"
+
+msgid "Dosare (CH+)"
+msgstr "Pastas (CH+)"
+
+msgid "Dosare pentru înregistrări și timeshift"
+msgstr "Pastas para gravações e timeshift"
+
+msgid "Dosarul de reluare nu aparține destinației."
+msgstr "A pasta de repetição não pertence ao destino."
+
+msgid "EXIT ascunde întâi bara. La următoarea apăsare revii la lista din care ai pornit filmul. Poți alege și confirmarea la oprire."
+msgstr "EXIT oculta primeiro a barra. Na pressão seguinte, voltas à lista de onde iniciaste o filme. Podes também escolher a confirmação ao parar."
+
+msgid "EXIT revine un pas în aplicații"
+msgstr "EXIT recua um passo nas aplicações"
+
+msgid "Ecranul centrului media nu a putut fi deschis."
+msgstr "O ecrã do centro multimédia não pôde ser aberto."
+
+msgid "Ecranul curent"
+msgstr "Ecrã atual"
+
+msgid "Ecranul este folosit de altă aplicație."
+msgstr "O ecrã está a ser utilizado por outra aplicação."
+
+msgid "Ecranul nu a putut fi cedat centrului media."
+msgstr "O ecrã não pôde ser cedido ao centro multimédia."
+
+msgid "Element marcat"
+msgstr "Elemento marcado"
+
+msgid "Erori la notificarea lucrărilor de fundal"
+msgstr "Erros na notificação das tarefas em segundo plano"
+
+msgid "Estonă"
+msgstr "Estónio"
+
+msgid "Eticheta pistei indică limba aleasă, dar nu confirmă textul primit. Conținutul este încă necunoscut; poți alege explicit altă pistă pentru OCR."
+msgstr "A etiqueta da faixa indica o idioma escolhido, mas não confirma o texto recebido. O conteúdo ainda é desconhecido; podes escolher explicitamente outra faixa para OCR."
+
+msgid "Europa: și blocurile 13"
+msgstr "Europa: e os blocos 13"
+
+msgid "Extensia %s are un binar ELF incompatibil, iar sursa Python originală lipsește: %s"
+msgstr "A extensão %s tem um binário ELF incompatível e falta a fonte Python original: %s"
+
+msgid "Extensiile ca listă sau ca dale"
+msgstr "Extensões como lista ou como mosaicos"
+
+msgid "Extensiile se văd acum ca dale, și pe televizor."
+msgstr "As extensões aparecem agora como mosaicos, também na televisão."
+
+msgid "Extensiile se văd acum ca dale. Tasta 0: listă."
+msgstr "As extensões veem-se agora como mosaicos. Tecla 0: lista."
+
+msgid "Extensiile se văd acum ca listă, și pe televizor."
+msgstr "As extensões veem-se agora como lista, também no televisor."
+
+msgid "Extensiile se văd acum ca listă. Tasta 0: dale."
+msgstr "As extensões veem-se agora como lista. Tecla 0: mosaicos."
+
+msgid "Favorite și lista de canale"
+msgstr "Favoritos e lista de canais"
+
+msgid "Faza tastei: 0=apăsat, 2=repetat, 1=eliberat. Nu o combina cu lung."
+msgstr "Fase da tecla: 0=pressionado, 2=repetido, 1=libertado. Não a combines com longo."
+
+msgid "Fereastra meniului"
+msgstr "Janela do menu"
+
+msgid "Filtrele se pot combina. La gen și regiune poți alege mai multe."
+msgstr "Os filtros podem ser combinados. No género e região podes escolher vários."
+
+msgid "Finlandeză"
+msgstr "Finlandês"
+
+msgid "FirFundal acceptă numai fire daemon"
+msgstr "FirFundal aceita apenas fios daemon"
+
+msgid "Fișier IPAudioPro rezidual dintr-o instalare veche: %s"
+msgstr "Ficheiro IPAudioPro residual de uma instalação antiga: %s"
+
+msgid "Fișierele Mizou sunt incomplete sau diferite. Copia originală este păstrată pentru reluare."
+msgstr "Os ficheiros Mizou estão incompletos ou diferentes. A cópia original é mantida para retoma."
+
+msgid "Fișierele canalelor sunt copiate, dar lista nu s-a încărcat în memorie. Reia importul înainte de repornire."
+msgstr "Os ficheiros dos canais foram copiados, mas a lista não foi carregada para a memória. Retoma a importação antes de reiniciar."
+
+msgid "Fișierele copiei sunt pregătite, dar canalele nu au intrat în memoria receptorului."
+msgstr "Os ficheiros da cópia estão preparados, mas os canais não entraram na memória do recetor."
+
+msgid "Fișierele originale Mizou 6.5.0 nu au putut fi verificate. Instalarea a fost oprită."
+msgstr "Os ficheiros originais Mizou 6.5.0 não puderam ser verificados. A instalação foi interrompida."
+
+msgid "Fișierele originale ale temei sunt prezente."
+msgstr "Os ficheiros originais do tema estão presentes."
+
+msgid "Fișierele temei au fost restaurate și verificate. Poți alege din nou tema."
+msgstr "Os ficheiros do tema foram restaurados e verificados. Podes escolher o tema novamente."
+
+msgid "Fișierul cererii Barry Allen lipsește sau are un format nevalid."
+msgstr "O ficheiro do pedido Barry Allen falta ou tem um formato inválido."
+
+msgid "Fișierul descărcat nu se potrivește cu suma din listă; l-am șters."
+msgstr "O ficheiro descarregado não corresponde à soma da lista; apaguei-o."
+
+msgid "Fluxul %s ajunge încă criptat. Verifică modulul de acces și datele BISS locale."
+msgstr "O fluxo %s chega ainda cifrado. Verifica o módulo de acesso e os dados BISS locais."
+
+msgid "Fluxul %s ajunge încă criptat. Verifică modulul de acces și datele lui locale."
+msgstr "O fluxo %s chega ainda cifrado. Verifica o módulo de acesso e os seus dados locais."
+
+msgid "Forma copiei complete pentru acest model nu este încă pregătită: nucleul și arhiva sistemului au alt format. Detectarea stickurilor este afișată separat. Copia setărilor rămâne disponibilă."
+msgstr "O formato da cópia completa para este modelo ainda não está pronto: o núcleo e o arquivo do sistema têm outro formato. A deteção de pens USB é apresentada separadamente. A cópia das definições continua disponível."
+
+msgid "Frecvența depășește limita numerică a receptorului."
+msgstr "A frequência excede o limite numérico do recetor."
+
+msgid "Frizonă"
+msgstr "Frizão"
+
+msgid "Fundalul ecranului"
+msgstr "Fundo do ecrã"
+
+msgid "Fără internet, alegerea se păstrează până la prima conexiune. Se descarcă numai limba aleasă și completările ei disponibile. Limbile instalate se pot șterge din Extensii, categoria Limbi. Limba meniului nu se poate șterge."
+msgstr "Sem internet, a escolha é guardada até à primeira ligação. Apenas o idioma escolhido e as suas adições disponíveis são descarregados. Os idiomas instalados podem ser apagados em Extensões, categoria Idiomas. O idioma do menu não pode ser apagado."
+
+msgid "Fără limite, motorul poate duce antena în opritor: mut-o cu ochii pe ea."
+msgstr "Sem limites, o motor pode levar a antena até ao batente: move-a com atenção."
+
+msgid "Fără sincronizare"
+msgstr "Sem sincronização"
+
+msgid "Fără sincronizare: verifică antena sau alege alt post."
+msgstr "Sem sincronização: verifica a antena ou escolhe outro canal."
+
+msgid "Fără tuner DVB pentru serviciul curent"
+msgstr "Sem sintonizador DVB para o serviço atual"
+
+msgid "Gazda sau mediul Barry Allen nu este disponibil în forma verificată."
+msgstr "O anfitrião ou o ambiente Barry Allen não está disponível no formato verificado."
+
+msgid "Gen: %s"
+msgstr "Género: %s"
+
+msgid "Geometria FAT32 este incompatibilă cu discul sau cu tabela FAT."
+msgstr "A geometria FAT32 é incompatível com o disco ou com a tabela FAT."
+
+msgid "Geometria degradeului listei nu este validă."
+msgstr "A geometria do degradê da lista não é válida."
+
+msgid "Gratuitatea nu confirmă compatibilitatea binară cu versiunea Python a receptorului."
+msgstr "A gratuidade não confirma a compatibilidade binária com a versão Python do recetor."
+
+msgid "Gratuită"
+msgstr "Gratuita"
+
+msgid "Grupează preferințele OSD"
+msgstr "Agrupar preferências OSD"
+
+msgid "Grupează secțiunile meniului principal"
+msgstr "Agrupar secções do menu principal"
+
+msgid "HD Satelit OS %s (%s)"
+msgstr "HD Satelit OS %s (%s)"
+
+msgid "HD Satelit OS e pe stick. Pornește calculatorul de pe el (meniul de pornire al calculatorului)."
+msgstr "O HD Satelit OS está na pen USB. Arranca o computador a partir dela (menu de arranque do computador)."
+
+msgid "HD Satelit OS, slotul %s, versiunea %s"
+msgstr "HD Satelit OS, ranhura %s, versão %s"
+
+msgid "INFO: schimbă montarea după repornire"
+msgstr "INFO: alterar a montagem após reiniciar"
+
+msgid "IPAudioPro necesită Python 3.14."
+msgstr "O IPAudioPro requer Python 3.14."
+
+msgid "Identitatea pachetului temei nu este completă."
+msgstr "A identidade do pacote do tema não está completa."
+
+msgid "Imagine video"
+msgstr "Imagem de vídeo"
+
+msgid "Imaginea HD Satelit OS nu e încă pe server."
+msgstr "A imagem HD Satelit OS ainda não está no servidor."
+
+msgid "Imaginea este o legătură sau nu are un sistem validat."
+msgstr "A imagem é uma ligação ou não tem um sistema validado."
+
+msgid "Imaginea nouă aduce alt nucleu, comun tuturor imaginilor de pe receptor, deci nu o pun singur. Apasă Da ca s-o instalezi."
+msgstr "A nova imagem traz outro núcleo, comum a todas as imagens no recetor, por isso não a instalo sozinho. Prime Sim para a instalar."
+
+msgid "Imaginea nouă aduce alt nucleu, comun tuturor imaginilor de pe receptor: se scrie și el, iar toate imaginile pornesc de acum cu el."
+msgstr "A nova imagem traz outro núcleo, comum a todas as imagens no recetor: também será gravado e todas as imagens arrancam a partir de agora com ele."
+
+msgid "Imaginea pornită acum stă la rădăcina memoriei, lângă imaginile din alte locuri, iar instalarea le-ar șterge. Nu pun singur imaginea nouă; o poți instala din Actualizare software, unde alegi tu."
+msgstr "A imagem atualmente em execução está na raiz da memória, junto às imagens noutros locais, e a instalação iria apagá-las. Não instalo a nova imagem por conta própria; podes instalá-la a partir de Atualização de software, onde tu escolhes."
+
+msgid "Imaginea pornită acum stă la rădăcina memoriei, nu într-un loc, iar receptorul o pornește mereu pe ea, oricare loc ai alege."
+msgstr "A imagem atualmente em execução está na raiz da memória, e não num local específico, e o recetor arranca sempre com ela, independentemente do local que escolhas."
+
+msgid "Imaginea pornită acum stă la rădăcina partiției sistemelor, iar pe aceeași partiție mai sunt imagini în alte locuri (%s). Instalarea ar scrie toată partiția și le-ar șterge. Instalarea este oprită."
+msgstr "A imagem de origem está na raiz da partição dos sistemas, e na mesma partição existem outras imagens noutros locais (%s). A instalação iria escrever em toda a partição e apagá-las. A instalação foi interrompida."
+
+msgid "Imaginea sursă: %s"
+msgstr "Imagem de origem: %s"
+
+msgid "Imaginea în imagine nu a revenit după centrul media."
+msgstr "A imagem em imagem não regressou após o centro multimédia."
+
+msgid "Implicitele sursei nu sunt verificate; am adus numai setările explicite ale tunerelor."
+msgstr "Os valores predefinidos da fonte não foram verificados; apenas foram aplicadas as definições explícitas dos sintonizadores."
+
+msgid "Indexul radioului nu a putut fi pregătit"
+msgstr "O índice de rádio não pôde ser preparado"
+
+msgid "Indicatoare de semnal și antenă"
+msgstr "Indicadores de sinal e antena"
+
+msgid "Instalarea IPAudioPro a eșuat. Copia anterioară a fost restaurată."
+msgstr "A instalação do IPAudioPro falhou. A cópia anterior foi restaurada."
+
+msgid "Instalarea IPAudioPro a fost oprită."
+msgstr "A instalação do IPAudioPro foi interrompida."
+
+msgid "Instalarea IPAudioPro conține o legătură simbolică neașteptată."
+msgstr "A instalação do IPAudioPro contém uma ligação simbólica inesperada."
+
+msgid "Instalarea pachetului %s este incompletă. După rezolvarea erorilor de descărcare, reîncearcă instalarea din Extensii."
+msgstr "A instalação do pacote %s está incompleta. Após resolver os erros de descarga, tenta novamente a instalação a partir de Extensões."
+
+msgid "Instalarea pachetului %s este incompletă. Reîncearcă instalarea din Extensii."
+msgstr "A instalação do pacote %s está incompleta. Tenta novamente a instalação a partir de Extensões."
+
+msgid "Instalează IPAudioPro separat, pentru verificarea componentelor și păstrarea setărilor."
+msgstr "Instala o IPAudioPro em separado, para verificação dos componentes e manutenção das definições."
+
+msgid "Instalează această imagine din Open Recovery Manager, pe un mediu de probă separat."
+msgstr "Instala esta imagem a partir do Open Recovery Manager, num suporte de teste separado."
+
+msgid "Interfața desenată direct la 4K, nu mărită din 1080p."
+msgstr "Interface desenhada diretamente em 4K, não ampliada a partir de 1080p."
+
+msgid "Interfața repornește acum, ca să intre setările antenei."
+msgstr "A interface vai reiniciar agora, para aplicar as definições da antena."
+
+msgid "Interfața se pregătește. Reîncearcă peste o clipă."
+msgstr "A interface está a preparar-se. Tenta novamente daqui a pouco."
+
+msgid "Intervalele trebuie să fie pozitive și finite"
+msgstr "Os intervalos devem ser positivos e finitos"
+
+msgid "Inventarul instalat al temei diferă de pachetul păstrat."
+msgstr "O inventário instalado do tema difere do pacote guardado."
+
+msgid "Islandeză"
+msgstr "Islandês"
+
+msgid "Jurnalul extensiei: %d rânduri refuzate, %d erori de scriere, %d porniri amânate. Verifică spațiul liber și jurnalul consolei."
+msgstr "Registo da extensão: %d linhas recusadas, %d erros de escrita, %d arranques adiados. Verifica o espaço livre e o registo da consola."
+
+msgid "La pornire se montează numai locurile salvate cu această alegere."
+msgstr "No arranque, montam-se apenas os locais guardados com esta escolha."
+
+msgid "La pornirea următoare receptorul pornește locul %s, ales înainte."
+msgstr "No próximo arranque, o recetor inicia o local %s, escolhido anteriormente."
+
+msgid "La următoarea pornire calculatorul folosește celălalt slot."
+msgstr "No próximo arranque, o computador utiliza o outro slot."
+
+msgid "Lanțul rădăcinii FAT32 începe cu un cluster liber (0)."
+msgstr "A cadeia de raiz FAT32 começa com um cluster livre (0)."
+
+msgid "Legătura cu %s s-a întrerupt. Încerc din nou (%d din %d)."
+msgstr "A ligação a %s foi interrompida. A tentar novamente (%d de %d)."
+
+msgid "Legătura cu postul s-a întrerupt. Încearcă din nou."
+msgstr "A ligação ao canal foi interrompida. Tenta novamente."
+
+msgid "Legătura s-a întrerupt. Mă conectez din nou…"
+msgstr "A ligação foi interrompida. A ligar de novo..."
+
+msgid "Letonă"
+msgstr "Letão"
+
+msgid "Limba meniului nu se poate șterge."
+msgstr "O idioma do menu não pode ser apagado."
+
+msgid "Limba pistei audio"
+msgstr "Idioma da faixa áudio"
+
+msgid "Limba vorbirii"
+msgstr "Idioma falado"
+
+msgid "Limbă: %s"
+msgstr "Idioma: %s"
+
+msgid "Limite nevalide pentru coada de pornire"
+msgstr "Limites inválidos para a fila de arranque"
+
+msgid "Linia barei de informații"
+msgstr "Linha da barra de informação"
+
+msgid "Lipsește programul"
+msgstr "Falta o programa"
+
+msgid "Lipsește programul de pornire al centrului media."
+msgstr "Falta o programa de arranque do centro multimédia."
+
+msgid "Lipsește sursa originală verificată a extensiei EsIPTVPlayer 1.1. Binarul a fost păstrat."
+msgstr "Falta a fonte original verificada da extensão EsIPTVPlayer 1.1. O binário foi mantido."
+
+msgid "Lista SatBase este la zi. Alegerile și ștergerile tale au fost păstrate."
+msgstr "A lista SatBase está atualizada. As tuas escolhas e eliminações foram mantidas."
+
+msgid "Lista SatBase nu a putut fi actualizată. Se reîncearcă mai târziu."
+msgstr "A lista SatBase não pôde ser atualizada. Tenta mais tarde."
+
+msgid "Lista SatBase nu a putut fi actualizată. Încearcă din nou."
+msgstr "A lista SatBase não pôde ser atualizada. Tenta novamente."
+
+msgid "Lista de buchete depășește limita de memorie pentru pregătire."
+msgstr "A lista de bouquets excede o limite de memória para preparação."
+
+msgid "Lista este pregătită. Se aplică după închiderea editorului de canale."
+msgstr "A lista está preparada. Será aplicada após fechares o editor de canais."
+
+msgid "Lista lamedb5 a fost convertită în formatul receptorului."
+msgstr "A lista lamedb5 foi convertida para o formato do recetor."
+
+msgid "Lista lamedb5 are o formă necunoscută sau incompletă; baza de canale a rămas cea de dinainte."
+msgstr "A lista lamedb5 tem um formato desconhecido ou incompleto; a base de canais permaneceu a anterior."
+
+msgid "Lista nu a putut fi ascunsă."
+msgstr "A lista não pôde ser ocultada."
+
+msgid "Lista nu s-a putut reîncărca după actualizare. Am pus la loc lista anterioară."
+msgstr "A lista não pôde ser recarregada após a atualização. Repus a lista anterior."
+
+msgid "Lista nu s-a putut reîncărca. Copia este păstrată; verifică lista înainte de a reîncerca."
+msgstr "A lista não pôde ser recarregada. A cópia foi guardada; verifica a lista antes de tentares novamente."
+
+msgid "Lista posturilor nu s-a putut salva. Lista anterioară a fost păstrată."
+msgstr "A lista de canais não pôde ser guardada. A lista anterior foi mantida."
+
+msgid "Lista publică nu a fost verificată încă."
+msgstr "A lista pública ainda não foi verificada."
+
+msgid "Lista sateliților SatBase"
+msgstr "Lista de satélites SatBase"
+
+msgid "Lista sau cererea Barry Allen s-a schimbat. Recitește lista."
+msgstr "A lista ou o pedido Barry Allen mudou. Relê a lista."
+
+msgid "Liste indisponibile: %s."
+msgstr "Listas indisponíveis: %s."
+
+msgid "Listele instalate nu au putut fi pregătite. Operația a fost oprită. Copiile existente sunt păstrate pentru reluare."
+msgstr "As listas instaladas não puderam ser preparadas. A operação foi interrompida. As cópias existentes foram mantidas para retoma."
+
+msgid "Listele rețelelor"
+msgstr "Listas de redes"
+
+msgid "Listă: meniul principal pe rânduri, ca până acum. Dale: o grilă de dale mari, cu pictograme. Se schimbă și din meniu, cu tasta galbenă."
+msgstr "Lista: menu principal em linhas, como até agora. Mosaico: uma grelha de mosaicos grandes, com ícones. Também se altera no menu, com a tecla AMARELA."
+
+msgid "Lituaniană"
+msgstr "Lituano"
+
+msgid "Lock brut (neconfirmat)"
+msgstr "Lock bruto (não confirmado)"
+
+msgid "Locul %(loc)s: %(imagine)s, nu se alege: %(motiv)s"
+msgstr "Local %(loc)s: %(imagine)s, não selecionado: %(motiv)s"
+
+msgid "Locul scris (%(scris)s) e departe de %(tara)s. Dacă antena nu nimerește sateliții, verifică emisferele, ordinea coordonatelor și cifrele gradelor (poate %(propus)s)."
+msgstr "O local escrito (%(scris)s) está longe de %(tara)s. Se a antena não apanha os satélites, verifica os hemisférios, a ordem das coordenadas e os números dos graus (talvez %(propus)s)."
+
+msgid "Locul se află singur după internet și e aproximativ. Dacă antena cu motor nu nimerește sateliții, scrie coordonatele exacte ale casei."
+msgstr "O local é encontrado automaticamente através da internet e é aproximado. Se a antena com motor não apanha os satélites, escreve as coordenadas exatas da tua casa."
+
+msgid ""
+"Locurile SMB și NFS se montează: apar și în Player media, ca un disc, și pot ține înregistrări. FTP, WebDAV și DLNA se răsfoiesc de aici.\n"
+"La pornire se montează numai locurile salvate cu această alegere. Parolele stau criptate pe receptor."
+msgstr ""
+"Os locais SMB e NFS são montados: aparecem também no Leitor multimédia, como um disco, e podem guardar gravações. FTP, WebDAV e DLNA são navegados a partir daqui.\n"
+"No arranque, são montados apenas os locais guardados com esta opção. As palavras-passe ficam cifradas no recetor."
+
+msgid "Lucrarea trebuie să fie apelabilă"
+msgstr "A tarefa tem de ser executável"
+
+msgid "Marcat și selectat"
+msgstr "Marcado e selecionado"
+
+msgid "Margine decorativă"
+msgstr "Margem decorativa"
+
+msgid "Memorez poziția %d în motor, ca să rămână și după ce schimbi satelitul."
+msgstr "Memorizo a posição %d no motor, para que permaneça mesmo depois de mudares de satélite."
+
+msgid "Memoria internă sau cardul nu este un disc USB pentru copie."
+msgstr "A memória interna ou o cartão não é um disco USB para cópia."
+
+msgid "Memorie și diagnostic"
+msgstr "Memória e diagnóstico"
+
+msgid "Meniuri și pornire"
+msgstr "Menus e arranque"
+
+msgid "Meniurile receptorului în albaneză."
+msgstr "Menus do recetor em albanês."
+
+msgid "Meniurile receptorului în arabă."
+msgstr "Menus do recetor em árabe."
+
+msgid "Meniurile receptorului în bulgară."
+msgstr "Menus do recetor em búlgaro."
+
+msgid "Meniurile receptorului în catalană."
+msgstr "Menus do recetor em catalão."
+
+msgid "Meniurile receptorului în cehă."
+msgstr "Menus do recetor em checo."
+
+msgid "Meniurile receptorului în croată."
+msgstr "Menus do recetor em croata."
+
+msgid "Meniurile receptorului în daneză."
+msgstr "Menus do recetor em dinamarquês."
+
+msgid "Meniurile receptorului în engleză."
+msgstr "Menus do recetor em inglês."
+
+msgid "Meniurile receptorului în estonă."
+msgstr "Menus do recetor em estónio."
+
+msgid "Meniurile receptorului în finlandeză."
+msgstr "Menus do recetor em finlandês."
+
+msgid "Meniurile receptorului în franceză."
+msgstr "Menus do recetor em francês."
+
+msgid "Meniurile receptorului în frizonă."
+msgstr "Menus do recetor em frísio."
+
+msgid "Meniurile receptorului în germană."
+msgstr "Menus do recetor em alemão."
+
+msgid "Meniurile receptorului în greacă."
+msgstr "Menus do recetor em grego."
+
+msgid "Meniurile receptorului în islandeză."
+msgstr "Menus do recetor em islandês."
+
+msgid "Meniurile receptorului în italiană."
+msgstr "Menus do recetor em italiano."
+
+msgid "Meniurile receptorului în letonă."
+msgstr "Menus do recetor em letão."
+
+msgid "Meniurile receptorului în lituaniană."
+msgstr "Menus do recetor em lituano."
+
+msgid "Meniurile receptorului în maghiară."
+msgstr "Menus do recetor em húngaro."
+
+msgid "Meniurile receptorului în neerlandeză."
+msgstr "Menus do recetor em neerlandês."
+
+msgid "Meniurile receptorului în norvegiană."
+msgstr "Menus do recetor em norueguês."
+
+msgid "Meniurile receptorului în poloneză."
+msgstr "Menus do recetor em polaco."
+
+msgid "Meniurile receptorului în portugheză."
+msgstr "Menus do recetor em português."
+
+msgid "Meniurile receptorului în română."
+msgstr "Menus do recetor em romeno."
+
+msgid "Meniurile receptorului în rusă."
+msgstr "Menus do recetor em russo."
+
+msgid "Meniurile receptorului în slovacă."
+msgstr "Menus do recetor em eslovaco."
+
+msgid "Meniurile receptorului în slovenă."
+msgstr "Menus do recetor em esloveno."
+
+msgid "Meniurile receptorului în spaniolă."
+msgstr "Menus do recetor em espanhol."
+
+msgid "Meniurile receptorului în suedeză."
+msgstr "Menus do recetor em sueco."
+
+msgid "Meniurile receptorului în sârbă."
+msgstr "Menus do recetor em sérvio."
+
+msgid "Meniurile receptorului în turcă."
+msgstr "Menus do recetor em turco."
+
+msgid "Meniurile receptorului în ucraineană."
+msgstr "Menus do recetor em ucraniano."
+
+msgid "Meniurile receptorului în uzbecă."
+msgstr "Menus do recetor em uzbeque."
+
+msgid "Merge bine și fără să schimbi ceva. Amplificarea automată se potrivește singură. Treptele mici ajută lângă un emițător puternic, cele mari la semnal slab."
+msgstr "Funciona bem mesmo sem alterares nada. A amplificação automática ajusta-se sozinha. Os níveis baixos ajudam perto de um emissor potente, os altos com sinal fraco."
+
+msgid "Mod de captură invalid. Folosește captura fără argument sau cu osd."
+msgstr "Modo de captura inválido. Usa a captura sem argumento ou com osd."
+
+msgid "Mod de joc pe televizor"
+msgstr "Modo de jogo no televisor"
+
+msgid "Modulul a fost oprit sau schimbat. Deschide din nou interfața web."
+msgstr "O módulo foi parado ou alterado. Abre novamente a interface web."
+
+msgid "Montat și după repornire: %s"
+msgstr "Montado também após reiniciar: %s"
+
+msgid "Montezi acest loc și după repornire?"
+msgstr "Montar este local também após reiniciar?"
+
+msgid "Motorul local cere un procesor cu NEON. Pe acest receptor folosesc internetul."
+msgstr "O motor local requer um processador com NEON. Neste recetor uso a internet."
+
+msgid "Motorul local pornește numai cât ceri subtitrare din vorbire."
+msgstr "O motor local arranca apenas quando pedes legendas a partir de voz."
+
+msgid "Mărime necunoscută"
+msgstr "Tamanho desconhecido"
+
+msgid "Neconfirmată"
+msgstr "Não confirmada"
+
+msgid "Neerlandeză"
+msgstr "Neerlandês"
+
+msgid "Nicio întrebare despre tunere din rețea nu e pe ecran acum."
+msgstr "Não há nenhuma pergunta sobre sintonizadores de rede no ecrã neste momento."
+
+msgid "Norvegiană"
+msgstr "Norueguês"
+
+msgid "Noul software se instalează numai în locul %s, cel pornit acum; imaginile din celelalte locuri nu se schimbă."
+msgstr "O novo software é instalado apenas no lugar %s, o que está a correr agora; as imagens nos outros lugares não mudam."
+
+msgid "Nu (din fabrică): canalul pornește ca până acum. Da: receptorul pregătește dinainte canalul următor și pe cel anterior din listă, plus canalul urmărit înainte, pe tunerele libere, ca trecerea pe ele să fie mai rapidă. Înregistrările au întâietate."
+msgstr "Não (de fábrica): o canal inicia como até agora. Sim: o recetor prepara antecipadamente o canal seguinte e o anterior da lista, mais o canal visto anteriormente, nos sintonizadores livres, para que a mudança para eles seja mais rápida. As gravações têm prioridade."
+
+msgid "Nu am găsit Windows în lista de pornire a calculatorului."
+msgstr "Não encontrei o Windows na lista de arranque do computador."
+
+msgid "Nu am găsit calculatorul pentru recunoașterea vorbirii în rețeaua casei. Până atunci folosesc internetul."
+msgstr "Não encontrei o computador para o reconhecimento de voz na rede doméstica. Até lá, utilizo a internet."
+
+msgid "Nu am putut alege sistemul pentru următoarea pornire."
+msgstr "Não consegui escolher o sistema para o próximo arranque."
+
+msgid "Nu am putut citi lista imaginilor de pe server. Verifică rețeaua."
+msgstr "Não consegui ler a lista de imagens do servidor. Verifica a rede."
+
+msgid "Nu am putut confirma salvarea cererii Barry Allen. Recitește lista înainte de altă alegere."
+msgstr "Não consegui confirmar a gravação do pedido Barry Allen. Rele a lista antes de outra escolha."
+
+msgid "Nu am putut curăța stickul."
+msgstr "Não consegui limpar a pen USB."
+
+msgid "Nu am putut deschide stickul."
+msgstr "Não consegui abrir a pen USB."
+
+msgid "Nu am putut face partiția pe stick."
+msgstr "Não consegui criar a partição na pen USB."
+
+msgid "Nu am putut formata stickul."
+msgstr "Não consegui formatar a pen USB."
+
+msgid "Nu am putut pregăti limba aleasă. Încearcă din nou."
+msgstr "Não consegui preparar o idioma escolhido. Tenta de novo."
+
+msgid "Nu am putut pune imaginea pe stick."
+msgstr "Não consegui colocar a imagem na pen USB."
+
+msgid "Nu am putut salva acum. Am anunțat echipa și ne ocupăm noi; nu trebuie să faci nimic."
+msgstr "Não consegui guardar agora. Avisei a equipa e nós tratamos disso; não precisas de fazer nada."
+
+msgid "Nu am putut schimba slotul."
+msgstr "Não foi possível mudar a ranhura."
+
+msgid "Nu este detectat niciun disc USB montat pentru copie. Lista se reface singură."
+msgstr "Nenhum disco USB montado detetado para cópia. A lista será reconstruída automaticamente."
+
+msgid "Nu este disponibilă o intrare audio Jio. Poți continua cu o căutare text."
+msgstr "Não está disponível uma entrada de áudio Jio. Podes continuar com uma pesquisa de texto."
+
+msgid "Nu este suficient spațiu pentru copia pachetului temei."
+msgstr "Espaço insuficiente para a cópia do pacote do tema."
+
+msgid "Nu este suficient spațiu pentru restaurarea temei."
+msgstr "Espaço insuficiente para o restauro do tema."
+
+msgid "Nu este suficientă memorie liberă pentru recunoașterea pe receptor. Folosesc internetul."
+msgstr "Memória livre insuficiente para o reconhecimento no recetor. A utilizar a internet."
+
+msgid "Nu există permisiune de scriere pe discul montat."
+msgstr "Sem permissão de escrita no disco montado."
+
+msgid "Nu găsesc niciun stick USB potrivit. Pune un stick (cel puțin %s) și încearcă din nou."
+msgstr "Não encontro nenhuma pen USB adequada. Insere uma pen (pelo menos %s) e tenta de novo."
+
+msgid "Nu găsesc partiția slotului."
+msgstr "Não encontro a partição da ranhura."
+
+msgid "Nu mai întreba"
+msgstr "Não perguntar mais"
+
+msgid "Nu pot citi lista sistemelor de pornire a calculatorului."
+msgstr "Não consigo ler a lista dos sistemas de arranque do computador."
+
+msgid "Nu pot citi starea WireGuard. Verifică programele VPN și jurnalul VPN."
+msgstr "Não consigo ler o estado do WireGuard. Verifica os programas VPN e o registo VPN."
+
+msgid "Nu pot elibera ruta temporară către DNS. Vezi jurnalul VPN."
+msgstr "Não consigo libertar a rota temporária para o DNS. Vê o registo VPN."
+
+msgid "Nu pot păstra blocarea traficului la expirarea WireGuard. Vezi jurnalul VPN."
+msgstr "Não consigo manter o bloqueio de tráfego ao expirar o WireGuard. Vê o registo VPN."
+
+msgid "Nu pot stabili sigur din ce loc rulează imaginea pornită acum, deci nu pun singur imaginea nouă, ca să nu șterg imaginile din celelalte locuri."
+msgstr "Não consigo determinar com segurança a partir de onde a imagem atual está a correr, por isso não instalo a nova imagem automaticamente, para não apagar as imagens das outras localizações."
+
+msgid "Nu pot stabili sigur din ce loc rulează imaginea pornită acum, iar instalarea pe toată partiția sistemelor ar putea șterge imaginile din celelalte locuri. Instalarea este oprită."
+msgstr "Não consigo determinar com certeza a partir de que local a imagem atual está a correr, e a instalação em toda a partição dos sistemas poderá apagar as imagens dos outros locais. A instalação foi interrompida."
+
+msgid "Nu primesc sunetul canalului pentru subtitrări. Reîncerc singur. Poți încerca alt canal sau verifica Setări > Sunet și subtitrări."
+msgstr "Não recebo o som do canal para as legendas. Vou tentar novamente. Podes experimentar outro canal ou verificar Definições > Som e legendas."
+
+msgid "Nu rulează o recuperare pentru acest disc."
+msgstr "Não está a correr uma recuperação para este disco."
+
+msgid "Nu s-a putut salva alegerea."
+msgstr "Não foi possível guardar a escolha."
+
+msgid "Nu s-a putut trimite răspunsul."
+msgstr "Não foi possível enviar a resposta."
+
+msgid "Nu s-au găsit posturi. Lista anterioară a fost păstrată."
+msgstr "Não foram encontrados canais. A lista anterior foi mantida."
+
+msgid "Nu s-au putut descărca pachetele."
+msgstr "Não foi possível descarregar os pacotes."
+
+msgid "Nu sunt descriptori disponibili; inventarul anterior rămâne în jurnal."
+msgstr "Não existem descritores disponíveis; o inventário anterior permanece no registo."
+
+msgid "Nu sunt pachete de limbă în lista receptorului."
+msgstr "Não existem pacotes de idioma na lista do recetor."
+
+msgid "Nu sunt posturi încă. Pune stickul și apasă tasta verde."
+msgstr "Ainda não existem canais. Insere a pen USB e prime a tecla VERDE."
+
+msgid "Nucleul e comun tuturor imaginilor, iar al noului software e altul, deci se scrie și el: toate imaginile pornesc de acum cu el."
+msgstr "O kernel é comum a todas as imagens e o do novo software é diferente, por isso também será gravado: todas as imagens arrancarão a partir de agora com ele."
+
+msgid "Nucleul este comun tuturor imaginilor de pe receptor, iar partiția lui nu se poate citi, deci nu știu dacă trebuie scris. Instalarea este oprită. Nu s-a instalat nimic."
+msgstr "O kernel é comum a todas as imagens no recetor e a sua partição não pode ser lida, por isso não sei se deve ser gravado. A instalação foi interrompida. Nada foi instalado."
+
+msgid "Nucleul este comun tuturor imaginilor de pe receptor, iar partiția lui nu se poate citi. Nu s-a instalat nimic."
+msgstr "O kernel é comum a todas as imagens no recetor e a sua partição não pode ser lida. Nada foi instalado."
+
+msgid "Nucleul sau fișierele recuperării acestei imagini Dreambox One lipsesc ori nu se potrivesc. Copia completă nu a fost validată."
+msgstr "O kernel ou os ficheiros de recuperação desta imagem Dreambox One estão em falta ou não correspondem. A cópia completa não foi validada."
+
+msgid "Nucleul, comun tuturor imaginilor, e deja același, deci nu se scrie."
+msgstr "O kernel, comum a todas as imagens, já é o mesmo, por isso não será gravado."
+
+msgid "Numai circulară dreaptă"
+msgstr "Apenas circular direita"
+
+msgid "Numai circulară stângă"
+msgstr "Apenas circular esquerda"
+
+msgid "Nume: %s"
+msgstr "Nome: %s"
+
+msgid "Numele cu spații sau caractere speciale nu are un format de pornire verificat."
+msgstr "O nome com espaços ou caracteres especiais não tem um formato de arranque verificado."
+
+msgid "Numele serverului canalului nu se găsește (DNS)."
+msgstr "O nome do servidor do canal não foi encontrado (DNS)."
+
+msgid "Numele temei nu este valid."
+msgstr "O nome do tema não é válido."
+
+msgid "Numărul testerilor"
+msgstr "Número de testadores"
+
+msgid "O altă instalare IPAudioPro este în curs."
+msgstr "Outra instalação do IPAudioPro está em curso."
+
+msgid "O cerere Barry Allen se salvează deja. Așteaptă terminarea."
+msgstr "Um pedido Barry Allen já está a ser guardado. Aguarda a conclusão."
+
+msgid "O instalare este deja în curs. Încearcă restaurarea după încheierea ei."
+msgstr "Uma instalação já está em curso. Tenta o restauro após a sua conclusão."
+
+msgid "O restaurare este deja în curs. Încearcă din nou după încheierea ei."
+msgstr "Um restauro já está em curso. Tenta novamente após a sua conclusão."
+
+msgid "OK sau EXIT: oprește recuperarea și păstrează starea."
+msgstr "OK ou EXIT: para a recuperação e mantém o estado."
+
+msgid "OK: alege un satelit, două porturi A/B, patru porturi A/B/C/D sau motor. VERDE salvează; EXIT renunță."
+msgstr "OK: escolhe um satélite, duas portas A/B, quatro portas A/B/C/D ou motor. VERDE guarda; EXIT cancela."
+
+msgid "OK: diagnostic și alegere explicită"
+msgstr "OK: diagnóstico e escolha explícita"
+
+msgid "OK: vezi buchetele IPTV din Favorite."
+msgstr "OK: vê os bouquets IPTV nos Favoritos."
+
+msgid "Observarea tastelor s-a oprit."
+msgstr "A observação de teclas parou."
+
+msgid "Oferta IPAudioPro nu mai corespunde catalogului."
+msgstr "A oferta IPAudioPro já não corresponde ao catálogo."
+
+msgid "Opkg nu confirmă instalarea completă a IPAudioPro."
+msgstr "O Opkg não confirma a instalação completa do IPAudioPro."
+
+msgid "Oprește citirea"
+msgstr "Parar leitura"
+
+msgid "Oprește recuperarea"
+msgstr "Parar recuperação"
+
+msgid "Oprirea recuperării a fost cerută. Starea rămâne pe destinație."
+msgstr "A paragem da recuperação foi pedida. O estado permanece no destino."
+
+msgid "Opțional: apari cu un nume ales de tine pe pagina testerilor de pe site și la modelul tău. Același nume merge pe toate receptoarele tale. Fără parole pe receptor."
+msgstr "Opcional: aparece com um nome escolhido por ti na página dos testadores no site e no teu modelo. O mesmo nome funciona em todos os teus recetores. Sem palavras-passe no recetor."
+
+msgid "Opțiuni DAB+"
+msgstr "Opções DAB+"
+
+msgid "Ordine: %s"
+msgstr "Ordem: %s"
+
+msgid "Originalul este montat cu scriere. Demontează-l înaintea recuperării."
+msgstr "O original está montado com escrita. Desmonta-o antes da recuperação."
+
+msgid "PTS video a fost resetat; măsurarea reîncepe."
+msgstr "O PTS de vídeo foi reiniciado; a medição recomeça."
+
+msgid "PTS video avansează în intervalul măsurat."
+msgstr "O PTS de vídeo avança no intervalo medido."
+
+msgid "PTS video indisponibil; continuitatea imaginii nu poate fi măsurată."
+msgstr "PTS de vídeo indisponível; a continuidade da imagem não pode ser medida."
+
+msgid "PTS video stă pe loc de cel puțin 6 secunde."
+msgstr "O PTS de vídeo está parado há pelo menos 6 segundos."
+
+msgid "Pachetul IPAudioPro are altă versiune, arhitectură sau ABI Python."
+msgstr "O pacote IPAudioPro tem outra versão, arquitetura ou ABI Python."
+
+msgid "Pachetul IPAudioPro conține scripturi neașteptate."
+msgstr "O pacote IPAudioPro contém scripts inesperados."
+
+msgid "Pachetul IPAudioPro nu corespunde arhitecturii receptorului."
+msgstr "O pacote IPAudioPro não corresponde à arquitetura do recetor."
+
+msgid "Pachetul local al temei nu a putut fi verificat."
+msgstr "O pacote local do tema não pôde ser verificado."
+
+msgid "Pachetul nu conține fișierul original al temei alese."
+msgstr "O pacote não contém o ficheiro original do tema escolhido."
+
+msgid "Pachetul nu identifică o singură temă externă."
+msgstr "O pacote não identifica um único tema externo."
+
+msgid "Pachetul păstrat nu corespunde versiunii instalate a temei."
+msgstr "O pacote guardado não corresponde à versão instalada do tema."
+
+msgid "Pachetul temei este corupt."
+msgstr "O pacote do tema está corrompido."
+
+msgid "Pachetul temei este prea mare."
+msgstr "O pacote do tema é demasiado grande."
+
+msgid "Pachetul temei nu este un fișier obișnuit sau este prea mare."
+msgstr "O pacote do tema não é um ficheiro comum ou é demasiado grande."
+
+msgid "Pachetului IPAudioPro îi lipsesc componente obligatorii."
+msgstr "Ao pacote IPAudioPro faltam componentes obrigatórios."
+
+msgid "Pagina nu a putut fi afișată: "
+msgstr "A página não pôde ser exibida: "
+
+msgid "Panou meteo compact"
+msgstr "Painel meteorológico compacto"
+
+msgid "Panou meteo compact: %s"
+msgstr "Painel meteorológico compacto: %s"
+
+msgid "Panoul listei de canale"
+msgstr "Painel da lista de canais"
+
+msgid "Panoul principal rămâne vizibil"
+msgstr "O painel principal permanece visível"
+
+msgid "Panoul principal rămâne vizibil: %s"
+msgstr "O painel principal permanece visível: %s"
+
+msgid "Panoul web al modulului a trecut de pe portul %(vechi)d, folosit de receptor, pe portul %(nou)d."
+msgstr "O painel web do módulo mudou da porta %(vechi)d, usada pelo recetor, para a porta %(nou)d."
+
+msgid "Partiții USB detectate, dar nemontate: %s. Le verific în fundal."
+msgstr "Partições USB detetadas, mas não montadas: %s. Vou verificá-las em segundo plano."
+
+msgid "Pe Dreambox One alegi rootfs-one.tar.bz2 din copia dezarhivată pe PC în pagina recuperării Dreambox. Restaurarea fizică este neprobată."
+msgstr "Na Dreambox One, escolhes rootfs-one.tar.bz2 da cópia descompactada no computador na página de recuperação da Dreambox. O restauro físico não foi testado."
+
+msgid "Pe acest receptor se păstrează sigla fixă până la verificarea animației."
+msgstr "Neste recetor, o logótipo mantém-se fixo até à verificação da animação."
+
+msgid "Pe acest receptor sistemul stă întreg în memoria internă, deci versiunea nouă vine ca imagine nouă (.nfi). O scrii din modul de salvare: pagina web a receptorului, din browser."
+msgstr "Neste recetor, o sistema reside inteiramente na memória interna, por isso a nova versão vem como uma nova imagem (.nfi). Escreves a partir do modo de recuperação: página web do recetor, no browser."
+
+msgid "Pe acest receptor sistemul stă întreg în memoria internă, deci versiunea nouă vine ca imagine nouă. O scrii de pe stick: dosarul vuplus/solo din arhiva HD Satelit pentru Vu+ Solo (varianta pentru memoria internă)."
+msgstr "Neste recetor, o sistema reside inteiramente na memória interna, por isso a nova versão vem como uma nova imagem. Escreves a partir da pen USB: pasta vuplus/solo do arquivo HD Satelit para Vu+ Solo (versão para memória interna)."
+
+msgid "Pe calculatorul din casă"
+msgstr "No computador de casa"
+
+msgid "Pe discul ales nu este destul loc pentru copia Dreambox One."
+msgstr "No disco escolhido não há espaço suficiente para a cópia da Dreambox One."
+
+msgid "Pe internet"
+msgstr "Na internet"
+
+msgid "Pentru formular, activează JavaScript și reîncarcă pagina."
+msgstr "Para o formulário, ativa o JavaScript e recarrega a página."
+
+msgid "Pentru recuperarea Dreambox One, alege rootfs-one.tar.bz2 din această arhivă în pagina recuperării.\n"
+msgstr "Para a recuperação da Dreambox One, escolhe rootfs-one.tar.bz2 deste arquivo na página de recuperação.\n"
+
+msgid "Perioada actualizării listei"
+msgstr "Período de atualização da lista"
+
+msgid "Pista %d"
+msgstr "Pista %d"
+
+msgid "Pista de subtitrare și OCR"
+msgstr "Pista de legendagem e OCR"
+
+msgid "Pista semnalului"
+msgstr "Pista de sinal"
+
+msgid "Pornește singur după derulare"
+msgstr "Iniciar automaticamente após a deslocação"
+
+msgid "Pornește în: %s"
+msgstr "Iniciar em: %s"
+
+msgid "Pornești calculatorul în „%s” și repornești acum?"
+msgstr "Arrancas o computador em \"%s\" e reinicias agora?"
+
+msgid "Pornire sau reconectare recentă; aștept informațiile despre carduri."
+msgstr "Arranque ou reconexão recente; a aguardar informações sobre os cartões."
+
+msgid "Pornire, oprire și standby"
+msgstr "Ligar, desligar e standby"
+
+msgid "Pornirea canalului a fost oprită: proxy-ul a răspuns cu HTTP %d. Motivul din amonte nu este cunoscut."
+msgstr "O arranque do canal foi parado: o proxy respondeu com HTTP %d. O motivo a montante é desconhecido."
+
+msgid "Pornirea canalului a fost oprită: răspunsul HTTP 200 nu conține o listă HLS validă."
+msgstr "O arranque do canal foi parado: a resposta HTTP 200 não contém uma lista HLS válida."
+
+msgid "Pornirea în fundal a fost anulată"
+msgstr "O arranque em segundo plano foi cancelado"
+
+msgid "Port "
+msgstr "Porta "
+
+msgid "Post DAB+ terestru"
+msgstr "Estação DAB+ terrestre"
+
+msgid "Postul a refuzat legătura (%s). Încearcă din nou peste puțin timp."
+msgstr "A estação recusou a ligação (%s). Tenta de novo daqui a pouco."
+
+msgid "Postul nu pornește."
+msgstr "A estação não arranca."
+
+msgid "Postul nu răspunde acum. Încearcă din nou peste puțin timp."
+msgstr "A estação não responde de momento. Tenta de novo daqui a pouco."
+
+msgid "Postul trimite sunetul în bucăți (HLS), pe care browserul tău nu le poate reda. Pe televizor merge."
+msgstr "A estação envia o som em partes (HLS), que o teu navegador não consegue reproduzir. No televisor funciona."
+
+msgid "Postul trimite sunetul într-un format pe care browserul nu îl poate reda (%s). Pe televizor merge."
+msgstr "A estação envia o som num formato que o navegador não consegue reproduzir (%s). No televisor funciona."
+
+msgid "Posturi DAB+ terestre printr-un stick RTL-SDR"
+msgstr "Estações DAB+ terrestres através de uma pen RTL-SDR"
+
+msgid "Posturi găsite: %d"
+msgstr "Estações encontradas: %d"
+
+msgid "Posturile și Favoritele rămân. Pune stickul la loc și postul pornește din nou. Televizorul și radioul din satelit merg mai departe, fără legătură cu stickul."
+msgstr "As estações e os Favoritos permanecem. Coloca a pen de volta e a estação arranca novamente. O televisor e a rádio por satélite continuam a funcionar, sem ligação à pen."
+
+msgid "Poziția nu a fost memorată. Așteaptă recepția stabilă pe satelitul ales."
+msgstr "A posição não foi memorizada. Aguarda pela receção estável no satélite escolhido."
+
+msgid "Poți instala totuși pe toată partiția sistemelor, dar imaginile din celelalte locuri se șterg definitiv. Instalez pe toată partiția?"
+msgstr "Podes instalar na totalidade da partição dos sistemas, mas as imagens nos outros locais serão apagadas definitivamente. Instalar em toda a partição?"
+
+msgid "Prea multe încercări acum. Mai încearcă puțin mai târziu."
+msgstr "Demasiadas tentativas agora. Tenta um pouco mais tarde."
+
+msgid "Prea puține date"
+msgstr "Dados insuficientes"
+
+msgid "Preferințe OSD pe subiecte"
+msgstr "Preferências OSD por temas"
+
+msgid "Preferințele ghidului TV"
+msgstr "Preferências do guia TV"
+
+msgid "Preferințele înregistrărilor"
+msgstr "Preferências de gravações"
+
+msgid "Pregătește alegerea"
+msgstr "Prepara a escolha"
+
+msgid "Pregătește un stick pentru receptor"
+msgstr "Prepara uma pen USB para o recetor"
+
+msgid "Pregătești cererea Barry Allen pentru %s? Alegerea automată la expirarea timpului nu este confirmată. Receptorul nu repornește."
+msgstr "Preparas o pedido Barry Allen para %s? A escolha automática após o tempo limite não está confirmada. O recetor não reinicia."
+
+msgid "Preview arată culoarea fără salvare. O poți păstra sau poți anula previzualizarea."
+msgstr "A pré-visualização mostra a cor sem guardar. Podes mantê-la ou cancelar a pré-visualização."
+
+msgid "Prognoza barei orizontale"
+msgstr "Previsão da barra horizontal"
+
+msgid "Prognoza barei orizontale: %s"
+msgstr "Previsão da barra horizontal: %s"
+
+msgid "Programul WireGuard nu poate fi pornit. Verifică instalarea programelor VPN."
+msgstr "O programa WireGuard não pode ser iniciado. Verifica a instalação dos programas VPN."
+
+msgid "Programul de recepție a căzut. Încerc din nou."
+msgstr "O programa de receção bloqueou. Vou tentar de novo."
+
+msgid "Programul de recepție lipsește"
+msgstr "O programa de receção não foi encontrado"
+
+msgid "Programul de recepție nu mai răspunde. Lista anterioară a fost păstrată."
+msgstr "O programa de receção não responde. A lista anterior foi mantida."
+
+msgid "Programul de recepție nu pornește."
+msgstr "O programa de receção não arranca."
+
+msgid "Progresul PTS video nu este încă confirmat."
+msgstr "O progresso PTS de vídeo ainda não foi confirmado."
+
+msgid "Proxy-ul a trimis lista HLS, dar redarea nu a confirmat primul cadru în 20 de secunde. Cauza nu este cunoscută."
+msgstr "O proxy enviou a lista HLS, mas a reprodução não confirmou o primeiro quadro em 20 segundos. A causa é desconhecida."
+
+msgid "Pui HD Satelit OS pe un stick, ca să pornești orice calculator de pe el."
+msgstr "Colocas o HD Satelit OS numa pen USB, para arrancar qualquer computador a partir dela."
+
+msgid "Pune singur subtitrarea când pornește un film"
+msgstr "Colocar legendas automaticamente quando um filme começa"
+
+msgid "Pus manual, proveniență necunoscută"
+msgstr "Colocado manualmente, origem desconhecida"
+
+msgid "Păstrează culoarea"
+msgstr "Manter a cor"
+
+msgid "Păstrează originalul numai pentru citire. Recuperarea salvează pe alt suport; nu este o copie integrală."
+msgstr "Manter o original apenas para leitura. A recuperação guarda noutro suporte; não é uma cópia integral."
+
+msgid "RAM disponibilă"
+msgstr "RAM disponível"
+
+msgid "RAM liberă"
+msgstr "RAM livre"
+
+msgid "Radio online s-a actualizat. Repornește interfața ca să pornească versiunea nouă."
+msgstr "A rádio online foi atualizada. Reinicia a interface para iniciar a nova versão."
+
+msgid "Radioul DAB+ prin USB nu ocupă niciun tuner de satelit. Poți înregistra un canal în timp ce asculți."
+msgstr "O rádio DAB+ via USB não ocupa nenhum sintonizador de satélite. Podes gravar um canal enquanto ouves."
+
+msgid "Receptorul folosește acum stickul ca memorie în plus (swap). Nu scoate stickul cât receptorul e pornit: întâi oprește receptorul sau alege Demontează în Montarea discurilor."
+msgstr "O recetor usa agora a pen USB como memória adicional (swap). Não retires a pen enquanto o recetor estiver ligado: primeiro desliga o recetor ou escolhe Desmontar em Montagem de discos."
+
+msgid "Receptorul repornete interfaa"
+msgstr "O recetor reinicia a interface"
+
+msgid "Receptorul trimite deja sunet în %d browsere. Oprește unul și încearcă din nou."
+msgstr "O recetor já está a enviar som para %d navegadores. Para um e tenta novamente."
+
+msgid "Recomandat: 1080p 50 Hz (Full HD) sau 2160p 50 Hz (4K UHD); canalele din Europa au 50 Hz."
+msgstr "Recomendado: 1080p 50 Hz (Full HD) ou 2160p 50 Hz (4K UHD); os canais na Europa têm 50 Hz."
+
+msgid "Recunoașterea pe receptor este prea lentă aici. Folosesc serviciul de pe internet."
+msgstr "O reconhecimento no recetor é demasiado lento aqui. Uso o serviço da internet."
+
+msgid "Recunoașterea pe receptor este pregătită pentru engleză. Pentru această limbă folosesc internetul."
+msgstr "O reconhecimento no recetor está preparado para inglês. Para este idioma uso a internet."
+
+msgid "Recunoașterea pe receptor nu a răspuns. Folosesc serviciul de pe internet."
+msgstr "O reconhecimento no recetor não respondeu. Uso o serviço da internet."
+
+msgid "Recunoașterea vocală nu este configurată. Poți continua cu o căutare text."
+msgstr "O reconhecimento de voz não está configurado. Podes continuar com uma pesquisa de texto."
+
+msgid "Recunoașterea vorbirii"
+msgstr "Reconhecimento de voz"
+
+msgid "Recunosc ce ai spus..."
+msgstr "A reconhecer o que disseste..."
+
+msgid "Recuperarea a fost oprită. Poți relua pe același suport."
+msgstr "A recuperação foi parada. Podes retomar no mesmo suporte."
+
+msgid "Recuperează numai prin citire în %s"
+msgstr "Recuperar apenas por leitura em %s"
+
+msgid "Redarea filmelor"
+msgstr "Reprodução de filmes"
+
+msgid "Referința pachetului temei este coruptă."
+msgstr "A referência do pacote do tema está corrompida."
+
+msgid "Registrul extensiei nu a putut fi recuperat. Copia și setările tale sunt păstrate."
+msgstr "O registo da extensão não pôde ser recuperado. A tua cópia e definições são mantidas."
+
+msgid "Regiune"
+msgstr "Região"
+
+msgid "Regiune: %s"
+msgstr "Região: %s"
+
+msgid "Reinstalează IPAudioPro"
+msgstr "Reinstalar o IPAudioPro"
+
+msgid "Reinstalezi %s?"
+msgstr "Reinstalar o %s?"
+
+msgid "Repornește în Windows"
+msgstr "Reiniciar no Windows"
+
+msgid "Restaurarea nu este confirmată. Tema de rezervă rămâne activă."
+msgstr "A restauração não está confirmada. O tema de reserva permanece ativo."
+
+msgid "Restaurează"
+msgstr "Restaurar"
+
+msgid ""
+"Restaurezi fișierele lipsă ale temei %s din pachetul local verificat?\n"
+"Pachet: %s\n"
+"Versiune: %s\n"
+"Arhitectură: %s\n"
+"SHA256: %s\n"
+"Fișiere lipsă: %d"
+msgstr ""
+"Restaurar os ficheiros em falta do tema %s a partir do pacote local verificado?\n"
+"Pacote: %s\n"
+"Versão: %s\n"
+"Arquitetura: %s\n"
+"SHA256: %s\n"
+"Ficheiros em falta: %d"
+
+msgid "Rezultatul încă nu este confirmat. Verifică starea înainte de a trimite din nou."
+msgstr "O resultado ainda não está confirmado. Verifica o estado antes de enviar novamente."
+
+msgid "Reîncerc automat; textul netradus rămâne ascuns."
+msgstr "A tentar novamente de forma automática; o texto não traduzido permanece oculto."
+
+msgid "Reîncărcarea DVB-I a fost oprită sau înlocuită de o alegere nouă."
+msgstr "A recarga de DVB-I foi parada ou substituída por uma nova seleção."
+
+msgid "România: 5A-12D"
+msgstr "Roménia: 5A-12D"
+
+msgid "Ruta către serverul WireGuard nu este disponibilă. Verifică legătura la internet."
+msgstr "A rota para o servidor WireGuard não está disponível. Verifica a ligação à internet."
+
+msgid "Rădăcina FAT32 are un lanț invalid."
+msgstr "A raiz FAT32 tem uma cadeia inválida."
+
+msgid "Răspuns de acces: CAID %04X, %d ms."
+msgstr "Resposta de acesso: CAID %04X, %d ms."
+
+msgid "Răspunsul nu e cunoscut."
+msgstr "A resposta não é conhecida."
+
+msgid "Răspunsul receptorului este incomplet."
+msgstr "A resposta do recetor está incompleta."
+
+msgid "Răspunsul receptorului nu este JSON valid."
+msgstr "A resposta do recetor não é JSON válido."
+
+msgid "Răspunsul serverului: HTTP %d."
+msgstr "Resposta do servidor: HTTP %d."
+
+msgid "Salvarea a eșuat. Ultima configurație bună este păstrată în copia de recuperare."
+msgstr "A gravação falhou. A última configuração boa é mantida na cópia de recuperação."
+
+msgid "Salvarea configurării nu s-a putut confirma prin recitire pe receptor."
+msgstr "A gravação da configuração não pôde ser confirmada por releitura no recetor."
+
+msgid "Salvează schimbările editorului înainte de actualizarea listei SatBase."
+msgstr "Guarda as alterações do editor antes de atualizar a lista SatBase."
+
+msgid "Sateliții noi sunt disponibili după repornirea interfeței."
+msgstr "Os novos satélites ficam disponíveis após reiniciar a interface."
+
+msgid "Scanare numai pentru citire: %d / %d octeți. Exportul urmează; scanarea nu este o copie integrală."
+msgstr "Digitalização apenas de leitura: %d / %d bytes. Segue-se a exportação; a digitalização não é uma cópia integral."
+
+msgid "Scanare încheiată; fișiere exportate: %d. Urmele și structurile găsite nu dovedesc recuperarea dosarului căutat."
+msgstr "Digitalização concluída; ficheiros exportados: %d. Os vestígios e as estruturas encontrados não provam a recuperação da pasta procurada."
+
+msgid "Schimbare rapidă a canalului (FCC)"
+msgstr "Mudança rápida de canal (FCC)"
+
+msgid "Schimbă filtrele"
+msgstr "Mudar os filtros"
+
+msgid "Scrie HD Satelit OS pe un stick"
+msgstr "Escrever o HD Satelit OS numa pen"
+
+msgid "Scrierea s-a oprit: %s"
+msgstr "A escrita parou: %s"
+
+msgid "Scrii HD Satelit OS pe un stick USB (merge pe calculatoare cu UEFI și cu BIOS). Stickul se șterge."
+msgstr "Estás a escrever o HD Satelit OS numa pen USB (funciona em computadores com UEFI e com BIOS). A pen será apagada."
+
+msgid "Scriu pe stick..."
+msgstr "A escrever na pen..."
+
+msgid "Scriu pe stick: %s"
+msgstr "A escrever na pen: %s"
+
+msgid "Se alege aspect=lista, aspect=dale, aspect=meniu sau aspect=comuta."
+msgstr "Seleciona aspect=lista, aspect=grelha, aspect=menu ou aspect=alternar."
+
+msgid "Se așteaptă pornirea interfeței web a modulului..."
+msgstr "À espera do arranque da interface web do módulo..."
+
+msgid "Se citește jurnalul versiunilor…"
+msgstr "A ler o registo de alterações…"
+
+msgid "Se descarcă pachetele..."
+msgstr "A descarregar os pacotes..."
+
+msgid "Se exportă fișierele cu lanțuri verificate, fără suprascriere."
+msgstr "A exportar os ficheiros com cadeias verificadas, sem substituir."
+
+msgid "Se instalează recunoașterea pe receptor. Până atunci folosesc internetul."
+msgstr "A instalar o reconhecimento no recetor. Até lá, uso a internet."
+
+msgid "Se pornește centrul media..."
+msgstr "A iniciar o centro multimédia..."
+
+msgid "Se pregătește recunoașterea pe receptor. Până atunci folosesc internetul."
+msgstr "A preparar o reconhecimento no recetor. Até lá, uso a internet."
+
+msgid "Se recuperează numai prin citire. Poți opri și relua pe același suport."
+msgstr "Recupera-se apenas por leitura. Podes parar e retomar no mesmo suporte."
+
+msgid "Se restaurează fișierele temei..."
+msgstr "A restaurar os ficheiros do tema..."
+
+msgid "Se vede de la următoarea pornire."
+msgstr "Fica visível a partir do próximo arranque."
+
+msgid "Se verifică lista publică SatBase..."
+msgstr "A verificar a lista pública SatBase..."
+
+msgid "Secvența motorului s-a terminat fără recepție pe %s. Poziția antenei nu este confirmată."
+msgstr "A sequência do motor terminou sem receção em %s. A posição da antena não está confirmada."
+
+msgid "Secțiunea „%s” nu poate fi încărcată: %s"
+msgstr "A secção \"%s\" não pode ser carregada: %s"
+
+msgid "Semnal bun"
+msgstr "Bom sinal"
+
+msgid "Semnal găsit, %.0f dB"
+msgstr "Sinal encontrado, %.0f dB"
+
+msgid "Semnal găsit, citesc lista."
+msgstr "Sinal encontrado, a ler a lista."
+
+msgid "Semnal insuficient"
+msgstr "Sinal insuficiente"
+
+msgid "Semne de carte"
+msgstr "Marcadores"
+
+msgid "Semne de carte (CH-)"
+msgstr "Marcadores (CH-)"
+
+msgid "Senzor placă"
+msgstr "Sensor da placa"
+
+msgid "Senzor termic"
+msgstr "Sensor térmico"
+
+msgid "Separator între coloane"
+msgstr "Separador entre colunas"
+
+msgid "Serialul nu s-a găsit în Wikidata. Scrie titlul original sau caută după titlu."
+msgstr "A série não foi encontrada no Wikidata. Escreve o título original ou procura por título."
+
+msgid "Serverele din toate locurile"
+msgstr "Servidores de todos os locais"
+
+msgid "Serverul WireGuard nu a confirmat legătura în timpul alocat. Verifică adresa serverului, cheile și accesul UDP."
+msgstr "O servidor WireGuard não confirmou a ligação no tempo atribuído. Verifica o endereço do servidor, as chaves e o acesso UDP."
+
+msgid "Serverul a răspuns cu o eroare la o listă de pachete. Alte liste s-au descărcat."
+msgstr "O servidor respondeu com um erro numa lista de pacotes. Outras listas foram descarregadas."
+
+msgid "Serverul site-ului refuză sau limitează accesul (HTTP %d). Rezultatul este păstrat pentru Asistență."
+msgstr "O servidor do site recusa ou limita o acesso (HTTP %d). O resultado é guardado para Assistência."
+
+msgid "Servicii configurate ca alternativă: %s."
+msgstr "Serviços configurados como alternativa: %s."
+
+msgid "Serviciul HD Satelit este indisponibil acum (HTTP %d)."
+msgstr "O serviço HD Satelit está indisponível de momento (HTTP %d)."
+
+msgid "Serviciul HD Satelit este indisponibil acum."
+msgstr "O serviço HD Satelit está indisponível de momento."
+
+msgid "Serviciul HD Satelit este indisponibil acum. Cererea nu a primit răspuns."
+msgstr "O serviço HD Satelit está indisponível de momento. O pedido não obteve resposta."
+
+msgid "Serviciul a întors textul netradus. Reîncerc automat."
+msgstr "O serviço devolveu o texto por traduzir. Volto a tentar automaticamente."
+
+msgid "Serviciul sau tunerul s-a schimbat în timpul citirii"
+msgstr "O serviço ou o sintonizador mudou durante a leitura"
+
+msgid "Setarea nu există în această imagine."
+msgstr "A definição não existe nesta imagem."
+
+msgid "Setarea nu se poate schimba acum. Încearcă din nou."
+msgstr "A definição não pode ser alterada agora. Tenta novamente."
+
+msgid "Sigla animată la pornire"
+msgstr "Logótipo animado no arranque"
+
+msgid "Sincronizare RF confirmată"
+msgstr "Sincronização RF confirmada"
+
+msgid "Sincronizare RF neconfirmată"
+msgstr "Sincronização RF não confirmada"
+
+msgid "Sincronizarea a fost anulată."
+msgstr "A sincronização foi cancelada."
+
+msgid "Sistemul ales nu e valid."
+msgstr "O sistema escolhido não é válido."
+
+msgid "Sistemul ales nu mai e în lista calculatorului."
+msgstr "O sistema escolhido já não está na lista do computador."
+
+msgid "Site-ul cere o verificare în pagina deschisă (HTTP %d)."
+msgstr "O site pede uma verificação na página aberta (HTTP %d)."
+
+msgid "Slot necunoscut."
+msgstr "Ranhura desconhecida."
+
+msgid "Slotul %s: aici rulează HD Satelit OS. Actualizările se scriu în celălalt slot și revin singure dacă nu pornesc."
+msgstr "Ranhura %s: aqui corre o HD Satelit OS. As atualizações são escritas na outra ranhura e revertem sozinhas se não arrancarem."
+
+msgid "Slotul pornit acum nu se scrie."
+msgstr "A ranhura ativa agora não é escrita."
+
+msgid "Slotul s-a scris, dar nu l-am putut pregăti pentru pornire."
+msgstr "A ranhura foi escrita, mas não foi possível prepará-la para o arranque."
+
+msgid "Slovacă"
+msgstr "Eslovaco"
+
+msgid "Slovenă"
+msgstr "Esloveno"
+
+msgid "Spațiu insuficient pe destinație. Poți relua pe același suport după eliberarea spațiului."
+msgstr "Espaço insuficiente no destino. Podes retomar no mesmo suporte após libertares espaço."
+
+msgid "Standby și TV"
+msgstr "Standby e TV"
+
+msgid "Starea conexiunii și numărul de carduri nu sunt cunoscute."
+msgstr "O estado da ligação e o número de cartões não são conhecidos."
+
+msgid "Starea imaginii în imagine nu a putut fi păstrată."
+msgstr "O estado de imagem em imagem não pôde ser mantido."
+
+msgid "Starea modulului de acces"
+msgstr "Estado do módulo de acesso"
+
+msgid "Starea serverului"
+msgstr "Estado do servidor"
+
+msgid "Starea temei s-a schimbat. Verifică din nou restaurarea."
+msgstr "O estado do tema mudou. Verifica novamente a restauração."
+
+msgid "Stickul a fost scos. Lista anterioară a fost păstrată."
+msgstr "A pen USB foi retirada. A lista anterior foi mantida."
+
+msgid "Stickul a fost scos. Pune-l la loc și postul pornește din nou."
+msgstr "A pen USB foi retirada. Coloca-a de novo e o canal arranca outra vez."
+
+msgid "Stickul e gata. Pune-l în receptor și pornește-l cu stickul introdus."
+msgstr "A pen USB está pronta. Coloca-a no recetor e liga-o com a pen introduzida."
+
+msgid "Stickul nu poate fi deschis: îl folosește altceva."
+msgstr "A pen USB não pode ser aberta: outra coisa está a usá-la."
+
+msgid "Stickul nu poate fi deschis: îl folosește altceva. Lista anterioară a fost păstrată."
+msgstr "A pen USB não pode ser aberta: outra coisa está a usá-la. A lista anterior foi mantida."
+
+msgid "Structurile verificate nu arată incompatibilități. Integritatea tuturor fișierelor nu este dovedită."
+msgstr "As estruturas verificadas não mostram incompatibilidades. A integridade de todos os ficheiros não está provada."
+
+msgid "Stânga, Dreapta: altă valoare. Se salvează singur."
+msgstr "Esquerda, Direita: outro valor. Guarda-se sozinho."
+
+msgid "Stânga, Dreapta: pagină."
+msgstr "Esquerda, Direita: página."
+
+msgid "Subalimentare IPTV susținută: interval %.1f s, %d probe; intrare medie %d B/s, consum mediu %d B/s, tampon %d%% (%d B), conform playerului. Verifică stabilitatea conexiunii și oprește temporar alte descărcări; măsurarea nu stabilește viteza abonamentului sau cauza serverului."
+msgstr "Subalimentação IPTV sustida: intervalo %.1f s, %d amostras; entrada média %d B/s, consumo médio %d B/s, memória intermédia %d%% (%d B), conforme o leitor. Verifica a estabilidade da ligação e para temporariamente outras descargas; a medição não determina a velocidade do tarifário nem a causa do servidor."
+
+msgid "Subtitrare oprită"
+msgstr "Legendas desativadas"
+
+msgid "Subtitrare pornită: %s"
+msgstr "Legendas ativadas: %s"
+
+msgid "Subtitrarea din vorbire oprită"
+msgstr "Legendas por voz desativadas"
+
+msgid "Subtitrarea postului are prioritate. Pe receptor, sunetul se recunoaște fără internet. Pe calculatorul din casă, sunetul rămâne în rețeaua ta. Pe internet, sunetul pleacă direct la serviciul ales, cu cheia ta. Dacă recunoașterea locală nu este pregătită sau este prea lentă, folosesc serviciul de pe internet. Textul recunoscut trece prin aceeași traducere ca subtitrările. Sunetul nu se păstrează și nu trece prin serverele HD Satelit."
+msgstr "A legendagem do canal tem prioridade. No recetor, o som é reconhecido sem internet. No computador de casa, o som permanece na tua rede. Na internet, o som vai diretamente para o serviço escolhido, com a tua chave. Se o reconhecimento local não estiver pronto ou for demasiado lento, utilizo o serviço da internet. O texto reconhecido passa pela mesma tradução que as legendas. O som não é guardado e não passa pelos servidores HD Satelit."
+
+msgid "Suedeză"
+msgstr "Sueco"
+
+msgid "Sunetul nu a putut fi recunoscut. Poți continua cu o căutare text."
+msgstr "O som não pôde ser reconhecido. Podes continuar com uma pesquisa de texto."
+
+msgid "Sunetul trece prin receptor. Televizorul continuă redarea."
+msgstr "O som passa pelo recetor. O televisor continua a reprodução."
+
+msgid "Superbloc ext coerent; existența fișierelor și recuperarea lor nu sunt dovedite."
+msgstr "Superbloco ext coerente; a existência dos ficheiros e a sua recuperação não estão comprovadas."
+
+msgid "Superbloc ext de rezervă: rădăcină goală sau invalidă; sistemul nu este recuperat."
+msgstr "Superbloco ext de reserva: raiz vazia ou inválida; o sistema não foi recuperado."
+
+msgid "Sursa existentă este diferită de originalul verificat. Fișierul a fost păstrat."
+msgstr "A fonte existente é diferente do original verificado. O ficheiro foi mantido."
+
+msgid "Sursa nu este un disc sau o imagine de disc."
+msgstr "A fonte não é um disco ou uma imagem de disco."
+
+msgid "Sursa originală a extensiei nu a putut fi păstrată. Instalarea a fost oprită."
+msgstr "A fonte original da extensão não pôde ser guardada. A instalação foi interrompida."
+
+msgid "Sursa originală a extensiei nu a putut fi restaurată. Copia verificată este păstrată pentru reluare."
+msgstr "A fonte original da extensão não pôde ser restaurada. A cópia verificada foi guardada para retomar."
+
+msgid "Sursa s-a schimbat. Reluarea a fost refuzată."
+msgstr "A fonte mudou. O retomar foi recusado."
+
+msgid "Sus, Jos: derulează"
+msgstr "Cima, Baixo: percorrer"
+
+msgid "Swap automat pe stick"
+msgstr "Swap automático na pen"
+
+msgid "Swap automat pe stick: %s"
+msgstr "Swap automático na pen: %s"
+
+msgid "Swap comprimat în memorie (zram): nu e pornit."
+msgstr "Swap comprimido na memória (zram): não está ligado."
+
+msgid "Swap comprimat în memorie (zram): pornit, folosit întâi."
+msgstr "Swap comprimido na memória (zram): ligado, usado primeiro."
+
+msgid "Swap-ul de pe acest disc nu s-a putut opri (codul %d), deci discul rămâne montat. Încearcă din nou peste puțin timp."
+msgstr "O swap neste disco não pôde ser parado (código %d), por isso o disco permanece montado. Tenta de novo daqui a pouco."
+
+msgid "Săptămânal"
+msgstr "Semanal"
+
+msgid "TVHub are nevoie de libcurl4, dar biblioteca nu este instalată și lipsește din lista feedurilor. Descarcă din nou lista extensiilor și încearcă din nou."
+msgstr "O TVHub precisa da libcurl4, mas a biblioteca não está instalada e falta na lista de feeds. Descarrega a lista de extensões novamente e tenta de novo."
+
+msgid "Tabela GPT este incompletă sau nu trece verificarea CRC."
+msgstr "A tabela GPT está incompleta ou não passa na verificação CRC."
+
+msgid "Tabela MBR indică partiții în afara discului."
+msgstr "A tabela MBR indica partições fora do disco."
+
+msgid "Tabelele MBR și GPT se suprapun."
+msgstr "As tabelas MBR e GPT sobrepõem-se."
+
+msgid "Tamponul rămâne la setarea curentă: contractul playerului nu permite ajustarea automată cu păstrarea opțiunilor explicite."
+msgstr "O buffer permanece na definição atual: o contrato do leitor não permite o ajuste automático mantendo as opções explícitas."
+
+msgid "Tasta nu este apăsată din interfața web."
+msgstr "A tecla não é premida a partir da interface web."
+
+msgid "Tastatura, mouse-ul și controlerul comandă HD Satelit OS ca o telecomandă. Telecomanda USB și cea din CEC merg la fel."
+msgstr "O teclado, o rato e o comando controlam o HD Satelit OS como um telecomando. O telecomando USB e o do CEC funcionam da mesma forma."
+
+msgid "Taste"
+msgstr "Teclas"
+
+msgid "Taste la vizionare"
+msgstr "Teclas durante a visualização"
+
+msgid "Tastele"
+msgstr "As teclas"
+
+msgid "Tastă colorată"
+msgstr "Tecla colorida"
+
+msgid "Telecomanda este folosită de altă aplicație."
+msgstr "O comando está a ser usado por outra aplicação."
+
+msgid "Telecomenzi și tastaturi"
+msgstr "Comandos e teclados"
+
+msgid "Teme, fonturi și ecran"
+msgstr "Temas, tipos de letra e ecrã"
+
+msgid "Temperatura plăcii"
+msgstr "Temperatura da placa"
+
+msgid "Temperatura zonei termice"
+msgstr "Temperatura da zona térmica"
+
+msgid "Tentativa WireGuard a expirat, dar interfața nu a putut fi eliberată. Vezi jurnalul VPN."
+msgstr "A tentativa WireGuard expirou, mas a interface não pôde ser libertada. Vê o registo VPN."
+
+msgid "Termenul pornirii în fundal a expirat"
+msgstr "O tempo limite de arranque em segundo plano expirou"
+
+msgid "Textul efectiv nu a fost încă observat."
+msgstr "O texto efetivo ainda não foi observado."
+
+msgid "Timpul de așteptare a expirat. Poți reîncerca citirea stării."
+msgstr "O tempo de espera expirou. Podes tentar ler o estado novamente."
+
+msgid "Tot ce e pe stickul „%s” se șterge și se pune imaginea pentru %s. Continui?"
+msgstr "Tudo o que está na pen \"%s\" será apagado e a imagem para %s será instalada. Continuar?"
+
+msgid "Tot ce e pe stickul „%s” se șterge și se scrie HD Satelit OS. Continui?"
+msgstr "Tudo o que está na pen \"%s\" será apagado e o HD Satelit OS será gravado. Continuar?"
+
+msgid "Traducerea a venit incompletă. Reîncerc automat."
+msgstr "A tradução chegou incompleta. A tentar novamente de forma automática."
+
+msgid "Traducerea extensiei în %s."
+msgstr "Tradução da extensão para %s."
+
+msgid "Traducerea nu este disponibilă acum. Reîncerc automat; textul netradus rămâne ascuns."
+msgstr "A tradução não está disponível de momento. A tentar novamente de forma automática; o texto não traduzido permanece oculto."
+
+msgid "Traduceri folosite de extensiile instalate."
+msgstr "Traduções usadas pelas extensões instaladas."
+
+msgid "Traduceri pentru extensii"
+msgstr "Traduções para extensões"
+
+msgid "Tranzacția IPAudioPro este deja pregătită."
+msgstr "A transação IPAudioPro já está preparada."
+
+msgid "Tranzacția IPAudioPro nu este pregătită."
+msgstr "A transação IPAudioPro não está preparada."
+
+msgid "Treapta %d"
+msgstr "Nível %d"
+
+msgid "Treapta 1: transponderele cunoscute, apoi ratele mari din banda C (26000-30000) și ale satelitului peste 10000."
+msgstr "Nível 1: transpondedores conhecidos, depois taxas elevadas na banda C (26000-30000) e do satélite acima de 10000."
+
+msgid "Treapta 2: și ratele 13000-14400 și ale satelitului peste 7000."
+msgstr "Nível 2: também taxas 13000-14400 e do satélite acima de 7000."
+
+msgid "Treapta 3: și ratele 6000-7200 și ale satelitului peste 5000. Cea mai sigură și cea mai lungă."
+msgstr "Nível 3: também taxas 6000-7200 e do satélite acima de 5000. A mais segura e a mais longa."
+
+msgid "Tuner găsit în rețea"
+msgstr "Sintonizador encontrado na rede"
+
+msgid "Tunerele receptorului"
+msgstr "Sintonizadores do recetor"
+
+msgid "Tunerul %s: o coordonată din copie nu este validă; nu am aplicat-o."
+msgstr "Sintonizador %s: uma coordenada da cópia não é válida; não a aplicámos."
+
+msgid "Tunerul din rețea e folosit acum."
+msgstr "O sintonizador de rede está a ser usado agora."
+
+msgid "Ultimul progres confirmat este anterior răspunsului de acces."
+msgstr "O último progresso confirmado é anterior à resposta de acesso."
+
+msgid "Un cititor este conectat, dar are 0 carduri. Verifică abonamentul sau serverul de acces."
+msgstr "Um leitor está ligado, mas tem 0 cartões. Verifica a subscrição ou o servidor de acesso."
+
+msgid "Un fișier al imaginii a dispărut în timpul copiei. Încearcă din nou."
+msgstr "Um ficheiro da imagem desapareceu durante a cópia. Tenta de novo."
+
+msgid "Un stick USB cu cipul RTL2832U (de exemplu NESDR sau RTL-SDR Blog) și o antenă pentru banda III, 174-240 MHz. Pune stickul direct în receptor sau într-un hub USB 2.0."
+msgstr "Uma pen USB com o chip RTL2832U (por exemplo, NESDR ou RTL-SDR Blog) e uma antena para a banda III, 174-240 MHz. Insere a pen diretamente no recetor ou num hub USB 2.0."
+
+msgid "Unde găsești posturile"
+msgstr "Onde encontras as estações"
+
+msgid "Unele lanțuri sunt invalide; detaliile și numele originale sunt în stare.json pe destinație."
+msgstr "Algumas cadeias são inválidas; os detalhes e os nomes originais estão em stare.json no destino."
+
+msgid "Următoarea verificare a listei este programată."
+msgstr "A próxima verificação da lista está agendada."
+
+msgid "Uzbecă"
+msgstr "Usbeque"
+
+msgid "Valoarea nu este potrivită."
+msgstr "O valor não é adequado."
+
+msgid "Valoarea pentru degradeul listei este în afara limitelor."
+msgstr "O valor para o gradiente da lista está fora dos limites."
+
+msgid "Varianta aleasă nu este disponibilă. Nu se instalează altă variantă în locul ei."
+msgstr "A variante escolhida não está disponível. Não se instala outra variante em seu lugar."
+
+msgid "Variantă"
+msgstr "Variante"
+
+msgid "Verific microfonul și recunoașterea vocală..."
+msgstr "A verificar o microfone e o reconhecimento de voz..."
+
+msgid "Verific nucleul și fișierele recuperării Dreambox One. Lista discurilor rămâne disponibilă."
+msgstr "A verificar o núcleo e os ficheiros de recuperação da Dreambox One. A lista de discos permanece disponível."
+
+msgid "Verificarea copiei Dreambox One a eșuat. Fișierul nu poate fi folosit pentru recuperare."
+msgstr "A verificação da cópia da Dreambox One falhou. O ficheiro não pode ser usado para recuperação."
+
+msgid "Vezi ce face fiecare tastă a tastaturii, a mouse-ului și a controlerului."
+msgstr "Vê o que faz cada tecla do teclado, do rato e do comando."
+
+msgid "Video umbrit în spatele meniului"
+msgstr "Vídeo sombreado atrás do menu"
+
+msgid "WireGuard nu are o configurație de partener confirmată. Importă din nou fișierul serverului."
+msgstr "O WireGuard não tem uma configuração de parceiro confirmada. Importa novamente o ficheiro do servidor."
+
+msgid "_dec"
+msgstr ","
+
+msgid "_thou"
+msgstr "."
+
+msgid "alta imagine din memoria receptorului (locul %s)"
+msgstr "outra imagem da memória do recetor (local %s)"
+
+msgid "arhiva"
+msgstr "arquivo"
+
+msgid "band_high"
+msgstr "alta"
+
+msgid "band_low"
+msgstr "baixa"
+
+msgid "ber"
+msgstr "BER"
+
+msgid "bitrate_va"
+msgstr "Taxa de bits de vídeo · áudio"
+
+msgid "box_info"
+msgstr "recetor_info"
+
+msgid "br_avg"
+msgstr "méd"
+
+msgid "br_max"
+msgstr "máx"
+
+msgid "br_min"
+msgstr "mín"
+
+msgid "bt_sync"
+msgstr "bt_sync"
+
+msgid "btn_back"
+msgstr "Voltar"
+
+msgid "btn_finish"
+msgstr "Concluir"
+
+msgid "ca_help"
+msgstr "Cima / Baixo: deslocar · Esquerda / Direita: página"
+
+msgid "cam_other"
+msgstr "Outro"
+
+msgid "cereOcr"
+msgstr "Pedir OCR"
+
+msgid "cerere pregătită"
+msgstr "pedido preparado"
+
+msgid "cnt_audio"
+msgstr "Número de faixas de áudio"
+
+msgid "cnt_caids"
+msgstr "Número de CAID"
+
+msgid "cnt_cores"
+msgstr "Número de núcleos"
+
+msgid "cnt_subs"
+msgstr "Número de legendas"
+
+msgid "cpu_max"
+msgstr "máx."
+
+msgid "day_long_%d"
+msgstr "day_long_%d"
+
+msgid "day_short_%d"
+msgstr "day_short_%d"
+
+msgid "declared"
+msgstr "declarado"
+
+msgid "desc"
+msgstr "desc"
+
+msgid "descriere"
+msgstr "descrição"
+
+msgid "ecm_hop"
+msgstr "Saltos"
+
+msgid "ecm_local"
+msgstr "local"
+
+msgid "ecm_net"
+msgstr "pela rede"
+
+msgid "ecm_pid"
+msgstr "PID ECM"
+
+msgid "ecm_protocol"
+msgstr "Protocolo"
+
+msgid "ecm_reader"
+msgstr "Leitor"
+
+msgid "ecm_system"
+msgstr "Sistema"
+
+msgid "ecm_time"
+msgstr "Tempo ECM"
+
+msgid "encrypted"
+msgstr "Codificado"
+
+msgid "ensemble"
+msgstr "Ensemble"
+
+msgid "entry_lang"
+msgstr "entry_lang"
+
+msgid "entry_video"
+msgstr "entry_video"
+
+msgid "epg_help"
+msgstr "Cima / Baixo: escolher · Esquerda / Direita: página · OK: fechar"
+
+msgid "epg_help_desc"
+msgstr "Cima / Baixo: deslocar · OK: Gravar / Temporizador / Guia"
+
+msgid "epg_help_moved"
+msgstr "Cima / Baixo: escolher · OK: descrição · Esquerda / Direita: página"
+
+msgid "epg_key_all"
+msgstr "Todos os canais"
+
+msgid "epg_key_guide"
+msgstr "Guia"
+
+msgid "epg_key_rec"
+msgstr "Gravar"
+
+msgid "epg_key_timer"
+msgstr "Temporizador"
+
+msgid "epg_key_untimer"
+msgstr "Cancelar"
+
+msgid "epg_recording"
+msgstr "Gravação"
+
+msgid "epg_timer_removed"
+msgstr "Temporizador removido: {0}"
+
+msgid "epg_today"
+msgstr "Hoje"
+
+msgid "epg_tomorrow"
+msgstr "Amanhã"
+
+msgid "eroare de citire"
+msgstr "erro de leitura"
+
+msgid "fișier gol"
+msgstr "ficheiro vazio"
+
+msgid "flag_169"
+msgstr "16:9"
+
+msgid "flag_hdr"
+msgstr "HDR"
+
+msgid "fta"
+msgstr "FTA (aberto)"
+
+msgid "fta_short"
+msgstr "FTA"
+
+msgid "help_desc"
+msgstr "ajuda"
+
+msgid "help_title"
+msgstr "ajuda"
+
+msgid "image_experimental"
+msgstr "Experimental"
+
+msgid "imaginea %s (locul %s din memoria receptorului)"
+msgstr "imagem %s (posição %s da memória do recetor)"
+
+msgid "inainte"
+msgstr "avançar"
+
+msgid "input"
+msgstr "entrada"
+
+msgid "lang_"
+msgstr "idioma"
+
+msgid "lang_deu"
+msgstr "alemão"
+
+msgid "lang_qaa"
+msgstr "original"
+
+msgid "layer_dab"
+msgstr "{0} por satélite"
+
+msgid "layer_t2mi"
+msgstr "DVB-T2 por satélite (T2-MI)"
+
+msgid "lnb_c_band"
+msgstr "banda C"
+
+msgid "lnb_circular"
+msgstr "circular"
+
+msgid "lnb_universal"
+msgstr "universal"
+
+msgid "local_stream"
+msgstr "stream local"
+
+msgid "locul %(loc)s: %(imagine)s"
+msgstr "local %(loc)s: %(imagine)s"
+
+msgid "lunga"
+msgstr "longa"
+
+msgid "n_subs"
+msgstr "legendas"
+
+msgid "net_cable"
+msgstr "Cabo"
+
+msgid "net_checking"
+msgstr "a verificar"
+
+msgid "net_none"
+msgstr "sem rede"
+
+msgid "net_wifi"
+msgstr "Wi-Fi"
+
+msgid "next"
+msgstr "A seguir"
+
+msgid "nim_advanced"
+msgstr "avançado"
+
+msgid "nim_equal"
+msgstr "igual ao tuner {0}"
+
+msgid "nim_simple"
+msgstr "simples"
+
+msgid "no_lock"
+msgstr "Sem sinal"
+
+msgid "no_value"
+msgstr "nenhum"
+
+msgid "now"
+msgstr "Agora"
+
+msgid "o imagine stă la rădăcina partiției și pornește mereu prima"
+msgstr "uma imagem está na raiz da partição e arranca sempre primeiro"
+
+msgid "page1_feature_desc"
+msgstr "page1_feature_desc"
+
+msgid "page1_feature_title"
+msgstr "page1_feature_title"
+
+msgid "param_list"
+msgstr "da lista de canais"
+
+msgid "partiția nu are locul 1, iar pornirea ar muta toate imaginile în el"
+msgstr "a partição não está no primeiro lugar e o arranque moveria todas as imagens para lá"
+
+msgid "pistaAleasa"
+msgstr "pistaAleasa"
+
+msgid "pistaOprita"
+msgstr "pistaOprita"
+
+msgid "please_wait"
+msgstr "aguarda..."
+
+msgid "plp"
+msgstr "PLP"
+
+msgid "port"
+msgstr "porta"
+
+msgid "provider"
+msgstr "Fornecedor"
+
+msgid "quality"
+msgstr "Qualidade"
+
+msgid "rec_atsc"
+msgstr "ATSC"
+
+msgid "rec_cable"
+msgstr "Cabo"
+
+msgid "rec_file"
+msgstr "Ficheiro"
+
+msgid "rec_ip"
+msgstr "Stream IP"
+
+msgid "rec_record"
+msgstr "Gravação"
+
+msgid "rec_terr"
+msgstr "TDT"
+
+msgid "rotor_to"
+msgstr "para {0}"
+
+msgid "scurta"
+msgstr "curta"
+
+msgid "sel_audio_channel"
+msgstr "Canal de áudio"
+
+msgid "sel_auto"
+msgstr "Voltar à escolha automática"
+
+msgid "sel_downmix_"
+msgstr "sel_downmix_"
+
+msgid "sel_hbbtv"
+msgstr "HbbTV sinalizado"
+
+msgid "sel_left"
+msgstr "Esquerda"
+
+msgid "sel_memo"
+msgstr "memorizado para este canal"
+
+msgid "sel_no_audio"
+msgstr "Sem faixa de áudio"
+
+msgid "sel_no_subs"
+msgstr "Sem legendas"
+
+msgid "sel_right"
+msgstr "Direita"
+
+msgid "sel_stereo"
+msgstr "Estéreo"
+
+msgid "senzor lipsă"
+msgstr "sensor em falta"
+
+msgid "service"
+msgstr "Serviço"
+
+msgid "signal"
+msgstr "Nível"
+
+msgid "snr"
+msgstr "SNR"
+
+msgid "snr_raw"
+msgstr "SNR (bruto)"
+
+msgid "state"
+msgstr "Estado"
+
+msgid "synced"
+msgstr "sincronizado"
+
+msgid "t2mi_pid"
+msgstr "PID T2-MI"
+
+msgid "title"
+msgstr "título"
+
+msgid "titlu"
+msgstr "título"
+
+msgid "traduceDvbAcum"
+msgstr "traduceDvbAcum"
+
+msgid "ultimele 50 de taste apăsate de utilizator, cu ora, codul, numele și ecranul activ"
+msgstr "as últimas 50 teclas premidas pelo utilizador, com a hora, o código, o nome e o ecrã ativo"
+
+msgid "unit_min"
+msgstr "min"
+
+msgid "valoare invalidă"
+msgstr "valor inválido"
+
+msgid "vechi"
+msgstr "antigo"
+
+msgid "În intervalul observat, pista a trimis pagini fără regiuni de subtitrare. Nu există text de citit din aceste pagini. Poți alege explicit altă pistă pentru OCR și traducere."
+msgstr "No intervalo observado, a faixa enviou páginas sem regiões de legendas. Não existe texto para ler destas páginas. Podes escolher explicitamente outra faixa para OCR e tradução."
+
+msgid "În lista de radio, la rândul DAB+ terestru (USB), ca un satelit. Le poți pune în Favorite. Se ascultă pe ecranul radio obișnuit."
+msgstr "Na lista de rádio, na linha DAB+ terrestre (USB), como um satélite. Podes colocá-los nos Favoritos. Ouve-se no ecrã de rádio habitual."
+
+msgid "În memorie, fără loc: %(imagine)s, pornită acum"
+msgstr "Na memória, sem espaço: %(imagine)s, iniciada agora"
+
+msgid "Înainte de instalare, setările și lista de canale se copiază pe stick."
+msgstr "Antes da instalação, as definições e a lista de canais são copiadas para a pen USB."
+
+msgid "Înregistrare selectată"
+msgstr "Gravação selecionada"
+
+msgid "Întoarce-te la slotul %s (versiunea %s)"
+msgstr "Voltar à ranhura %s (versão %s)"
+
+msgid "Întrebarea așteaptă afișarea dialogului. Timpul de răspuns nu a început."
+msgstr "A pergunta aguarda a apresentação do diálogo. O tempo de resposta ainda não começou."
+
+msgid "Întrebarea așteaptă interfața. Timpul de răspuns nu a început."
+msgstr "A pergunta aguarda a interface. O tempo de resposta ainda não começou."
+
+msgid "Întrebarea așteaptă predarea ecranului de către navigator. Timpul de răspuns nu a început."
+msgstr "A pergunta aguarda a entrega do ecrã pelo navegador. O tempo de resposta ainda não começou."
+
+msgid "Întrebarea așteaptă răspunsul tău."
+msgstr "A pergunta aguarda a tua resposta."
+
+msgid "Întrebarea așteaptă închiderea concluziilor. Timpul de răspuns nu a început."
+msgstr "A pergunta aguarda o fecho das conclusões. O tempo de resposta ainda não começou."
+
+msgid "Întâi bara, apoi lista"
+msgstr "Primeiro a barra, depois a lista"
+
+msgid "Șterge alegerea"
+msgstr "Apagar seleção"
+
+msgid "Țara aleasă are prea puține posturi cu regiunea trecută în listă."
+msgstr "O país escolhido tem demasiado poucos canais com a região indicada na lista."
+
+msgid "Țara nu garantează existența emisiilor: nu peste tot există multiplexuri DAB+. Verifică antena, pune-o lângă fereastră și caută din nou. Stickul nu este un tuner DVB-T: DVB-T și DAB+ sunt lucruri diferite."
+msgstr "O país não garante a existência de emissões: não existem multiplexes DAB+ em todo o lado. Verifica a antena, coloca-a junto à janela e procura novamente. A pen não é um sintonizador DVB-T: DVB-T e DAB+ são coisas diferentes."
+
+msgid "Țară"
+msgstr "País"
+
+msgid "Țară: %s"
+msgstr "País: %s"
+
+msgid "Nearby aircraft"
+msgstr "Aviões próximos"
+
+msgid "Public aircraft positions around the antenna location, from adsb.lol"
+msgstr "Posições públicas de aviões em torno da localização da antena, de adsb.lol"
+
+msgid "Web page: /avioane"
+msgstr "Página web: /avioane"
+
+msgid "Green: refresh (cached for five minutes)"
+msgstr "VERDE: atualizar (em cache durante cinco minutos)"
+
+msgid "Refresh (cached for five minutes)"
+msgstr "Atualizar (em cache durante cinco minutos)"
+
+msgid "Data age: %s seconds"
+msgstr "Idade dos dados: %s segundos"
+
+msgid "Press Green to load aircraft around the antenna location."
+msgstr "Prime VERDE para carregar os aviões em torno da localização da antena."
+
+msgid "Press Refresh to load aircraft around the antenna location."
+msgstr "Prime Atualizar para carregar os aviões em torno da localização da antena."
+
+msgid "Loading aircraft..."
+msgstr "A carregar aviões..."
+
+msgid "Set the antenna location to see nearby aircraft."
+msgstr "Define a localização da antena para ver os aviões próximos."
+
+msgid "No aircraft with a recent position were reported within 50 km. Coverage varies by location."
+msgstr "Não foram comunicados aviões com posição recente num raio de 50 km. A cobertura varia consoante a localização."
+
+msgid "The aircraft data service could not be reached. Try again later."
+msgstr "Não foi possível contactar o serviço de dados de aviões. Tenta novamente mais tarde."
+
+msgid "The public data service has reached its request limit. Try again later."
+msgstr "O serviço público de dados atingiu o limite de pedidos. Tenta novamente mais tarde."
+
+msgid "The aircraft data service returned an invalid response."
+msgstr "O serviço de dados de aviões devolveu uma resposta inválida."
+
+msgid "The receiver could not complete this request."
+msgstr "O recetor não conseguiu concluir este pedido."
+
+msgid "Nu e loc pentru datele centrului media pe niciun mediu disponibil."
+msgstr "Não há espaço para os dados do centro multimédia em nenhum suporte disponível."
+
+msgid "nim_linked"
+msgstr "ligado ao tuner {0}"
+
 #
 #~ msgid "(ZAP)"
 #~ msgstr "(ZAP)"
@@ -51601,8 +54431,8 @@ msgid "Blocările s-au schimbat."
 msgstr "Os bloqueios mudaram."
 
 #: lib/python/Components/HdsEditorCanale.py:2344
-msgid "Buchetul e refăcut de căutarea DAB+ / DVB-T2 din satelit: schimbările făcute aici se pot pierde la următoarea căutare."
-msgstr "O bouquet é refeito pela pesquisa DAB+ / DVB-T2 por satélite: as alterações feitas aqui podem perder-se na próxima pesquisa."
+msgid "Buchetul e ținut la zi de căutarea DAB+ / DVB-T2 din satelit: canalele noi se adaugă singure, iar ce scoți, muți sau redenumești aici rămâne așa. Toate canalele revin numai cu Refă buchetele."
+msgstr "O bouquet é mantido atualizado pela pesquisa DAB+ / DVB-T2 por satélite: os novos canais adicionam-se sozinhos, e o que retiras, moves ou renomeias aqui fica assim. Todos os canais só voltam com Reconstruir os bouquets."
 
 #: lib/python/Components/HdsEditorCanale.py:2347
 msgid "Buchetul e refăcut automat cu canalele de pe internet (DVB-I): schimbările făcute aici se pot pierde."
@@ -53345,9 +56175,6 @@ msgstr "O que envio agora"
 #: lib/python/Components/HdsBetaTester.py
 msgid "Probele receptorului"
 msgstr "Testes do recetor"
-
-#~ msgid "Cere ajutor de la distanță"
-#~ msgstr "Pedir ajuda à distância"
 
 #: lib/python/Screens/HdsBetaTester.py
 msgid "Apariția publică"
@@ -72253,6 +75080,10 @@ msgstr "Picon e programa atual"
 msgid "Picon, ora și emisiunea de acum"
 msgstr "Picon, hora e programa atual"
 
+#: lib/python/Components/HdsAfisaj.py:727
+msgid "Canalul sus, progres, ora și tunerul"
+msgstr "Nome do canal no topo, progresso, hora e sintonizador"
+
 #: lib/python/Components/HdsAsistenta.py:1159
 msgid "Întrebare de la HD Satelit"
 msgstr "Pergunta da HD Satelit"
@@ -84504,9 +87335,7 @@ msgstr "O arquivo não pode ser lido."
 msgid ""
 "Canale TV gratuite de pe internet, din paginile oficiale ale televiziunilor,"
 " verificate la două zile."
-msgstr ""
-"Canais de TV gratuitos pela internet, das páginas oficiais das televisões, "
-"verificados há dois dias."
+msgstr "Canais de televisão gratuitos na internet das páginas oficiais das televisões, verificados a cada dois dias."
 
 #: lib/python/Components/HdsOrdineAcces.py
 msgid "Canale cu ordinea învățată: %d (sisteme ocolite pe canalul lor: %d)."
@@ -87227,8 +90056,8 @@ msgstr ""
 "tem erros. Inicia outra imagem ou move a imagem para outro stick."
 
 #: lib/python/Plugins/Extensions/HdsWebControl/intrari_web.py
-msgid "Skinul ales se încarcă la pornirea interfeței. Ecranele pe care skinul ales nu le are (cele ale receptorului HD Satelit) vin din skinul HD Satelit, potrivite la rezoluția skinului ales, deci încap întregi, cu culorile și literele lor; pe un skin mai îngust de 1024 de puncte (720x576) literele lor sunt mici. Dacă skinul ales nu pornește (lipsește, e stricat sau interfața se oprește cu el), receptorul revine singur la skinul HD Satelit și spune de ce, aici și pe televizor. Tema Clasic, Pro sau Simplu e numai a skinului HD Satelit. Meniul rămâne deocamdată listă. Același ecran e pe televizor, în __DRUM_MENIU__."
-msgstr "O skin escolhido é carregado no arranque da interface. Os ecrãs que o skin escolhido não tem (os do recetor HD Satelit) vêm do skin HD Satelit, ajustados à resolução do skin escolhido, por isso cabem inteiros, com as suas cores e letras; num skin com menos de 1024 pontos de largura (720x576) as letras ficam pequenas. Se o skin escolhido não arrancar (falta, está danificado ou a interface para com ele), o recetor volta sozinho ao skin HD Satelit e diz porquê, aqui e no televisor. O tema Clássico, Pro ou Simples é apenas do skin HD Satelit. Por agora, o menu continua em lista. O mesmo ecrã está no televisor, em __DRUM_MENIU__."
+msgid "Skinul ales se încarcă la pornirea interfeței. Ecranele pe care skinul ales nu le are (cele ale receptorului HD Satelit) vin din skinul HD Satelit, potrivite la rezoluția skinului ales, deci încap întregi, cu culorile și literele lor; pe un skin mai îngust de 1024 de puncte (720x576) literele lor sunt mici. Dacă skinul ales nu pornește (lipsește, e stricat sau interfața se oprește cu el), receptorul revine singur la skinul HD Satelit și spune de ce, aici și pe televizor. Tema Clasic, Pro sau Cascada e numai a skinului HD Satelit. Meniul rămâne deocamdată listă. Același ecran e pe televizor, în __DRUM_MENIU__."
+msgstr "O skin escolhido é carregado no arranque da interface. Os ecrãs que o skin escolhido não tem (os do recetor HD Satelit) vêm do skin HD Satelit, ajustados à resolução do skin escolhido, por isso cabem inteiros, com as suas cores e letras; num skin com menos de 1024 pontos de largura (720x576) as letras ficam pequenas. Se o skin escolhido não arrancar (falta, está danificado ou a interface para com ele), o recetor volta sozinho ao skin HD Satelit e diz porquê, aqui e no televisor. O tema Clássico, Pro ou Cascata é apenas do skin HD Satelit. Por agora, o menu continua em lista. O mesmo ecrã está no televisor, em __DRUM_MENIU__."
 
 #: lib/python/Components/HdsTemaTv.py
 msgid "Simplu"
@@ -87247,20 +90076,20 @@ msgid "Carduri rotunjite, sigle și ghidul la vedere; lista de canale cu grupe, 
 msgstr "Cartões arredondados, logótipos e o guia à vista; lista de canais com grupos, pré-visualização e Agora/A seguir, sem outras definições."
 
 #: lib/python/Components/HdsTemaTv.py
-msgid "Tema Simplu lipsește din skinul instalat. Actualizează skinul HDSatelit."
-msgstr "Falta o tema Simples no skin instalado. Atualiza o skin HDSatelit."
+msgid "Tema Cascada lipsește din skinul instalat. Actualizează skinul HDSatelit."
+msgstr "Falta o tema Cascata no skin instalado. Atualiza o skin HDSatelit."
 
 #: lib/python/Plugins/Extensions/HdsWebControl/tema_tv_web.py
 msgid "Se cere id=clasic, id=pro sau id=simplu."
 msgstr "É necessário id=clasic, id=pro ou id=simplu."
 
 #: data/menu.xml
-msgid "Alegi varianta Clasic, Pro sau Simplu pentru meniurile de pe receptor."
-msgstr "Escolhe entre Clássico, Pro e Simples para os menus no recetor."
+msgid "Alegi varianta Clasic, Pro sau Cascada pentru meniurile de pe receptor."
+msgstr "Escolhe entre Clássico, Pro e Cascata para os menus no recetor."
 
 #: lib/python/Plugins/Extensions/HdsWebControl/intrari_web.py
-msgid "Tema skinului HD Satelit (Clasic, Pro sau Simplu) și culorile lui au paginile lor."
-msgstr "O tema do skin HD Satelit (Clássico, Pro ou Simples) e as suas cores têm as suas próprias páginas."
+msgid "Tema skinului HD Satelit (Clasic, Pro sau Cascada) și culorile lui au paginile lor."
+msgstr "O tema do skin HD Satelit (Clássico, Pro ou Cascata) e as suas cores têm as suas próprias páginas."
 
 #: pluginuri-feed/HdsDvbIIndependent/ecran.py
 #: pluginuri-feed/HdsDvbIIndependent/limba.py
@@ -89588,9 +92417,11 @@ msgstr "Nova imagem para o teu recetor: %(noua)s. Atualiza a imagem base, que ai
 #: lib/python/Components/HdsImagineOnline.py
 msgid "Meniurile sunt deja %(meniu)s, venite prin actualizări; numai imaginea de bază scrisă pe receptor a rămas %(baza)s."
 msgstr "Os menus já estão em %(meniu)s através de atualizações; apenas a imagem base gravada no recetor permaneceu %(baza)s."
+
 #: lib/python/Components/HdsAsistenta.py:195
 msgid "Serverul HD Satelit nu răspunde încă. Reîncerc singur, nu trebuie să faci nimic..."
 msgstr "O servidor da HD Satelit ainda não responde. Vou tentar de novo sozinho, não precisas de fazer nada..."
+
 #: lib/python/Components/HdsAplicatii.py:376
 msgid "Navigator web mic"
 msgstr "Mini navegador web"
@@ -89598,6 +92429,7 @@ msgstr "Mini navegador web"
 #: lib/python/Components/HdsAplicatii.py:378
 msgid "Pagini web simple, direct pe receptor: săgețile mută săgeata, OK deschide, VERDE scrii adresa, EXIT ieși."
 msgstr "Páginas web simples direto no teu recetor: as setas movem o cursor, OK abre, VERDE escreves o endereço, EXIT sais."
+
 #: lib/python/Plugins/Extensions/HdsWebControl/plugin.py
 msgid "<code>POST /api/search-settings-fix?cheie=a:&lt;id&gt;</code>: „Repară” la un răspuns rapid al căutării (numai reparațiile pe care imaginea le are deja)"
 msgstr "<code>POST /api/search-settings-fix?cheie=a:&lt;id&gt;</code>: „Reparar” numa resposta rápida da pesquisa (apenas as reparações que a imagem já tem)"
@@ -90017,6 +92849,7 @@ msgstr "Ótimo para páginas simples, notícias, fóruns e o nosso site: abre r�
 #: lib/python/Components/HdsIPAudio.py:42
 msgid "Pachet proprietar, descărcat direct de la autor."
 msgstr "Pacote proprietário, descarregado diretamente do autor."
+
 #: lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:2130
 msgid ". Cheie introdusă local, nesalvată (Salvează)"
 msgstr ". Chave introduzida localmente, não guardada (Guardar)"
@@ -90224,6 +93057,7 @@ msgstr "0: posição 0 do motor   2: sinal em outro satélite   5: ajuste fino a
 #: lib/python/Components/HdsMotorReglajFin.py
 msgid "Reglaj fin: tunerul arată %s în toată zona căutată, deci nu se vede unde e mijlocul ei; antena e din nou la pornire."
 msgstr "Ajuste fino: o sintonizador mostra %s em toda a zona de pesquisa, logo não se vê onde fica o meio dela; a antena está de novo na posição inicial."
+
 #: lib/python/Components/HdsTraducereLocala.py
 msgid "Traducerea pe receptor nu merge încă pe acest model; o aducem când măsurăm receptoare mai puternice."
 msgstr "A tradução no recetor ainda não funciona neste modelo; vamos trazê-la quando testarmos recetores mais potentes."
@@ -90351,6 +93185,7 @@ msgstr "No telemóvel, abre google.com/device e introduz o código apresentado."
 #: lib/python/Screens/HdsYouTube.py lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py
 msgid "Alege contul Google și confirmă. Abonamentele apar automat pe receptor."
 msgstr "Escolhe a conta Google e confirma. As subscrições aparecem automaticamente no recetor."
+
 #: lib/python/Components/HdsBetaTester.py
 msgid "Receptoarele, mesajele și asistențele tale din contul de pe site."
 msgstr "Os teus recetores, mensagens e assistências da conta no site."
@@ -90488,3 +93323,549 @@ msgstr "Os meus pedidos de assistência remota (%d)"
 #: lib/python/Components/HdsContReceptor.py
 msgid "Receptorul nu e legat de un cont. Intră în contul tău pe hdsatelit.com, la Beta tester, și apasă „E al meu” lângă acest receptor."
 msgstr "O recetor não está associado a uma conta. Acede à tua conta em hdsatelit.com, em Beta tester, e clica em «É meu» junto a este recetor."
+
+#: skin.py lib/python/Screens/Menu.py
+msgid "Coloane"
+msgstr "Colunas"
+
+#: data/setup.xml
+msgid "Listă: meniul principal pe rânduri, ca până acum. Dale: o grilă de dale mari, cu pictograme. Coloane: meniurile alăturate, submeniul ales se deschide în coloana de lângă. Se schimbă și din meniu, cu tasta galbenă."
+msgstr "Lista: menu principal em linhas, como até agora. Mosaico: uma grelha de azulejos grandes, com ícones. Colunas: os menus lado a lado, o submenu selecionado abre na coluna ao lado. Também se pode alterar no menu, com a tecla amarela."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/meniu_web.py
+msgid "Listă, dale sau coloane pe televizor"
+msgstr "Lista, mosaico ou colunas na televisão"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/meniu_web.py
+msgid "Arată pe coloane"
+msgstr "Mostrar em colunas"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/intrari_web.py
+msgid "Valorile primite: %s."
+msgstr "Valores recebidos: %s."
+
+#. YouTube: verificarea conexiunii si contul nativ.
+msgid "YouTube cere o verificare suplimentară pentru conexiunea la internet. Contul Google este deja conectat, dar redarea este încă refuzată. Dacă folosești un VPN, încearcă fără el, apoi pornește din nou clipul."
+msgstr "O YouTube requer uma verificação adicional para esta ligação à Internet. A conta Google já tem sessão iniciada, mas a reprodução continua bloqueada. Se estiver a usar uma VPN, tente desativá-la e inicie o vídeo novamente."
+
+#. YouTube: verificarea conexiunii si contul nativ.
+msgid "YouTube cere să confirmi că ești o persoană pentru această conexiune la internet. Se poate întâmpla când folosești un VPN. Poți conecta contul Google sau poți încerca fără VPN, apoi pornește din nou clipul."
+msgstr "O YouTube requer que confirme que é humano para esta ligação à Internet. Isto pode acontecer ao usar uma VPN. Pode tentar iniciar sessão com uma conta Google ou desativar a VPN e, em seguida, reiniciar o vídeo."
+
+#: lib/python/Components/HdsBaraPornire.py:101
+msgid "Enigma2 s-a încărcat, pregătim interfața"
+msgstr "Enigma2 carregado, a preparar a interface"
+
+#: lib/python/Components/HdsBaraPornire.py:101
+msgid "Interfața este pregătită"
+msgstr "A interface está preparada"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tv_web.py:TEXTE_PLAYER lib/python/Plugins/Extensions/HdsWebControl/player.js
+msgid "Deschide în VLC"
+msgstr "Abrir no VLC"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tv_web.py:TEXTE_PLAYER lib/python/Plugins/Extensions/HdsWebControl/player.js
+msgid "Acest browser nu poate reda imaginea HEVC (H.265) a acestui canal, de obicei 4K. Ce poți face:"
+msgstr "Este navegador não consegue reproduzir a imagem HEVC (H.265) deste canal, normalmente 4K. O que podes fazer:"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tv_web.py:TEXTE_PLAYER lib/python/Plugins/Extensions/HdsWebControl/player.js
+msgid "Apasă Deschide în VLC: se descarcă lista acestui canal (M3U). Deschide-o cu VLC sau Kodi, pe un aparat din rețeaua de acasă."
+msgstr "Clica em Abrir no VLC: a lista deste canal (M3U) será descarregada. Abre-a com o VLC ou Kodi, num aparelho da rede de casa."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tv_web.py:TEXTE_PLAYER lib/python/Plugins/Extensions/HdsWebControl/player.js
+msgid "Sau deschide pagina în Chrome la zi, pe un calculator cu placă video care decodează HEVC."
+msgstr "Ou abre a página no Chrome atualizado, num computador com uma placa gráfica que descodifique HEVC."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tv_web.py:TEXTE_PLAYER lib/python/Plugins/Extensions/HdsWebControl/player.js
+msgid "În Edge pe Windows, instalează din Microsoft Store HEVC Video Extensions, apoi redeschide pagina."
+msgstr "No Edge no Windows, instala as HEVC Video Extensions a partir da Microsoft Store e depois reabre a página."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tv_web.py:TEXTE_PLAYER lib/python/Plugins/Extensions/HdsWebControl/player.js
+msgid "Pe Mac, iPhone sau iPad, Safari redă HEVC."
+msgstr "No Mac, iPhone ou iPad, o Safari reproduz HEVC."
+
+#: lib/python/Components/HdsTransmisie.py
+msgid "Acest browser nu poate reda imaginea HEVC a canalului, așa că receptorul o recodează pentru el în H.264 (720p)."
+msgstr "Este navegador não consegue reproduzir a imagem HEVC do canal, por isso o receptor está a recodificá-la para ele em H.264 (720p)."
+
+#: lib/python/Components/HdsTransmisie.py
+msgid "Recodarea canalului pe receptor s-a oprit (codorul e ocupat sau nu răspunde)."
+msgstr "A recodificação do canal no receptor parou (o codificador está ocupado ou não responde)."
+
+#: lib/python/Components/HdsTransmisie.py
+msgid "Recodarea canalului nu pornește acum pe receptor."
+msgstr "A recodificação do canal não arranca agora no receptor."
+
+#: lib/python/Components/HdsPornireMultipla.py:237
+msgid "Ascunde locurile fără disc"
+msgstr "Ocultar slots sem disco"
+
+#: lib/python/Components/HdsPornireMultipla.py:238
+msgid "Arată locurile fără disc"
+msgstr "Mostrar slots sem disco"
+
+#: lib/python/Components/HdsAnuntStocare.py:292
+msgid "Înregistrarea s-a oprit: stickul sau discul pe care se înregistra nu mai este în receptor (a fost scos sau a rămas fără curent). Discul nu este plin. Pune-l la loc și pornește din nou înregistrarea."
+msgstr "A gravação parou: a pen USB ou o disco onde se gravava já não está no recetor (foi retirado ou ficou sem corrente). O disco não está cheio. Volte a ligá-lo e inicie de novo a gravação."
+
+#: lib/python/Screens/CamSetup.py
+msgid "Programul lui a fost șters de pe receptor: merge până la repornire, apoi nu mai pornește. Alege un modul din listă ca să ai unul care pornește singur."
+msgstr "O programa dele foi apagado do receptor: funciona até reiniciares, depois já não inicia. Escolhe um módulo da lista para teres um que inicia sozinho."
+
+#: lib/python/Components/HdsPaznic.py:855
+msgid "Pluginul %s a ținut receptorul ocupat %s, așa că am repornit interfața."
+msgstr "O plugin %s manteve o recetor ocupado %s, por isso reiniciámos a interface."
+
+#: lib/python/Components/HdsPaznic.py:856
+msgid "Pluginul a rămas pornit, nu am oprit nimic."
+msgstr "O plugin ficou ligado, não parámos nada."
+
+#: lib/python/Components/HdsPaznic.py:858
+msgid "Pluginul %s a ținut receptorul ocupat %s. A terminat, iar receptorul merge mai departe."
+msgstr "O plugin %s manteve o recetor ocupado %s. Terminou, e o recetor continua a funcionar."
+
+#: lib/python/Components/HdsPaznic.py:861
+msgid "Am primit datele și ne uităm cum îl facem să meargă fără blocări."
+msgstr "Recebemos os dados e estamos a ver como fazê-lo funcionar sem bloqueios."
+
+#: lib/python/Components/HdsPaznic.py:863
+msgid "Datele ajung la noi imediat ce receptorul are internet, apoi ne uităm cum îl facem să meargă fără blocări."
+msgstr "Os dados chegam até nós assim que o recetor tiver internet, depois vamos ver como fazê-lo funcionar sem bloqueios."
+
+#: lib/python/Components/HdsPaznic.py:865
+msgid "Ne uităm cum îl facem să meargă fără blocări."
+msgstr "Estamos a ver como fazê-lo funcionar sem bloqueios."
+
+#: lib/python/Components/HdsPaznic.py:868
+msgid "Nu trebuie să faci nimic."
+msgstr "Não tens de fazer nada."
+
+#: lib/python/Components/HdsPaznic.py:879
+msgid "Ultima blocare, %s:"
+msgstr "Último bloqueio, %s:"
+
+#: lib/python/Components/HdsPazaDriverPlaca.py
+msgid "Sunetul și imaginea nu pornesc: decodorul plăcii s-a blocat. Receptorul se repornește acum, o singură dată, ca să-l pornească din nou."
+msgstr "O som e a imagem não arrancam: o descodificador da placa bloqueou. O recetor reinicia agora, apenas uma vez, para o iniciar de novo."
+
+#: lib/python/Components/HdsPazaDriverPlaca.py
+msgid "Sunetul și imaginea nu pornesc: decodorul plăcii s-a blocat. Repornește receptorul (sau scoate-l din priză 10 secunde) ca să pornească din nou."
+msgstr "O som e a imagem não arrancam: o descodificador da placa bloqueou. Reinicia o recetor (ou desliga-o da tomada 10 segundos) para que volte a arrancar."
+
+#: lib/python/Components/HdsMemorieDriver.py
+msgid "pentru decodorul plăcii blocat"
+msgstr "pelo descodificador da placa bloqueado"
+
+#: lib/python/Components/HdsActualizari.py
+msgid "Meniurile sunt la zi (%(meniu)s), dar imaginea de bază a receptorului e încă %(baza)s. Pe cea nouă o pui din „Imagine nouă de pe internet”."
+msgstr "Os menus estão atualizados (%(meniu)s), mas a imagem base do recetor ainda é %(baza)s. Podes instalar a nova a partir de \"Imagem nova a partir da Internet\"."
+
+#: lib/python/Components/HdsImagineOnline.py
+msgid "Imaginea nouă nu s-a instalat și nu s-a schimbat nimic: imaginea de bază a rămas %(baza)s, iar meniurile tot %(meniu)s."
+msgstr "A imagem nova não foi instalada e nada mudou: a imagem base continuou a ser %(baza)s e os menus continuam a ser %(meniu)s."
+
+#: SCN1312A
+msgid "Canale găsite: %d"
+msgstr "Canais encontrados: %d"
+
+#: SCN1312A
+msgid "Canalul de acum merge mai departe: căutarea folosește alt tuner."
+msgstr "O canal atual continua: a busca está a usar outro sintonizador."
+
+#: SCN1312A
+msgid "Căutarea continuă în fundal. La sfârșit apare un mesaj cu rezultatul."
+msgstr "A busca continua em segundo plano. No fim, aparece uma mensagem com o resultado."
+
+#: SCN1312A
+msgid "Căutarea de canale din fundal s-a terminat."
+msgstr "A busca de canais em segundo plano terminou."
+
+#: SCN1312A
+msgid "EXIT: căutarea continuă în fundal. ROȘU: oprește căutarea."
+msgstr "EXIT: a busca continua em segundo plano. VERMELHO: parar busca."
+
+#: SCN1312A
+msgid "dispărute: %d"
+msgstr "desaparecidos: %d"
+
+#: SCN1312A
+msgid "Transponderul de acum"
+msgstr "Transponder atual"
+
+#: SCN1312A
+msgid "Semnal: se acordă..."
+msgstr "Sinal: a sintonizar..."
+
+#: SCN1312A
+msgid "Semnal %d%% · Calitate %d%%"
+msgstr "Sinal %d%% · Qualidade %d%%"
+
+#: SCN1312A
+msgid "Liber %d · Codat %d"
+msgstr "Livres %d · Codificados %d"
+
+#: SCN1312A
+msgid "Servicii de date (ascunse din listă): %d"
+msgstr "Serviços de dados (ocultos da lista): %d"
+
+#: SCN1312A
+msgid "Căutarea continuă în fundal"
+msgstr "A busca continua em segundo plano"
+
+#: SCN1312A
+msgid "Da: când canalul de acum e pe alt tuner, EXIT iese din ecranul căutării și căutarea merge mai departe; la sfârșit apare un mesaj cu rezultatul. ROȘU oprește căutarea. Nu: EXIT oprește căutarea, ca până acum."
+msgstr "Sim: quando o canal atual está noutro sintonizador, EXIT sai do ecrã de busca e a busca continua; no fim aparece uma mensagem com o resultado. VERMELHO para a busca. Não: EXIT para a busca, como antes."
+
+#: SCN1312A
+msgid "TV %d · Radio %d"
+msgstr "TV %d · Rádio %d"
+
+#: SCN1312A
+msgid "Video, după tipul declarat: %s"
+msgstr "Vídeo, pelo tipo declarado: %s"
+
+#: SCN1312A
+msgid "tip nedeclarat"
+msgstr "tipo não declarado"
+
+#: SCN1312A
+msgid "nedeclarat"
+msgstr "não declarado"
+
+#: lib/python/Screens/HdsYouTube.py
+#, python-format
+msgid "Cont: %s"
+msgstr "Conta: %s"
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Cont Google"
+msgstr "Conta Google"
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Pe telefon deschide adresa de mai jos și scrie codul afișat."
+msgstr "Abra o endereço abaixo no seu telefone e insira o código exibido."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Accesul Google a fost refuzat. Leagă din nou contul din butonul Cont."
+msgstr "O acesso da Google foi recusado. Volte a associar a conta no botão Conta."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Accesul Google nu a putut fi reînnoit. Încearcă din nou din butonul Cont."
+msgstr "Não foi possível renovar o acesso da Google. Tente novamente no botão Conta."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Accesul Google trebuie reînnoit."
+msgstr "O acesso da Google precisa de ser renovado."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Această listă Google nu a putut fi citită. Verifică accesul contului din butonul Cont."
+msgstr "Não foi possível ler esta lista da Google. Verifique o acesso da conta no botão Conta."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Această listă nu s-a putut încărca. Încearcă din nou."
+msgstr "Não foi possível carregar esta lista. Tente novamente."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Alte rezultate nu s-au putut încărca. Încearcă din nou cu OK."
+msgstr "Não foi possível carregar mais resultados. Prima OK para tentar novamente."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Cererea Google a fost întreruptă. Încearcă din nou."
+msgstr "O pedido à Google foi interrompido. Tente novamente."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Cererea Google nu a reușit acum. Încearcă din nou."
+msgstr "O pedido à Google falhou. Tente novamente."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Certificatul Google nu poate fi verificat. Verifică data și ora calculatorului."
+msgstr "Não é possível verificar o certificado da Google. Verifique a data e hora do computador."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Codul Google a expirat. Cere un cod nou."
+msgstr "O código da Google expirou. Solicite um novo código."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Conectarea Google a fost refuzată sau a expirat. Cere un cod nou."
+msgstr "O início de sessão da Google foi recusado ou expirou. Solicite um novo código."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Conectarea Google nu este disponibilă acum. Încearcă din nou."
+msgstr "O início de sessão da Google não está disponível de momento. Tente novamente."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Conectarea contului Google nu a putut fi pornită. Încearcă din nou."
+msgstr "Não foi possível iniciar a sessão na conta Google. Tente novamente."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Contul Google a fost deconectat aici."
+msgstr "A conta Google foi desligada aqui."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Contul Google este legat."
+msgstr "A conta Google está associada."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Contul a fost deconectat aici. Retragerea accesului la Google nu a fost confirmată."
+msgstr "A conta foi desligada aqui. A revogação do acesso da Google não foi confirmada."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Google a trimis un răspuns neașteptat. Încearcă din nou."
+msgstr "A Google enviou uma resposta inesperada. Tente novamente."
+
+#: lib/python/Screens/HdsYouTube.py
+#, python-format
+msgid "Leagă contul Google ca să vezi %s. Apasă butonul Cont."
+msgstr "Associe a sua conta Google para ver %s. Prima o botão Conta."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Leagă mai întâi contul Google din butonul Cont."
+msgstr "Associe primeiro a conta Google no botão Conta."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Lista Google este prea mare. Încearcă din nou."
+msgstr "A lista da Google é demasiado grande. Tente novamente."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Lista contului Google nu este validă."
+msgstr "A lista da conta Google não é válida."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Lista nu s-a putut încărca. Apasă OK ca să încerci din nou."
+msgstr "Não foi possível carregar a lista. Prima OK para tentar novamente."
+
+#: lib/python/Screens/HdsYouTube.py
+#, python-format
+msgid "Rubrica %s nu s-a putut încărca. Apasă OK ca să încerci din nou."
+msgstr "Não foi possível carregar a secção %s. Prima OK para tentar novamente."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "abonamentele"
+msgstr "as subscrições"
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "această listă"
+msgstr "esta lista"
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "istoricul contului"
+msgstr "o histórico da conta"
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "lista Vizionez mai târziu"
+msgstr "a lista Ver mais tarde"
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "playlisturile tale"
+msgstr "as suas listas de reprodução"
+
+#: lib/python/Components/HdsJurnalSistem.py
+#, python-format
+msgid "Discul %s are puțin spațiu liber: mai sunt liberi %s din %s."
+msgstr "O disco %s tem pouco espaço livre: restam %s livres de %s."
+
+#: lib/python/Components/HdsPachete.py
+msgid "Versiunea %s a extensiei %s este deja instalată."
+msgstr "A versão %s da extensão %s já está instalada."
+
+#: lib/python/Components/HdsPachete.py
+msgid "Extensia are nevoie de %s, care nu se află în feedurile receptorului."
+msgstr "A extensão precisa de %s, que não se encontra nos feeds do recetor."
+
+#: lib/python/Components/HdsPachete.py
+msgid "Extensia este făcută pentru alt procesor (%s), nu pentru acest receptor."
+msgstr "A extensão foi feita para outro processador (%s), não para este recetor."
+
+#: lib/python/Components/HdsPachete.py
+msgid "Fișierul %s nu se mai găsește. Verifică dacă stickul sau discul este încă conectat."
+msgstr "O ficheiro %s não foi encontrado. Verifica se a pen ou o disco ainda está ligado."
+
+#: lib/python/Components/HdsPachete.py
+msgid "Fișierul %s nu a putut fi încărcat."
+msgstr "O ficheiro %s não pôde ser carregado."
+
+#: lib/python/Components/HdsExtensiiLucru.py
+msgid "Aceeași versiune; se instalează din nou."
+msgstr "A mesma versão; a reinstalar."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Sunet: bip"
+msgstr "Som: aviso sonoro"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Sunet: voce"
+msgstr "Som: voz"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Sunet: bip și voce"
+msgstr "Som: aviso sonoro e voz"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py
+msgid "Sunet: oprit"
+msgstr "Som: desativado"
+
+#: lib/python/Components/HdsAsistentaRusia.py
+msgid "Dacă ești în Rusia: unii furnizori de internet pot bloca serverul nostru de asistență. Dacă asistența nu se conectează, pornește un VPN pe router sau pe calculatorul prin care receptorul iese în internet și încearcă din nou."
+msgstr "Se estás na Rússia: alguns fornecedores de internet podem bloquear o nosso servidor de assistência. Se a assistência não ligar, ativa uma VPN no router ou no computador através do qual o recetor acede à internet e tenta novamente."
+
+#. ASS1212G: FCC si frecventa 4K, pereche TV/web.
+msgid "Automat 25/30 Hz"
+msgstr "Automático 25/30 Hz"
+
+#: lib/python/Components/Converter/HdsInfo.py lib/python/Components/HdsInformatiiCanal.py
+msgid "Tampon"
+msgstr "Buffer"
+
+#. OPT1412A (forum 531 #8859): optiunile barei canalului
+#: data/setup.xml
+msgid "Rezoluția întreagă în bara canalului"
+msgstr "Resolução total na barra do canal"
+
+#. OPT1412A (forum 531 #8859): optiunile barei canalului
+#: data/setup.xml
+msgid "Da: bara canalului arată rezoluția întreagă, lățimea și înălțimea, de exemplu 1920x1080i 50 (i = întrețesut, p = progresiv). Nu: numai înălțimea, de exemplu 1080i 50, ca până acum."
+msgstr "Sim: a barra do canal mostra a resolução total, largura e altura, por exemplo 1920x1080i 50 (i = intercalado, p = progressivo). Não: apenas a altura, por exemplo 1080i 50, como até agora."
+
+#. OPT1412A (forum 531 #8859): optiunile barei canalului
+#: data/setup.xml
+msgid "Identul în rândul ECM"
+msgstr "Ident na linha ECM"
+
+#. OPT1412A (forum 531 #8859): optiunile barei canalului
+#: data/setup.xml
+msgid "Da: rândul ECM din bara canalului arată după CAID și identul (furnizorul) din răspunsul modulului de acces, de exemplu ID 032830. Se vede numai cu „Informația ECM în bara canalului” pornită. Nu: rândul rămâne ca până acum."
+msgstr "Sim: a linha ECM na barra do canal mostra após o CAID o ident (fornecedor) da resposta do módulo de acesso, por exemplo ID 032830. Visível apenas com «Informação ECM na barra do canal» ativo. Não: a linha permanece como até agora."
+
+#. OPT1412A (forum 531 #8859): optiunile barei canalului
+#: data/setup.xml
+msgid "Debitul video și sunet separat în prima bară"
+msgstr "Débito de vídeo e áudio separado na primeira barra"
+
+#. OPT1412A (forum 531 #8859): optiunile barei canalului
+#: data/setup.xml
+msgid "Da: caseta de debit din prima bară arată separat imaginea și sunetul, de exemplu 8.4M · 192k (M = Mbps, k = kbps), în locul sumei lor. Se vede numai cu „Debitul în prima bară” pornit. Nu: suma, ca până acum."
+msgstr "Sim: a caixa de débito na primeira barra mostra o vídeo e o áudio separadamente, por exemplo 8.4M · 192k (M = Mbps, k = kbps), em vez da sua soma. Visível apenas com «Débito na primeira barra» ativo. Não: a soma, como até agora."
+
+msgid "Pui la loc și conturile și listele IPTV din copie?"
+msgstr "Restaurar também as contas e listas IPTV da cópia de segurança?"
+
+msgid "Surse, canale și ghid TV"
+msgstr "Fontes · Canais · Guia TV"
+
+msgid "Copia din %s e de pe alt receptor. Se mută canalele, ghidul și preferințele aplicațiilor. Modulul de acces se reinstalează pentru acest model. Interfața repornește acum. Continui?"
+msgstr "A cópia de %s é de outro recetor. Os canais, o guia e as preferências das aplicações são transferidos. O módulo de acesso é reinstalado para este modelo. A interface vai reiniciar agora. Continuar?"
+
+msgid "Cascada"
+msgstr "Cascata"
+
+msgid "Arată Caută în meniu"
+msgstr "Mostrar Pesquisar no menu"
+
+msgid "Afișează câmpul de căutare în meniuri. Tasta TEXT rămâne disponibilă și când ascunzi câmpul."
+msgstr "Mostra o campo de pesquisa nos menus. A tecla TEXT permanece disponível mesmo ao ocultar o campo."
+
+msgid "imaginea implicită"
+msgstr "imagem padrão"
+
+msgid "Setează ca implicită"
+msgstr "Definir como padrão"
+
+msgid "Pornește o singură dată"
+msgstr "Iniciar uma vez"
+
+msgid "Pune o imagine nouă / Pregătește stickul"
+msgstr "Instalar nova imagem / Preparar pen USB"
+
+msgid ""
+"OK: Setează ca implicită și repornește. GALBEN: Pornește o singură dată, "
+"apoi revine imaginea implicită. ALBASTRU: Șterge locul. MENU: Pune o imagine"
+" nouă / Pregătește stickul."
+msgstr ""
+"OK: Definir como padrão e reiniciar. AMARELO: Iniciar uma vez, depois "
+"regressa à imagem padrão. AZUL: Eliminar slot. MENU: Instalar nova imagem / "
+"Preparar pen USB."
+
+#, python-format
+msgid "Setez %s ca implicită și repornesc acum?"
+msgstr "Definir %s como padrão e reiniciar agora?"
+
+#, python-format
+msgid "Setez %s ca implicită fără repornire?"
+msgstr "Definir %s como padrão sem reiniciar?"
+
+#, python-format
+msgid ""
+"Pornesc %s o singură dată? La următoarea repornire revine imaginea "
+"implicită."
+msgstr "Iniciar %s uma vez? No próximo arranque regressa a imagem padrão."
+
+#, python-format
+msgid "%s este imaginea implicită. Receptorul repornește acum."
+msgstr "%s é a imagem padrão. O recetor está a reiniciar."
+
+#, python-format
+msgid "%s este imaginea implicită."
+msgstr "%s é a imagem padrão."
+
+msgid ""
+"Pentru a reveni, alege „Revino la HD Satelit” din meniul principal, din "
+"meniul de oprire sau din extensii."
+msgstr ""
+"Para voltar, escolha \"Voltar a HD Satelit\" no menu principal, menu de "
+"energia ou extensões."
+
+#, python-format
+msgid "Pentru a reveni, alege memoria internă din %s."
+msgstr "Para voltar, escolha a memória interna em %s."
+
+#, python-format
+msgid ""
+"Nu am găsit un selector de imagini în %s. Poți alege „Pornește o singură "
+"dată”."
+msgstr ""
+"Não foi encontrado um seletor de imagens em %s. Pode escolher \"Iniciar uma "
+"vez\"."
+
+msgid ""
+"Pentru a reveni, oprește complet receptorul, scoate stickul și pornește "
+"receptorul."
+msgstr ""
+"Para voltar, desligue totalmente o recetor, retire a pen USB e ligue o "
+"recetor."
+
+msgid ""
+"Setarea ca implicită repornește receptorul în imaginea aleasă. Dacă o "
+"pornești o singură dată, apoi revine imaginea implicită. Pe receptor: "
+"__DRUM_STICK__."
+msgstr ""
+"Definir como padrão reinicia o recetor na imagem escolhida. Se iniciar uma "
+"vez, depois regressa à padrão. No recetor: __DRUM_STICK__."
+
+msgid "Revino la HD Satelit"
+msgstr "Voltar a HD Satelit"
+
+msgid "Revin la HD Satelit și repornesc?"
+msgstr "Voltar a HD Satelit e reiniciar?"
+
+msgid "Nu am putut restabili pornirea din memoria internă."
+msgstr "Não foi possível restaurar o arranque a partir da memória interna."
+
+#, python-format
+msgid "Imagini pe stick: %(locuri)d. Spațiu liber: %(liber)s."
+msgstr "Imagens na pen USB: %(locuri)d. Espaço livre: %(liber)s."
+
+msgid "INFO: caută"
+msgstr "INFO: pesquisar"
+
+msgid "Caută după nume sau numărul locului"
+msgstr "Pesquisar por nome ou número do slot"
+
+msgid "Nu am găsit imaginea."
+msgstr "Imagem não encontrada."
+
+msgid ""
+"Pe PC, copiază STARTUP_FLASH peste STARTUP pe prima partiție a stickului, cu"
+" receptorul oprit."
+msgstr ""
+"No PC, copie STARTUP_FLASH por cima de STARTUP na primeira partição da pen "
+"USB, com o recetor desligado."

@@ -140,17 +140,36 @@ def _cheie_retea(sistem, nid, poz):
 	return "%s:%d" % (sistem, nid)
 
 
-def _locul_retelei(r, transpondere):
-	"""Locul retelei: din transponderele scanate care au citit-o (nid), altfel din frecventele anuntate."""
-	numar = {}
+def _locuri_pe_nid(transpondere):
+	"""RCZ1412A: {nid: {loc: cate transpondere}} din transponderele scanate, o singura trecere (ca in _locul_retelei)."""
+	rez = {}
 	for t in transpondere:
-		if t.get("nid") != r.get("nid") or not t.get("tp"):
+		if not t.get("tp"):
 			continue
 		try:
 			loc = loc_din_ns(int(t["tp"].split(":")[0], 16))
 		except (ValueError, IndexError):
 			continue
+		numar = rez.setdefault(t.get("nid"), {})
 		numar[loc] = numar.get(loc, 0) + 1
+	return rez
+
+
+def _locul_retelei(r, transpondere, pe_nid=None):
+	"""Locul retelei: din transponderele scanate care au citit-o (nid), altfel din frecventele anuntate.
+	pe_nid: _locuri_pe_nid(transpondere), gata facut (din_scanare il face o data pentru toate retelele)."""
+	if pe_nid is not None:
+		numar = pe_nid.get(r.get("nid")) or {}
+	else:
+		numar = {}
+		for t in transpondere:
+			if t.get("nid") != r.get("nid") or not t.get("tp"):
+				continue
+			try:
+				loc = loc_din_ns(int(t["tp"].split(":")[0], 16))
+			except (ValueError, IndexError):
+				continue
+			numar[loc] = numar.get(loc, 0) + 1
 	if numar:
 		return sorted(numar.items(), key=lambda x: (-x[1], str(x[0])))[0][0]
 	sisteme = {}
@@ -175,12 +194,30 @@ def din_scanare(corp, acum=None):
 	transpondere = [t for t in corp.get("transpondere") or [] if isinstance(t, dict)]
 	servicii = [s for s in corp.get("servicii") or [] if isinstance(s, dict)]
 	actualizat = corp.get("sfarsit") or ora(acum)
+	# RCZ1412A (rapoartele receptoarelor 0.8.0: firul interfetei ocupat la sfarsitul cautarii, mediana 6,9 s,
+	# pana la 27,7 s, 45 de receptoare, cel mai des in parti_cheie/<genexpr> si loc_din_ns de aici): cheia fiecarui
+	# serviciu si locul fiecarui transponder se desfaceau din nou pentru FIECARE retea din NIT (retele x servicii; pe
+	# 19,2E zeci de retele si mii de servicii), iar functia e chemata de doua ori (rezumat si actualizeaza). Acum o data,
+	# grupate pe loc / nid; ordinea serviciilor ramane cea din corp, deci rezultatul e acelasi.
+	try:
+		pe_nid = _locuri_pe_nid(transpondere)
+	except (TypeError, AttributeError):
+		# un transponder cu forma neasteptata: locul se cauta ca inainte, retea cu retea
+		pe_nid = None
+	pe_loc = {}
+	for s in servicii:
+		p = parti_cheie(s.get("cheie"))
+		if p is not None:
+			pe_loc.setdefault(loc_din_ns(p[1]), []).append((p, s, _int(s.get("lcn"), 0) if "lcn" in s else 0))
 	rez = []
 	for r in corp.get("retele") or []:
 		if not isinstance(r, dict) or r.get("nid") is None:
 			continue
 		nid = _int(r.get("nid"))
-		loc = _locul_retelei(r, transpondere)
+		try:
+			loc = _locul_retelei(r, transpondere, pe_nid) if pe_nid is not None else _locul_retelei(r, transpondere)
+		except TypeError:
+			loc = _locul_retelei(r, transpondere)
 		if loc is None:
 			continue
 		sistem = sistem_din_loc(loc)
@@ -197,21 +234,21 @@ def din_scanare(corp, acum=None):
 				multiplexuri.append(dict(m))
 				tps.add((_int(m.get("tsid"), -1), _int(m.get("onid"), -1)))
 		canale, fara, gasite = [], [], set()
-		for s in servicii:
-			p = parti_cheie(s.get("cheie"))
-			if p is None or loc_din_ns(p[1]) != loc:
-				continue
+		for p, s, lcn in pe_loc.get(loc, ()):
 			sid, ns, tsid, onid = p
+			# randul se face numai pentru serviciile care intra in retea (canal cu numar sau multiplexul ei)
+			cu_numar = lcn > 0 and (sid, tsid, onid) in triplete
+			if not cu_numar and (tsid, onid) not in tps:
+				continue
 			rand = {"cheie": "%x:%x:%x:%x" % (sid, ns, tsid, onid), "nume": (s.get("nume") or u"").strip(),
 				"tip": _int(s.get("tip"))}
-			lcn = _int(s.get("lcn"), 0) if "lcn" in s else 0
-			if lcn > 0 and (sid, tsid, onid) in triplete:
+			if cu_numar:
 				rand = dict(lcn=lcn, **rand)
 				if s.get("lcn_vizibil") is False:
 					rand["ascuns"] = True
 				canale.append(rand)
 				gasite.add((sid, tsid, onid))
-			elif (tsid, onid) in tps:
+			else:
 				fara.append(rand)
 		canale.sort(key=lambda c: (c["lcn"], c["cheie"]))
 		fara.sort(key=lambda c: (c["nume"].lower(), c["cheie"]))
@@ -384,7 +421,8 @@ def actualizeaza(corp, cale=None, acum=None, completa=True):
 		toate = noi + sorted(vechi, key=lambda r: str(r.get("actualizat") or ""), reverse=True)[:max(0, MAX_RETELE - len(noi))]
 	toate.sort(key=lambda r: ({"cablu": 0, "terestru": 1}.get(r.get("sistem"), 2), str(r.get("nume") or "").lower(),
 		str(r.get("cheie"))))
-	if not _scrie_fisier(cale, {"v": V, "retele": toate}):
+	date = dict(date, v=V, retele=toate)
+	if not _scrie_fisier(cale, date):
 		return []
 	uita()
 	return [r["cheie"] for r in noi]
@@ -495,11 +533,34 @@ def are_lista(r):
 	return bool(r and any(not c.get("ascuns") for c in r.get("canale") or []))
 
 
+def liste_ascunse(cale=None):
+	"""Alegerile utilizatorului, dupa cheia retelei, independente de datele scanarii."""
+	return set(x for x in citeste(cale).get("liste_ascunse", []) if isinstance(x, str))
+
+
+def ascunde_lista(cheie, ascunde=True, cale=None):
+	"""Ascunde/arata numai dosarul retelei. Canalele si numerele operatorului raman intacte."""
+	cale = cale or FISIER
+	date, se_poate = _citeste_fisier(cale)
+	if not se_poate or not any(r.get("cheie") == cheie for r in date.get("retele", []) if isinstance(r, dict)):
+		return False
+	ascunse = set(x for x in date.get("liste_ascunse", []) if isinstance(x, str))
+	if ascunde:
+		ascunse.add(cheie)
+	else:
+		ascunse.discard(cheie)
+	if not _scrie_fisier(cale, dict(date, liste_ascunse=sorted(ascunse))):
+		return False
+	uita()
+	return True
+
+
 def retele_cu_lista(loc=None, cale=None):
 	"""Retelele cu lista, toate sau numai ale unui loc ("cablu", "terestru", pozitia), in ordinea fisierului."""
 	rez = []
+	ascunse = liste_ascunse(cale)
 	for r in retele(cale):
-		if not are_lista(r):
+		if not are_lista(r) or r.get("cheie") in ascunse:
 			continue
 		if loc is not None and (r.get("poz") if r.get("sistem") == "satelit" else r.get("sistem")) != loc:
 			continue

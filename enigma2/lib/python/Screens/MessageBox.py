@@ -111,6 +111,19 @@ def inaltimeText(continut, rand, inaltimeSkin, inaltimeMaxima):
 	return max(inaltimeSkin, min(nevoie, (inaltimeMaxima // rand) * rand))
 
 
+class _PiesaTema(Label):
+	"""Decoratia exista pe ecran numai daca tema ii declara geometria."""
+
+	def GUIcreate(self, parent):
+		if self.skinAttributes is not None:
+			Label.GUIcreate(self, parent)
+
+	def applySkin(self, desktop, screen):
+		if self.skinAttributes is None:
+			return True
+		return Label.applySkin(self, desktop, screen)
+
+
 class MessageBox(Screen):
 	TYPE_YESNO = 0
 	TYPE_INFO = 1
@@ -168,18 +181,18 @@ class MessageBox(Screen):
 		self.cuSecunde = False
 		self["secunde"] = StaticText("")
 		for nume in ("felBara", "felSemn", "ramaDr", "ramaJos", "linieNote", "linieJos"):
-			self[nume] = Label("")
-		self["tastaOk"] = Label("OK")
-		self["indiciu"] = Label("")
+			self[nume] = _PiesaTema("")
+		self["tastaOk"] = _PiesaTema("OK")
+		self["indiciu"] = _PiesaTema("")
 		self.actiuneGalbena = actiuneGalbena if callable(actiuneGalbena) and enable_input else None
-		self["tastaGalbena"] = Label("")
-		self["indiciuGalben"] = Label(textGalben or "")
+		self["tastaGalbena"] = _PiesaTema("")
+		self["indiciuGalben"] = _PiesaTema(textGalben or "")
 		if self.actiuneGalbena is None:
 			self["tastaGalbena"].hide()
 			self["indiciuGalben"].hide()
 		for i in range(PUNCTE_MAXIME):
-			self["semn%d" % i] = Label("")
-			self["punct%d" % i] = Label("")
+			self["semn%d" % i] = _PiesaTema("")
+			self["punct%d" % i] = _PiesaTema("")
 		self.setTitle(titlu or title or windowTitle or titluFel(self.fel))
 
 		self.msgBoxID = msgBoxID

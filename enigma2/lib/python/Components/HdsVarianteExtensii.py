@@ -34,6 +34,8 @@ def eticheta(p):
 		return _t('Gratuită')
 	if s == 'licenta':
 		return _t('Cu licență')
+	if getattr(p, 'nume', '') not in _SERII and getattr(p, 'licenta', ''):
+		return p.licenta
 	return _t('Condiții necunoscute')
 
 
@@ -60,7 +62,8 @@ def detalii(L, catalog, fel, obj, extra):
 	p = pachetRand(fel, obj, extra)
 	if p is None:
 		return d
-	d['etichete'] = [_t('Variantă')] + list(d['etichete'])
+	cheie = 'Licență' if getattr(p, 'nume', '') not in _SERII and getattr(p, 'licenta', '') else 'Variantă'
+	d['etichete'] = [_t(cheie)] + list(d['etichete'])
 	d['valori'] = [eticheta(p)] + list(d['valori'])
 	# Identitatea completa, fara inlocuirea etichetelor de provenienta ale gestionarului.
 	if getattr(p, 'nume', '') and p.nume not in d['valori']:
@@ -90,7 +93,7 @@ def _cuVariante(rezultat, pachete):
 		if len(pachete) == 1 or getattr(p, 'nume', '') in _SERII:
 			randuri.append((_t('Variantă'), '%s · %s' % (eticheta(p), p.nume)))
 	if len(pachete) > 1:
-		n = sum(getattr(p, 'nume', '') not in _SERII for p in pachete)
+		n = sum(getattr(p, 'nume', '') not in _SERII and not getattr(p, 'licenta', '') for p in pachete)
 		if n:
 			randuri.append((_t('Condiții necunoscute'), _t('%d pachete') % n))
 	plan['randuri'] = randuri + list(plan.get('randuri', ()))

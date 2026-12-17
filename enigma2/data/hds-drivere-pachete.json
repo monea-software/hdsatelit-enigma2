@@ -1,6 +1,6 @@
 {
 "format": 1,
-"facut": "2026-12-03",
+"facut": "2026-12-14",
 "drivere": {
 "ax88179-178a": {
 "nume": "ASIX AX88179 / AX88178A",
@@ -23,11 +23,13 @@
 "vuduo4k",
 "vuduo4klite",
 "vuduo4kse",
+"vusolo2",
 "vusolo4k",
 "vusolose",
 "vuultimo4k",
 "vuuno4k",
 "vuuno4kse",
+"vuzero",
 "vuzero4k"
 ],
 "vermagic": {
@@ -44,11 +46,13 @@
 "vuduo4k": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4klite": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4kse": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vusolo4k": "3.14.28-1.8 SMP mod_unload ARMv7 p2v8 ",
 "vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuultimo4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4kse": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuzero4k": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 "
 },
 "cu": [
@@ -102,6 +106,9 @@
 "vuduo4kse": [
 "kernel-module-ax88179-178a-4.1.45-1.17"
 ],
+"vusolo2": [
+"kernel-module-ax88179-178a-3.13.5"
+],
 "vusolo4k": [
 "kernel-module-ax88179-178a-3.14.28-1.8"
 ],
@@ -116,6 +123,9 @@
 ],
 "vuuno4kse": [
 "kernel-module-ax88179-178a-4.1.20-1.9"
+],
+"vuzero": [
+"kernel-module-ax88179-178a-3.13.5"
 ],
 "vuzero4k": [
 "kernel-module-ax88179-178a-4.1.20-1.9"
@@ -5756,22 +5766,26 @@
 "vuduo2",
 "vuduo4k",
 "vuduo4kse",
+"vusolo2",
 "vusolo4k",
 "vusolose",
 "vuultimo4k",
 "vuuno4k",
 "vuuno4kse",
+"vuzero",
 "vuzero4k"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuduo4k": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4kse": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vusolo4k": "3.14.28-1.8 SMP mod_unload ARMv7 p2v8 ",
 "vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuultimo4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4kse": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuzero4k": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 "
 },
 "cu": [
@@ -5811,6 +5825,12 @@
 "kernel-module-dvb-usb-v2-4.1.45-1.17",
 "vuplus-tuner-turbo"
 ],
+"vusolo2": [
+"kernel-module-cypress-firmware-3.13.5",
+"kernel-module-dvb-usb-3.13.5",
+"kernel-module-dvb-usb-v2-3.13.5",
+"vuplus-tuner-turbo"
+],
 "vusolo4k": [
 "kernel-module-cypress-firmware-3.14.28-1.8",
 "kernel-module-dvb-usb-3.14.28-1.8",
@@ -5839,6 +5859,12 @@
 "kernel-module-cypress-firmware-4.1.20-1.9",
 "kernel-module-dvb-usb-4.1.20-1.9",
 "kernel-module-dvb-usb-v2-4.1.20-1.9",
+"vuplus-tuner-turbo"
+],
+"vuzero": [
+"kernel-module-cypress-firmware-3.13.5",
+"kernel-module-dvb-usb-3.13.5",
+"kernel-module-dvb-usb-v2-3.13.5",
 "vuplus-tuner-turbo"
 ],
 "vuzero4k": [
@@ -5859,22 +5885,26 @@
 "vuduo2",
 "vuduo4k",
 "vuduo4kse",
+"vusolo2",
 "vusolo4k",
 "vusolose",
 "vuultimo4k",
 "vuuno4k",
 "vuuno4kse",
+"vuzero",
 "vuzero4k"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuduo4k": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4kse": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vusolo4k": "3.14.28-1.8 SMP mod_unload ARMv7 p2v8 ",
 "vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuultimo4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4kse": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuzero4k": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 "
 },
 "cu": [
@@ -5914,6 +5944,12 @@
 "kernel-module-dvb-usb-v2-4.1.45-1.17",
 "vuplus-tuner-turbo2"
 ],
+"vusolo2": [
+"kernel-module-cypress-firmware-3.13.5",
+"kernel-module-dvb-usb-3.13.5",
+"kernel-module-dvb-usb-v2-3.13.5",
+"vuplus-tuner-turbo2"
+],
 "vusolo4k": [
 "kernel-module-cypress-firmware-3.14.28-1.8",
 "kernel-module-dvb-usb-3.14.28-1.8",
@@ -5942,6 +5978,12 @@
 "kernel-module-cypress-firmware-4.1.20-1.9",
 "kernel-module-dvb-usb-4.1.20-1.9",
 "kernel-module-dvb-usb-v2-4.1.20-1.9",
+"vuplus-tuner-turbo2"
+],
+"vuzero": [
+"kernel-module-cypress-firmware-3.13.5",
+"kernel-module-dvb-usb-3.13.5",
+"kernel-module-dvb-usb-v2-3.13.5",
 "vuplus-tuner-turbo2"
 ],
 "vuzero4k": [
@@ -7713,11 +7755,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": []
 },
@@ -7750,11 +7796,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": [
 "kernel-module-carl9170-3.13.5",
@@ -7795,11 +7845,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": [
 "linux-firmware-carl9170"
@@ -8797,11 +8851,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": [
 "kernel-module-r8152-3.13.5"
@@ -8814,11 +8872,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": []
 },
@@ -10471,11 +10533,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": [
 "kernel-module-sr9700-3.13.5"
@@ -18461,11 +18527,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": [
 "firmware-rtl8188eu"
@@ -18554,11 +18624,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": [
 "kernel-module-rt2800usb-3.13.5",
@@ -18602,11 +18676,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": []
 },
@@ -18647,11 +18725,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": [
 "kernel-module-rt73usb-3.13.5",
@@ -18985,11 +19067,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": [
 "linux-firmware-ralink"
@@ -19075,11 +19161,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": [
 "linux-firmware-ralink"
@@ -19112,11 +19202,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": []
 },
@@ -19144,11 +19238,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": []
 },
@@ -19169,11 +19267,13 @@
 "vuduo4k",
 "vuduo4klite",
 "vuduo4kse",
+"vusolo2",
 "vusolo4k",
 "vusolose",
 "vuultimo4k",
 "vuuno4k",
 "vuuno4kse",
+"vuzero",
 "vuzero4k"
 ],
 "vermagic": {
@@ -19186,11 +19286,13 @@
 "vuduo4k": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4klite": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4kse": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vusolo4k": "3.14.28-1.8 SMP mod_unload ARMv7 p2v8 ",
 "vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuultimo4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4kse": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuzero4k": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 "
 },
 "cu": [
@@ -19231,6 +19333,9 @@
 "vuduo4kse": [
 "kernel-module-mt7601usta-4.1.45-1.17"
 ],
+"vusolo2": [
+"kernel-module-mt7601usta-3.13.5"
+],
 "vusolo4k": [
 "kernel-module-mt7601usta-3.14.28-1.8"
 ],
@@ -19245,6 +19350,9 @@
 ],
 "vuuno4kse": [
 "kernel-module-mt7601usta-4.1.20-1.9"
+],
+"vuzero": [
+"kernel-module-mt7601usta-3.13.5"
 ],
 "vuzero4k": [
 "kernel-module-mt7601usta-4.1.20-1.9"
@@ -19278,11 +19386,13 @@
 "vuduo4k",
 "vuduo4klite",
 "vuduo4kse",
+"vusolo2",
 "vusolo4k",
 "vusolose",
 "vuultimo4k",
 "vuuno4k",
 "vuuno4kse",
+"vuzero",
 "vuzero4k"
 ],
 "vermagic": {
@@ -19301,11 +19411,13 @@
 "vuduo4k": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4klite": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4kse": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vusolo4k": "3.14.28-1.8 SMP mod_unload ARMv7 p2v8 ",
 "vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuultimo4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4kse": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuzero4k": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 "
 },
 "cu": [
@@ -19365,6 +19477,9 @@
 "vuduo4kse": [
 "kernel-module-mt7650u-sta-4.1.45-1.17"
 ],
+"vusolo2": [
+"kernel-module-mt7650u-sta-3.13.5"
+],
 "vusolo4k": [
 "kernel-module-mt7650u-sta-3.14.28-1.8"
 ],
@@ -19380,6 +19495,9 @@
 "vuuno4kse": [
 "kernel-module-mt7650u-sta-4.1.20-1.9"
 ],
+"vuzero": [
+"kernel-module-mt7650u-sta-3.13.5"
+],
 "vuzero4k": [
 "kernel-module-mt7650u-sta-4.1.20-1.9"
 ]
@@ -19392,11 +19510,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": [
 "firmware-rt8188fu",
@@ -19419,11 +19541,13 @@
 "vuduo4k",
 "vuduo4klite",
 "vuduo4kse",
+"vusolo2",
 "vusolo4k",
 "vusolose",
 "vuultimo4k",
 "vuuno4k",
 "vuuno4kse",
+"vuzero",
 "vuzero4k"
 ],
 "vermagic": {
@@ -19435,11 +19559,13 @@
 "vuduo4k": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4klite": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4kse": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vusolo4k": "3.14.28-1.8 SMP mod_unload ARMv7 p2v8 ",
 "vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuultimo4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4kse": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuzero4k": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 "
 },
 "cu": [
@@ -19477,6 +19603,9 @@
 "vuduo4kse": [
 "kernel-module-8723au-4.1.45-1.17"
 ],
+"vusolo2": [
+"kernel-module-8723au-3.13.5"
+],
 "vusolo4k": [
 "kernel-module-8723au-3.14.28-1.8"
 ],
@@ -19491,6 +19620,9 @@
 ],
 "vuuno4kse": [
 "kernel-module-8723au-4.1.20-1.9"
+],
+"vuzero": [
+"kernel-module-8723au-3.13.5"
 ],
 "vuzero4k": [
 "kernel-module-8723au-4.1.20-1.9"
@@ -19531,11 +19663,13 @@
 "vuduo4k",
 "vuduo4klite",
 "vuduo4kse",
+"vusolo2",
 "vusolo4k",
 "vusolose",
 "vuultimo4k",
 "vuuno4k",
 "vuuno4kse",
+"vuzero",
 "vuzero4k"
 ],
 "vermagic": {
@@ -19554,11 +19688,13 @@
 "vuduo4k": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4klite": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4kse": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vusolo4k": "3.14.28-1.8 SMP mod_unload ARMv7 p2v8 ",
 "vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuultimo4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4kse": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuzero4k": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 "
 },
 "cu": [
@@ -19618,6 +19754,9 @@
 "vuduo4kse": [
 "kernel-module-8814au-4.1.45-1.17"
 ],
+"vusolo2": [
+"kernel-module-8814au-3.13.5"
+],
 "vusolo4k": [
 "kernel-module-8814au-3.14.28-1.8"
 ],
@@ -19632,6 +19771,9 @@
 ],
 "vuuno4kse": [
 "kernel-module-8814au-4.1.20-1.9"
+],
+"vuzero": [
+"kernel-module-8814au-3.13.5"
 ],
 "vuzero4k": [
 "kernel-module-8814au-4.1.20-1.9"
@@ -19660,11 +19802,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": [
 "hdsatelit-wifi-8821cu",
@@ -19693,11 +19839,13 @@
 "vuduo4k",
 "vuduo4klite",
 "vuduo4kse",
+"vusolo2",
 "vusolo4k",
 "vusolose",
 "vuultimo4k",
 "vuuno4k",
 "vuuno4kse",
+"vuzero",
 "vuzero4k"
 ],
 "vermagic": {
@@ -19712,11 +19860,13 @@
 "vuduo4k": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4klite": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4kse": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vusolo4k": "3.14.28-1.8 SMP mod_unload ARMv7 p2v8 ",
 "vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuultimo4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4kse": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuzero4k": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 "
 },
 "cu": [
@@ -19764,6 +19914,9 @@
 "vuduo4kse": [
 "kernel-module-88x2cu-4.1.45-1.17"
 ],
+"vusolo2": [
+"kernel-module-88x2cu-3.13.5"
+],
 "vusolo4k": [
 "kernel-module-88x2cu-3.14.28-1.8"
 ],
@@ -19778,6 +19931,9 @@
 ],
 "vuuno4kse": [
 "kernel-module-88x2cu-4.1.20-1.9"
+],
+"vuzero": [
+"kernel-module-88x2cu-3.13.5"
 ],
 "vuzero4k": [
 "kernel-module-88x2cu-4.1.20-1.9"
@@ -19868,11 +20024,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": [
 "kernel-module-8192cu-3.13.5",
@@ -19907,11 +20067,13 @@
 "vuduo4k",
 "vuduo4klite",
 "vuduo4kse",
+"vusolo2",
 "vusolo4k",
 "vusolose",
 "vuultimo4k",
 "vuuno4k",
 "vuuno4kse",
+"vuzero",
 "vuzero4k"
 ],
 "vermagic": {
@@ -19926,11 +20088,13 @@
 "vuduo4k": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4klite": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4kse": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vusolo4k": "3.14.28-1.8 SMP mod_unload ARMv7 p2v8 ",
 "vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuultimo4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4kse": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuzero4k": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 "
 },
 "cu": [
@@ -19978,6 +20142,9 @@
 "vuduo4kse": [
 "kernel-module-8192eu-4.1.45-1.17"
 ],
+"vusolo2": [
+"kernel-module-8192eu-3.13.5"
+],
 "vusolo4k": [
 "kernel-module-8192eu-3.14.28-1.8"
 ],
@@ -19992,6 +20159,9 @@
 ],
 "vuuno4kse": [
 "kernel-module-8192eu-4.1.20-1.9"
+],
+"vuzero": [
+"kernel-module-8192eu-3.13.5"
 ],
 "vuzero4k": [
 "kernel-module-8192eu-4.1.20-1.9"
@@ -20020,11 +20190,13 @@
 "vuduo4k",
 "vuduo4klite",
 "vuduo4kse",
+"vusolo2",
 "vusolo4k",
 "vusolose",
 "vuultimo4k",
 "vuuno4k",
 "vuuno4kse",
+"vuzero",
 "vuzero4k"
 ],
 "vermagic": {
@@ -20043,11 +20215,13 @@
 "vuduo4k": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4klite": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4kse": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vusolo4k": "3.14.28-1.8 SMP mod_unload ARMv7 p2v8 ",
 "vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuultimo4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4kse": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuzero4k": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 "
 },
 "cu": [
@@ -20107,6 +20281,9 @@
 "vuduo4kse": [
 "kernel-module-8192fu-4.1.45-1.17"
 ],
+"vusolo2": [
+"kernel-module-8192fu-3.13.5"
+],
 "vusolo4k": [
 "kernel-module-8192fu-3.14.28-1.8"
 ],
@@ -20121,6 +20298,9 @@
 ],
 "vuuno4kse": [
 "kernel-module-8192fu-4.1.20-1.9"
+],
+"vuzero": [
+"kernel-module-8192fu-3.13.5"
 ],
 "vuzero4k": [
 "kernel-module-8192fu-4.1.20-1.9"
@@ -20163,11 +20343,13 @@
 "vuduo4k",
 "vuduo4klite",
 "vuduo4kse",
+"vusolo2",
 "vusolo4k",
 "vusolose",
 "vuultimo4k",
 "vuuno4k",
 "vuuno4kse",
+"vuzero",
 "vuzero4k"
 ],
 "vermagic": {
@@ -20186,11 +20368,13 @@
 "vuduo4k": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4klite": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4kse": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vusolo4k": "3.14.28-1.8 SMP mod_unload ARMv7 p2v8 ",
 "vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuultimo4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4kse": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuzero4k": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 "
 },
 "cu": [
@@ -20250,6 +20434,9 @@
 "vuduo4kse": [
 "kernel-module-8852bu-4.1.45-1.17"
 ],
+"vusolo2": [
+"kernel-module-8852bu-3.13.5"
+],
 "vusolo4k": [
 "kernel-module-8852bu-3.14.28-1.8"
 ],
@@ -20264,6 +20451,9 @@
 ],
 "vuuno4kse": [
 "kernel-module-8852bu-4.1.20-1.9"
+],
+"vuzero": [
+"kernel-module-8852bu-3.13.5"
 ],
 "vuzero4k": [
 "kernel-module-8852bu-4.1.20-1.9"
@@ -20299,11 +20489,13 @@
 "vuduo4k",
 "vuduo4klite",
 "vuduo4kse",
+"vusolo2",
 "vusolo4k",
 "vusolose",
 "vuultimo4k",
 "vuuno4k",
 "vuuno4kse",
+"vuzero",
 "vuzero4k"
 ],
 "vermagic": {
@@ -20322,11 +20514,13 @@
 "vuduo4k": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4klite": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
 "vuduo4kse": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vusolo4k": "3.14.28-1.8 SMP mod_unload ARMv7 p2v8 ",
 "vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuultimo4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
 "vuuno4kse": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT ",
 "vuzero4k": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 "
 },
 "cu": [
@@ -20386,6 +20580,9 @@
 "vuduo4kse": [
 "kernel-module-8852cu-4.1.45-1.17"
 ],
+"vusolo2": [
+"kernel-module-8852cu-3.13.5"
+],
 "vusolo4k": [
 "kernel-module-8852cu-3.14.28-1.8"
 ],
@@ -20400,6 +20597,9 @@
 ],
 "vuuno4kse": [
 "kernel-module-8852cu-4.1.20-1.9"
+],
+"vuzero": [
+"kernel-module-8852cu-3.13.5"
 ],
 "vuzero4k": [
 "kernel-module-8852cu-4.1.20-1.9"
@@ -20444,11 +20644,15 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": [
 "kernel-module-8822bu-3.13.5"
@@ -20494,15 +20698,55 @@
 ],
 "masini": [
 "vuduo2",
-"vusolose"
+"vusolo2",
+"vusolose",
+"vuzero"
 ],
 "vermagic": {
 "vuduo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
-"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT "
+"vusolo2": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vusolose": "3.13.5 SMP mod_unload BMIPS 32BIT ",
+"vuzero": "3.13.5 SMP mod_unload BMIPS 32BIT "
 },
 "cu": [
 "kernel-module-8812au-3.13.5"
 ]
+},
+"tbs-usb-bridge-5580": {
+"nume": "TBS 5580 DVB-T2/C/S2",
+"alias": [
+"usb:v734Cp5580d*dc*dsc*dp*ic*isc*ip*in*"
+],
+"masini": [
+"viper4k"
+],
+"vermagic": {
+"viper4k": "4.4.35 SMP mod_unload ARMv7 p2v8 "
+},
+"cu": [
+"firmware-dvb-fe-si2168",
+"firmware-dvb-usb-tbs5580",
+"kernel-module-si2157-4.4.35",
+"tbs-kernel-module-dvb-usb-tbs5580-4.4.35"
+],
+"fel": "tuner"
+},
+"tbs-usb-bridge-5927": {
+"nume": "TBS 5927 DVB-S2",
+"alias": [
+"usb:v734Cp5927d*dc*dsc*dp*ic*isc*ip*in*"
+],
+"masini": [
+"vuduo4kse"
+],
+"vermagic": {
+"vuduo4kse": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 "
+},
+"cu": [
+"firmware-dvb-usb-tbs5927",
+"tbs-kernel-module-dvb-usb-tbs5927-4.1.45-1.17"
+],
+"fel": "tuner"
 }
 }
 }

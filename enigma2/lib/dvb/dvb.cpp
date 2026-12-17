@@ -2315,6 +2315,7 @@ RESULT eDVBChannel::playSource(ePtr<iTsSource> &source, const char *streaminfo_f
 	m_pvr_thread->setScatterGather(this);
 #if HAVE_HISILICON
 	m_pvr_thread->setHoldWhenFull(m_playback_paused);
+	m_pvr_thread->setTrickPlay(m_playback_trick);
 #endif
 
 	m_event(this, evtPreStart);
@@ -2353,6 +2354,13 @@ void eDVBChannel::setPlaybackPaused(bool paused)
 	m_playback_paused = paused;
 	if (m_pvr_thread)
 		m_pvr_thread->setHoldWhenFull(paused);
+}
+
+void eDVBChannel::setPlaybackTrick(bool trick)
+{
+	m_playback_trick = trick;
+	if (m_pvr_thread)
+		m_pvr_thread->setTrickPlay(trick);
 }
 
 #endif

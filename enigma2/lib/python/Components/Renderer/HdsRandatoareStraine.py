@@ -57,6 +57,11 @@ class OAWeatherPixmap(Renderer):
 		return getattr(self.source, "iconfilename", "")
 
 
+class XWeatherPixmap(OAWeatherPixmap):
+	"""Pictograma meteo din acelasi convertor propriu."""
+	pass
+
+
 class MSNWeatherPixmap(OAWeatherPixmap):
 	"""Pictograma sursei meteo istorice, cu acelasi ciclu GUI si aceeasi decodare proprie."""
 	pass
@@ -1004,6 +1009,11 @@ class _PozaXtraEvent(Renderer):
 
 class xtraPoster(_PozaXtraEvent):
 	pass
+
+
+class xtraLogo(_PozaXtraEvent):
+	"""Sigla emisiunii din cache-ul local, cu acelasi ciclu GUI ca afisele."""
+	FEL = "logo"
 
 
 class _AfisCautat(_PozaXtraEvent):

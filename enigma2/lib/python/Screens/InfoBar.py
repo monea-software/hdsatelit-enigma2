@@ -1,10 +1,20 @@
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
 from Tools.Profile import profile
 
-# workaround for required config entry dependencies.
-from Screens.MovieSelection import MovieSelection
+# Configurarea trebuie sa existe inaintea barei, fara importarea ecranului filmelor.
+from Components.UsageConfig import InitMovieListConfig
+InitMovieListConfig()
+
+
+def __getattr__(nume):
+	# Pastreaza numele exportat pentru extensii; ecranul se incarca la folosire.
+	if nume == "MovieSelection":
+		from Screens.MovieSelection import MovieSelection
+		return MovieSelection
+	raise AttributeError(nume)
 
 from .Screen import Screen
+from Screens.ButtonSetup import InfoBarButtonSetup
 
 profile("LOAD:enigma")
 from enigma import iPlayableService, eTimer
@@ -312,6 +322,12 @@ def hdsFaActiuneaLunga(ecran, actiune):
 		ecran.subtitleSelection()
 	elif actiune == "subtitle_toggle":
 		ecran.hdsComutaSubtitrarea()
+	elif actiune == "traducere_comuta":
+		from Components.HdsTasteRapide import comuta_traducere
+		from Screens.MessageBox import MessageBox
+		pornita = comuta_traducere()
+		text = _("Traducerea a pornit.") if pornita else _("Traducerea s-a oprit.")
+		ecran.session.open(MessageBox, text, MessageBox.TYPE_INFO, timeout=3)
 	elif actiune == "portal":
 		hdsPortalSauMesaj(ecran)
 	elif actiune == "channellist":
@@ -432,7 +448,7 @@ def hdsActiuneVerdeScurt():
 		return "none"
 
 
-class InfoBar(InfoBarBase, InfoBarShowHide,
+class InfoBar(InfoBarBase, InfoBarShowHide, InfoBarButtonSetup,
 	InfoBarNumberZap, InfoBarChannelSelection, InfoBarMenu, InfoBarEPG, InfoBarRdsDecoder,
 	InfoBarInstantRecord, InfoBarAudioSelection, InfoBarSubtitleSelection,
 	HelpableScreen, InfoBarAdditionalInfo, InfoBarNotifications, InfoBarDish, InfoBarUnhandledKey,
@@ -478,6 +494,7 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 				"teletext": (self.hdsTeletext, _("View teletext...")),
 				"hbbtvRosu": (self.hdsHbbtvRosu, _("Aplicația HbbTV a canalului (butonul roșu)")),
 				"captura": (self.hdsCaptura, _("Captură de ecran")),
+				"tvRadio": (self.hdsTvRadio, _("Comută între TV și radio")),
 			}, prio=2)
 
 		# Numai bara live. Alte ecrane isi pastreaza hartile proprii.
@@ -557,9 +574,13 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 		self.hdsPozitieBara = None
 		self.onShow.append(self.hdsAseazaBara)
 		self.onLayoutFinish.append(self.hdsAseazaBara)
+		# HBV1312A: evenimentele zap-ului vin de mai multe ori la rand (evUpdatedInfo, evUpdatedEventInfo); eticheta se
+		# reface o singura data, dupa ce bucla a citit si tastele sosite intre timp (Emi2027: tastele intarziate la zap)
+		self.hdsCeasEticheta = eTimer()
+		self.hdsCeasEticheta.callback.append(self.hdsEtichetaRosu)
 		self.hdsUrmaritorEticheta = ServiceEventTracker(screen=self, eventmap={
-			iPlayableService.evUpdatedInfo: self.hdsEtichetaRosu,
-			iPlayableService.evUpdatedEventInfo: self.hdsEtichetaRosu,
+			iPlayableService.evUpdatedInfo: self.hdsEtichetaRosuAmanat,
+			iPlayableService.evUpdatedEventInfo: self.hdsEtichetaRosuAmanat,
 		})
 		# temele straine (numele standard OE-Alliance): etichetele butoanelor colorate ale barei, goale; numai sub alta tema
 		from Components.HdsNumeStandard import adauga
@@ -574,12 +595,29 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 			HdsMouseUsb.porneste(self.session)
 		except ImportError as e:
 			print("[InfoBar] mouse-ul USB lipseste:", e)
+		# BTF1512A: controlerele de jocuri (PlayStation, Xbox, generice) pe cablu USB si prin Bluetooth, ca o telecomanda
+		try:
+			from Components import HdsControlere
+			HdsControlere.porneste(self.session)
+		except ImportError as e:
+			print("[InfoBar] controlerele lipsesc:", e)
 		self._hdsDecorStare = {"oprit": False}
 		self._hdsDecorCeas = eTimer()
 		self._hdsDecorPasi = []
 		self._hdsDecorInceput = False
 		self.onClose.append(self._hdsOpresteDecor)
 		self.onLayoutFinish.append(self._hdsPornesteDecor)
+		# VDU1412A 20:40 (Eduard 20:32): la prima pornire meniul si a doua bara se pregatesc INAINTE ca interfata sa fie
+		# aratata (onLayoutFinish ruleaza in applySkin, inaintea execBegin/show), cu bara de pornire pe ecran;
+		# Components/HdsEtapaPornire.py. Ultimul in onLayoutFinish, dupa pornirile mixinurilor.
+		self.onLayoutFinish.append(self._hdsEtapaPornire)
+
+	def _hdsEtapaPornire(self):
+		try:
+			from Components import HdsEtapaPornire
+			HdsEtapaPornire.ruleaza(self)
+		except Exception as e:
+			print("[InfoBar] etapa pornirii: %s" % type(e).__name__)
 
 	def _hdsOpresteDecor(self):
 		self._hdsDecorStare["oprit"] = True
@@ -811,6 +849,13 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 	def showTv(self):
 		self.showTvChannelList(True)
 
+	def hdsTvRadio(self):
+		link = getattr(self, "hdsRadio", None)
+		if link is not None and link.refRadioCurenta():
+			self.showTv()
+		else:
+			self.showRadio()
+
 	def showRadio(self, faraPornire=False):
 		alege = getattr(self, "_hdsAlegeListaRadioAudio", None)
 		if alege is not None:
@@ -916,7 +961,34 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 				return 1
 		if tasta in ("left", "right") and faza == "m" and self.hdsSagetiPeFlux(tasta):
 			return 1
-		return self.hdsTasteAlocate.eveniment(tasta, faza)
+		raspuns = self.hdsTasteAlocate.eveniment(tasta, faza)
+		if not raspuns and faza == "m" and tasta.startswith("number_") and self.hdsCifraPeFlux(tasta):
+			return 1
+		return raspuns
+
+	# Cifrele pe care data/keymap.xml (InfobarSeekActions) le leaga de derulare (seekdef:N)
+	HDS_CIFRE_DERULARE = ("number_1", "number_3", "number_4", "number_6", "number_7", "number_9")
+
+	def hdsCifraPeFlux(self, tasta):
+		"""DIG1312B (forum 683, Emi2027): pe un flux de internet in direct cifrele 1/3/4/6/7/9 schimba canalul, ca pe satelit
+		(DVB). InfoBarSeek porneste harta derularii (prio -1) si pe fluxurile (eServiceMP3/ServiceApp) care raspund la
+		derulare, iar seekdef:N lua cifra inaintea NumberActions (7 = inapoi 5 minute in flux, cifra pierduta din numarul canalului).
+		Aceeasi regula ca STANGA/DREAPTA (hdsSagetiPeFlux, _hdsFluxInDirect): filmele, arhiva, pauza si timeshift-ul raman la derulare.
+		True daca a deschis numarul canalului."""
+		if tasta not in self.HDS_CIFRE_DERULARE:
+			return False
+		try:
+			derulare = self.get("SeekActions")
+			if derulare is None or not derulare.enabled:
+				return False
+			if not self.hdsTastaDisponibila(tasta) or not self._hdsFluxInDirect():
+				return False
+		except Exception as e:
+			print("[InfoBar] cifra pe flux: %s: %s" % (type(e).__name__, e))
+			return False
+		print("[InfoBar] %s pe fluxul in direct: numarul canalului" % tasta)
+		self.keyNumberGlobal(int(tasta[7:]))
+		return True
 
 	def hdsSagetiPeFlux(self, tasta):
 		"""LRI9: pe un flux de internet in direct STANGA/DREAPTA schimba canalul ca pe satelit, inaintea hartii derularii
@@ -996,6 +1068,9 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 		if not self.hdsTastaDisponibila(buton):
 			return False
 		try:
+			cheie = buton + ("_long" if self.LongButtonPressed else "")
+			if self.ButtonSetupGlobal(cheie) != 0:
+				return True
 			hdsFaActiuneaLunga(self, actiune)
 			if buton in ("left", "right") and actiune == "channellist":
 				from Components.HdsTasteRapide import optiune
@@ -1027,6 +1102,17 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 		if getattr(getattr(config.usage, "hds_bara_sus", None), "value", False):
 			y = max(12, getDesktop(0).size().height() // 25)
 		self.instance.move(ePoint(x, y))
+
+	HDS_ETICHETA_AMANARE_MS = 100
+
+	def hdsEtichetaRosuAmanat(self):
+		"""Evenimentele serviciului: o singura refacere a etichetei, putin mai tarziu (fara sa tina zap-ul si tastele)."""
+		ceas = getattr(self, "hdsCeasEticheta", None)
+		if ceas is None:
+			self.hdsEtichetaRosu()
+			return
+		if not ceas.isActive():
+			ceas.start(self.HDS_ETICHETA_AMANARE_MS, True)
 
 	def hdsEtichetaRosu(self):
 		"""Eticheta de inregistrare a skinului urmeaza sensul real al tastei."""
@@ -1092,7 +1178,14 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 	# iesire oricum, deci argumentul se primeste si atat.
 	def movieSelected(self, service, fromMovieSelection = True):
 		if service is not None:
-			self.session.open(MoviePlayer, service)
+			if fromMovieSelection:
+				self.session.openWithCallback(self.hdsDupaFilm, MoviePlayer, service, hds_lista_origine=True)
+			else:
+				self.session.open(MoviePlayer, service)
+
+	def hdsDupaFilm(self, destinatie=None):
+		if destinatie == "hds-lista":
+			self.showMovies()
 
 class MoviePlayer(InfoBarBase, InfoBarShowHide, \
 		InfoBarMenu, \
@@ -1105,8 +1198,12 @@ class MoviePlayer(InfoBarBase, InfoBarShowHide, \
 	ENABLE_RESUME_SUPPORT = True
 	ALLOW_SUSPEND = True
 		
-	def __init__(self, session, service, lastservice=None):
+	def __init__(self, session, service, lastservice=None, streamMode=False, hds_lista_origine=False):
 		Screen.__init__(self, session)
+		self.hdsListaOrigine = hds_lista_origine
+		self.hdsRevinoLista = False
+		self.streamMode = bool(streamMode)
+		self.ENABLE_RESUME_SUPPORT = not self.streamMode
 		
 		# HDSatelit (tastele Viper): EPG = detaliile emisiunii inregistrate, cele doua taste cu desen de
 		# ecran ca in bara; tasta SUBT prin InfoBarSubtitleSelection (lipsea din player)
@@ -1231,15 +1328,16 @@ class MoviePlayer(InfoBarBase, InfoBarShowHide, \
 		self.handleLeave(config.usage.on_movie_stop.value)
 
 	def hdsIesirePrivire(self):
-		"""EXIT pastreaza ascunderea barei sau foloseste alegerea pentru film."""
+		"""EXIT ascunde intai bara, apoi revine la ecranul din care a pornit filmul."""
 		if not self.execing or self.session.current_dialog is not self:
 			return 0
 		from Components.HdsTasteRapide import optiune
 		alegere = optiune("hds_exit_film")
-		if self._hdsSecondaVizibila() or alegere not in ("ask", "movielist", "quit"):
+		if self.shown or self._hdsSecondaVizibila():
 			self.hide()
 		else:
-			self.handleLeave(alegere)
+			self.hdsRevinoLista = True
+			self.handleLeave(alegere if alegere in ("ask", "movielist", "quit") else "quit")
 		return 1
 
 	def hdsFormatImagine(self):
@@ -1257,6 +1355,7 @@ class MoviePlayer(InfoBarBase, InfoBarShowHide, \
 		else:
 			# filmul nu se sterge si playerul ramane: intrebarea de reluare si mesajul de refuz lucreaza din nou
 			self.is_closing = False
+			self.hdsRevinoLista = False
 
 	def leavePlayerConfirmed(self, answer):
 		answer = answer and answer[1]
@@ -1281,8 +1380,14 @@ class MoviePlayer(InfoBarBase, InfoBarShowHide, \
 					return
 
 		if answer in ("quit", "quitanddeleteconfirmed"):
-			self.close()
+			if getattr(self, "hdsListaOrigine", False) and getattr(self, "hdsRevinoLista", False):
+				self.close("hds-lista")
+			else:
+				self.close()
 		elif answer == "movielist":
+			if getattr(self, "hdsListaOrigine", False):
+				self.close("hds-lista")
+				return
 			ref = self.session.nav.getCurrentlyPlayingServiceReference()
 			self.returning = True
 			# dupa un film refuzat (InfoBarFilmRefuz) cursorul trece pe filmul urmator
@@ -1295,6 +1400,7 @@ class MoviePlayer(InfoBarBase, InfoBarShowHide, \
 			# playerul ramane („Nu”, „Nu, de la început”, pauza la sfarsit, EXIT pe intrebare): intrebarea de reluare si
 			# mesajul de refuz lucreaza din nou
 			self.is_closing = False
+			self.hdsRevinoLista = False
 			if answer == "restart":
 				self.doSeek(0)
 				self.setSeekState(self.SEEK_STATE_PLAY)
@@ -1326,3 +1432,6 @@ except ImportError:
 	pass
 else:
 	_hdsLeagaMasuratori(globals(), ['InfoBar.__init__'])
+
+# Importul explicit al tuturor numelor pastreaza si ecranul disponibil la cerere.
+__all__ = [nume for nume in globals() if not nume.startswith('_')] + ['MovieSelection']

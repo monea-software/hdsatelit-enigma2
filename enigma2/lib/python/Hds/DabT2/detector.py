@@ -726,7 +726,7 @@ def _cheie_cunoscuta(f):
 
 
 def detecteaza(sectiuni, pachete_ts=None, timp_max=15.0, cunoscute=None, ceas=_monoton,
-               max_sectiuni_mpe=10000, tip=None, la_progres=None):
+               max_sectiuni_mpe=10000, tip=None, la_progres=None, transponder_ts=None):
     """Cauta fluxurile noastre pe transponderul acordat. Nu arunca exceptii pentru date rele.
     tip: 'dab' (EDI, ETI-NA, ETI-NI), 't2' (T2-MI) sau None (amandoua). Fiecare plugin cere doar tipul lui.
     Un PID cu EDI se citeste pana cand fiecare ansamblu de pe el are lista posturilor completa (GrupEDI.complet),
@@ -737,6 +737,9 @@ def detecteaza(sectiuni, pachete_ts=None, timp_max=15.0, cunoscute=None, ceas=_m
     vrea_dab, vrea_t2 = tip != 't2', tip != 'dab'
     start = ceas()
     termen_total = start + max(1.0, float(timp_max))
+    termen_flux = termen_total
+    if vrea_dab and transponder_ts is not None:
+        termen_flux += min(5.0, max(1.0, float(timp_max)) * 0.2)
     rez = {'versiune': 1, 'tip': tip, 'feeduri': [], 'candidati': [], 'alte_ip': [], 'programe': {},
            'stare': {'sectiuni_rele': 0, 'pmt_lipsa': [], 'terminat': 'gata'}}
     stare = rez['stare']
@@ -1052,6 +1055,17 @@ def detecteaza(sectiuni, pachete_ts=None, timp_max=15.0, cunoscute=None, ceas=_m
                     f['nume'] = srv['nume']
         rez['servicii'] = {str(k): v for k, v in sorted(servicii.items())}
 
+    # ETI poate fi pe un PID care nu exista in PMT. Citirea intregului TP este distincta de serviciul 8001.
+    if vrea_dab and transponder_ts is not None and ceas() < termen_flux:
+        gasite = eti_din_transponder(citeste(transponder_ts, 8192, termen_flux))
+        deja = {f.get('pid') for f in rez['feeduri'] if f.get('tip') == 'dab'}
+        for pid, v in sorted(gasite.items()):
+            if pid not in deja:
+                rez['feeduri'].append(dict(id='det_eti_%04x' % pid, tip='dab', fel=v['fel'], pid=pid,
+                    nume='ETI PID %d' % pid, confirmat=True, motiv=v['motiv'], program=nume_program(pid)))
+        stare['ts_intreg_citit'] = bool(getattr(gasite, 'citit', False))
+    termen_total = termen_flux
+
     # Keep the service identity even without CA descriptors (common with BISS).
     for f in rez['feeduri'] + rez['candidati']:
         e = es_toate.get(f.get('pid')) or {}
@@ -1070,6 +1084,72 @@ def detecteaza(sectiuni, pachete_ts=None, timp_max=15.0, cunoscute=None, ceas=_m
 
 
 # ---------------------------------------------------------------- sursa reala (Linux DVB), doar pe receptor
+def eti_din_transponder(blocuri):
+    """Separa toate PID-urile observate, cu buffere rotative, fara a pastra un TS intreg in RAM."""
+    from collections import OrderedDict
+    class Rezultat(dict):
+        citit = False
+    rez = Rezultat()
+    tampoane = OrderedDict()
+    rest = _GOL
+    total = 0
+    for bloc in blocuri:
+        if not bloc:
+            continue
+        data = rest + _B(bloc)
+        pos = 0
+        while pos + 188 <= len(data):
+            if data[pos] != 0x47:
+                pos += 1
+                continue
+            p = data[pos:pos + 188]
+            pos += 188
+            rez.citit = True
+            pid = ((p[1] & 31) << 8) | p[2]
+            if pid == 8191 or pid in rez:
+                continue
+            buf = tampoane.pop(pid, bytearray())
+            total -= len(buf)
+            buf += p
+            if len(buf) > 65536:
+                del buf[:188 * 128]
+            tampoane[pid] = buf
+            total += len(buf)
+            while total > 8 * 1024 * 1024:
+                _pid, vechi = tampoane.popitem(last=False)
+                total -= len(vechi)
+        rest = data[pos:]
+    for pid, buf in tampoane.items():
+        v = verifica_eti([_B(buf)], pid, max_octeti=65536)
+        if v['confirmat']:
+            rez[pid] = v
+    return rez
+
+
+def sursa_transponder(adapter=0, demux=0, Dispozitiv=None, Cititor=None, ceas=_monoton):
+    """DVR cu PID wildcard, termen finit si inchidere inclusiv la refuz/TERM al detectorului."""
+    def citeste(pid, secunde):
+        try:
+            from . import surse
+        except (ImportError, ValueError):
+            import surse
+        dev, dvr = None, None
+        try:
+            dev = (Dispozitiv or surse.Demux)(adapter, demux)
+            dev.buffer()
+            dev.filtru_pes(8192, surse.DMX_OUT_TS_TAP)
+            dvr = (Cititor or surse.CititorFd)('/dev/dvb/adapter%d/dvr%d' % (adapter, demux))
+            pana = ceas() + max(0, secunde)
+            while ceas() < pana:
+                yield dvr.citeste(min(.25, max(0, pana - ceas())))
+        finally:
+            if dvr is not None:
+                dvr.inchide()
+            if dev is not None:
+                dev.inchide()
+    return citeste
+
+
 def sursa_demux(adapter=0, demux=0):
     """Filtru de sectiuni pe PID, fara masca (asa merge pe HiSilicon). Nu se foloseste pe PC."""
     import fcntl
@@ -1134,7 +1214,8 @@ def main(argv):
         __import__('os').nice(10)
     except (AttributeError, OSError):
         pass
-    rez = detecteaza(sursa_demux(), None, timp, tip=tip, la_progres=_progres_pe_stderr)
+    rez = detecteaza(sursa_demux(), None, timp, tip=tip, la_progres=_progres_pe_stderr,
+                    transponder_ts=sursa_transponder() if tip != 't2' else None)
     sys.stdout.write(text_iesire(rez))
     return 0
 

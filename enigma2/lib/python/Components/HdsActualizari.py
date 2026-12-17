@@ -98,6 +98,7 @@ import hashlib
 import json
 import os
 import re
+import http.client
 import shutil
 import socket
 import stat
@@ -116,6 +117,11 @@ try:
 	from Components import HdsPachete as P
 except ImportError:  # probele de pe PC: modulul incarcat singur, din dosarul Components
 	import HdsPachete as P
+
+try:
+	from Components import HdsTransportRezerva as TransportRezerva
+except ImportError:
+	import HdsTransportRezerva as TransportRezerva
 
 
 def N_(text):
@@ -266,6 +272,8 @@ TEXTE_PORNIRE = {
 }
 # de ce asteapta repornirea rapida (raspunsul functiei de repornire) si ce se scrie atunci
 TEXTE_ASTEPTARE = {
+	'instalari': N_('Actualizarea s-a instalat. Aștept un minut fără alte instalări înainte de repornire.'),
+	'flux': N_('Actualizarea s-a instalat. Interfața se repornește singură după ce oprești fluxul de internet.'),
 	'inregistrare': N_('Actualizarea s-a instalat. Interfața se repornește singură după înregistrare.'),
 	'lucrare': N_('Actualizarea s-a instalat. Interfața se repornește singură după ce se termină lucrarea din fundal.'),
 	'intrebare': N_('Actualizarea s-a instalat. Pe televizor se așteaptă un răspuns la întrebarea de repornire.'),
@@ -305,6 +313,9 @@ BOOT_ID = '/proc/sys/kernel/random/boot_id'
 # titlul driverului in lista pachetelor (ecranul si pagina web), in locul numelui pachetului
 TITLU_DRIVER = N_('Driverul plăcii (interfața 2K)')
 TEXT_DRIVER_NOU = N_('Actualizarea a schimbat driverul plăcii. Receptorul trebuie repornit ca să-l încarce.')
+TEXT_DOLBY_REPORNIRE = N_('Pentru sunetul Dolby, receptorul trebuie repornit complet.')
+TEXT_DOLBY_ACUM = N_('Pentru sunetul Dolby, receptorul se repornește complet acum.')
+TEXT_DOLBY_ACTUALIZARE = N_('Este disponibilă o actualizare pentru sunetul Dolby. O instalezi din Actualizare software, apoi repornești complet receptorul.')
 # 0.7.8 (CM3): acelasi text ca in Components/HdsExtensiiLucru.TEXT_IMAGINE_SCHIMBATA (tradus din 0.7.7), pentru
 # repornirea ceruta cand programul imaginii s-a schimbat pe disc pe alt drum decat actualizarea (cere_repornirea_imaginii)
 TEXT_IMAGINE_SCHIMBATA = N_('Programul imaginii s-a schimbat. Interfața trebuie repornită ca să-l folosească.')
@@ -392,6 +403,26 @@ TEXTE_STARE = {
 	NESEMNATA: N_('Actualizarea nu e semnată de HD Satelit; nu se instalează.'),
 	EROARE: N_('Căutarea actualizărilor nu a reușit.'),
 }
+# IMN0512A (06.12.2026, de0095): pe o punte (pachetele pe o linie x.y mai noua decat imaginea de baza scrisa) „la zi” spune
+# numai ca pachetele sunt la zi; randul acesta spune ca imaginea de baza a ramas in urma si de unde se pune cea noua
+TEXT_LA_ZI_PUNTE = N_('Meniurile sunt la zi (%(meniu)s), dar imaginea de bază a receptorului e încă %(baza)s. Pe cea nouă '
+	'o pui din „Imagine nouă de pe internet”.')
+
+
+def _linie_versiunii(versiune):
+	"""(x, y) al unei versiuni x.y.z, ca numere; None cand nu are forma."""
+	m = re.match(r'^([0-9]{1,3})\.([0-9]{1,3})\.[0-9]{1,3}', u'%s' % (versiune or ''))
+	return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def text_la_zi_punte(img):
+	"""Randul de sub „la zi” pe o punte (meniurile pe o linie mai noua decat baza scrisa), "" altfel."""
+	img = img or {}
+	baza, versiune = img.get('baza') or '', img.get('versiune') or ''
+	lb, lv = _linie_versiunii(baza), _linie_versiunii(versiune)
+	if not lb or not lv or lv <= lb:
+		return ''
+	return _t(TEXT_LA_ZI_PUNTE) % {'meniu': versiune, 'baza': baza}
 
 
 # ---------------------------------------------------------------- texte si curatenie
@@ -525,6 +556,29 @@ def instalate(radacina='/', conf=None):
 		st = s.get('status', '').split()
 		if n and 'installed' in st and 'not-installed' not in st:
 			rez[n] = s.get('version', '')
+	return rez
+
+
+def de_configurat_dupa_255(planificate, radacina='/', conf=None):
+	"""Pachetele acestei actualizari despachetate la versiunea ceruta, inca neconfigurate."""
+	conf = conf or P.citeste_configurarea(radacina)
+	tinte = {p['nume']: p['la'] for p in planificate}
+	return sorted({s['package'] for s in P.citeste_strofe(_cale(radacina, conf.status_file))
+		if s.get('package') in tinte and s.get('version') == tinte[s['package']]
+		and s.get('status', '').split() == ['install', 'ok', 'unpacked']})
+
+
+def pachete_tinute(radacina='/', conf=None):
+	"""RPA0612A (AS572, Lanus, SF8008 f0469813, 06.12.2026): numele pachetelor instalate tinute cu `opkg flag hold`
+	(campul Status al strofei din status-ul opkg are "hold"). opkg nu le schimba ("do not ask to lock"), iar cautarea le
+	punea totusi in plan cand feedul avea alta versiune (la el NCam r1 tinut, feedul cu r7): actualizarea rapida se oprea
+	de fiecare data cu eroare-instalare. Acum ele nu intra in plan (rezultat_din_liste)."""
+	conf = conf or P.citeste_configurarea(radacina)
+	rez = set()
+	for s in P.citeste_strofe(_cale(radacina, conf.status_file)):
+		st = s.get('status', '').split()
+		if 'hold' in st and 'installed' in st and 'not-installed' not in st and s.get('package'):
+			rez.add(s.get('package'))
 	return rez
 
 
@@ -703,6 +757,21 @@ def instalare_in_curs(radacina='/'):
 	except NameError:
 		pass
 	return opkg_ocupat(radacina)
+
+
+def mesaj_ecran_actualizat(ecran=None):
+	"""Modulele incarcate raman ale procesului curent pana la repornire.
+	Nu construim ecrane HDS noi peste ele cat se inlocuiesc fisierele.
+	Actualizarea insasi ramane accesibila, inclusiv repornirea ei.
+	Fara ecran: acelasi anunt pentru pagina web.
+	"""
+	if ecran is not None:
+		modul = getattr(ecran, '__module__', '')
+		if not modul.startswith('Screens.Hds') or modul in ('Screens.HdsActualizari', 'Screens.HdsSoftwareUpdate'):
+			return ''
+	if actualizari.faza != 'instalez' and not actualizari.repornire:
+		return ''
+	return _t(N_('Actualizarea este în curs. Ecranul se poate deschide după repornirea interfeței.'))
 
 
 def scrie_semnul_in_curs(versiune, planificate, radacina='/'):
@@ -1125,6 +1194,113 @@ def repornire_receptor_ceruta(radacina='/'):
 	return False
 
 
+def text_driver_nou(radacina='/', numaratoare=False):
+	"""Motivul semnului aceleiasi porniri, comun ferestrei TV si starii web.
+	Numele sunt cele scrise de postinst-urile bibliotecilor decodorului de sunet.
+	Un driver de tuner sau un semn vechi pastreaza explicatia generala."""
+	dolby = False
+	if repornire_receptor_ceruta(radacina):
+		try:
+			with open(_cale(radacina, SEMN_DRIVER_NOU)) as f:
+				pachete = json.load(f).get('pachete', [])
+			dolby = isinstance(pachete, list) and any(p in (
+				'maxytec-libs-3798mv200', 'airdigital-libs-3798mv200',
+				'airdigital-libs-3716mv430', 'abcom-libs-3798mv200') for p in pachete)
+		except (IOError, OSError, ValueError, AttributeError):
+			pass
+	if dolby:
+		return _t(TEXT_DOLBY_ACUM if numaratoare else TEXT_DOLBY_REPORNIRE)
+	return _t('Actualizarea s-a instalat. Receptorul se repornește acum, ca să încarce driverul nou al plăcii.') \
+		if numaratoare else _t(TEXT_DRIVER_NOU)
+
+
+
+
+def _dolby_pe_disc(radacina='/'):
+	"""Biblioteci ARM cu GNU_STACK RW, dar procesul HA cunoscut nu a incarcat MULTI."""
+	import struct
+	from Components.HdsSunet import multiIncarcat
+	if _model_scris(radacina) not in ('multibox', 'multiboxpro', 'multiboxse',
+			'novaler4k', 'novaler4kpro', 'novaler4kse'):
+		return False
+	baza = _cale(radacina, '/usr/lib/hisilicon')
+	if not os.path.isfile(os.path.join(baza, 'libHA.AUDIO.MULTI.decode.so')):
+		return False
+	for nume in ('libssl.so.1.0.0', 'libcrypto.so.1.0.0'):
+		try:
+			with open(os.path.join(baza, nume), 'rb') as f:
+				h = f.read(52)
+				if len(h) != 52 or h[:6] != b'\x7fELF\x01\x01' or struct.unpack_from('<H', h, 18)[0] != 40:
+					return False
+				inceput = struct.unpack_from('<I', h, 28)[0]
+				pas, numar = struct.unpack_from('<HH', h, 42)
+				if pas < 32 or pas > 256 or numar > 4096:
+					return False
+				f.seek(inceput)
+				tabel = f.read(pas * numar)
+			if len(tabel) != pas * numar:
+				return False
+			stive = [struct.unpack_from('<I', tabel, p + 24)[0] for p in range(0, len(tabel), pas)
+				if struct.unpack_from('<I', tabel, p)[0] == 0x6474e551]
+			if not stive or any(v != 6 for v in stive):
+				return False
+		except (OSError, ValueError, struct.error):
+			return False
+	return multiIncarcat(radacina) is False
+
+
+_driver_pornire_generatie = 0
+_lucrari_driver_pornire = []
+
+
+def verifica_driver_la_pornire(radacina='/'):
+	"""Instalarea bibliotecilor din Terminal nu trece prin postinst-ul interfetei."""
+	global _driver_pornire_generatie
+	from Components.HdsPazaModel import LucrareFundal
+	_driver_pornire_generatie += 1
+	generatie = _driver_pornire_generatie
+	boot = _boot_id(radacina)
+	pastrata = []
+
+	def lucru():
+		return bool(boot and not repornire_receptor_ceruta(radacina) and _dolby_pe_disc(radacina))
+
+	def gata(rezultat, eroare):
+		for lucrare in pastrata:
+			if lucrare in _lucrari_driver_pornire:
+				_lucrari_driver_pornire.remove(lucrare)
+		if eroare or not rezultat or generatie != _driver_pornire_generatie or boot != _boot_id(radacina):
+			return
+		if not scrie_semnul_driverului(['maxytec-libs-3798mv200'], radacina):
+			return
+		a = actualizari
+		a.repornire = True
+		text_driver = globals().get('text_driver_nou')
+		text = text_driver(radacina) if text_driver is not None else _t(TEXT_DRIVER_NOU)
+		a.mesaj = text
+		a._armeaza_repornirea_in_standby()
+		a._schimbat()
+		a._jurnal('MULTI pe disc, absent din procesul HA: repornirea receptorului este necesara')
+		try:
+			from Tools import Notifications
+			from Screens.MessageBox import MessageBox
+
+			def raspuns(da):
+				if da and generatie == _driver_pornire_generatie and boot == _boot_id(radacina) and repornire_receptor_ceruta(radacina):
+					a.porneste_repornirea('driver-terminal')
+
+			Notifications.AddNotificationWithCallback(raspuns, MessageBox,
+				text + '\n' + _t('Repornești receptorul acum?'),
+				type=MessageBox.TYPE_YESNO, default=False, title=_t('Actualizare software'))
+		except Exception as e:
+			a._jurnal('intrebarea driverului la pornire: %s' % curata(e))
+
+	lucrare = LucrareFundal(lucru, gata)
+	pastrata.append(lucrare)
+	_lucrari_driver_pornire.append(lucrare)
+	return lucrare
+
+
 def numar_instalare(radacina='/'):
 	"""Numarul aleator al instalarii (FISIER_INSTALARE, 32 de cifre hexa), facut la prima cerere cu os.urandom si tinut
 	acolo (in afara /etc/enigma2, deci nu intra in copia setarilor); '' cand nu se poate citi sau scrie"""
@@ -1190,7 +1366,7 @@ def antet_numarare(radacina='/'):
 	return _NUMARARE[radacina]
 
 
-def _cere(adresa, credentiale=None, timp=TIMP_STARE, deschide=None, maxim=MARIME_STARE_MAX, accept='application/json',
+def _cereDirect(adresa, credentiale=None, timp=TIMP_STARE, deschide=None, maxim=MARIME_STARE_MAX, accept='application/json',
 		antete_in_plus=None):
 	"""(corp, None) sau (None, (cod, eroare)) pentru o cerere GET de cel mult `maxim` octeti; cod: FARA_CHEIE (401,
 	403), FARA_RASPUNS (retea, 5xx) sau EROARE"""
@@ -1200,9 +1376,10 @@ def _cere(adresa, credentiale=None, timp=TIMP_STARE, deschide=None, maxim=MARIME
 		antete['Authorization'] = 'Basic ' + base64.b64encode(('%s:%s' % credentiale).encode('utf-8')).decode('ascii')
 	try:
 		cerere = Request(adresa, headers=antete)
-		r = (deschide or urlopen)(cerere, timeout=timp)
+		r = TransportRezerva.deschide(cerere, timeout=timp, opener=deschide or urlopen)
 		try:
 			corp = r.read(maxim + 1)
+			TransportRezerva.verifica_lungime(r, len(corp), maxim + 1)
 		finally:
 			try:
 				r.close()
@@ -1217,6 +1394,17 @@ def _cere(adresa, credentiale=None, timp=TIMP_STARE, deschide=None, maxim=MARIME
 	if len(corp) > maxim:
 		return None, (EROARE, 'prea mare')
 	return corp, None
+
+
+def _cere(adresa, credentiale=None, timp=TIMP_STARE, deschide=None, maxim=MARIME_STARE_MAX, accept='application/json',
+		antete_in_plus=None):
+	# Semnatura este verificata dupa citirea integrala, pe oricare cale.
+	try:
+		return TransportRezerva.executa(adresa,
+			lambda tinta: _cereDirect(tinta, credentiale, timp, deschide, maxim, accept, antete_in_plus),
+			esec=lambda rez: bool(rez[1] and (rez[1][0] == FARA_RASPUNS or rez[1][1] == 'HTTP 403')))
+	except http.client.HTTPException as e:
+		return None, (FARA_RASPUNS, curata(e))
 
 
 def _semnatura():
@@ -1462,19 +1650,75 @@ def jurnal_satbase(plan):
 		if p.get('nume') == 'tuxbox-common' and titlu_strain(p['nume'], p.get('la', '')) != p['nume']]
 
 
-def planul(feed, inst):
+def planul(feed, inst, al_nostru=None):
 	"""Pachetele instalate pentru care feedul are o versiune mai noua: [{nume, titlu, de_la, la, marime, depends,
 	arhitectura}], dupa nume. Cele neinstalate (extensii numai in feed) nu intra: se pun din Extensii. Arhitectura e
 	cea a strofei din listele receptorului (pachete_din_feed le ia numai pe ale arhitecturilor lui): dupa ea se alege
-	intrarea din stare.json cand feedul are acelasi nume pentru doua masini (pachet_din_stare)."""
+	intrarea din stare.json cand feedul are acelasi nume pentru doua masini (pachet_din_stare).
+	NCM0712A: un softcam strain (NCam V16.0 pus de om, fara /usr/share/hdsatelit/cam/<modul>.json) nu se inlocuieste cu
+	versiunea noastra care castiga numai prin epoca (P.coboara_softcam_strain); al_nostru(nume) -> True cand cel instalat
+	e al nostru (None: fiecare softcam e socotit strain, deci trece numai o versiune mai noua si fara epoca)."""
 	rez = []
 	for n, s in feed.items():
-		if n in inst and P.compara_versiuni(s.get('version', ''), inst[n]) > 0:
+		if n in inst and P.compara_versiuni(s.get('version', ''), inst[n]) > 0 and not P.coboara_softcam_strain(
+				n, s.get('version', ''), inst[n], (lambda n=n: al_nostru(n)) if al_nostru is not None else None):
 			rez.append({'nume': n, 'titlu': P.nume_scurt(n) if n.startswith(P.PREFIX) else titlu_strain(n, s.get('version', '')), 'de_la': inst[n],
 				'la': s.get('version', ''), 'marime': P._int(s.get('size')), 'depends': s.get('depends', ''),
 				'arhitectura': s.get('architecture', '')})
 	rez.sort(key=lambda x: x['nume'])
 	return rez
+
+
+def pluginuri_in_conflict(feed, inst, radacina, conf, furn):
+	"""Pastreaza pluginul ales si amana numai pachetele care intra in conflict cu el."""
+	instalate_plugin = {}
+	for s in P.citeste_strofe(_cale(radacina, conf.status_file)):
+		n = s.get('package', '')
+		if n.startswith(P.PREFIX) and n in inst:
+			instalate_plugin[n] = s
+
+	def identitati(n, s):
+		return [(n, s.get('version', ''))] + _furnizari(s.get('provides'))
+
+	def atinge(text, date):
+		return any(n == tinta and (not op or (v and _satisface(v, op, ceruta)))
+			for alternative in _dependinte(text) for tinta, op, ceruta in alternative for n, v in date)
+
+	sarite = {}
+	for n, s in feed.items():
+		if not n.startswith(P.PREFIX):
+			continue
+		for alt, instalat in instalate_plugin.items():
+			if n != alt and (atinge(s.get('conflicts'), identitati(alt, instalat)) or
+					atinge(instalat.get('conflicts'), identitati(n, s))):
+				sarite.setdefault(n, []).append(alt)
+	filtrat = {n: s for n, s in feed.items() if n not in sarite}
+	# O dependinta tare nu trebuie sa aduca inapoi pachetul omis. Amanam si
+	# extensiile care au nevoie de versiunea noua; baza ramane verificata normal.
+	while sarite:
+		noi = {}
+		for n, s in filtrat.items():
+			if not n.startswith(P.PREFIX):
+				continue
+			p = {'nume': n, 'la': s.get('version', ''), 'depends': s.get('depends', '')}
+			lipsa = dependinte_lipsa([p], inst, filtrat, furn)
+			if lipsa and lipsa != dependinte_lipsa([p], inst, feed, furn):
+				cerute = {t for alternative in _dependinte(p['depends']) for t, _op, _v in alternative}
+				noi[n] = sorted({c for omis, cauze in sarite.items()
+					if cerute.intersection(t for t, _v in identitati(omis, feed[omis])) for c in cauze})
+		if not noi:
+			break
+		sarite.update(noi)
+		filtrat = {n: s for n, s in filtrat.items() if n not in noi}
+	return filtrat, {n: sorted(set(v)) for n, v in sarite.items()}
+
+
+def text_conflicte_pluginuri(rezultat):
+	sarite = rezultat.get('conflicte_pluginuri') or {}
+	if not sarite:
+		return ''
+	return _t('Păstrez pluginurile instalate. Pachete amânate din cauza conflictelor: %s.') % \
+		'; '.join('%s (%s)' % (n, ', '.join(v)) for n, v in sorted(sarite.items()))
 
 
 def dependinte_lipsa(plan, inst, feed, furn=None):
@@ -2199,23 +2443,37 @@ def rezultat_din_liste(radacina, surse, stare, conf=None, repara=False):
 	if principal != 'instalat' and PACHET_PRINCIPAL not in [x['nume'] for x in reinstalare]:
 		return {'stare': EROARE, 'eroare': _t(TEXT_STATUS_STRICAT), 'status': '%s, status %d octeti' % (principal, marime)}
 	inst = instalate(radacina, conf)
+	furn = furnizate(radacina, conf)
+	feed, conflicte = pluginuri_in_conflict(feed, inst, radacina, conf, furn)
+	reinstalare = [p for p in reinstalare if p['nume'] not in conflicte]
 	# 0.7.7 (DRV): driverul placii nu e in liste (codul vechi nu trebuie sa-l vada), ci in stare.json semnat
-	plan = planul(feed, inst) + reinstalare
+	plan = planul(feed, inst, lambda n: P.softcam_al_nostru(n, radacina, conf)) + reinstalare
 	in_plan = set(x['nume'] for x in plan)
 	plan += [x for x in planul_driverelor(stare, inst, conf.arhitecturi, radacina) if x['nume'] not in in_plan]
+	# RPA0612A (AS572): o versiune noua a unui pachet tinut (opkg flag hold) nu intra in plan, ca la opkg upgrade; fara
+	# altceva cautarea spune "la zi". Reinstalarea aceleiasi versiuni (pachet ramas la jumatate) ramane.
+	tinute = pachete_tinute(radacina, conf)
+	sarite_tinute = sorted(x['nume'] for x in plan if x['nume'] in tinute and x['nume'] not in
+		set(r['nume'] for r in reinstalare))
+	if sarite_tinute:
+		print('[HdsActualizari] pachete tinute (opkg flag hold), sarite din actualizare: %s' % ', '.join(sarite_tinute))
+		plan = [x for x in plan if x['nume'] not in sarite_tinute]
 	plan = sorted(plan, key=lambda x: x['nume'])
 	if repara:
 		# Nici actualizarea gasita in timpul reparatiei nu poate scrie pe pornire.
 		plan = [p for p in plan if not pachet_de_pornire(radacina, conf, p['nume'])]
 	img = imaginea(radacina, conf)
-	furn = furnizate(radacina, conf)
 	# 0.7.9 (UNF9): baza din adresele surselor (a feedului unic, dupa trecere), pentru verdict
 	bf = surse[0][3] if surse else None
 	rez = rezultat_cautare(stare, img, plan, dependinte_lipsa(plan, inst, feed, furn), baza_feed=bf)
 	if reinstalare:
 		rez['reinstalare'] = [x['nume'] for x in reinstalare]
+	if sarite_tinute:
+		rez['tinute'] = sarite_tinute
 	try:
 		rep = reparatia(radacina, conf, feed, inst, stare, set(x['nume'] for x in plan), toate=repara)
+		rep['plan'] = [p for p in rep['plan'] if p['nume'] not in conflicte]
+		rep['actualizare'] = [n for n in rep['actualizare'] if n not in conflicte]
 	except Exception as e:
 		print('[HdsActualizari] reparatia: %s' % e)
 		rep = {'plan': [], 'actualizare': [], 'lipsa': {}, 'sarite': [], 'fara_feed': [], 'eroare': curata(e)}
@@ -2250,7 +2508,7 @@ def rezultat_din_liste(radacina, surse, stare, conf=None, repara=False):
 		nou.update(stare=DISPONIBILA, motive=[], texte_motive=[], detalii=[], repornire_receptor=False,
 			poate_instala=not nou['nepotrivite'])
 	if mod:
-		for cheie in ('reinstalare',):
+		for cheie in ('reinstalare', 'tinute'):
 			if cheie in rez:
 				nou[cheie] = rez[cheie]
 		rez = nou
@@ -2262,6 +2520,8 @@ def rezultat_din_liste(radacina, surse, stare, conf=None, repara=False):
 			'eroare': rep.get('eroare', ''), 'externe': rep.get('externe', []), 'resturi': rep.get('resturi', {})}
 	# Snapshot calculat în fundal. Nu recitim status-ul opkg pe firul interfeței pentru anunț.
 	rez['_anunt_important_date'] = date_anunt_important(stare, img, bf)
+	if conflicte:
+		rez['conflicte_pluginuri'] = conflicte
 	return rez
 
 
@@ -2963,11 +3223,11 @@ def descarca_pachete(intrari, adresa_baza, credentiale=None, dosar=None, deschid
 	cai = []
 	for x in intrari:
 		cale = os.path.join(dosar, x['fisier'])
-		h = hashlib.sha256()
-		n = 0
-		try:
-			r = (deschide or urlopen)(Request('%s/%s/%s' % (adresa_baza, x['arhitectura'], x['fisier']), headers=antete),
-				timeout=timp)
+		def descarca(tinta):
+			h = hashlib.sha256()
+			n = 0
+			r = TransportRezerva.deschide(Request(tinta, headers=antete),
+				timeout=timp, opener=deschide or urlopen)
 			try:
 				with open(cale + '.partial', 'wb') as f:
 					while n <= x['marime']:
@@ -2977,15 +3237,21 @@ def descarca_pachete(intrari, adresa_baza, credentiale=None, dosar=None, deschid
 						n += len(bucata)
 						h.update(bucata)
 						f.write(bucata)
+				TransportRezerva.verifica_lungime(r, n, x['marime'] + 1)
+				if n < x['marime']:
+					raise http.client.IncompleteRead(b'', x['marime'] - n)
 			finally:
 				try:
 					r.close()
 				except Exception:
 					pass
+			return n, h
+		try:
+			n, h = TransportRezerva.executa('%s/%s/%s' % (adresa_baza, x['arhitectura'], x['fisier']), descarca)
 		except HTTPError as e:
 			goleste_dosarul(dosar)
 			return None, ('descarcare', '%s: HTTP %d' % (x['fisier'], e.code))
-		except (URLError, socket.timeout, socket.error, OSError, ValueError) as e:
+		except (URLError, socket.timeout, socket.error, OSError, ValueError, http.client.HTTPException) as e:
 			goleste_dosarul(dosar)
 			return None, ('descarcare', '%s: %s' % (x['fisier'], curata(getattr(e, 'reason', e))))
 		if n != x['marime'] or h.hexdigest() != x['sha256']:
@@ -2997,7 +3263,7 @@ def descarca_pachete(intrari, adresa_baza, credentiale=None, dosar=None, deschid
 	return cai, None
 
 
-def argumente_instalare(cai, dosar=None, reinstaleaza=False, downgrade=False, radacina="/"):
+def argumente_instalare(cai, dosar=None, reinstaleaza=False, downgrade=False, radacina="/", ignorate=()):
 	"""Argumentele opkg pentru pachetele verificate (install <cale>...), primite numai din dosarul lor: pe receptor /tmp
 	e o legatura spre /var/volatile/tmp, iar radacinile implicite din Components/Ipkg.py n-ar primi calea reala. None
 	cand o cale e refuzata. reinstaleaza: planul are un pachet ramas la jumatate cu aceeasi versiune (planul_reinstalarii),
@@ -3017,6 +3283,7 @@ def argumente_instalare(cai, dosar=None, reinstaleaza=False, downgrade=False, ra
 		from HdsPluginPolicy import recommendationOptions
 	# AS540: si navigatorul web scos de om (semnul hds-navigator-scos) nu revine ca recomandare a lui hdsatelit-base
 	optiuni.extend(recommendationOptions(radacina))
+	optiuni.extend('--add-ignore-recommends=' + n for n in sorted(ignorate) if P.nume_valid(n))
 	if reinstaleaza:
 		optiuni.append('--force-reinstall')
 	if downgrade:
@@ -3206,18 +3473,23 @@ def _timeshift_folosit():
 		return False
 
 
-def motiv_asteptare(sesiune, radacina='/'):
+def motiv_asteptare(sesiune, radacina='/', actualizare=None):
 	"""De ce asteapta repornirea dupa actualizare ('inregistrare', 'lucrare', 'intrebare', 'timeshift') sau '' cand se
 	poate acum. Aceleasi reguli ca actualizari_web.reporneste_rapid (Components/HdsAlimentare.stareReceptor: inregistrare
 	acum sau in 6 minute, lucrari in fundal, o intrebare de repornire deschisa), plus alt opkg sau o instalare in curs
 	(iesirea interfetei l-ar opri la jumatate) si timeshift-ul folosit. Fara sesiune (probele de pe PC) numai opkg."""
+	a = actualizare if actualizare is not None else actualizari
 	try:
-		if actualizari.faza == 'instalez' or opkg_ocupat(radacina):
+		if a.faza == 'instalez' or opkg_ocupat(radacina):
+			if a.repornire:
+				a._repornire_ultimul_opkg = time.monotonic()
 			return 'lucrare'
 	except Exception:
 		pass
+	ultimul = getattr(a, '_repornire_ultimul_opkg', None)
+	liniste = a.repornire and ultimul is not None and time.monotonic() - ultimul < 60
 	if sesiune is None:
-		return ''
+		return 'instalari' if liniste else ''
 	try:
 		from Components.HdsAlimentare import stareReceptor
 		st = stareReceptor(sesiune)
@@ -3231,6 +3503,16 @@ def motiv_asteptare(sesiune, radacina='/'):
 		return 'lucrare'
 	if _timeshift_folosit():
 		return 'timeshift'
+	if liniste:
+		return 'instalari'
+	if a.repornire and not e_in_standby():
+		try:
+			ref = sesiune.nav.getCurrentlyPlayingServiceReference()
+			cale = ref.getPath() if ref is not None else ''
+			if cale.lower().startswith(('http://', 'https://', 'rtsp://', 'rtmp://', 'rtp://', 'udp://')):
+				return 'flux'
+		except (AttributeError, TypeError):
+			pass
 	return ''
 
 
@@ -3289,7 +3571,7 @@ def text_pana_la_repornire(a=None):
 	if not a.repornire:
 		return ''
 	if repornire_receptor_ceruta(a.radacina):
-		return _t(TEXT_DRIVER_NOU)
+		return text_driver_nou(a.radacina)
 	if a.rapid and a.rapid_pas in TEXTE_ASTEPTARE:
 		return _t(TEXTE_ASTEPTARE[a.rapid_pas])
 	if a.rapid:
@@ -3319,6 +3601,7 @@ class Actualizari(object):
 		self.mesaj = ''
 		self.jurnal = []
 		self.repornire = False
+		self._repornire_ultimul_opkg = None
 		self.canal = None
 		self.ascultatori = []
 		self._lucrari = []
@@ -3451,7 +3734,7 @@ class Actualizari(object):
 			pass
 		if self.repornire:
 			if repornire_receptor_ceruta(self.radacina):
-				return _t(TEXT_DRIVER_NOU)
+				return text_driver_nou(self.radacina)
 			return _t('Actualizarea s-a instalat. Repornește interfața înainte de altceva.')
 		if self.faza != 'liber':
 			return _t('Așteaptă să se termine operația de acum.')
@@ -3700,6 +3983,10 @@ class Actualizari(object):
 		rezultat.setdefault('cautat_la', int(time.time()))
 		self.rezultat = rezultat
 		self.faza, self.pas, self.progres = 'liber', '', (0, 0)
+		if rezultat.get('stare') == DISPONIBILA:
+			nota_sunet = text_plan_sunet(rezultat.get('pachete') or [])
+			if nota_sunet:
+				self.mesaj = nota_sunet
 		if self._semnat and rezultat.get('stare') in (DISPONIBILA, LA_ZI, IMAGINE_NOUA):
 			anunturi.primeste_date(rezultat.pop('_anunt_important_date', None))
 		# motivul unei cautari esuate intra si el in jurnal (adresa fara nume si parola, curata); fara el, din jurnalul unui
@@ -3825,9 +4112,11 @@ class Actualizari(object):
 		"""opkg install pe pachetele verificate (fisierele din DOSAR_PACHETE)"""
 		from Components.Ipkg import IpkgComponent
 		if any(p.get('reinstaleaza') for p in self._de_instalat or []):
-			argumente = argumente_instalare(cai, reinstaleaza=True, radacina=self.radacina)
+			argumente = argumente_instalare(cai, reinstaleaza=True, radacina=self.radacina,
+				ignorate=self.rezultat.get('conflicte_pluginuri') or ())
 		else:
-			argumente = argumente_instalare(cai, radacina=self.radacina)
+			argumente = argumente_instalare(cai, radacina=self.radacina,
+				ignorate=self.rezultat.get('conflicte_pluginuri') or ())
 		if argumente is None:
 			return self._descarcare_cazuta(('descarcare', 'opkg nu primeste pachetele descarcate'), nume)
 		try:
@@ -3918,6 +4207,10 @@ class Actualizari(object):
 		ipkg = self._ipkg = IpkgComponent()
 		facute = set()
 		self._lista_ipkg = []
+		configurare = [False]
+		self._configurare_cazuta = False
+		token_configurare = self._configurare_255_token = object()
+		plan_configurare = [dict(p) for p in self._de_instalat]
 
 		def eveniment(e, param):
 			if e == IpkgComponent.EVENT_LINE:
@@ -3936,6 +4229,33 @@ class Actualizari(object):
 			elif e == IpkgComponent.EVENT_DONE:
 				ipkg.removeCallback(eveniment)
 				self._ipkg = None
+				if param == 255 and not configurare[0] and not downgrade_cerute(self._lista_ipkg):
+					configurare[0] = True
+					def pregatit(pachete, eroare):
+						if self._configurare_255_token is not token_configurare:
+							return
+						if eroare is not None or not pachete:
+							self._sfarsit_opkg()
+							return self._dupa_instalare(param)
+						self._jurnal('opkg configure dupa cod 255: %s' % ', '.join(pachete))
+						self._ipkg = ipkg
+						ipkg.addCallback(eveniment)
+						try:
+							ipkg.runCmd(['configure'] + pachete)
+						except Exception as eroare:
+							ipkg.removeCallback(eveniment)
+							self._ipkg = None
+							self._configurare_cazuta = True
+							self._jurnal('opkg configure: %s' % curata(eroare))
+							self._sfarsit_opkg()
+							self._dupa_instalare(255)
+					self._lucrare(lambda: de_configurat_dupa_255(plan_configurare, self.radacina), pregatit)
+					return
+				if configurare[0]:
+					self._configurare_cazuta = param != 0
+					# Verdictul pastreaza si erorile primei instalari, dupa recitirea status-ului.
+					if param == 0:
+						param = 255
 				# opkg a cerut sa coboare versiunea unui pachet: poate e un pachet strain peste numele unui pachet HD
 				# Satelit (downgrade_straine); semnele raman pana se hotaraste a doua incercare. Nu si dupa un semnal: atunci
 				# fisierele pot fi amestecate, iar semnul trebuie sa ramana (mai jos)
@@ -3994,7 +4314,7 @@ class Actualizari(object):
 			argumente = None
 			if inlocuite:
 				argumente = argumente_instalare(cai, reinstaleaza=any(p.get('reinstaleaza') for p in self._de_instalat or []),
-					downgrade=True, radacina=self.radacina)
+					downgrade=True, radacina=self.radacina, ignorate=self.rezultat.get('conflicte_pluginuri') or ())
 				if argumente is None:
 					motiv = 'opkg nu primeste pachetele descarcate'
 			if not argumente:
@@ -4154,11 +4474,12 @@ class Actualizari(object):
 			# reusita = toate pachetele planului la versiunea noua (status-ul opkg) si, cand opkg nu iese cu 0, numai
 			# pachete neconfigurate de dinainte: opkg iese cu 255 si cand cade numai configurarea altui pachet din
 			# receptor (straine), ramas asa de la o instalare de dinainte, nu a actualizarii
-			if eroare is None and ramase == [] and (cod == 0 or noi == []):
+			if eroare is None and ramase == [] and (cod == 0 or noi == []) and not getattr(self, '_configurare_cazuta', False):
 				for line in jurnal_satbase(planificate):
 					self._jurnal(line)
 				self.pas = ''
 				self.repornire = True
+				self._repornire_ultimul_opkg = time.monotonic()
 				self.rezultat = dict(self.rezultat, stare='instalata', poate_instala=False,
 					avertismente=list(straine) if cod != 0 else [])
 				self.mesaj = _t('Actualizarea s-a instalat. Interfața trebuie repornită ca să o folosească.')
@@ -4166,7 +4487,7 @@ class Actualizari(object):
 				drivere = [p['nume'] for p in planificate if p.get('driver_placii')]
 				if drivere:
 					scrie_semnul_driverului(drivere, radacina)
-					self.mesaj = _t(TEXT_DRIVER_NOU)
+					self.mesaj = text_driver_nou(radacina)
 					self._jurnal('driverul placii schimbat (%s): receptorul trebuie repornit' % ', '.join(drivere))
 				if self._inlocuite:
 					self.rezultat['inlocuite'] = [{'nume': n, 'de_la': d, 'la': l} for n, d, l in self._inlocuite]
@@ -4221,7 +4542,7 @@ class Actualizari(object):
 				# numai dupa o instalare reusita; una cazuta (chiar cu repornirea ceruta) opreste modul rapid
 				if self.rezultat.get('stare') == 'instalata':
 					self.rapid_pas = 'repornesc'
-					self.mesaj = _t(TEXT_DRIVER_NOU) if repornire_receptor_ceruta(radacina) else \
+					self.mesaj = text_driver_nou(radacina) if repornire_receptor_ceruta(radacina) else \
 						_t('Actualizarea s-a instalat. Interfața se repornește acum.')
 					if self.rezultat.get('nota_inlocuite'):
 						self.mesaj += ' ' + self.rezultat['nota_inlocuite']
@@ -4238,7 +4559,7 @@ class Actualizari(object):
 					# textul ca pe drumul modului rapid: driverul placii si notele instalarii (pachetele inlocuite,
 					# extensia straina) nu se pierd sub textul repornirii
 					if repornire_receptor_ceruta(radacina):
-						self.mesaj = _t(TEXT_DRIVER_NOU)
+						self.mesaj = text_driver_nou(radacina)
 					if self.rezultat.get('nota_inlocuite'):
 						self.mesaj += ' ' + self.rezultat['nota_inlocuite']
 					if self.rezultat.get('nota_straine'):
@@ -4356,7 +4677,7 @@ class Actualizari(object):
 			return
 		# 0.7.8 (RIA): intai motivele de asteptare pe care functia de repornire nu le vede (timeshift, alt opkg); treaz,
 		# fereastra dinaintea repornirii (numaratoarea sau, pe Nu, intrebarea), care cheama din nou cu fara_fereastra
-		motiv = motiv_asteptare(self.sesiunea(), self.radacina)
+		motiv = motiv_asteptare(self.sesiunea(), self.radacina, self)
 		if motiv:
 			self._asteapta(motiv)
 			self._schimbat()
@@ -4431,6 +4752,7 @@ class Actualizari(object):
 		"""Dupa o actualizare instalata altfel decat prin modul rapid (motiv: 'instalare', 'extensii'): acelasi drum ca
 		pasul de repornire al modului rapid (pagina web il urmareste la fel). True cand a pornit; False cand modul rapid e
 		deja in lucru sau nu e nicio functie de repornire (atunci ramane ce era: butonul, intrebarea, plasa din standby)."""
+		self._repornire_ultimul_opkg = time.monotonic()
 		if self.rapid:
 			return False
 		f = reporneste or _reporneste_implicit(self.sesiunea)
@@ -4470,7 +4792,11 @@ class Actualizari(object):
 			else:
 				intrebare = _t('Repornești receptorul acum?') if cod == 2 else _t('Repornești interfața acum?')
 				self.rapid_pas, self.mesaj = 'intrebare', _t(TEXTE_ASTEPTARE['intrebare'])
-				self._fereastra = s.openWithCallback(self._dupa_intrebare, MessageBox, nota + _t('Actualizarea s-a instalat.') +
+				explicatie = text_driver_nou(self.radacina) if cod == 2 and repornire_receptor_ceruta(self.radacina) \
+					else _t('Actualizarea s-a instalat.')
+				if cod == 2 and repornire_receptor_ceruta(self.radacina):
+					self.mesaj = nota + explicatie + '\n' + intrebare
+				self._fereastra = s.openWithCallback(self._dupa_intrebare, MessageBox, nota + explicatie +
 					'\n' + intrebare, type=MessageBox.TYPE_YESNO, default=True, title=_t('Actualizare software'))
 				self._jurnal('actualizare rapida: intreb pe televizor (repornirea singura e oprita din setari)')
 		except Exception as e:
@@ -4511,6 +4837,8 @@ class Actualizari(object):
 		self._sfarsit_rapid('repornirea refuzata pe televizor')
 		self.rapid_pas = 'refuzata'
 		self.mesaj = _t('Repornirea a fost refuzată pe televizor. Actualizarea se folosește după ce repornești interfața.')
+		if repornire_receptor_ceruta(self.radacina):
+			self.mesaj = text_driver_nou(self.radacina)
 		self._schimbat()
 
 	# ---- 0.7.8 (HB7): interfata ramasa nerepornita dupa instalare se reporneste in standby
@@ -4551,6 +4879,9 @@ class Actualizari(object):
 		Trezit intre timp: nimic (urmatoarea intrare in standby porneste din nou ceasul)."""
 		if not self.repornire or not e_in_standby():
 			return
+		if motiv_asteptare(self.sesiunea(), self.radacina, self):
+			self._programeaza_standby(STANDBY_REINCERCARE_MS)
+			return
 		# 0.7.8 (RIA): modul rapid cu fereastra dinaintea repornirii lasata deschisa sub standby (omul a intrat in standby in
 		# timpul numaratorii sau al intrebarii): ceasul de standby reporneste el, fara mesaj
 		if self.ocupat() or (self.rapid and self._fereastra is None):
@@ -4571,6 +4902,18 @@ class Actualizari(object):
 			self._jurnal('repornirea in standby nu s-a putut porni')
 
 	# ---- pentru ecran si web
+	def _text_stare_public(self, img):
+		"""Textul starii; la „la zi” pe o punte si randul despre imaginea de baza (IMN0512A), pe ecran si in pagina web."""
+		st = self.rezultat.get('stare')
+		if st not in TEXTE_STARE:
+			return ''
+		text = _t(TEXTE_STARE[st])
+		if st == LA_ZI:
+			punte = text_la_zi_punte(img)
+			if punte:
+				text = '%s %s' % (text, punte)
+		return text
+
 	def stare_publica(self):
 		"""Starea ca dict JSON (pagina web si probele): fara adrese, fara parole"""
 		img = self._imaginea_publica()
@@ -4582,9 +4925,9 @@ class Actualizari(object):
 			'imagine': img,
 			'imagine_text': img['versiune'] or img['baza'] or '',
 			'rezultat': self.rezultat,
-			'text_stare': _t(TEXTE_STARE.get(self.rezultat.get('stare'), '')) if self.rezultat.get('stare') in
-				TEXTE_STARE else '',
+			'text_stare': self._text_stare_public(img),
 			'mesaj': self.mesaj,
+			'text_conflicte_pluginuri': text_conflicte_pluginuri(self.rezultat),
 			'repornire': self.repornire,
 			# 0.7.7 (DRV): driverul placii instalat asteapta repornirea receptorului (nu numai a interfetei)
 			'repornire_receptor': bool(self.repornire and repornire_receptor_ceruta(self.radacina)),
@@ -4686,6 +5029,7 @@ def cere_repornirea_imaginii(motiv=''):
 	Components/HdsExtensiiLucru.reincarcaPluginuri. True cand starea s-a pus acum. Nu arunca."""
 	a = actualizari
 	try:
+		a._repornire_ultimul_opkg = time.monotonic()
 		if a.repornire:
 			return False
 		a.repornire = True
@@ -4886,10 +5230,41 @@ def text_anunt(stare, img, baza_feed=None):
 	return None, None
 
 
+def text_plan_sunet(plan):
+	"""Pachetul Novaler vechi are o oferta cu reparatia decodorului de sunet."""
+	prag = '1.0-20200622.r1.hds2'
+	for p in plan:
+		if p.get('nume') == 'maxytec-libs-3798mv200' and p.get('de_la') and p.get('la') and \
+				P.compara_versiuni(p['de_la'], prag) < 0 and P.compara_versiuni(p['la'], prag) >= 0:
+			return _t(TEXT_DOLBY_ACTUALIZARE)
+	return ''
+
+
+def text_anunt_sunet(stare, radacina='/', conf=None):
+	"""Din verificarea zilnica pe fir, numai oferta semnata a modelului cunoscut."""
+	if _model_scris(radacina) not in ('multibox', 'multiboxpro', 'multiboxse',
+			'novaler4k', 'novaler4kpro', 'novaler4kse'):
+		return None, None
+	conf = conf or P.citeste_configurarea(radacina)
+	oferte = [p for p in stare.get('pachete') or [] if p.get('nume') == 'maxytec-libs-3798mv200'
+		and p.get('arhitectura') in conf.arhitecturi]
+	if not oferte:
+		return None, None
+	vechi = instalate(radacina, conf).get('maxytec-libs-3798mv200')
+	for p in oferte:
+		nota = text_plan_sunet([{'nume': p['nume'], 'de_la': vechi, 'la': p.get('versiune')}])
+		if nota:
+			return nota, '%s/sunet/%s=%s' % (stare.get('baza'), p['nume'], p['versiune'])
+	return None, None
+
+
 def text_anunt_driver(stare, radacina='/', conf=None):
 	"""0.7.7 (DRV): anuntul zilnic pentru driverul placii, cand versiunea e deja la zi (driverul vine la cautarea de dupa
 	instalarea lui 0.7.7, fara versiune noua); (text, cheie) sau (None, None). Status-ul opkg se citeste numai cand
 	stare.json are un driver pe arhitecturile receptorului."""
+	sunet = text_anunt_sunet(stare, radacina, conf)
+	if sunet[0]:
+		return sunet
 	drv = drivere_din_stare(stare)
 	if not drv:
 		return None, None
@@ -5226,6 +5601,9 @@ class VerificareZilnica(object):
 			if not text and not imagine_noua and not actualizari.repornire and not self.de_instalat:
 				try:
 					text, cheie = foto['anunt_driver']
+					if text and cheie and '/sunet/' in cheie and actualizari.faza == 'liber' and not actualizari.mesaj:
+						actualizari.mesaj = text
+						actualizari._schimbat()
 				except Exception as e:
 					print('[HdsActualizari] anuntul driverului: %r' % (e,))
 					text, cheie = None, None
@@ -5350,9 +5728,19 @@ def arata_rezultatul_pornirii(radacina='/'):
 
 
 def porneste():
+	import sys
+	semn = getattr(sys.modules.get("Components.HdsPaznic"), "lucruLung", None)
+	return (semn(_pornesteCuSemn) if semn else _pornesteCuSemn)()
+
+
+def _pornesteCuSemn():
 	"""Din mytest.py, dupa ce s-a facut sesiunea: config-ul, rezultatul unei actualizari terminate la pornire si verificarea
 	zilnica. Pornirea nu depinde de el."""
 	config_actualizari()
+	try:
+		verifica_driver_la_pornire()
+	except Exception as e:
+		print('[HdsActualizari] verificarea Dolby la pornire: %r' % (e,))
 	try:
 		arata_rezultatul_pornirii()
 	except Exception as e:
@@ -5362,7 +5750,8 @@ def porneste():
 	try:
 		if repornire_receptor_ceruta():
 			actualizari.repornire = True
-			actualizari.mesaj = _t(TEXT_DRIVER_NOU)
+			actualizari.mesaj = text_driver_nou()
+			actualizari._armeaza_repornirea_in_standby()
 	except Exception as e:
 		print('[HdsActualizari] driverul placii: %r' % (e,))
 	if not _verificare:
@@ -5382,3 +5771,9 @@ def porneste():
 		_LUCRARI_NUMARARE.append(LucrareFundal(antet_numarare, lambda rez, eroare: None))
 	except Exception as e:
 		print('[HdsActualizari] numaratoarea: %r' % (e,))
+	# NVR0612A (AS536): garda WebKit (element GStreamer fara fabrica, GNF0312A) pusa singura in biblioteca instalata
+	try:
+		from Components import HdsGardaWebkit
+		HdsGardaWebkit.porneste()
+	except Exception as e:
+		print('[HdsActualizari] garda WebKit: %r' % (e,))

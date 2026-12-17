@@ -41,11 +41,21 @@ import time
 RAUTO = "auto"
 R1080 = "1080"
 R1440 = "1440"
+# PCX1112B (cerinta 16:46): 4K NATIV pe PC (HD Satelit OS, HD Satelit Windows/Linux): tema se deseneaza la 3840x2160 prin acelasi ScaraEcran (factor 2)
+# si fonturile/pozele la scara 2; pe receptoare nu se ofera (memoria video, vezi mai sus), deci valoarea exista numai ca identificator.
+R2160 = "2160"
 VALORI = (RAUTO, R1080, R1440)
+VALORI_PC = VALORI + (R2160,)
 # implicitul, intr-un singur loc (skin.py il ia de aici): 1080p pana se probeaza HbbTV si viteza la 2K pe placile cu
 # driverul peticit (a doua parere, SK2 15.11.2026), apoi RAUTO
 IMPLICITA = R1080
-MARIMI = {R1080: (1920, 1080), R1440: (2560, 1440)}
+MARIMI = {R1080: (1920, 1080), R1440: (2560, 1440), R2160: (3840, 2160)}
+MARCAJ_OS = "/etc/hdsatelit-os"
+
+
+def pePC():
+	"""True pe HD Satelit OS (marcajul din imagine) si in programele de birou (HDS_PROGRAM=windows|linux): ecranul PC-ului hotaraste, nu memoria placii"""
+	return os.path.exists(MARCAJ_OS) or os.environ.get("HDS_PROGRAM") in ("windows", "linux") or os.environ.get("HDS_PC") == "1"
 # iesirea video aleasa (VideoOutput.py: config.av.hds_videomode, ex. "2160p50"); la pornirea temei (loadSkinData) setarea
 # nu e inca facuta (InitAVSwitch vine dupa), deci se citeste din settings, apoi modul de acum al placii
 SETTINGS = "/etc/enigma2/settings"
@@ -81,16 +91,17 @@ def N_(text):
 	return text
 
 
-NUME = {RAUTO: N_("Automată"), R1080: N_("1080p (1920x1080)"), R1440: N_("2K (2560x1440)")}
+NUME = {RAUTO: N_("Automată"), R1080: N_("1080p (1920x1080)"), R1440: N_("2K (2560x1440)"), R2160: N_("4K (3840x2160)")}
 DESCRIERE = {
 	# un singur rand in fereastra de alegere de pe televizor (proba pe receptorul de probe: textul mai lung se derula)
 	RAUTO: N_("2K pe televizoarele 4K (ieșirea 2160p), altfel 1080p."),
 	R1080: N_("Rezoluția obișnuită a temei HD Satelit."),
 	R1440: N_("Text și poze mai fine pe televizoarele 2K și 4K."),
+	R2160: N_("Interfața desenată direct la 4K, nu mărită din 1080p."),
 }
 # ce foloseste Automată acum, langa „aleasă” (ecranul si pagina)
 TEXT_AUTO_ACUM = N_("aleasă, acum %s")
-NUME_SCURT = {R1080: "1080p", R1440: "2K"}
+NUME_SCURT = {R1080: "1080p", R1440: "2K", R2160: "4K"}
 TEXT_MOTIV = {
 	MOTIV_PLACA: N_("Receptorul n-a primit interfața 2K (%s), așa că a rămas la 1080p."),
 	MOTIV_DRIVER: N_("Driverul grafic al receptorului nu poate 2K, așa că interfața a rămas la 1080p."),
@@ -211,6 +222,8 @@ def limitaTinuta(cale=None, driver=None):
 
 def poate2K(hifb=None, proc=None, limita=None):
 	"""True cand alegerea 2K are rost pe placa asta (vezi sus). hifb: tiparul driverului (probele)."""
+	if pePC():
+		return True
 	driver = caleHifb(hifb)
 	if driver is None:
 		return False
@@ -283,6 +296,8 @@ def aleasa(config=None):
 		v = _config(config).skin.rezolutie_tv.value
 	except AttributeError:
 		return IMPLICITA
+	if v == R2160:
+		return v if pePC() else IMPLICITA
 	return v if v in VALORI else IMPLICITA
 
 
@@ -296,6 +311,8 @@ def peEcran(latime=None):
 			return None
 	if not latime:
 		return None
+	if latime >= MARIMI[R2160][0]:
+		return R2160
 	return R1440 if latime >= MARIMI[R1440][0] else R1080
 
 
@@ -310,9 +327,39 @@ def eticheta(valoare, ales, acum=None, traducere=None):
 	return "%s  (%s)" % (nume, _t(N_("aleasă"), traducere))
 
 
+FEREASTRA_FIZICA = "/tmp/hds-ecran-fizic"
+
+
+def ecranFizic(cale=None):
+	"""(latime, inaltime) ale ecranului PC-ului, scrise de lib/gdi/sdl.cpp (SDL_GetDesktopDisplayMode) la deschiderea ferestrei, sau None"""
+	try:
+		with open(cale or FEREASTRA_FIZICA, encoding="utf-8") as f:
+			l, i = f.read().strip().lower().split("x")
+		return int(l), int(i)
+	except (IOError, OSError, ValueError):
+		return None
+
+
+def autoPC(cale=None):
+	"""Automată pe PC: interfata nativa la cat are ecranul (4K pe ecran 4K, 2K pe 2K, altfel 1080p); fara ecran cunoscut, 1080p"""
+	e = ecranFizic(cale)
+	if not e:
+		return R1080
+	if e[0] >= MARIMI[R2160][0] and e[1] >= MARIMI[R2160][1]:
+		return R2160
+	if e[0] >= MARIMI[R1440][0] and e[1] >= MARIMI[R1440][1]:
+		return R1440
+	return R1080
+
+
+def valoriOferite():
+	"""Valorile din fereastra de alegere: 4K numai pe PC (pe receptoare ramane ca pana acum)"""
+	return list(VALORI_PC if pePC() else VALORI)
+
+
 def seAlege(config=None, **cai):
 	"""ecranul si pagina se arata: placa poate 2K, sau interfata e deja pe 2K (ca omul sa se poata intoarce)"""
-	return aleasa(config) == R1440 or poate2K(**cai)
+	return aleasa(config) in (R1440, R2160) or poate2K(**cai)
 
 
 def notaScalare(config=None):
@@ -324,7 +371,7 @@ def notaScalare(config=None):
 
 def alege(valoare, config=None):
 	"""(schimbat, mesaj). Alegerea se salveaza pe loc; se vede dupa repornirea interfetei."""
-	if valoare not in VALORI:
+	if valoare not in (VALORI_PC if pePC() else VALORI):
 		return False, N_("Alegere necunoscută.")
 	c = _config(config).skin.rezolutie_tv
 	if c.value == valoare:
@@ -383,7 +430,7 @@ def deCerutLaPornire(temaHds, config=None, mediu=None, proba=None, caderi=None, 
 	proba = proba or PROBA
 	mediu = os.environ if mediu is None else mediu
 	ales = aleasa(config)
-	if ales not in (R1440, RAUTO) or not temaHds or mediu.get("HDS_MOD_SIGUR") == "1":
+	if ales not in (R1440, R2160, RAUTO) or not temaHds or mediu.get("HDS_MOD_SIGUR") == "1":
 		_sterge(proba)
 		return None
 	semn = _citesteJson(proba)
@@ -391,7 +438,13 @@ def deCerutLaPornire(temaHds, config=None, mediu=None, proba=None, caderi=None, 
 		# oprirea neasteptata in proba 2K e singurul lucru care schimba si Automată (pe 1080p, cu explicatia)
 		refuza(MOTIV_CADERE, "", config, refuz, proba)
 		return None
-	if ales == RAUTO:
+	tinta = R2160 if ales == R2160 else R1440
+	if ales == RAUTO and pePC():
+		tinta = autoPC(cai.get("ecran"))
+		if tinta == R1080:
+			_sterge(proba)
+			return None
+	elif ales == RAUTO:
 		if not autoVrea2K(config, **cai):
 			_sterge(proba)
 			return None
@@ -401,7 +454,7 @@ def deCerutLaPornire(temaHds, config=None, mediu=None, proba=None, caderi=None, 
 		return None
 	acum = _uptime(uptime) if uptime is None or isinstance(uptime, str) else int(uptime)
 	_scrieJson(proba, {"pornit": acum})
-	return MARIMI[R1440]
+	return MARIMI[tinta]
 
 
 def dupaRaspunsPlaca(cerut, primit, config=None, limita=None, refuz=None, proba=None, intreaba=None):

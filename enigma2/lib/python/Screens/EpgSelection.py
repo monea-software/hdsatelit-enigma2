@@ -209,7 +209,7 @@ class EPGSelection(Screen):
 				self["list"].fillMultiEPG(self.services, ret[1])
 
 	def closeScreen(self):
-		self.close(self.closeRecursive)
+		self.close(False)
 
 	def infoKeyPressed(self):
 		cur = self["list"].getCurrent()
@@ -278,9 +278,26 @@ class EPGSelection(Screen):
 		# ar trebui sa porneasca si cand apas OK, e foarte neintuitiv”). Detaliile emisiunii raman pe INFO; la canalele IPTV fara ghid
 		# OK nu facea nimic. In celelalte feluri de ghid OK deschide detaliile, ca pana acum.
 		if self.type == EPG_TYPE_MULTI and self.zapFunc and self.key_red_choice == self.ZAP:
+			# DIG1312A (Emi2027, telecomanda Samsung fara EXIT): OK pe canalul care ruleaza deja inchide ghidul, ca
+			# OpenATV si OpenViX (al doilea OK dupa pornire); primul OK porneste canalul si lasa ghidul deschis, ca pana acum
+			# (True: si selectorul de buchete de dedesubt se inchide, ca dupa ROSU; altfel omul ramane iar fara EXIT)
+			if self.hdsCanalPornit():
+				self.close(True)
+				return
 			self.zapTo()
 		else:
 			self.infoKeyPressed()
+
+	def hdsCanalPornit(self):
+		"""True cand canalul randului ales in ghid e cel care ruleaza acum."""
+		try:
+			cur = self["list"].getCurrent()
+			ales = cur[1].ref if cur is not None and cur[1] is not None else None
+			acum = self.session.nav.getCurrentlyPlayingServiceOrGroup()
+			return ales is not None and acum is not None and ales.toCompareString() == acum.toCompareString()
+		except Exception as e:
+			print("[EPGSelection] canalul pornit: %r" % (e,))
+			return False
 
 	def yellowButtonPressed(self):
 		if self.type == EPG_TYPE_MULTI:

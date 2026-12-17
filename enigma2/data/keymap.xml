@@ -127,6 +127,7 @@
 		<key id="KEY_SLEEP" mapto="oprireProgramata" flags="m" />
 	</map>
 	<map context="HdsInfobarActions">
+		<key id="KEY_TV2" mapto="tvRadio" flags="m" />
 		<key id="KEY_INFO" mapto="ghidProgram" flags="l" />
 		<key id="KEY_EPG" mapto="ghidProgram" flags="m" />
 		<key id="KEY_LIST" mapto="mediaPlayer" flags="m" />
@@ -951,6 +952,9 @@
 	     Tastele unei tastaturi puse in receptor (Ctrl+Z, Delete, Page Up ...) le vede ecranul direct (legarea pe toate
 	     tastele), nu prin harta asta. -->
 	<map context="HdsEditorCanaleActions">
+		<key id="KEY_OK" mapto="okApasat" flags="m" />
+		<key id="KEY_OK" mapto="okLung" flags="l" />
+		<key id="KEY_OK" mapto="okEliberat" flags="b" />
 		<key id="KEY_PREVIOUS" mapto="anuleaza" flags="m" />
 		<key id="KEY_NEXT" mapto="reface" flags="m" />
 		<key id="KEY_CHANNELUP" mapto="paginaSus" flags="mr" />

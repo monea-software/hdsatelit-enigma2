@@ -83,7 +83,7 @@ def fisiereDeschise(proc="/proc"):
 	return rez
 
 
-def curataJurnale(foldere, deschise, acum=None):
+def curataJurnale(foldere, deschise, acum=None, rotite=False):
 	"""Fisiere de cadere proprii, regulate, inchise, fara urmarirea legaturilor."""
 	limita = (time.time() if acum is None else acum) - ZILE * 86400
 	nr = 0
@@ -94,11 +94,16 @@ def curataJurnale(foldere, deschise, acum=None):
 			continue
 		try:
 			for name in os.listdir(fd):
-				if not re.fullmatch(r"enigma2_crash_[A-Za-z0-9_.-]+\.log", name):
+				if not (rotite and re.fullmatch(r"hds-[a-z0-9-]+\.log\.[1-9]\d*(?:\.gz)?", name)) and not re.fullmatch(r"enigma2_crash_[A-Za-z0-9_.-]+\.log", name):
 					continue
 				try:
 					s = os.stat(name, dir_fd=fd, follow_symlinks=False)
-					if not stat.S_ISREG(s.st_mode) or s.st_mtime >= limita or (s.st_dev, s.st_ino) in deschise:
+					if not stat.S_ISREG(s.st_mode) or s.st_mtime >= limita:
+						continue
+					if deschise is None:
+						# Scanning /proc is expensive. Only do it for an actual candidate.
+						deschise = fisiereDeschise()
+					if (s.st_dev, s.st_ino) in deschise:
 						continue
 					os.unlink(name, dir_fd=fd)
 					nr += 1

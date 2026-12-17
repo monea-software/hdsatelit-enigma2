@@ -13,8 +13,17 @@
  *
  * CAND DA (toate): canalul viu al ferestrei principale (nu fisier, nu flux, nu timeshift), inca fara decodor si fara
  * sesiune, stiut CSA-ALT din ECM (1; nu 2 = numai cuvinte venite fara ECM analizat, nici -1 sau 0), cu un CAID VideoGuard
- * in program, descifrarea in software gata (biblioteca, modulul cu protocolul 3 si cuvintele extinse) si niciun modul CI
- * pus pe serviciu. Altfel ramane drumul de azi.
+ * in program, descifrarea in software gata (biblioteca, modulul cu protocolul 3 si cuvintele extinse), niciun modul CI
+ * pus pe serviciu si un receptor pe care pornirea devreme e voie (placa). Altfel ramane drumul de azi.
+ *
+ * SCS0612A (06.12.2026, asistenta AS559, Vu+ Solo2 cu 0.8.0): pornirea devreme numai pe HiSilicon (placa = true numai sub
+ * HAVE_HISILICON, in servicedvb.cpp). Pe Broadcom receptorul a cazut la fiecare trezire din standby pe un canal CSA-ALT
+ * stiut (3 din 3): Oops in driverul Vu+ (NEXUS_Playpump_ClosePidChannel <- bcm7335_demux_release_priv, memorie eliberata)
+ * la 0,27 s dupa ce decodorul a pornit (dedus din jurnal: pornirea devreme, canalul era stiut CSA-ALT in acelasi proces si
+ * decodorul a pornit o data, fara VIDEO_STOP inainte). Drumul obisnuit (decodorul intai pe placa, oprit cu VIDEO_STOP si
+ * AUDIO_STOP, apoi bucla) a mers pe acelasi receptor la fiecare zap; pornirea devreme n-a fost vazuta niciodata mergand pe
+ * un Broadcom. Acolo bucla isi elibereaza decodorul fara opriri (iTSMPEGDecoder::freeDecoder), iar driverul pare sa ramana
+ * cu urma playpump-ului vechi; cauza exacta din driver nu e dovedita, deci garda e pe tot Broadcom-ul.
  *
  * Scris de la zero pentru imaginea HD Satelit.
  */
@@ -50,15 +59,27 @@ struct Pornire
 	bool videoguard;  /* programul are un CAID VideoGuard (din PMT sau din lista de canale) */
 	bool gata;        /* eDVBCAHandler::softCsaReady */
 	bool ci;          /* un modul CI e pus pe serviciu (eDVBCIInterfaces::isHandlerAssigned) */
+	bool placa;       /* receptorul primeste pornirea devreme (SCS0612A: numai HiSilicon) */
 	Pornire(): principal(false), fisier(false), flux(false), timeshift(false), decodor(false), sesiune(false),
-		csa_alt(-1), videoguard(false), gata(false), ci(false) {}
+		csa_alt(-1), videoguard(false), gata(false), ci(false), placa(false) {}
 };
 
 /* bucla porneste inaintea decodorului, fara PMT si fara ECM */
 inline bool pornesteDevreme(const Pornire &p)
 {
 	return p.principal && !p.fisier && !p.flux && !p.timeshift && !p.decodor && !p.sesiune && p.csa_alt == 1
-		&& p.videoguard && p.gata && !p.ci;
+		&& p.videoguard && p.gata && !p.ci && p.placa;
+}
+
+/* toate celelalte conditii sunt indeplinite, dar receptorul nu primeste pornirea devreme: un rand in jurnal spune ca
+   serviciul ia drumul obisnuit din cauza garzii (proba pe Vu+ dupa constructie) */
+inline bool opritaDePlaca(const Pornire &p)
+{
+	if (p.placa)
+		return false;
+	Pornire q = p;
+	q.placa = true;
+	return pornesteDevreme(q);
 }
 
 /* bucla pornita devreme (din memoria canalului, fara niciun ECM al acestui zap) se opreste cand PMT-ul venit nu are niciun

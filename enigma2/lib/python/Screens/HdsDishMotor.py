@@ -211,20 +211,13 @@ def seSuprapun(a, b, spatiu=4):
 
 
 def deseneazaRotirea(panza, factor, de_la, la, acum, procent, a_ajuns, secunde_trecute, sateliti=(), antena=True,
-		plecare=True, sosit=False, eticheta=None, din_spate=False, sud=None, bolta=None):
-	"""Panza unei miscari cu tinta stiuta, cu formele netezite din nucleu (CanvasSource.drawLine/drawArc/drawRing/
-	fillCircle/fillPolygon, desenate in C++ de lib/gdi/desennetezit.cpp), dupa fondul pus de ecran. Ordinea: raza
-	semnalului, bolta, drumul facut, ceilalti sateliti, plecarea si tinta, antena, etichetele, bara.
-	`factor` trece de la latimea de asezare 1280 la pixelii panzei, fara rotunjire (formele primesc zecimale).
-	`acum` = unde e indreptata antena (estimat); `antena` = False cand pozitia nu se stie: atunci nu se deseneaza nici
-	antena, nici raza. `plecare` = False cand plecarea nu se stie (nu se pune niciun punct violet). `sosit` = antena a
-	ajuns cu adevarat pe tinta (raza se face aurie). `sateliti` = gradele celorlalti sateliti din lista tunerului.
-	`eticheta(x, y, latime, inaltime, culoare, text, aliniere)` scrie un text (None = fara etichete).
-	`din_spate`, `sud`: desenul vazut din spatele antenei (estul in stanga, sudul in varful curbei; capeteBolta, _unghi).
-	`bolta` (locul stabilit): bolta intreaga, {"a", "de_la", "la", "acum" (unghiurile motorului), "sateliti" [(unghi, afara)],
-	"capete" (eticheta vest, eticheta est), "sud" (eticheta), "limite" (unghi vest sau None, unghi est sau None)}; atunci
-	`sateliti` si `sud` nu se folosesc, iar `din_spate` numai oglindeste.
-	Intoarce cate forme s-au pus in coada."""
+		plecare=True, sosit=False, eticheta=None, din_spate=False, sud=None, bolta=None, repaus=False):
+	"""Draw travel or idle geometry over the opaque canvas background.
+
+	Angles in bolta take precedence over orbital longitudes. An unknown
+	position keeps the dish upright without a beam or a completed path.
+	Idle frames omit the progress bar. Return the number of primitives.
+	"""
 	g = lambda v: v * factor
 	cx, cy = g(CENTRU_X), g(CENTRU_Y)
 	if bolta is not None:
@@ -284,25 +277,30 @@ def deseneazaRotirea(panza, factor, de_la, la, acum, procent, a_ajuns, secunde_t
 		x, y = _pe(u_de_la, g(RAZA), cx, cy)
 		panza.fillCircle(x, y, g(PUNCT_PLECARE), PLECARE)
 		n += 1
-	x, y = _pe(u_la, g(RAZA), cx, cy)
-	panza.drawRing(x, y, g(PUNCT_TINTA + 4), g(1.6), TINTA_INEL)
-	panza.fillCircle(x, y, g(PUNCT_TINTA), TINTA)
-	n += 2
+	if la is not None:
+		x, y = _pe(u_la, g(RAZA), cx, cy)
+		panza.drawRing(x, y, g(PUNCT_TINTA + 4), g(1.6), TINTA_INEL)
+		panza.fillCircle(x, y, g(PUNCT_TINTA), TINTA)
+		n += 2
 
-	if antena:
-		n += _deseneazaAntena(panza, factor, u_acum)
+	n += _deseneazaAntena(panza, factor, u_acum if antena else 270.0)
 
 	# etichetele: gradele plecarii si ale tintei, pe dinafara boltii, in culoarea punctului. Cand plecarea e prea
 	# aproape de tinta, ramane numai eticheta tintei.
 	if eticheta is not None:
 		cutie_la = cutieEticheta(u_la)
-		cutii = [(cutie_la, TINTA, gradeScurt(la))]
+		cutii = [(cutie_la, TINTA, gradeScurt(la))] if la is not None else []
 		if plecare:
 			cutie_de_la = cutieEticheta(u_de_la)
 			if not seSuprapun(cutie_de_la, cutie_la):
 				cutii.append((cutie_de_la, PLECARE, gradeScurt(de_la)))
 		if bolta is not None:
-			# capetele boltii (satelitul de la orizont) si sudul, cand nu se suprapun cu plecarea si tinta
+			# Prefer the current position and destination over limit and horizon labels.
+			for limita, text in zip(bolta.get("limite") or (), bolta.get("etichete_limite") or ()):
+				if limita is not None and text:
+					cutie = cutieEticheta(unghiEcranBolta(limita, bolta["a"], din_spate))
+					if not any(seSuprapun(cutie, c[0]) for c in cutii):
+						cutii.append((cutie, LIMITA, text))
 			text_vest, text_est = bolta.get("capete") or ("", "")
 			for u, text in ((unghiEcranBolta(-bolta["a"], bolta["a"], din_spate), text_vest),
 					(unghiEcranBolta(bolta["a"], bolta["a"], din_spate), text_est),
@@ -314,7 +312,8 @@ def deseneazaRotirea(panza, factor, de_la, la, acum, procent, a_ajuns, secunde_t
 			eticheta(g(stanga), g(sus_e), g(ETICHETA_L), g(ETICHETA_I), culoare, text, aliniere)
 			n += 1
 
-	n += deseneazaBara(panza, factor, procent, a_ajuns, secunde_trecute)
+	if not repaus:
+		n += deseneazaBara(panza, factor, procent, a_ajuns, secunde_trecute)
 	return n
 
 
@@ -352,13 +351,11 @@ def _deseneazaAntena(panza, factor, unghi):
 
 
 def deseneazaFaraTinta(panza, factor, directie, procent, a_ajuns, secunde_trecute, din_spate=False):
-	"""Tinta nu se stie (pas, miscare fara oprire, pozitie memorata fara satelit legat): bolta goala si, daca se stie, o
-	sageata curbata pe directia miscarii (estul in dreapta, ca pe bolta; in stanga cand desenul e vazut din spatele
-	antenei, `din_spate`). Nicio antena si niciun satelit inventat."""
+	"""Show direction only for manual steps, with a neutral dish and no invented position."""
 	g = lambda v: v * factor
 	cx, cy = g(CENTRU_X), g(CENTRU_Y)
 	panza.drawArc(cx, cy, g(RAZA), g(4), 180.0, 180.0, ARC, 1)
-	n = 1
+	n = 1 + _deseneazaAntena(panza, factor, 270.0)
 	if directie in ("est", "vest"):
 		semn = 1.0 if directie == "est" else -1.0
 		if din_spate:
@@ -443,6 +440,31 @@ def asezareCrescuta(panou, cutii, cerute):
 		else:
 			nou[k] = (x, y + coborare(y), l, h)
 	return (px, py, pl, ph + total), nou, total
+
+
+def incapeCuDesen(panou, cutii, desen, inaltime):
+	"""Ecranul cu comenzi pastreaza textul intreg si cedeaza din spatiul desenului."""
+	px, py, pl, ph = panou
+	noi = dict(cutii)
+	if desen not in noi or ph <= inaltime:
+		return panou, noi
+	x, y, l, h = noi[desen]
+	scadere = min(max(0, ph - inaltime), max(0, h - 1))
+	if not scadere:
+		return panou, noi
+	nh = h - scadere
+	nl = max(1, l * nh // h)
+	for k, (cx, cy, cl, ch) in cutii.items():
+		if k == desen:
+			noi[k] = (x + (l - nl) // 2, y, nl, nh)
+		elif cy <= 0 and ch >= ph:
+			noi[k] = (cx, cy, cl, ch - scadere)
+		elif cy >= y + h:
+			noi[k] = (cx, cy - scadere, cl, ch)
+		if noi[k][1] < 0:
+			cx, _cy, cl, ch = noi[k]
+			noi[k] = (cx, 0, cl, ch)
+	return (px, py, pl, ph - scadere), noi
 
 
 def pasRand(eticheta, text=""):
@@ -822,7 +844,9 @@ class HdsDishMotor(Screen):
 				p, s = w.position(), w.size()
 				cutii[id(w)] = (w, (p.x(), p.y(), s.width(), s.height()))
 			for r in self.renderer:
-				for nume in ETICHETE_CARE_CRESC:
+				for nume in ETICHETE_CARE_CRESC + (() if self.AUTOMAT else
+						("comenzi_stare", "limite", "limite_oprite", "mesaj", "semnal", "ajutor",
+						 "key_red", "key_green", "key_yellow", "key_blue")):
 					if self.get(nume) is not None and getattr(r, "source", None) is self[nume] and r.instance is not None:
 						etichete[id(r.instance)] = (nume, pasRand(r.instance, self[nume].getText()))
 			p, s = self.instance.position(), self.instance.size()
@@ -845,6 +869,15 @@ class HdsDishMotor(Screen):
 			for k, (nume, pas) in etichete.items():
 				cerute[k] = inaltimeRanduri(cutii[k][0].calculateSize().height(), pas) if self[nume].getText() else 0
 			nou_panou, noi, _total = asezareCrescuta(panou, dict((k, v[1]) for k, v in cutii.items()), cerute)
+			desen = None
+			if not self.AUTOMAT:
+				for r in self.renderer:
+					if getattr(r, "source", None) is self["canvas"] and r.instance is not None:
+						desen = id(r.instance)
+						break
+				nou_panou, noi = incapeCuDesen(nou_panou, noi, desen, inaltime_ecran - 2 * MARGINE_ECRAN)
+				if desen in noi:
+					self._factor = float(noi[desen][3]) / PANZA_I
 			x, y, l, h = nou_panou
 			if y + h > inaltime_ecran - MARGINE_ECRAN:
 				y = max(MARGINE_ECRAN, inaltime_ecran - MARGINE_ECRAN - h)
@@ -856,6 +889,11 @@ class HdsDishMotor(Screen):
 				w = cutii[k][0]
 				w.move(ePoint(cx, cy))
 				w.resize(eSize(cl, ch))
+				if k == desen and getattr(self, "_panza_size", None) != (cl, ch):
+					# setSize replaces the backing pixmap. Paint only after the final layout.
+					w.setSize(eSize(cl, ch))
+					self._panza_size = (cl, ch)
+					self._cheie = None
 			self.instance.resize(eSize(l, h))
 			self.instance.move(ePoint(x, y))
 		except Exception as e:
@@ -892,9 +930,7 @@ class HdsDishMotor(Screen):
 		plecare = de_la is not None
 		if de_la is None:
 			de_la = la
-		# pozitia nu se stie din cauza unei comenzi (miscare manuala, oprire pe drum; HdsMotorStare._pozitiaNestiuta) sau
-		# pentru ca plecarea nu se stie (dupa pornirea receptorului): antena si raza nu se deseneaza nicaieri pe arc, altfel
-		# ar parea ca a ajuns pe tinta. Ca in pagina web, care nu o deseneaza cand pozitia lipseste.
+		# A target alone does not establish a current direction.
 		fara_antena = acum is None
 		if acum is None:
 			acum = de_la
@@ -999,6 +1035,27 @@ class HdsMotorAlegere(ChoiceBox):
 		ChoiceBox.__init__(self, session, **k)
 		self.skinName = ["ChoiceBox"]
 		_linisteste(self)
+
+
+class HdsMotorActiuni(HdsMotorAlegere):
+	"""Fit keyless rows to the actual list height, including scaled 720p skins."""
+
+	def __init__(self, session, **options):
+		HdsMotorAlegere.__init__(self, session, **options)
+		self.onLayoutFinish.append(self._fitRows)
+
+	def _fitRows(self):
+		menu = self["list"]
+		height = menu.instance.getItemHeight()
+		width = menu.instance.size().width()
+		if height <= 0 or width <= 0:
+			return
+		from enigma import gFont
+		menu.l.setFont(0, gFont(_fontHds("Regular"), max(1, round(height * .58))))
+		for row in self.list:
+			label = row[1]
+			row[1] = (label[0], height // 3, 0, width - height, height) + label[5:]
+		menu.setList(self.list)
 
 
 class HdsMotorLimite(ChoiceBox):
@@ -1128,7 +1185,7 @@ class HdsDishMotorEcran(HdsDishMotor):
 		self.setTitle(_("Rotirea antenei"))
 		self["actiuni"] = ActionMap(["OkCancelActions", "DirectionActions", "ColorActions", "NumberActions"], {
 			"cancel": self.iesire,
-			"ok": self.oprire,
+			"ok": self._okMotor,
 			"red": self.oprire,
 			"left": lambda: self._comanda(lambda c: c.pas(False, "ecran")),
 			"right": lambda: self._comanda(lambda c: c.pas(True, "ecran")),
@@ -1150,15 +1207,15 @@ class HdsDishMotorEcran(HdsDishMotor):
 			# nu scrie „unknown action NumberActions/N" la fiecare apasare
 			"0": self.laZero,
 			"2": self.masoaraPe,
+			"3": self.transponder,
 			"5": self.reglajFin,
-			"1": self._nimic, "3": self._nimic,
+			"1": self._nimic,
 			"7": self._nimic, "8": self._nimic, "9": self._nimic,
 		}, -1)
 		panou_automat_oprit("ecran", True)
-		# aici ceasul bate indiferent de `config.usage.showdish`: utilizatorul a cerut anume ecranul; prima bataie indata, nu
-		# dupa o secunda (ecranul sta gol pana la ea)
-		self._porneste()
-		self._ceas.start(0, True)
+		# Paint synchronously after layout, before the first visible frame.
+		self.onShown.append(self._bate)
+		self._pornit = True
 
 	# ------------------------------------------------------------------ comenzile
 
@@ -1167,20 +1224,58 @@ class HdsDishMotorEcran(HdsDishMotor):
 		return comenzi()
 
 	def _arata(self, rezultat):
-		"""textul intors de comenzi (un refuz, o intrebare fara raspuns) ajunge in banda; ceasul il rescrie oricum"""
+		"""Show the command result and refresh the panel immediately."""
 		try:
 			_ok, text = rezultat
 		except (TypeError, ValueError):
 			text = ""
 		if text:
 			self._comenzi()._spune(text)
-		self._banda()
+		# A longer reply can resize the canvas. Paint in the same event.
+		self._bate()
 
 	def _comanda(self, functie):
 		self._cuSlot(lambda: self._arata(functie(self._comenzi())))
 
 	def _marime(self, delta):
 		self._arata(self._comenzi().marimePas(delta))
+
+	def _okMotor(self):
+		"""Stop immediately, including while a command is being prepared."""
+		c = self._comenzi()
+		if c.seMisca() or c.ocupat() or c.reglajInCurs():
+			self.oprire()
+			return
+		items = [
+			(_("Mergi la satelit"), "green"),
+			(_("Măsoară semnalul pe alt satelit"), "2"),
+			(_("Transponder / frecvență"), "3"),
+			(_("Poziții memorate"), "yellow"),
+			(_("Limite"), "blue"),
+			(_("Reglaj fin automat"), "5"),
+			(_("Pas spre vest"), "left"), (_("Pas spre est"), "right"),
+			(_("Pas mai mic"), "down"), (_("Pas mai mare"), "up"),
+			(_("Mișcare spre vest"), "4"), (_("Mișcare spre est"), "6"),
+			(_("Mergi la poziția 0 (referința motorului)"), "0"),
+			(_("Ieșire"), "cancel")]
+		self.session.openWithCallback(self._alegeComanda, HdsMotorActiuni,
+			title=_("Rotirea antenei"), list=items, keys=[])
+
+	def _alegeComanda(self, result):
+		if result:
+			self["actiuni"].actions[result[1]]()
+
+	def hdsGestMouse(self, fel, x=None, y=None, **options):
+		"""Use the live canvas bounds after layout. Leave the colour keys to the shared handler."""
+		if fel in ("clic", "dublu") and x is not None and y is not None:
+			for renderer in self.renderer:
+				if getattr(renderer, "source", None) is self["canvas"] and renderer.instance is not None:
+					widget = renderer.instance
+					p, size = widget.getAbsolutePosition(), widget.size()
+					if p.x() <= x < p.x() + size.width() and p.y() <= y < p.y() + size.height():
+						self._okMotor()
+						return {"facut": "buton", "nume": "key_ok"}
+		return None
 
 	def oprire(self):
 		self._arata(self._comenzi().opreste("ecran"))
@@ -1202,7 +1297,7 @@ class HdsDishMotorEcran(HdsDishMotor):
 		motiv = c.motivIndisponibil()
 		if motiv:
 			c._spune(motiv)
-			self._banda()
+			self._bate()
 			return False
 		return True
 
@@ -1332,6 +1427,67 @@ class HdsDishMotorEcran(HdsDishMotor):
 		if rezultat:
 			self._arata(self._comenzi().asculta(rezultat[1], "ecran"))
 
+	def transponder(self):
+		if self._opresteInainteDeDialog() or not self._poateComanda():
+			return
+		self._cuSlot(self._dialogTransponder)
+
+	def _dialogTransponder(self):
+		from Components import HdsMotorTuner as T
+		from Components.HdsMotorComenzi import transponderAscultare
+		from Components.ConfigList import ConfigListScreen
+		from Components.config import ConfigSelection, ConfigInteger, getConfigListEntry
+		c = self._comenzi()
+		orbital = c.orbitalCurent()
+		if orbital is None:
+			self._alegeAscultat()
+			return
+		slot = c._slotAles()
+		lista = T.transpondereBune(orbital, slot)
+		ref = c.referinta or (lista[0] if lista else {})
+		ales = next((str(i) for i, t in enumerate(lista) if t == ref), "0" if lista else "manual")
+
+		class HdsMotorTransponder(Screen, ConfigListScreen):
+			skin = '''<screen name="HdsMotorTransponder" position="center,center" size="1100,650" title="Transponder / frecvență">
+			<widget name="config" position="30,30" size="1040,480" font="Regular;28" itemHeight="48" scrollbarMode="showOnDemand" />
+			<widget source="key_red" render="Label" position="30,570" size="450,45" font="Regular;28" />
+			<widget source="key_green" render="Label" position="570,570" size="500,45" font="Regular;28" /></screen>'''
+
+			def __init__(dialog, session):
+				Screen.__init__(dialog, session)
+				dialog.setTitle(_("Transponder / frecvență"))
+				dialog.fields = {
+					"tp": ConfigSelection([(str(i), T.transponderText(t)) for i, t in enumerate(lista)] + [("manual", _("Introducere manuală"))], ales),
+					"frecventa": ConfigInteger(default=ref.get("frequency", 11000000) // 1000, limits=(1, 100000)),
+					"sr": ConfigInteger(default=ref.get("symbol_rate", 27500000) // 1000, limits=(1, 100000)),
+					"pol": ConfigSelection([(str(i), p) for i, p in enumerate("HVLR")], str(ref.get("polarisation", 0))),
+					"sistem": ConfigSelection([("0", "DVB-S"), ("1", "DVB-S2")], str(ref.get("system", 0))),
+					"mod": ConfigSelection([("1", "QPSK"), ("2", "8PSK")], str(ref.get("modulation", 1))),
+				}
+				labels = {"tp": _("Transponder / frecvență"), "frecventa": _("Frecvență (MHz)"), "sr": _("Rata de simbol (kSymb/s)"),
+					"pol": _("Polarizare"), "sistem": _("Sistem"), "mod": _("Modulație")}
+				ConfigListScreen.__init__(dialog, [getConfigListEntry(labels[k], v) for k, v in dialog.fields.items()], session=session)
+				dialog["key_red"] = StaticText(_("Anulează"))
+				dialog["key_green"] = StaticText(_("Măsoară semnalul"))
+				dialog["actions"] = ActionMap(["OkCancelActions", "ColorActions"], {"cancel": dialog.close, "red": dialog.close,
+					"green": dialog.accepta}, -2)
+
+			def accepta(dialog):
+				values = {k: v.value for k, v in dialog.fields.items()}
+				values.update(fec=0, rolloff=0, pilot=2)
+				tp, mesaj = transponderAscultare(orbital, slot, values)
+				if tp is None:
+					dialog.session.open(MessageBox, mesaj, type=MessageBox.TYPE_ERROR)
+				else:
+					dialog.close(tp)
+
+		self._tp_dialog = getattr(self, "_tp_dialog", 0) + 1
+		generation = self._tp_dialog
+		def gata(tp=None):
+			if tp is not None and self._pornit and generation == self._tp_dialog and slot == c._slotAles():
+				self._arata(c.asculta(orbital, "ecran", transponder=tp))
+		self.session.openWithCallback(gata, HdsMotorTransponder)
+
 	def pozitii(self):
 		if self._opresteInainteDeDialog() or not self._poateComanda():
 			return
@@ -1342,11 +1498,16 @@ class HdsDishMotorEcran(HdsDishMotor):
 			# primul rand: pozitia gasita de om, memorata si legata de satelitul ascultat in Setari tuner (cererea AS535)
 			from Components.HdsMotorComenzi import satelitText
 			lista.insert(0, (_("Păstrează aici poziția pentru %s...") % satelitText(c.referinta["orbital_position"]), "pastreaza"))
+			lista.append((_("Reperul 0, apoi %s") % satelitText(c.referinta["orbital_position"]),
+				("reper", c.referinta["orbital_position"])))
 		self._cuSlot(lambda: self.session.openWithCallback(self._pozitieAleasa, HdsMotorAlegere, title=_("Poziții memorate"),
 			list=lista, keys=[]))
 
 	def _pozitieAleasa(self, rezultat):
 		if not rezultat:
+			return
+		if isinstance(rezultat[1], tuple) and rezultat[1][0] == "reper":
+			self._arata(self._comenzi().reperApoiSatelit(rezultat[1][1], "ecran"))
 			return
 		if rezultat[1] == "zero":
 			self._arata(self._comenzi().laReferinta("ecran"))
@@ -1436,6 +1597,7 @@ class HdsDishMotorEcran(HdsDishMotor):
 			self._arataBarele(False)
 			self._pune("mesaj", motiv)
 			self._pune("ajutor", _("EXIT: ieșire"))
+			self._reaseaza()
 			return
 		self._arataBarele(True)
 		# msgid propriu: „Oprire” e tradus peste tot ca oprirea receptorului („Shutdown”)
@@ -1478,15 +1640,17 @@ class HdsDishMotorEcran(HdsDishMotor):
 			mesaj = _("Mod de probă: se pot trimite numai oprirea și pornirea limitelor.")
 		self._pune("mesaj", mesaj)
 		self._pune("semnal", self._textSemnal(d))
-		if (d.get("semnal") or {}).get("istoric_text"):
-			self._pune("viteza", d["semnal"]["istoric_text"])
-		# doua randuri: al doilea are tastele adaugate pentru cautarea satelitului de mana (cererea AS535, 06.12.2026) si
-		# tasta 5, reglajul fin automat (forum 829). Randul 2 cu 5 e mai scurt decat cel de dinainte (fara „antena nu se
-		# mișcă”, scris in titlul listei de la 2), ca sa incapa in caseta cu noWrap a temelor in toate limbile; textul
-		# vechi, fara 5: „0: poziția 0 a motorului   2: măsoară semnalul pe alt satelit (antena nu se mișcă)”
-		self._pune("ajutor", "%s\n%s" % (
-			_("Stânga/Dreapta: un pas   Sus/Jos: mărimea pasului   4/6: mișcare fără oprire   OK: oprire   EXIT: ieșire"),
+		# istoricul si varful dB pe acelasi rand, fara sa se acopere unul pe altul (TUR1212J, AS590)
+		randuri = [t for t in ((d.get("semnal") or {}).get("istoric_text"), (d.get("semnal") or {}).get("varf_text")) if t]
+		if randuri:
+			self._pune("viteza", "   ".join(randuri))
+		if c.seMisca() or c.ocupat() or c.reglajInCurs():
+			keys = _("← Vest / Est →: un pas   Sus/Jos: mărimea pasului   4/6: mișcare fără oprire   OK: oprire   EXIT: ieșire")
+		else:
+			keys = _("← Vest / Est →: un pas   Sus/Jos: mărimea pasului   4/6: mișcare fără oprire   OK/clic: comenzi   EXIT: ieșire")
+		self._pune("ajutor", "%s\n%s" % (keys,
 			_("0: poziția 0 a motorului   2: semnalul pe alt satelit   5: reglaj fin automat")))
+		self._reaseaza()
 
 	def _arataBarele(self, da):
 		if self._bare_vazute is not da:
@@ -1532,35 +1696,48 @@ class HdsDishMotorEcran(HdsDishMotor):
 		stare = stareMotor()
 		from Components.HdsSemnalDetalii import enabled
 		bare = enabled("hds_motor_bare_semnal")
-		if not self._vazut:
-			self._vazut = True
-			self._cheie = None
-			self._texte = {}
-			self.show()
 		if stare["activ"]:
 			self._scrie(stare)
-			if not bare:
-				self._deseneaza(stare)
+			self._cheie = None
 			self._ceas.start(MS_IN_ALUNECARE if stare.get("alunecare") else MS_IN_MISCARE, True)
 		else:
-			# fereastra n-are bara de titlu: pana la prima miscare randul de sus e numele ecranului
+			from Components.HdsMotorStare import desenRepaus
+			desen = desenRepaus()
 			self._pune("titlu", _("Rotirea antenei"))
-			self._pune("plecare", "")
-			self._pune("curent", "")
-			self._pune("tinta", "")
-			self._pune("ramas", _("Aici se vede drumul ei cat timp motorul o roteste"))
-			self._pune("viteza", "")
-			pozitie = (stare.get("comenzi") or {}).get("pozitie_stiuta", -1)
-			self._pune("detaliu", _("Antena e pe %s") % gradeText(_gradeDin(pozitie)) if pozitie is not None and pozitie >= 0 else "")
-			if not bare:
-				self._gol()
+			for nume in ("plecare", "curent", "tinta", "viteza"):
+				self._pune(nume, "")
+			self._pune("ramas", desen["sat_text"] or _("Poziția nu se știe"))
+			self._pune("detaliu", _("3: alt transponder") if desen["slot"] is not None else "")
 			self._ceas.start(MS_IN_ASTEPTARE, True)
 		try:
 			self._banda(stare)
-			if bare:
-				self._semnalMare((stare.get("comenzi") or {}).get("semnal"))
 		except Exception as e:
 			print("[HdsMotor] banda ecranului: %r" % (e,))
+		if bare:
+			self._semnalMare((stare.get("comenzi") or {}).get("semnal"))
+		elif stare["activ"]:
+			self._deseneaza(stare)
+		elif self._cheie is not desen:
+			self._deseneazaRepaus(desen)
+			self._cheie = desen
+
+	def _deseneazaRepaus(self, desen):
+		b = desen["bolta"]
+		acum = b["acum"] if b["acum"] is not None else 0.0
+		bolta = {"a": b["a"], "de_la": acum, "la": acum, "acum": acum,
+			"sateliti": [(sat["unghi"], sat["afara"]) for sat in b["sateliti"]],
+			"capete": (b.get("vest_scurt"), b.get("est_scurt")), "sud": b.get("sud_scurt"),
+			"limite": (b["limita_vest"], b["limita_est"]),
+			"etichete_limite": (b.get("limita_vest_scurt"), b.get("limita_est_scurt"))}
+		panza = self["canvas"]
+		panza.clear()
+		l, h = getattr(self, "_panza_size", (self._s(PANZA_L), self._s(PANZA_I)))
+		panza.fill(0, 0, l, h, FOND)
+		poz = desen["pozitie_grade"]
+		deseneazaRotirea(panza, self._factor, poz, poz, poz, 0, False, 0,
+			antena=poz is not None, plecare=False, sosit=True, repaus=True, bolta=bolta,
+			din_spate=desen["din_spate"], eticheta=self._eticheta if self._font is not None else None)
+		panza.flush()
 
 	def _semnalMare(self, semnal):
 		"""Aceeasi citire ca banda motorului, fara un ioctl in plus pentru desen."""
@@ -1581,15 +1758,6 @@ class HdsDishMotorEcran(HdsDishMotor):
 			if valoare:
 				panza.fill(self._s(20), self._s(y + 55), self._s(820 * valoare / 100.0), self._s(38), culoare)
 		panza.flush()
-
-	def _gol(self):
-		"""panza goala cat timp nu e nimic de aratat"""
-		if self._cheie != "gol":
-			self._cheie = "gol"
-			panza = self["canvas"]
-			panza.clear()
-			panza.fill(0, 0, self._s(PANZA_L), self._s(PANZA_I), FOND)
-			panza.flush()
 
 	def _setareSchimbata(self, element):
 		"""ecranul cerut din meniu nu asculta de `config.usage.showdish`: aceea priveste aparitia automata"""

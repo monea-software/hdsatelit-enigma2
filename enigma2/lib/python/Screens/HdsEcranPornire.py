@@ -21,9 +21,8 @@
 # unul, cum se face un ecran dintr-o poza stau in Components/HdsEcranePornire.py, acelasi modul ca pentru web.
 # Punerea si conversia unei poze merg pe un fir separat; rezultatul il arata un eTimer pe firul enigma2.
 #
-# Pozele mici (mici/<id>.jpg, 480x270) se decodeaza cu un singur ePicLoad, una dupa alta (coada), pe masura ce se
-# arata; ultimele citite raman in memorie (cel mult MAX_POZE_TINUTE), ca schimbarea grupei sa nu le citeasca din nou.
-# Un .mvi e un cadru MPEG-2 pe care Pixmap nu il poate desena, deci poza mica e singura previzualizare.
+# One decoder, one visible page and at most one extra decoded row.
+# I/O for the next page is independent of the UI and the current download.
 #
 # Skinul se socoteste din marimea ecranului (1920x1080, 1280x720), ca sa arate la fel pe skinul nostru si pe altele.
 # Textele de pe file, din casute si de pe taste stau pe aceeasi linie de baza: eticheta cu valign="center" se
@@ -61,7 +60,7 @@ COLOANE = 4
 RANDURI = 3
 CASUTE = COLOANE * RANDURI
 MAX_FILE = 12
-MAX_POZE_TINUTE = 16
+MAX_POZE_TINUTE = CASUTE + COLOANE
 # cat asteapta ecranul dupa firul de punere sau de conversie; dupa atat se elibereaza (tastele, iesirea), iar un
 # raspuns venit mai tarziu nu mai atinge ecranul
 TERMEN_LUCRU_S = 240
@@ -400,6 +399,75 @@ def _skinEcranPornire():
 	return "\n".join(r)
 
 
+class _Thumbnail:
+	"""The UI owns the window. Workers only publish results to their original slot."""
+
+	def __init__(self, key):
+		self.key = key
+		self.phase = "disk"
+		self.path = None
+		self.attempts = 0
+		self.retry = 0
+
+	def failed(self):
+		self.retry = time.monotonic() + 2
+		self.phase = "failed"
+
+
+class _ThumbnailWindow:
+	def __init__(self):
+		self.items = {}
+		self.workers = {}
+
+	def move(self, entries):
+		# Replace the entire queue, visible first. Obsolete work cannot grow a backlog.
+		window = {}
+		for e in entries:
+			if e.get("are_poza"):
+				key = self.key(e)
+				window[key] = self.items.get(key) or _Thumbnail(key)
+		self.items = window
+
+	@staticmethod
+	def key(e):
+		return e["sursa"], e["id"], e.get("preview_tag") or e.get("cand")
+
+	def pump(self):
+		for slot in self.items.values():
+			if slot.phase == "failed" and slot.attempts < 2 and time.monotonic() >= slot.retry:
+				slot.phase = "disk"
+		for phase in ("disk", "network"):
+			worker = self.workers.get(phase)
+			if worker is not None and worker.is_alive():
+				continue
+			if any(slot.phase == phase for slot in self.items.values()):
+				worker = threading.Thread(target=self._run, args=(phase,), daemon=True)
+				self.workers[phase] = worker
+				worker.start()
+
+	def _run(self, phase):
+		while True:
+			slot = next((s for s in self.items.values() if s.phase == phase), None)
+			if slot is None:
+				return
+			source, ident, _tag = slot.key
+			try:
+				if phase == "disk":
+					slot.attempts += 1
+					slot.path = ecrane.caleMic(source, ident)
+					if not slot.path and source == "comunitate":
+						slot.phase = "network"
+						continue
+				else:
+					slot.path = ecrane.previzualizareComunitate(ident).get("path")
+				if slot.path:
+					slot.phase = "ready"
+				else:
+					slot.failed()
+			except Exception:
+				slot.failed()
+
+
 class HdsEcranPornire(Screen):
 	"""Ecranul de pornire: galeria gata făcută și pozele proprii, în rânduri și coloane."""
 
@@ -431,18 +499,20 @@ class HdsEcranPornire(Screen):
 		self._pornitLa = 0.0
 		self._rezultat = None           # (lucrare, raspuns)
 		self._laPozaNoua = None
-		self._coada = []                # [(generatie, casuta, cale)]
-		self._decodeaza = None          # (generatie, casuta, cale) in lucru
-		self._generatie = 0
-		self._poze = {}                 # cale -> pixmap decodat
-		self._ordine_poze = []
+		self._window = _ThumbnailWindow()
+		self._pending = False
+		self._decodeaza = None
+		self._poze = {}
+		self._cells = {}
+		self._decodeKeys = []
+		self._tabs = None
+		self._group = None
 		self._rezolutie = "1920x1080" if _ecran()[0] >= 1920 else "1280x720"
 		self._nota_comunitate = ""
 		self._comunitate_online = False
 		self._comunitate_lucru = False
 		self._comunitate_rezultat = None
 		self._comunitate_lista_asteapta = False
-		self._poze_ratate = set()
 
 		for k in range(MAX_FILE):
 			self["fila%d" % k] = Label("")
@@ -514,8 +584,9 @@ class HdsEcranPornire(Screen):
 		self._inchis = True
 		self._ceas.stop()
 		self._ceas_comunitate.stop()
-		self._coada = []
-		self._poze = {}
+		self._window.move([])
+		self._poze.clear()
+		self._cells.clear()
 
 	def _porneste(self):
 		self.c = dict((k, _culoare(k)) for k in CULORI)
@@ -528,7 +599,7 @@ class HdsEcranPornire(Screen):
 		self._potrivesteInsignele()
 		self._reciteste(primaData=True)
 		self._cereListaComunitate()
-		self._ceas_comunitate.start(150, False)
+		self._ceas_comunitate.start(50, False)
 
 	def _cereListaComunitate(self):
 		self._comunitate_lista_asteapta = True
@@ -546,7 +617,7 @@ class HdsEcranPornire(Screen):
 				d = ecrane.lista(comunitate=True, rezolutie=self._rezolutie, contributor=contributor, privat=privat)
 			except Exception:
 				d = None
-			self._comunitate_rezultat = ("lista", (contributor, d))
+			self._comunitate_rezultat = (contributor, d)
 		fir = threading.Thread(target=citeste)
 		fir.daemon = True
 		fir.start()
@@ -556,45 +627,23 @@ class HdsEcranPornire(Screen):
 		if self._inchis or self._lucreaza:
 			return
 		if self._comunitate_rezultat is not None:
-			fel, date = self._comunitate_rezultat
+			contributor, date = self._comunitate_rezultat
 			self._comunitate_rezultat = None
 			self._comunitate_lucru = False
-			if fel == "lista":
-				contributor, date = date
-				if contributor == self._contributor:
-					if not isinstance(date, dict):
-						date = ecrane.lista(rezolutie=self._rezolutie,
-							contributor=self._contributor)
-						date["clasament_contributori"] = []
-						date["nota_contributori"] = _(
-							"Clasamentul contributorilor apare când există rețea.")
-					self._reciteste(date=date)
-			else:
-				if not date.get("ok"):
-					self._poze_ratate.add(fel)
-				self._deseneazaGrila()
+			if contributor == self._contributor:
+				if not isinstance(date, dict):
+					date = ecrane.lista(rezolutie=self._rezolutie, contributor=self._contributor)
+					date["clasament_contributori"] = []
+					date["nota_contributori"] = _("Clasamentul contributorilor apare când există rețea.")
+				self._reciteste(date=date)
 		if self._comunitate_lista_asteapta and not self._comunitate_lucru:
 			self._incepeListaComunitate()
-			return
-		if self._comunitate_lucru or not self._comunitate_online:
-			return
-		vizibile = self._inGrupa()[self.sus * COLOANE:self.sus * COLOANE + CASUTE]
-		for e in vizibile:
-			if (e["sursa"] != "comunitate" or e["id"] in self._poze_ratate or
-					ecrane.caleMic("comunitate", e["id"])):
-				continue
-			self._comunitate_lucru = True
-			ident = e["id"]
-			def citeste_poza(ident=ident):
-				try:
-					d = ecrane.previzualizareComunitate(ident)
-				except Exception:
-					d = {"ok": False}
-				self._comunitate_rezultat = (ident, d)
-			fir = threading.Thread(target=citeste_poza)
-			fir.daemon = True
-			fir.start()
-			break
+		if self._pending:
+			self._window.pump()
+			self._urmatoareaPoza()
+			self._pending = any(slot.phase in ("disk", "network") or
+				(key in self._decodeKeys and key not in self._poze and slot.phase != "unavailable")
+				for key, slot in self._window.items.items())
 
 	def _potrivesteInsignele(self):
 		"""Insigna „pus acum” cat textul ei, plus cate o margine (textul e acelasi pe toate casutele)."""
@@ -622,6 +671,7 @@ class HdsEcranPornire(Screen):
 		except Exception as e:
 			print("[HdsEcranPornire] nu pot citi lista: %s" % e)
 			d = {"grupe": [], "ecrane": [], "proprii": [], "activ": None, "poate_converti": False}
+		self._group = self._tabs = None
 		self.activ = d.get("activ")
 		self.proprii = len(d.get("proprii") or [])
 		self.sterse = int(d.get("sterse") or 0)
@@ -676,12 +726,16 @@ class HdsEcranPornire(Screen):
 		f = self._filaAleasa()
 		if f is None or f["id"] == self.FILA_ADAUGA:
 			return []
+		group = (f["id"], self._ordine, self._contributor)
+		if group == self._group:
+			return self._ordered
 		if f["id"] == self.FILA_TOATE:
 			lista = self.ecrane
 		else:
 			lista = [e for e in self.ecrane if e.get("grup") == f["id"]]
-		return ecrane.ordoneaza(lista, getattr(self, "_ordine", "implicit"),
-			getattr(self, "_contributor", None))
+		self._ordered = ecrane.ordoneaza(lista, self._ordine, self._contributor)
+		self._group = group
+		return self._ordered
 
 	def _arataContributor(self):
 		if "buton_albastru" not in self:
@@ -781,6 +835,10 @@ class HdsEcranPornire(Screen):
 			f = latime / 1800.0
 		except Exception:
 			latime, f = 1800, 1.0
+		tabs = (self.fila, self.zona, latime)
+		if self._tabs == tabs:
+			return
+		self._tabs = tabs
 		latimi, gol = self._latimiFile(latime, f)
 		x = int(24 * f)
 		for k in range(MAX_FILE):
@@ -811,8 +869,13 @@ class HdsEcranPornire(Screen):
 
 	def _deseneazaGrila(self):
 		lista = self._inGrupa()
-		self._generatie += 1
-		self._coada = []
+		first = self.sus * COLOANE
+		entries = lista[first:first + 2 * CASUTE]
+		self._window.move(entries)
+		self._pending = bool(self._window.items)
+		self._cells = {self._window.key(e): k for k, e in enumerate(entries[:CASUTE])}
+		self._decodeKeys = [self._window.key(e) for e in entries[:MAX_POZE_TINUTE]]
+		self._poze = {key: ptr for key, ptr in self._poze.items() if key in self._decodeKeys}
 		if self._peFilaAdauga():
 			self["explicatie"].setText(self._textAdauga())
 			self["explicatie"].show()
@@ -821,6 +884,7 @@ class HdsEcranPornire(Screen):
 		for k in range(CASUTE):
 			i = self.sus * COLOANE + k
 			if i >= len(lista):
+				self._clearTile(k)
 				for nume in ("fundal", "poza", "fara", "nume", "pus", "credit", "numere"):
 					self["%s%d" % (nume, k)].hide()
 				continue
@@ -831,7 +895,7 @@ class HdsEcranPornire(Screen):
 			if e.get("privata"):
 				self["credit%d" % k].setText(_("Privată | %s") % ecrane.motivPrivat(e))
 				self["credit%d" % k].show()
-			elif e.get("sursa") == "comunitate":
+			elif e.get("grup") == "comunitate":
 				self["credit%d" % k].setText(_("Din comunitate | Autor: %s") % e.get("autor", ""))
 				self["credit%d" % k].show()
 			else:
@@ -846,26 +910,21 @@ class HdsEcranPornire(Screen):
 				self["pus%d" % k].show()
 			else:
 				self["pus%d" % k].hide()
-			cale = None
-			if e.get("are_poza"):
-				try:
-					cale = ecrane.caleMic(e.get("sursa"), e.get("id"))
-				except Exception:
-					cale = None
-			if cale and cale in self._poze:
-				self._punePoza(k, self._poze[cale])
-			elif cale:
-				self["poza%d" % k].hide()
-				self["fara%d" % k].setText("")
-				self["fara%d" % k].show()
-				self._coada.append((self._generatie, k, cale))
+			key = self._window.key(e)
+			if key in self._poze:
+				self._punePoza(k, self._poze[key])
 			else:
-				self["poza%d" % k].hide()
-				self["fara%d" % k].setText(_("fără previzualizare"))
+				self._clearTile(k)
+				slot = self._window.items.get(key)
+				missing = slot is None or slot.phase == "unavailable"
+				self["fara%d" % k].setText(_("fără previzualizare") if missing else "")
 				self["fara%d" % k].show()
 		self._mutaChenarul()
-		if self._decodeaza is None:
-			self._urmatoareaPoza()
+
+	def _clearTile(self, k):
+		tile = self["poza%d" % k]
+		tile.hide()
+		tile.instance.setPixmap(None)
 
 	def _mutaChenarul(self):
 		lista = self._inGrupa()
@@ -936,40 +995,43 @@ class HdsEcranPornire(Screen):
 	# ------------------------------------------------------------------ pozele mici
 
 	def _urmatoareaPoza(self):
-		while self._coada:
-			generatie, k, cale = self._coada.pop(0)
-			if generatie != self._generatie:
+		if self._decodeaza is not None or self._inchis:
+			return
+		for key in self._decodeKeys:
+			slot = self._window.items.get(key)
+			if slot is None or key in self._poze:
 				continue
-			self._decodeaza = (generatie, k, cale)
+			if slot.phase == "failed" and slot.attempts >= 2:
+				slot.phase = "unavailable"
+				if key in self._cells:
+					self["fara%d" % self._cells[key]].setText(_("fără previzualizare"))
+			if slot.phase != "ready":
+				continue
+			self._decodeaza = slot
 			try:
-				if self.incarcator.startDecode(cale) == 0:
+				if self.incarcator.startDecode(slot.path) == 0:
 					return
-			except Exception as eroare:
-				print("[HdsEcranPornire] poza mica %s: %s" % (cale, eroare))
+			except Exception as error:
+				print("[HdsEcranPornire] %s" % error)
 			self._decodeaza = None
-		self._decodeaza = None
+			slot.failed()
 
 	def _pozaGata(self, info=""):
 		if self._inchis:
 			return
-		lucru, self._decodeaza = self._decodeaza, None
+		slot, self._decodeaza = self._decodeaza, None
 		try:
 			ptr = self.incarcator.getData()
 		except Exception:
 			ptr = None
-		if lucru is not None and ptr is not None:
-			generatie, k, cale = lucru
-			self._tine(cale, ptr)
-			if generatie == self._generatie:
-				self._punePoza(k, ptr)
+		if slot is not None and self._window.items.get(slot.key) is slot:
+			if ptr is None:
+				slot.failed()
+			elif slot.key in self._decodeKeys:
+				self._poze[slot.key] = ptr
+				if slot.key in self._cells:
+					self._punePoza(self._cells[slot.key], ptr)
 		self._urmatoareaPoza()
-
-	def _tine(self, cale, ptr):
-		if cale not in self._poze:
-			self._ordine_poze.append(cale)
-		self._poze[cale] = ptr
-		while len(self._ordine_poze) > MAX_POZE_TINUTE:
-			self._poze.pop(self._ordine_poze.pop(0), None)
 
 	def _punePoza(self, k, ptr):
 		self["fara%d" % k].hide()

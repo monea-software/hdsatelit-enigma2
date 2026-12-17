@@ -1,30 +1,8 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Editorul de canale pe televizor: buchetele si canalele lor, cu telecomanda, cu mouse-ul si cu tastatura puse in
-receptor. Doar in imaginea HDSatelit. Datele, operatiile, anularea, salvarea si copia de siguranta sunt ale partii
-comune (Components/HdsEditorCanale*.py, aceleasi ca in pagina web /channel-editor), prin Screens/HdsEditorCanaleLegatura.py;
-logica modurilor si a tastelor, fara enigma, e in Screens/HdsEditorCanaleLogica.py.
-
-Ecranul: doua coloane, SURSA (stanga: toate canalele, satelitii, furnizorii, cautarea cu filtrele bazei noastre) si
-BUCHETUL (dreapta: lista buchetelor, apoi intrarile unui buchet: canale, marcaje, sub-buchete). Deasupra, randul
-modurilor (Rasfoire, Muta, Copiaza, Selecteaza: cel de acum in banda colorata) si cate schimbari nu sunt salvate;
-dedesubt, indiciul (ce fac acum OK, sagetile si cifrele) si tastele colorate, cu textul lor dupa mod si coloana.
-
-Tastele: Sus/Jos randul; Stanga/Dreapta coloana (in Muta/Copiaza: o pagina); CH+/CH- o pagina; OK: in sursa adauga
-canalul in buchet dupa randul ales acolo (pe un dosar: il deschide), in buchet ia randul pentru mutare; cifrele: in
-buchet pozitia (blocul tinut merge acolo), in sursa numele ca la SMS (cautarea); < / > anuleaza / reface; EXIT urca un
-nivel, pune inapoi ce e in mana, iar la radacina iese (cu intrebarea pentru schimbarile nesalvate); MENU restul; HELP
-ajutorul; TV / RADIO lista cealalta; TEXT tastatura de pe ecran pentru numele cautat.
-
-Mouse-ul (Components/HdsMouseEcran.py da gestul ecranului prin hdsGestMouse): clic = randul si coloana, Ctrl/Shift +
-clic = bife, dublu clic = OK, tras = mutare in buchet sau adaugare din sursa, rotita = derularea coloanei de sub mouse.
-Tastatura (legarea pe toate tastele, _tastaBruta): Ctrl+C/X/V, Ctrl+Z/Y, Ctrl+A, Ctrl+S, Delete, Tab, Page Up/Down,
-Home/End, Shift+sageti (bife), Ctrl+sageti (mutare), F2 (redenumire), literele scrise direct in sursa (cautarea).
-
-Liste mari (~8300 de canale): randurile se construiesc numai cand se vad (setBuildFunc), cu o memorie mica a randurilor
-gata facute, ca la cautarea de canale. Elementele listelor (sursa, buchet, indiciu, moduri) NU sunt transparente: pe
-receptor un element transparent isi sterge intai toata zona (clipire neagra)."""
+"""Two-pane channel editor. The header shows the current OK action.
+The shared session owns edits, undo and persistence. Rows are built lazily."""
 from enigma import eListboxPythonMultiContent, eTimer, getDesktop, gFont, gRGB, getPrevAsciiCode, RT_HALIGN_LEFT, \
 	RT_HALIGN_RIGHT, RT_HALIGN_CENTER, RT_VALIGN_CENTER
 
@@ -51,6 +29,31 @@ from Screens import HdsEditorCanaleLegatura as G
 def N_(text):
 	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele din tabele se traduc la folosire."""
 	return text
+
+
+def administreazaListeRetele(session):
+	"""Dosarele virtuale se ascund individual, separat de editarea buchetelor salvate."""
+	from Components import HdsRetele as R
+	R.generatie()
+	ascunse = R.liste_ascunse()
+	lista = [((_("Arată lista") if r["cheie"] in ascunse else _("Ascunde lista")) + ": " +
+		(r.get("nume") or r["cheie"]), (r["cheie"], r["cheie"] not in ascunse))
+		for r in R.retele() if R.are_lista(r)]
+	if not lista:
+		session.open(MessageBox, _("Nu există liste virtuale de rețea."), MessageBox.TYPE_INFO)
+		return
+	def ales(rand):
+		if rand is None:
+			return
+		cheie, ascunde = rand[1]
+		if not R.ascunde_lista(cheie, ascunde):
+			session.open(MessageBox, _("Lista virtuală nu a putut fi schimbată."), MessageBox.TYPE_ERROR)
+			return
+		from Components.HdsListaSetari import reface_transponderul
+		reface_transponderul()
+		administreazaListeRetele(session)
+	session.openWithCallback(ales, ChoiceBox, title=_("Liste virtuale de rețea") + "\n" +
+		_("Schimbările se aplică imediat; canalele și buchetele rămân păstrate."), list=lista)
 
 
 TITLU = 'Editorul de canale'
@@ -506,7 +509,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 
 		# textele de ajutor (lista tastelor de la HELP, a doua oara) sunt scurte: lista de ajutor taie randurile lungi
 		self['actiuni'] = HelpableActionMap(self, 'OkCancelActions', {
-			'ok': (self.keyOk, _('Adaugă, ia, lasă sau deschide')),
+			'ok': (self.keyOk, _('OK bifează sau debifează')),
 			'cancel': (self.keyExit, _('Înapoi, pune înapoi sau ieși')),
 		}, -1)
 		self['directii'] = HelpableActionMap(self, 'DirectionActions', {
@@ -535,7 +538,11 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self['meniu'] = HelpableActionMap(self, 'MenuActions', {
 			'menu': (self.keyMeniu, _('Restul acțiunilor')),
 		}, -1)
+		self._okApasat = False
 		self['editor'] = HelpableActionMap(self, 'HdsEditorCanaleActions', {
+			'okApasat': self._incepeOk,
+			'okLung': self._meniuOk,
+			'okEliberat': self._terminaOk,
 			'anuleaza': (self.keyAnuleaza, _('Anulează ultima schimbare')),
 			'reface': (self.keyReface, _('Reface schimbarea anulată')),
 			'paginaSus': (boundFunction(self.keyPagina, -1), _('O pagină în sus')),
@@ -544,7 +551,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			'listaRadio': (boundFunction(self.keyLista, True), _('Lista radio')),
 			'tastatura': (self.keyTastatura, _('Numele, cu tastatura de pe ecran')),
 			'info': (self.keyInfo, _('Detaliile canalului')),
-		}, -1)
+		}, -2)
 		# HELP: ajutorul editorului (de acolo, verde = lista tastelor, cea de mai sus)
 		self['helpActions'] = ActionMap(['HelpActions'], {'displayHelp': self.keyAjutor}, -1)
 		self['ascii'] = ActionMap(['InputAsciiActions'], {'gotAsciiCode': self.keyAscii}, -1)
@@ -578,7 +585,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 	def _pregateste(self):
 		self.fontRand, self.marimeRand, self.inaltimeRand = _font('HdsEditorRand', 'Regular', 30, 54)
 		self.fontMic, _m, _h = _font('HdsEditorMic', 'Regular', 26, 54)
-		self.fontMod, _m, self.inaltimeMod = _font('HdsEditorMod', 'Regular', 26, 48)
+		self.fontMod, _m, self.inaltimeMod = _font('HdsEditorMod', 'HdsBold', 34, 60)
 		for nume in ('sursa', 'buchet'):
 			l = self[nume]
 			l.l.setFont(0, self.fontRand)
@@ -587,6 +594,9 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			l.l.setBuildFunc(boundFunction(self._rand, L.SURSA if nume == 'sursa' else L.BUCHET))
 		m = self['moduri']
 		m.l.setFont(0, self.fontMod)
+		m.l.setFont(1, self.fontMic)
+		if m.instance is not None and m.instance.size().height() > 0:
+			self.inaltimeMod = min(self.inaltimeMod, m.instance.size().height())
 		m.l.setItemHeight(self.inaltimeMod)
 		try:
 			m.selectionEnabled(False)
@@ -642,7 +652,10 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._buchetNouFiltre()
 			return
 		self._cautaProbleme()
-		self._sfaturi()
+		from Screens import HdsEditorCanaleUnelte as UN
+		if not UN.sfaturi_vazute():
+			self._spune(self._scurtaturi())
+			UN.pune_sfaturi_vazute(True)
 
 	# ------------------------------------------------------------ „Creează buchet nou” (TODO 1904, Eduard 29.10.2026)
 	# Din lista buchetelor: filtrele (tip, rezolutie, limba sunetului, subtitrari, sunet, acces...), apoi numele propus
@@ -695,18 +708,6 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if self.cale and self.cale[0][1] == nume:
 			self.buchetCreat = self.cale[0][0]
 			self._salveaza(iesire=True)
-
-	def _sfaturi(self):
-		"""La prima intrare, indiciul ramane in ecran; editorul se poate folosi direct."""
-		from Screens import HdsEditorCanaleUnelte as UN
-		if UN.sfaturi_vazute():
-			return
-		self._pune('indiciu', _('OK adaugă sau mută. GALBEN bifează. MENU arată operațiile. HELP deschide ajutorul.'))
-		self._sfaturiVazute()
-
-	def _sfaturiVazute(self, *_a):
-		from Screens import HdsEditorCanaleUnelte as UN
-		UN.pune_sfaturi_vazute(True)
 
 	def _cautaProbleme(self):
 		"""Banda „Am găsit în listă: ...” la deschidere (partea comuna, pe firul uneltelor)."""
@@ -778,10 +779,15 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self.session.openWithCallback(self._inchideFaraIntrebare, MessageBox,
 				_('Editarea a trecut în interfața web. Editorul de aici se închide.'), MessageBox.TYPE_INFO, timeout=10)
 
+	def _destinatieInitiala(self, buchete):
+		"""Prefer a writable favourites list. Keep the chooser for generated lists."""
+		libere = [b for b in buchete if _g(b, 'id') and not _g(b, 'ascuns') and
+			not _g(b, 'blocat') and not G.buchet_automat(_g(b, 'id'))]
+		b = next((b for b in libere if _g(b, 'favorite')), libere[0] if libere else None)
+		self.cale = [(_g(b, 'id'), _g(b, 'nume') or _g(b, 'id'))] if b else []
+
 	def _pozitieInitiala(self):
-		"""Buchetul listei de canale de unde s-a deschis editorul, cu cursorul pe canalul de acum; deschis de pe un
-		satelit, un furnizor sau din toate canalele: sursa arata acelasi loc, cu cursorul pe canalul de acum, iar in
-		dreapta lista buchetelor."""
+		"""Preserve an explicit bouquet and the selected service on entry."""
 		buchetRef, canalRef = self._radacinaInitiala
 		loc = L.loc_din_radacina(buchetRef) if buchetRef else None
 		fisier = loc[1] if loc is not None and loc[0] == 'buchet' else None
@@ -797,7 +803,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 						break
 			self.focus = L.BUCHET
 		else:
-			self.cale = []
+			self._destinatieInitiala(buchete)
 			self._incarcaBuchet()
 			if loc is not None and loc[0] != 'buchet':
 				try:
@@ -953,6 +959,10 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		"""Fiecare tasta, inaintea hartilor de actiuni. -> 1 cand editorul a folosit-o (nu mai merge mai departe)."""
 		if not self.execing or self.s is None or self.lucru:
 			return 0
+		if cod == L.KEY_ENTER:
+			if flag == L.FLAG_APASAT:
+				self.keyOk()
+			return 1
 		if cod == L.KEY_HELP:
 			# HELP = ajutorul editorului (cu lista tastelor), inaintea legarii globale a tastei (ajutorul receptorului,
 			# care are prioritatea imediat dupa aceasta); ridicarea si repetarea ei nu mai merg mai departe
@@ -977,8 +987,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 					self._opresteScrisul()
 				self._scurtatura(act)
 				return 1
-			if flag == L.FLAG_APASAT and cod == L.KEY_GREEN and _dinTastatura() and self.mod == L.RASFOIRE:
-				# F2 (tradusa in VERDE de eRCMapper): redenumirea, ca pe PC
+			if flag == L.FLAG_APASAT and (cod == 60 or (cod == L.KEY_GREEN and _dinTastatura())) and self.mana is None:
+				# F2 may arrive as KEY_GREEN through the keyboard mapper.
 				self.keyRedenumeste()
 				return 1
 			if flag == L.FLAG_APASAT and not self.modif.are_ctrl and not self.scrieText:
@@ -998,7 +1008,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			'anuleaza': self.keyAnuleaza, 'reface': self.keyReface, 'bifeaza_tot': self.keyBifeazaTot,
 			'salveaza': self.keySalveaza, 'muta_sus': boundFunction(self.keyMutaPas, -1),
 			'muta_jos': boundFunction(self.keyMutaPas, 1), 'bifeaza_sus': boundFunction(self.keyBifeazaPas, -1),
-			'bifeaza_jos': boundFunction(self.keyBifeazaPas, 1), 'scoate': self.keySterge, 'coloana': self.keyColoana,
+			'bifeaza_jos': boundFunction(self.keyBifeazaPas, 1), 'scoate': self._stergeTastatura, 'coloana': self.keyColoana,
 			'pagina_sus': boundFunction(self.keyPagina, -1), 'pagina_jos': boundFunction(self.keyPagina, 1),
 			'inceput': boundFunction(self.keyCapat, -1), 'sfarsit': boundFunction(self.keyCapat, 1),
 		}.get(act)
@@ -1327,6 +1337,13 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		except Exception as e:
 			_jurnal('buchetul: %r' % (e,))
 			baza = []
+		if self.focus != L.BUCHET and len(self.bife[L.BUCHET]):
+			# Invalidate positional checks only if an edit from the other pane changed the list.
+			def identity(row):
+				kind, item, unused = row
+				return kind, _g(item, 'id'), _g(item, 'ref'), _g(item, 'nume')
+			if len(baza) != len(self.baza) or any(identity(a) != identity(b) for a, b in zip(baza, self.baza)):
+				self.bife[L.BUCHET].goleste()
 		self.baza = baza
 		self.refsBuchet = frozenset(_g(obj, 'ref') for fel, obj, _l in baza if fel == 'intrare') \
 			if not self._laRadacina() else frozenset()
@@ -1340,9 +1357,9 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self['buchet'].moveToIndex(max(0, min(i_vechi if index is None else index, n - 1)))
 		if not baza and self.mana is None:
 			if self._laRadacina():
-				self._arataGol(L.BUCHET, _('Niciun buchet. Albastru: buchet nou.'))
+				self._arataGol(L.BUCHET, _('Buchet nou'))
 			else:
-				self._arataGol(L.BUCHET, _('Buchetul e gol. Adaugă canale din stânga: OK pe un canal.'))
+				self._arataGol(L.BUCHET, '← %s   ·   OK   ·   MENU → %s' % (_('Sursa'), _('Adaugă în buchet')))
 		else:
 			self._arataGol(L.BUCHET, '')
 
@@ -1543,6 +1560,9 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if alte:
 			# celelalte variante ale canalului (MENU, "Alte variante")
 			vazut = u'%s  +%d' % (vazut, len(alte))
+		provider = _g(obj, 'furnizor')
+		if provider and len(vazut) + len(provider) <= 21:
+			vazut += u' · ' + provider
 		return vazut, bool(_g(obj, 'ascuns') or not _areLitere(t)), False
 
 	def _dreapta(self, col, r):
@@ -1624,7 +1644,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 
 	def _arata(self):
 		"""Randul modurilor, capetele coloanelor, indiciul si tastele colorate, dupa starea de acum."""
-		self._deseneazaModuri()
+		self._deseneazaComanda()
 		self._pune('capSursa', self._capSursa())
 		self._pune('capBuchet', self._capBuchet())
 		if self._afisat.get('focusCap') != self.focus:
@@ -1643,10 +1663,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		elif self._mesaj:
 			self._pune('indiciu', self._mesaj)
 		else:
-			r = self._curent()
-			pe_dosar = r is not None and (r[0] in ('dosar', 'buchet') or (r[0] == 'intrare' and
-				_g(r[1], 'fel') in ('subbuchet', 'alternative')))
-			self._pune('indiciu', _(L.indiciu(self.mod, self.focus, pe_dosar, self._laRadacina())))
+			self._pune('indiciu', self._detaliu())
 		taste = L.taste_colorate(self.mod, self.focus, self._laRadacina())
 		self.actiuniCulori = [a for a, _t in taste]
 		for nume, (_a, text) in zip(('key_red', 'key_green', 'key_yellow', 'key_blue'), taste):
@@ -1658,44 +1675,79 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._afisat[nume] = text
 			self[nume].setText(text)
 
-	def _deseneazaModuri(self):
-		c = self.c
-		h = self.inaltimeMod
-		f = self.f
-		e = [None]
-		x = 0
-		lat = int(220 * f)
-		pas = int(12 * f)
-		for mod in L.MODURI:
-			ales = mod == self.mod
-			fundal = c['brand'] if ales else c['pista']
-			e.append(MultiContentEntryText(pos=(x, 0), size=(lat, h), font=0, flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER,
-				text=_(L.NUME_MOD[mod]).upper() if ales else _(L.NUME_MOD[mod]), color=c['alb'] if ales else c['text2'],
-				color_sel=c['alb'], backcolor=fundal, backcolor_sel=fundal))
-			x += lat + pas
-		stare = []
-		n = self.s.nesalvate() if self.s is not None else 0
-		if n:
-			stare.append(L.text_nesalvate(n))
-		nb = len(self.bife[self.focus])
-		if nb:
-			stare.append(L.text_bifate(nb))
+	def _comanda(self):
+		if self.lucru or self.s is None:
+			return self.lucru or _('Se pregătește lista de canale…')
+		r = self._curent()
 		if self.mana is not None:
-			stare.append(_('în mână: %d') % len(self.mana['randuri']))
-		text = u' · '.join(stare)
-		cheie = (self.mod, text, n > 0)
+			text = _('Lasă aici')
+		elif self.scrieText or self.cifre.text:
+			text = _('Gata')
+		elif r:
+			if self.mod != L.SELECTEAZA and self._nume(self.focus, r)[2]:
+				text = _('Deschide')
+			else:
+				return _('OK bifează sau debifează')
+		elif self.focus == L.SURSA:
+			text = _('Sursa')
+		else:
+			text = _('Buchet nou') if self._laRadacina() else _('Coloana din stânga')
+		return 'OK = ' + text
+
+	def _scurtaturi(self):
+		return u'← →   %s / %s     MENU / OK %s = %s' % (
+			_('Sursa'), _('Buchetele'), _('(apăsare lungă)'), _('Acțiuni'))
+
+	def _detaliu(self):
+		r = self._curent()
+		if self.mod == L.SELECTEAZA:
+			return self._scurtaturi()
+		if self.mod != L.RASFOIRE:
+			return _(L.indiciu(self.mod, self.focus))
+		if r and r[0] in ('canal', 'intrare'):
+			srv = r[1] if r[0] == 'canal' else _g(r[1], 'serviciu')
+			if srv:
+				poz = self._textSatelit(_g(srv, 'poz'), _g(srv, 'poz_text') or '')
+				return u'  ·  '.join(x for x in (poz, _g(srv, 'furnizor'), _g(srv, 'tp_text'),
+					_g(srv, 'hd'), _g(srv, 'nume')) if x)
+		return self._scurtaturi()
+
+	def _deseneazaComanda(self):
+		"""One primary action and a separate menu target, both clickable."""
+		c, h, w = self.c, self.inaltimeMod, self.latimeModuri
+		self.latimeOk = w * 3 // 5
+		titlu = self._comanda()
+		n = self.s.nesalvate() if self.s is not None else 0
+		nb = len(self.bife[self.focus])
+		if self.mana is not None:
+			status = _(L.NUME_MOD[self.mod]) + ' · ' + str(len(self.mana['randuri']))
+		elif nb:
+			status = L.text_bifate(nb)
+		else:
+			status = L.text_nesalvate(n) if n else 'OK %s' % _('(apăsare lungă)')
+		if self.mana is None:
+			arrow = '←' if self.focus == L.SURSA else '→'
+			status = '%s / MENU  ·  %s  ·  %s' % (arrow, _('Acțiuni'), status)
+		cheie = (titlu, status, n, self.mana is not None)
 		if self._afisat.get('moduri') == cheie:
 			return
 		self._afisat['moduri'] = cheie
-		e.append(MultiContentEntryText(pos=(x, 0), size=(max(10, self.latimeModuri - x), h), font=0,
-			flags=RT_HALIGN_RIGHT | RT_VALIGN_CENTER, text=text,
-			color=c['chihlimbar'] if n else c['eticheta'], color_sel=c['chihlimbar']))
+		x = self.latimeOk + int(12 * self.f)
+		e = [None]
+		for start, lat, text, bg, fg, font in (
+				(0, self.latimeOk, titlu, c['focus'], c['fundal'], 0),
+				(x, w - x, status, c['pista'], c['chihlimbar'] if n else c['text'], 1)):
+			e.append(MultiContentEntryText(pos=(start, 0), size=(lat, h), font=font, text=text,
+				flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER, color=fg, color_sel=fg, backcolor=bg, backcolor_sel=bg))
 		self['moduri'].setList([e])
 
 	def _capSursa(self):
-		parti = [_('SURSA'), _(NUME_SURSA[self.sursaFel])]
+		fel = self.sursaFel
+		if fel == 'cautare' and not (self.cautareText or self.inAsteptare or self.cautareSelectie or self.scrieText):
+			fel = 'toate'
+		parti = [_('SURSA'), _(NUME_SURSA[fel])]
 		if self.sursaDosar is not None:
-			parti.append(self.sursaDosar[2])
+			parti[-1] = self.sursaDosar[2]
 		if self.sursaFel == 'cautare':
 			text = self.cautareText + self.inAsteptare
 			if text:
@@ -1803,11 +1855,17 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if self.mana is not None:
 			self._mutaCursor(-1, True)
 			return
+		if self.focus == L.SURSA:
+			self.keyMeniu()
+			return
 		self._schimbaColoana(L.SURSA)
 
 	def keyRight(self):
 		if self.mana is not None:
 			self._mutaCursor(1, True)
+			return
+		if self.focus == L.BUCHET:
+			self.keyMeniu()
 			return
 		self._schimbaColoana(L.BUCHET)
 
@@ -1820,10 +1878,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			return
 		self._opresteScrisul()
 		self._golesteCifrele()
-		if self.mod == L.SELECTEAZA:
-			# bifele sunt ale unei coloane: trecerea in cealalta inchide selectia
-			self.bife[self.focus].goleste()
-			self.mod = L.RASFOIRE
+		# A focus change alone must never discard checked rows.
+		self.mod = L.SELECTEAZA if len(self.bife[col]) else L.RASFOIRE
 		self.focus = col
 		self._mesaj = None
 		self._seteazaFocus()
@@ -1855,6 +1911,19 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			return True
 		return self.s is None
 
+	def _incepeOk(self):
+		self._okApasat = True
+
+	def _meniuOk(self):
+		if self._okApasat:
+			self._okApasat = False
+			self.keyMeniu()
+
+	def _terminaOk(self):
+		if self._okApasat:
+			self._okApasat = False
+			self.keyOk()
+
 	def keyOk(self):
 		if self._asteapta():
 			return
@@ -1870,6 +1939,13 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			return
 		r = self._curent()
 		if r is None:
+			if self.mod == L.RASFOIRE:
+				if self.focus == L.SURSA:
+					self.keyAlegeSursa()
+				elif self._laRadacina():
+					self.keyBuchetNou()
+				else:
+					self.keyLeft()
 			return
 		if self.mod == L.SELECTEAZA:
 			i = self._index_curent()
@@ -1883,7 +1959,6 @@ class HdsEditorCanale(Screen, HelpableScreen):
 				self._arata()
 				return
 			self._comutaBifa(self.focus, i)
-			self._mutaCursor(1)
 			return
 		fel, obj, _l = r
 		if self.focus == L.SURSA:
@@ -1893,16 +1968,17 @@ class HdsEditorCanale(Screen, HelpableScreen):
 				self['sursa'].moveToIndex(0)
 				self._arata()
 			else:
-				self._adaugaDinSursa([r])
+				self.keySelecteaza()
 			return
 		if fel == 'buchet':
+			self.keyLeft()
 			self._intraInBuchet(_g(obj, 'id'), _g(obj, 'nume', ''))
 			return
 		fi = _g(obj, 'fel', 'canal')
 		if fi in ('subbuchet', 'alternative'):
 			self._intraInBuchet(_g(obj, 'buchet_id'), _g(obj, 'nume', ''))
 			return
-		self._ia(copie=False)
+		self.keySelecteaza()
 
 	def _intraInBuchet(self, buchet_id, nume):
 		if not buchet_id:
@@ -2036,7 +2112,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			'sursa': self.keyAlegeSursa, 'adauga': self.keyAdauga, 'selecteaza': self.keySelecteaza,
 			'filtre': self.keyFiltre, 'scoate': self.keySterge, 'muta': boundFunction(self._ia, False),
 			'buchetele': self.keyBuchetele, 'sterge_buchet': self.keySterge, 'buchet_nou': self.keyBuchetNou,
-			'debifeaza_tot': self.keyDebifeazaTot, 'bifeaza_tot': self.keyBifeazaTot, 'gata': self._gataSelectia,
+			'debifeaza_tot': self.keyDebifeazaTot, 'bifeaza_tot': self.keyBifeazaTot, 'gata': self.keyMeniu,
 			'copiaza': boundFunction(self._ia, True), 'pune_inapoi': self._puneInapoi, 'lasa': self._lasa,
 			'capat': self.keyCapatMana, 'alt_buchet': self.keyAltBuchet,
 		}.get(act)
@@ -2053,6 +2129,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if not ales:
 			return
 		self.sursaFel = ales[1]
+		self.mod = L.RASFOIRE
 		self.sursaDosar = None
 		self.bife[L.SURSA].goleste()
 		self._incarcaSursa(pastreaza=False)
@@ -2138,6 +2215,10 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			return
 		cheie = self._cheieRand(randuri[i]) if col == L.SURSA else i
 		self.bife[col].comuta(cheie)
+		self._mesaj = None
+		if not len(self.bife[col]) and not self._nume(col, randuri[i])[2]:
+			self._gataSelectia()
+			return
 		self._gata[col].pop(id(randuri[i]), None)
 		try:
 			self[self._numeLista(col)].l.invalidateEntry(i)
@@ -2156,9 +2237,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._arata()
 
 	def keyDebifeazaTot(self):
-		self.bife[self.focus].goleste()
-		self._invalideaza(self.focus)
-		self._arata()
+		self._gataSelectia()
 
 	def keyBifeazaPas(self, pas):
 		"""Shift + Sus / Jos: bifeaza randul de acum si pe cel urmator (selectia se largeste)."""
@@ -2178,6 +2257,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._arata()
 
 	def keyBuchetele(self):
+		self._schimbaColoana(L.BUCHET)
+		self.mod = L.RASFOIRE
 		while self.cale:
 			self.cale.pop()
 		self.bife[L.BUCHET].goleste()
@@ -2438,6 +2519,10 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			return
 		buchet_id = buchet_id or (self._buchetCurent() if not self._laRadacina() else None)
 		if buchet_id is None:
+			if not self._buchete():
+				self.keyBuchetele()
+				self.keyBuchetNou()
+				return
 			self._alegeBuchet(_('În ce buchet pui canalele?'), boundFunction(self._adaugaInAles, refs))
 			return
 		if la is None:
@@ -2466,24 +2551,38 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self.cale = [(bid, nume)]
 		self._incarcaBuchet(pastreaza=False)
 		la = len(self.baza)
-		if self._fa(self.s.adauga, bid, refs, la=la):
-			self._incarcaBuchet(index=la + len(refs) - 1)
+		added = self._fa(self.s.adauga, bid, refs, la=la)
+		if added:
+			count = len(refs) if added is True else int(added)
+			self._incarcaBuchet(index=la + count - 1)
 			self.bife[L.SURSA].goleste()
 			if self.mod == L.SELECTEAZA:
 				self.mod = L.RASFOIRE
 			self._invalideaza(L.SURSA)
-			self._spune(L.ngettext('Adăugat %d canal', 'Adăugate %d canale', len(refs)) % len(refs))
+			self._spune(L.ngettext('Adăugat %d canal', 'Adăugate %d canale', count) % count)
+		elif added is not False:
+			self._spune(_('Era deja în buchet.') if len(refs) == 1 else _('Erau deja în buchet.'))
 
 	def _alegeBuchet(self, titlu, la_ales, fara=None):
 		buchete = [b for b in self._buchete() if _g(b, 'id') != fara]
 		if not buchete:
-			self._spune(_('Niciun buchet. Albastru: buchet nou.'))
+			self._spune(_('Buchet nou'))
 			return
 		lista = [(_g(b, 'nume', '') or _g(b, 'id', ''), (_g(b, 'id'), _g(b, 'nume', ''))) for b in buchete]
 
 		def ales(rez):
 			la_ales(rez[1] if rez else None)
 		self.session.openWithCallback(ales, ChoiceBox, title=titlu, list=lista)
+
+	def _stergeTastatura(self):
+		if self.mana is not None:
+			return
+		if self.focus == L.BUCHET:
+			self.keySterge()
+		else:
+			refs = [_g(o, 'ref') for f, o, unused in self._refsAlese(L.SURSA)[0] if f == 'canal']
+			if refs:
+				self._stergeDinReceptor(refs)
 
 	def keySterge(self):
 		"""Rosu / Delete: in buchet scoate randurile alese (fara intrebare: se poate anula); la radacina sterge
@@ -2558,6 +2657,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 				'randuri': [(self.baza[i][0], self.baza[i][1]) for i in ind],
 				'la': L.loc_initial(ind) if not copie else ind[-1] + 1}
 		self.mana['cale'] = list(self.cale)
+		self.mana['bifate'] = sorted(self.bife[L.BUCHET].chei) if self.focus == L.BUCHET else []
 		self.mod = L.COPIAZA if self.mana['copie'] else L.MUTA
 		self.bife[L.BUCHET].goleste()
 		if self.focus != L.BUCHET:
@@ -2591,11 +2691,19 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		m = self.mana
 		if m is None:
 			return
-		self._alegeBuchet(_('În ce buchet duci rândurile?'), self._altBuchetAles)
+		if not m['copie'] and len(self._buchete()) < 2:
+			self._puneInapoi()
+			self._spune(_('Buchet nou'))
+			return
+		self._alegeBuchet(_('În ce buchet duci rândurile?'), self._altBuchetAles,
+			fara=None if m['copie'] else m['din'])
 
 	def _altBuchetAles(self, buchet):
 		m = self.mana
-		if buchet is None or m is None:
+		if m is None:
+			return
+		if buchet is None:
+			self._puneInapoi()
 			return
 		bid, nume = buchet
 		m['tinta'] = bid
@@ -2651,6 +2759,13 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if m['din'] is None:
 			self.focus = L.SURSA
 			self._seteazaFocus()
+		else:
+			for i in m.get('bifate', ()):
+				if i < len(self.baza):
+					self.bife[L.BUCHET].pune(i, True)
+		if len(self.bife[self.focus]):
+			self.mod = L.SELECTEAZA
+			self._invalideaza(self.focus)
 		self._arata()
 
 	def keyMutaPas(self, pas):
@@ -2871,6 +2986,11 @@ class HdsEditorCanale(Screen, HelpableScreen):
 	# ------------------------------------------------------------ redenumirea, ascunderea, blocarea
 
 	def keyRedenumeste(self):
+		if len(self.bife[self.focus]):
+			rows, indices = self._refsAlese(self.focus)
+			if len(rows) != 1:
+				return
+			self[self._numeLista(self.focus)].moveToIndex(indices[0])
 		r = self._curent()
 		if r is None or self.mana is not None:
 			return
@@ -3023,6 +3143,70 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if self._asteapta() or self.mana is not None:
 			return
 		self._opresteScrisul()
+		self._golesteCifrele()
+		r = self._curent()
+		n = len(self.bife[self.focus])
+		lista = []
+		if self.focus == L.SURSA:
+			if r and r[0] == 'canal':
+				dest = self.cale[-1][1] if self.cale else ''
+				label = _('Adaugă în buchet')
+				lista.append((label + (' → ' + dest[:24] if dest else ''), 'adauga'))
+				lista.append((_('Copiază în…'), 'copiaza_sursa'))
+			elif r and r[0] == 'dosar':
+				lista.append((_('Adaugă tot în buchet'), 'adauga'))
+			lista.extend([(_('Sursa'), 'sursa'), (_('Buchetele'), 'buchetele'), (_('Caută'), 'cauta'), (_('Filtre'), 'filtre')])
+		elif self._laRadacina():
+			lista.append((_('Buchet nou'), 'buchet_nou'))
+			if r:
+				lista.extend([(_('Mută'), 'muta'), (_('Redenumește buchetul'), 'redenumeste'),
+					(_('Șterge buchetul'), 'sterge')])
+		else:
+			if r:
+				lista.extend([(_('Mută'), 'muta'), (_('Mută în…'), 'muta_alt'), (_('Copiază în…'), 'copiaza'),
+					(_('Mută sus'), 'muta_sus'), (_('Mută jos'), 'muta_jos'), (_('Șterge din buchet'), 'sterge')])
+			lista.append((_('Buchetele'), 'buchetele'))
+		if r and r[0] in ('canal', 'intrare') and n <= 1:
+			lista.append((_('Redenumește'), 'redenumeste'))
+		if self.focus == L.SURSA and r and r[0] == 'canal':
+			lista.append((_('Șterge din receptor'), 'sterge_receptor'))
+		if self.mod == L.SELECTEAZA:
+			lista.append((_('Deselectează tot'), 'termina'))
+		elif r:
+			lista.append((_('Selectează'), 'bifa'))
+		if self.s.nesalvate():
+			lista.append((_('Salvează acum'), 'salveaza'))
+		lista.append((_('Mai mult'), 'mai_mult'))
+		if self.mod != L.SELECTEAZA:
+			lista.append((_('Înapoi'), 'inapoi'))
+		if n:
+			titlu = L.text_bifate(n)
+		elif r and r[0] in ('canal', 'intrare'):
+			# The row already shows variants and provider. Only the name belongs in the popup.
+			titlu = _numeVazut(_g(r[1], 'nume', ''))
+		else:
+			titlu = self._nume(self.focus, r)[0] if r else _('Acțiuni')
+		dialog = self.session.openWithCallback(self._meniuAles, ChoiceBox, title=titlu, list=lista,
+			skin_name='HdsEditorOptiuni', keys=[])
+		if dialog is not None:
+			self._langaRand(dialog)
+
+	def _langaRand(self, dialog):
+		# Anchor on the opposite side so the selected channel stays visible.
+		try:
+			from enigma import ePoint
+			inst = self[self._numeLista(self.focus)].instance
+			p, size = inst.getAbsolutePosition(), dialog.instance.size()
+			screen = getDesktop(0).size()
+			y = p.y() + (self._index_curent() - inst.getTopIndex()) * self.inaltimeRand
+			x = p.x() + inst.size().width() if self.focus == L.SURSA else p.x() - size.width()
+			pad = int(36 * self.f)
+			dialog.instance.move(ePoint(max(pad, min(x, screen.width() - size.width() - pad)),
+				max(pad, min(y, screen.height() - size.height() - pad))))
+		except (ImportError, AttributeError, TypeError):
+			pass
+
+	def _maiMult(self):
 		r = self._curent()
 		lista = []
 		are = self.s.are
@@ -3078,7 +3262,9 @@ class HdsEditorCanale(Screen, HelpableScreen):
 							nume, _g(nb, 'n', 0) or 0)))
 			else:
 				if r is not None and fel == 'intrare':
-					lista.append((_('Redenumește'), 'redenumeste'))
+					lista.append((_('Mută'), 'muta'))
+					lista.append((_('Redenumește canalul') if canal else _('Redenumește'), 'redenumeste'))
+					lista.append((_('Șterge din buchet'), 'sterge'))
 					lista.append((_('Mută la poziția…'), 'pozitie'))
 					lista.append((_('Mută la început'), 'inceput'))
 					lista.append((_('Mută la sfârșit'), 'sfarsit'))
@@ -3129,6 +3315,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			if canal and getattr(self, 'varianteSursa', {}).get(_g(obj, 'cheie')):
 				lista.append((_('Alte variante (%d)') % len(self.varianteSursa[_g(obj, 'cheie')]), 'alte_variante'))
 			if canal:
+				lista.append((_('Adaugă în buchet'), 'adauga'))
 				lista.append((_('Adaugă după rândul ales din buchet'), 'adauga_aici'))
 				lista.append((_('Adaugă înaintea rândului ales din buchet'), 'adauga_inainte'))
 				lista.append((_('Adaugă la începutul buchetului'), 'adauga_inceput'))
@@ -3152,9 +3339,14 @@ class HdsEditorCanale(Screen, HelpableScreen):
 				'deblocheaza' if blocat else 'blocheaza'))
 			if are('scoate_nou') and self._refsNoi():
 				lista.append((_('Scoate semnul „nou”'), 'scoate_nou'))
-		if self.mod != L.SELECTEAZA:
-			lista.append((_('Selectează tot'), 'bifeaza_tot'))
-		else:
+		if canal:
+			lista.append((_('Copiază') + '  (Ctrl+C)', 'clip_copy'))
+			if self.focus == L.BUCHET:
+				lista.append((_('Mută') + '  (Ctrl+X)', 'clip_cut'))
+		if not self.clip.gol() and not self._laRadacina():
+			lista.append(('Ctrl+V  ·  ' + _('Adaugă în buchet'), 'clip_paste'))
+		lista.append((_('Selectează tot'), 'bifeaza_tot'))
+		if self.mod == L.SELECTEAZA:
 			lista.append((_('Deselectează tot'), 'debifeaza_tot'))
 		lista.append((_('Canale de test'), 'test'))
 		lista.append((_('Dubluri'), 'dubluri'))
@@ -3187,6 +3379,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			lista.append((_('Înapoi la lista sateliților imaginii'), 'inapoi_imagine'))
 		# SAT (0.7.7): un satelit scos din lista satelitilor, ales din lista (cu tunerele curatate si repornirea interfetei)
 		lista.append((_('Șterge un satelit din listă…'), 'sterge_satelit_lista'))
+		lista.append((_('Liste virtuale de rețea'), 'liste_retele'))
 		lista.append((_('Lista radio') if not self.radio else _('Lista TV'), 'lista'))
 		lista.append((_('Ajutorul editorului'), 'ajutor'))
 		# Uneltele folosite rar au un singur loc. Mutarea si lucrul cu buchetele raman direct in meniu.
@@ -3201,12 +3394,24 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		lista = [rand for rand in lista if actiune(rand) not in rare]
 		if self._meniuAvansat:
 			lista.append((_('Avansat'), 'avansat'))
-		self.session.openWithCallback(self._meniuAles, ChoiceBox, title=_('Editorul de canale'), list=lista)
+		prioritate = ('muta', 'redenumeste', 'sterge') if fel == 'intrare' else ('adauga', 'redenumeste')
+		lista.sort(key=lambda rand: prioritate.index(rand[1]) if rand[1] in prioritate else len(prioritate))
+		titlu = self._nume(self.focus, r)[0] if r else _('Editorul de canale')
+		self.session.openWithCallback(self._meniuAles, ChoiceBox, title=titlu, list=lista)
 
 	def _meniuAles(self, ales):
 		if not ales or self.s is None:
 			return
 		a = ales[1]
+		comenzi = {'inapoi': self.keyExit, 'sursa': self.keyAlegeSursa, 'buchetele': self.keyBuchetele, 'filtre': self.keyFiltre,
+			'clip_copy': self.keyCopiazaClip, 'clip_cut': self.keyTaieClip, 'clip_paste': self.keyLipesteClip,
+			'cauta': self.keyTastatura, 'bifa': self.keySelecteaza, 'termina': self._gataSelectia, 'mai_mult': self._maiMult}
+		if isinstance(a, str) and a in comenzi:
+			comenzi[a]()
+			return
+		if a == 'liste_retele':
+			administreazaListeRetele(self.session)
+			return
 		if a == 'avansat':
 			self.session.openWithCallback(self._meniuAles, ChoiceBox, title=_('Avansat'), list=self._meniuAvansat)
 			return
@@ -3224,6 +3429,12 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._alteVariante()
 		elif a == 'redenumeste':
 			self.keyRedenumeste()
+		elif a in ('muta_sus', 'muta_jos'):
+			self.keyMutaPas(-1 if a == 'muta_sus' else 1)
+		elif a == 'copiaza_sursa':
+			refs = [_g(o, 'ref') for f, o, unused in self._refsAlese(L.SURSA)[0] if f == 'canal']
+			if refs:
+				self._alegeBuchet(_('În ce buchet pui canalele?'), boundFunction(self._adaugaInAles, refs))
 		elif a == 'muta':
 			self._ia(copie=False)
 		elif a == 'sterge':
@@ -4167,7 +4378,9 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self.radio = bool(radio)
 		self.setTitle(self._titlu())
 		self.sursaDosar = None
-		self.cale = []
+		self._destinatieInitiala(self._buchete())
+		self.focus = L.SURSA
+		self._seteazaFocus()
 		for b in self.bife.values():
 			b.goleste()
 		self.mod = L.RASFOIRE
@@ -4213,6 +4426,17 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		Shift tinute in pagina web ({'ctrl', 'shift'}); None = cele de la tastatura pusa in receptor."""
 		if self.s is None:
 			return None
+		if fel == 'dreapta':
+			sub = self._listaSub(x, y)
+			if not sub or sub[1] is None or sub[2]:
+				return None
+			col, i = sub[:2]
+			if not self._asteapta() and self.mana is None:
+				self._schimbaColoana(col)
+				self[self._numeLista(col)].moveToIndex(i)
+				self._arata()
+				self.keyMeniu()
+			return self._rez('meniu', col, i)
 		if fel in ('clic', 'dublu'):
 			return self._clicMouse(x, y, 2 if fel == 'dublu' else clicuri, mod)
 		if fel == 'drag':
@@ -4270,6 +4494,27 @@ class HdsEditorCanale(Screen, HelpableScreen):
 	def _clicMouse(self, x, y, clicuri, mod=None):
 		sub = self._listaSub(x, y)
 		if sub is None:
+			for k, name in enumerate(('key_red', 'key_green', 'key_yellow', 'key_blue')):
+				inst = getattr(self[name], 'instance', None)
+				if inst is None or x is None or y is None:
+					continue
+				p, size = inst.getAbsolutePosition(), inst.size()
+				if 0 <= x - p.x() < size.width() and 0 <= y - p.y() < size.height():
+					self.keyCuloare(k)
+					return self._rez('ok', self.focus)
+			for nume, act in (('capSursa', self.keyAlegeSursa), ('capBuchet', self.keyBuchetele),
+					('moduri', self.keyOk), ('indiciu', self.keyInfo)):
+				inst = getattr(self[nume], 'instance', None)
+				if inst is None or x is None or y is None:
+					continue
+				p, size = inst.getAbsolutePosition(), inst.size()
+				if 0 <= x - p.x() < size.width() and 0 <= y - p.y() < size.height():
+					if nume == 'moduri' and x - p.x() >= self.latimeOk:
+						act = self.keyMeniu
+					if not self._asteapta() and (nume == 'moduri' or self.mod == L.RASFOIRE or
+							(nume == 'capBuchet' and self.focus == L.SURSA and self.mana is None)):
+						act()
+					return self._rez('ok', self.focus)
 			return None
 		col, i, bara, _g2 = sub
 		if bara:
@@ -4313,12 +4558,18 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._arata()
 			return self._rez('bifa', col, i)
 		lista.moveToIndex(i)
-		if clicuri >= 2:
+		if self._nume(col, self._curent())[2]:
 			self.keyOk()
 			return self._rez('ok', col, i)
+		if clicuri >= 2:
+			if col == L.SURSA:
+				self.keyAdauga()
+			else:
+				self.keyMeniu()
+			return self._rez('ok', col, i)
 		self._mesaj = None
-		self._arata()
-		return self._rez('selectie', col, i)
+		self.keyOk()
+		return self._rez('bifa', col, i)
 
 	def _trasMouse(self, x, y, x0, y0, nou):
 		if nou or self._tras is None:
@@ -4377,11 +4628,32 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if tras[0] != 'mana' or self.mana is None:
 			return self._rez('nimic')
 		sub = self._listaSub(x, y)
+		if sub is None and self.mana['din'] and not self._laRadacina():
+			if self._peAntetBuchet(x, y):
+				if len(self._buchete()) < 2:
+					self._puneInapoi()
+					return self._rez('pus_inapoi')
+				self._alegeBuchet(_('În ce buchet duci rândurile?'), self._depuneInBuchet, fara=self.mana['din'])
+				return self._rez('buchete', L.BUCHET)
 		if sub is not None and sub[0] == L.BUCHET:
 			self._lasa()
 			return self._rez('lasat', L.BUCHET)
 		self._puneInapoi()
 		return self._rez('pus_inapoi')
+
+	def _peAntetBuchet(self, x, y):
+		inst = getattr(self['capBuchet'], 'instance', None)
+		if inst is None or x is None or y is None:
+			return False
+		p = inst.getAbsolutePosition()
+		return 0 <= x - p.x() < inst.size().width() and 0 <= y - p.y() < inst.size().height()
+
+	def _depuneInBuchet(self, buchet):
+		if buchet is None:
+			self._puneInapoi()
+			return
+		self._altBuchetAles(buchet)
+		self._lasa()
 
 	def _rotitaMouse(self, x, y, pasi):
 		sub = self._listaSub(x, y)

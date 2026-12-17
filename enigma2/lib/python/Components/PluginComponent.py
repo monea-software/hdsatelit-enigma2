@@ -226,6 +226,7 @@ def _raporteazaAltPython(categorie, nume, exc):
 # HDSatelit 0.8.0 (GLS2): pluginurile externe cu o adaptare in Components/HdsAdaptariPluginuri.py (ADAPTARI); modulul acela se
 # importa numai dupa importul unuia din ele, deci fara ele nu se incarca nimic in plus
 _CU_ADAPTARE = frozenset((("Extensions", "setupGlass17"), ("Extensions", "s4aUpdater"),
+	("SystemPlugins", "xmlUpdate"),
 	("Extensions", "E2iPTVLab"),
 	("Extensions", "freearhey"),
 	("Extensions", "m3u_services_converter"), ("Extensions", "vavoo"),
@@ -236,9 +237,37 @@ _CU_ADAPTARE = frozenset((("Extensions", "setupGlass17"), ("Extensions", "s4aUpd
 
 def _adaptarePlugin(categorie, nume, plugin):
 	"""HDSatelit 0.8.0 (GLS2): dupa importul pluginului, adaptarea lui, daca are una; altfel nimic. Nu arunca."""
+	if (categorie, nume) == ("Extensions", "EPGImport"):
+		from Components.HdsGhidInternet import adapteazaImportator
+		if not adapteazaImportator(plugin):
+			print("[PluginComponent] EPG Import: contractul configuratiei nu este recunoscut")
+	if (categorie, nume) == ("Extensions", "SimpleZOOMPanel"):
+		try:
+			from Components.HdsPanelCron import adapteaza
+			adapteaza(plugin)
+		except Exception as e:
+			print("[PluginComponent] programarea panoului:", e)
+	if (categorie, nume) == ("Extensions", "Wireguard"):
+		try:
+			from Components.HdsWireguardPornire import adapteaza
+			adapteaza(plugin)
+		except Exception as exc:
+			print("[PluginComponent] pornire Wireguard:", exc)
+	if (categorie, nume) == ("Extensions", "PantaSatDAB"):
+		try:
+			from Components.HdsDabListe import adapteaza
+			adapteaza(plugin)
+		except Exception as e:
+			print("[PluginComponent] listele DAB:", e)
 	if (categorie, nume) == ("Extensions", "LCD4linux"):
-		from Components.HdsAfisajStapan import adapteaza
-		adapteaza(plugin)
+		# LCD0612A: ca la celelalte adaptari, o eroare aici nu opreste pluginul; fara prindere, o versiune noua a
+		# extensiei (contractul schimbat) o facea sa nu se mai incarce: ecranul color al Vu+ Duo2 stins si intrarea
+		# ei disparuta din Setari. Pluginul ramane atunci fara arbitraj, ca inainte de AFS3011B.
+		try:
+			from Components.HdsAfisajStapan import adapteaza
+			adapteaza(plugin)
+		except Exception as e:
+			print("[PluginComponent] arbitrajul afisajului pentru LCD4linux:", e)
 	if (categorie, nume) == ("Extensions", "Levi45Addons"):
 		try:
 			from Components.HdsCatalogPlugin import adapteaza
@@ -349,10 +378,13 @@ def _importaPlugin(categorie, nume, path, _compat=True):
 	Python2Netradus (mesajul pentru om); altfel exceptia primului import."""
 	_instaleazaPyo()
 	modul = ".".join(["Plugins", categorie, nume, "plugin"])
-	if _compat and categorie == "Extensions" and nume in ("s4aUpdater", "IPaudioPro", "TiviMateE2", "NGsetting", "MovieBrowser", "JediEPGXtream"):
+	if _compat and categorie == "Extensions" and nume in ("s4aUpdater", "IPaudioPro", "TiviMateE2", "NGsetting", "MovieBrowser", "JediEPGXtream", "OAWeather"):
 		from Components.HdsAdaptariPluginuri import importaCompatibil
 		return importaCompatibil(categorie, nume, lambda: _importaPlugin(categorie, nume, path, False), path=path)
 	try:
+		if (categorie, nume) == ("Extensions", "IPTVPlayer"):
+			from Components.HdsAdaptariPluginuri import pregatesteE2iPlayer
+			pregatesteE2iPlayer(path)
 		if (categorie, nume) == ("Extensions", "OpenMultiboot"):
 			from Components.HdsAlegerePornirePlugin import pregateste as pregatesteAlegere
 			pregatesteAlegere(categorie, nume, path)
@@ -372,6 +404,12 @@ def _importaPlugin(categorie, nume, path, _compat=True):
 			from Components.HdsSpatiuPlugin import pregateste
 			pregateste(categorie, nume)
 		plugin = my_import(modul)
+		if (categorie, nume) == ("Extensions", "EPGImport"):
+			try:
+				from Components.HdsEpgImportDiagnostic import instaleaza as diagnosticEpg
+				diagnosticEpg(plugin)
+			except Exception as diagnostic:
+				print("[PluginComponent] diagnosticul ghidului:", type(diagnostic).__name__)
 	except Exception as exc:
 		if categorie == "Extensions" and nume in ("EPGSearch", "Tuxtxt"):
 			try:

@@ -77,6 +77,21 @@ class Supraveghetor(object):
     def ruleaza(self):
         return self._container is not None
 
+    def reincarca(self):
+        """Releul T2 isi schimba feed-ul in acelasi proces, in bucla lui."""
+        import signal
+        semnal = getattr(signal, 'SIGHUP', None)
+        if self._container is None or semnal is None:
+            return False
+        try:
+            pid = self._container.getPID()
+            if pid <= 0 or not self._container.running():
+                return False
+            os.kill(pid, semnal)
+            return True
+        except (OSError, AttributeError):
+            return False
+
     def porneste(self, comanda):
         """Porneste comanda (sir pentru /bin/sh). Opreste intai ce rula. -> True daca a pornit."""
         self.opreste()

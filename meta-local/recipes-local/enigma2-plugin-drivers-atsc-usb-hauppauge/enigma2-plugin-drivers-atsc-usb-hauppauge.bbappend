@@ -9,7 +9,7 @@
 # raman recomandate: opkg le pune unde sunt in feed (/etc/opkg/opkg.conf n-are no_install_recommends), iar invelisul
 # -955q- le cere pe ale lui. firmware-xc5000 al OE-A pune acelasi fisier ca linux-firmware-xc5000: scos.
 # Allarch, aceleasi Depends pe toate masinile; il publicam numai pe masinile cu modulele (hdsatelit-drivere-feed.bb).
-PR = "r0.hds2"
+PR = "r0.hds3"
 RRECOMMENDS:${PN}:remove = "firmware-xc5000 kernel-module-xc5000 kernel-module-au8522"
 RRECOMMENDS:${PN}:append = " linux-firmware-cx231xx"
 HDS_ATSC_HAUPPAUGE_DEP = "kernel-module-au0828 kernel-module-au8522-common kernel-module-au8522-dig kernel-module-tveeprom \
@@ -24,3 +24,9 @@ RRECOMMENDS:${PN}:append = " kernel-module-em28xx-dvb kernel-module-lgdt330x ker
 
 RDEPENDS:${PN}:append = " firmware-hds-tunere-usb"
 RRECOMMENDS:${PN}:append = " kernel-module-si2165"
+
+# Dependintele nucleului sunt ale masinii, nu ale arhitecturii comune.
+PACKAGE_ARCH = "${MACHINE_ARCH}"
+python allarch_package_arch_handler () {
+    d.setVar("PACKAGE_ARCH", d.getVar("MACHINE_ARCH"))
+}

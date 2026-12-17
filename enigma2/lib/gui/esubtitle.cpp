@@ -130,8 +130,8 @@ eSubtitleWidget::eSubtitleWidget(eWidget *parent)
 
 eSubtitleWidget::~eSubtitleWidget()
 {
-	if (s_content_widget == this)
-		setSubtitleContentHandler(0, ePyObject());
+ if (s_content_widget == this)
+  setSubtitleContentHandler(0, ePyObject());
 	s_widgets.remove(this);
 	while (!m_ocr_prefetch.empty())
 		dropPrefetch(m_ocr_prefetch.begin());
@@ -241,7 +241,7 @@ void eSubtitleWidget::setPage(const eDVBTeletextSubtitlePage &p)
 
 void eSubtitleWidget::setPage(const eDVBSubtitlePage &p)
 {
-	notifySubtitleContent(0, (int)p.m_regions.size(), false);
+ if (!observeDvbPage(p)) return;
 	eDebug("setPage");
 	if (s_translation_handler)
 	{
@@ -372,7 +372,6 @@ void eSubtitleWidget::showTranslationSample(const std::string &original, const s
 /* everything off the screen now, the display queue too (servicemp3: a jump in the film, the end; the preview) */
 void eSubtitleWidget::clearPage()
 {
-	notifySubtitleContent(-1, 0, false);
 	eDebug("subtitle timeout... hide");
 	queueClear();
 	m_dvb_page_ok = 0;
@@ -383,6 +382,7 @@ void eSubtitleWidget::clearPage()
 	m_text_elements.clear();
 	invalidate(m_visible_region);
 	m_visible_region = gRegion();
+	/* No -1 here: hideTimeout (the page time-out) ends up here between two pages; STG expires on its own after 8 s. */
 }
 
 std::string eSubtitleWidget::getWebText(eWidget *parent)
@@ -1731,34 +1731,78 @@ static const unsigned int OCR_PREFETCH_MAX = 8;
 /* peste atat, momentul afisarii nu e de crezut (serviciul DVB arata atunci pagina pe loc) */
 static const int OCR_PREFETCH_MAX_DELAY_MS = 20000;
 
-void eSubtitleWidget::setSubtitleContentHandler(eWidget *parent, ePyObject handler)
+eSubtitleWidget *eSubtitleWidget::contentWidget(eWidget *parent)
 {
-	ePyObject next;
-	eSubtitleWidget *target = 0;
-	if (parent && handler && (PyObject*)handler != Py_None && PyCallable_Check(handler))
-		for (auto *w : s_widgets)
-			if (w->getParent() == parent || w->getParent() == parent->child())
-			{
-				target = w;
-				next = handler;
-				break;
-			}
-	if (next) Py_INCREF(next);
-	if (s_content_handler) Py_DECREF(s_content_handler);
-	s_content_handler = next;
-	s_content_widget = target;
+ if (!parent) return 0;
+ eSubtitleWidget *found = 0;
+ for (auto *w : s_widgets)
+  if (w->getParent() == parent || w->getParent() == parent->child())
+  {
+   if (found) return 0; /* Ambiguous ownership is not evidence. */
+   found = w;
+  }
+ return found;
 }
 
-void eSubtitleWidget::notifySubtitleContent(int kind, int regions, bool text)
+void eSubtitleWidget::setSubtitleContentHandler(eWidget *parent, ePyObject handler)
 {
-	if (s_content_widget != this || !s_content_handler) return;
-	/* Keep the callback alive if it changes the current subtitle selection. */
-	ePyObject handler = s_content_handler;
-	Py_INCREF(handler);
-	ePyObject result = PyObject_CallFunction((PyObject*)handler, (char*)"iii", kind, regions, text ? 1 : 0);
-	Py_DECREF(handler);
-	if (result) Py_DECREF(result);
-	else PyErr_Print();
+ eSubtitleWidget *target = contentWidget(parent);
+ ePyObject next;
+ if (target && handler && (PyObject*)handler != Py_None && PyCallable_Check(handler))
+  next = handler;
+ if (next) Py_INCREF(next);
+ ePyObject previous = s_content_handler;
+ s_content_handler = next;
+ s_content_widget = next ? target : 0;
+ if (previous) Py_DECREF(previous);
+}
+
+void eSubtitleWidget::notifySubtitleContent(int kind, int regions)
+{
+ if (s_content_widget != this || !s_content_handler) return;
+ ePyObject handler = s_content_handler;
+ Py_INCREF(handler); /* The callback may replace itself. */
+ ePyObject result = PyObject_CallFunction((PyObject*)handler, (char*)"iii", kind, regions, 0);
+ Py_DECREF(handler);
+ if (result) Py_DECREF(result);
+ else PyErr_Print();
+}
+
+void eSubtitleWidget::setDvbSubtitleSource(unsigned long long generation, int pid, int composition, int ancillary)
+{
+ m_content_generation = generation;
+ m_content_pid = pid;
+ m_content_composition = composition;
+ m_content_ancillary = ancillary;
+ m_content_observation = eDVBSubtitleObservation();
+ notifySubtitleContent(-1, 0);
+}
+
+bool eSubtitleWidget::observeDvbPage(const eDVBSubtitlePage &page)
+{
+ const eDVBSubtitleObservation &o = page.m_observation;
+ if (!m_content_generation || o.generation != m_content_generation ||
+  o.pid != m_content_pid || o.composition != m_content_composition ||
+  o.ancillary != m_content_ancillary || o.page != m_content_composition ||
+  !o.sequence || o.sequence <= m_content_observation.sequence ||
+  o.monotonic_ms < 0 || o.monotonic_ms < m_content_observation.monotonic_ms ||
+  o.regions < 0 || o.regions > 256 || o.objects < 0 || o.objects > 65535) return true;
+ m_content_observation = o; /* Commit before calling Python, including reentrancy. */
+ unsigned long long generation = m_content_generation;
+ notifySubtitleContent(0, o.regions);
+ /* The handler may close the window or select another native source. */
+ return std::find(s_widgets.begin(), s_widgets.end(), this) != s_widgets.end() &&
+  m_content_generation == generation;
+}
+
+ePyObject eSubtitleWidget::getDvbSubtitleObservation(eWidget *parent)
+{
+ eSubtitleWidget *w = contentWidget(parent);
+ if (!w || !w->m_content_generation || !w->m_content_observation.sequence)
+  Py_RETURN_NONE;
+ const eDVBSubtitleObservation &o = w->m_content_observation;
+ return Py_BuildValue("(KKiiiiiiL)", o.generation, o.sequence, o.pid, o.composition,
+  o.ancillary, o.page, o.regions, o.objects, o.monotonic_ms);
 }
 
 void eSubtitleWidget::setOcrHandler(ePyObject handler)
@@ -1899,6 +1943,7 @@ void eSubtitleWidget::dropPrefetch(std::list<eOcrPrefetch>::iterator it)
 /* pagina sosita, data functiei din Python acum; raspunsul se tine langa ea pana o afiseaza setPage */
 void eSubtitleWidget::prefetchPage(const eDVBSubtitlePage &p, int delay_ms)
 {
+ if (!observeDvbPage(p)) return;
 	if (!s_ocr_handler || p.m_regions.empty())
 		return;
 	ePyObject regiuni = ocrRegions(p);

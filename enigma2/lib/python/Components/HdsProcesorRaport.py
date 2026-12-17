@@ -167,9 +167,23 @@ _CADRU = re.compile(r'^  File "([^"]*)", line (\d+) in (\S+)\s*$')
 MAX_CADRE_FAULTHANDLER = 100   # faulthandler nu scrie mai mult de atat (3.14 taie fara semn)
 
 
+# FIR1512A (15.12.2026): o cale se taie o singura data (dict); pe Zgemma H8.2H un esantion al celor ~60 de fire Python
+# lua 57 ms cu GIL-ul tinut (regex si lower pe fiecare cadru), 40 de esantioane in fereastra; tinut minte: 12 ms.
+_CAI_TAIATE = {}
+
+
 def cale_curata(cale):
 	"""calea taiata ca in raportul pornirii (rp_stive): dupa enigma2/python/ sau python3.N/, altfel "(alt fisier)";
 	orice cale cu "cam" e "(modul-acces)" """
+	rez = _CAI_TAIATE.get(cale)
+	if rez is None:
+		rez = _cale_curata(cale)
+		if len(_CAI_TAIATE) < 2048:
+			_CAI_TAIATE[cale] = rez
+	return rez
+
+
+def _cale_curata(cale):
 	if "cam" in cale.lower():
 		return "(modul-acces)"
 	for semn in ("enigma2/python/",):
@@ -461,11 +475,24 @@ def text_raport(fire_a, fire_b, dt, intr_a, intr_b, proc_a, proc_b, fe_a, fe_b, 
 # ---------------------------------------------------------------- pe receptor
 
 def _citeste(cale, maxim=262144):
+	"""FIR1512A: os.open/os.read in loc de open() in mod text (ca PRF0212A in paznic): pe Zgemma H8.2H cele ~150 de
+	/proc/N/stat ale unui instantaneu: 270 ms -> 67 ms, firele enigma2: 75 ms -> 17 ms."""
 	try:
-		with open(cale, "r", errors="replace") as f:
-			return f.read(maxim)
+		fd = os.open(cale, os.O_RDONLY)
 	except (IOError, OSError):
 		return ""
+	try:
+		date = b""
+		while len(date) < maxim:
+			bucata = os.read(fd, maxim - len(date))
+			if not bucata:
+				break
+			date += bucata
+		return date.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
+	except (IOError, OSError):
+		return ""
+	finally:
+		os.close(fd)
 
 
 def procese():
@@ -517,10 +544,78 @@ def _contoare_bucla():
 		return None
 
 
-def _instantaneu(pid):
+def _instantaneu_proc(pid):
+	"""partea instantaneului citita numai din /proc (merge si in alt proces)"""
 	return {"t": time.monotonic(), "fire": fire(pid), "procese": procese(),
-		"intr": intreruperi(_citeste("/proc/interrupts")), "stat": _citeste("/proc/stat", 4096), "fe": _contoare_frontend(),
-		"bucla": _contoare_bucla()}
+		"intr": intreruperi(_citeste("/proc/interrupts")), "stat": _citeste("/proc/stat", 4096)}
+
+
+# FIR1512A (15.12.2026): pe receptor citirea /proc a instantaneului (toate procesele, firele enigma2, intreruperile) se
+# face intr-un proces python3 separat, cu prioritatea coborata (nice 10): in enigma2 raman numai contoarele C++ si
+# citirea raspunsului JSON. Pe H8 un instantaneu tinea in enigma2 ~350 ms de Python (de doua ori pe raport). Fara
+# /proc/<pid>/task (PC, probe) sau daca procesul nu raspunde, citirea ramane in proces, ca inainte.
+PROCES_SEPARAT = True
+TERMEN_PROCES_S = 30
+PYTHON = "/usr/bin/python3"
+
+
+def _interpretor():
+	import sys
+	nume = os.path.basename(sys.executable or "").lower()
+	if nume in ("python3", "python") or (nume.startswith("python3.") and nume[8:].isdigit()):
+		return sys.executable
+	return PYTHON if os.access(PYTHON, os.X_OK) else None
+
+
+def _instantaneu_din_proces(pid):
+	"""{t, fire, procese, intr, stat} citite de un python3 separat, sau None (atunci citirea se face in proces)"""
+	if not PROCES_SEPARAT or not os.path.isdir("/proc/%d/task" % pid):
+		return None
+	python = _interpretor()
+	if python is None:
+		return None
+	import json
+	import subprocess
+	dosar = os.path.dirname(os.path.abspath(__file__))
+	cod = ("import os,sys,json;os.nice(10);sys.path.insert(0,sys.argv[1]);import HdsProcesorRaport as R;"
+		"json.dump(R._instantaneu_json(int(sys.argv[2])),sys.stdout)")
+	try:
+		p = subprocess.Popen([python, "-I", "-c", cod, dosar, str(pid)], stdin=subprocess.DEVNULL,
+			stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, close_fds=True)
+	except (OSError, ValueError):
+		return None
+	try:
+		iesire, _e = p.communicate(timeout=TERMEN_PROCES_S)
+	except Exception:
+		try:
+			p.kill()
+			p.wait()
+		except Exception:
+			pass
+		return None
+	if p.returncode != 0:
+		return None
+	try:
+		d = json.loads(iesire.decode("utf-8", "replace"))
+		return {"t": float(d["t"]), "fire": dict((int(k), tuple(v)) for k, v in d["fire"].items()),
+			"procese": dict((int(k), tuple(v)) for k, v in d["procese"].items()),
+			"intr": dict((k, tuple(v)) for k, v in d["intr"].items()), "stat": d["stat"]}
+	except (ValueError, KeyError, TypeError, AttributeError):
+		return None
+
+
+def _instantaneu_json(pid):
+	"""in procesul separat: instantaneul /proc cu chei text (JSON)"""
+	d = _instantaneu_proc(pid)
+	return {"t": d["t"], "fire": dict((str(k), v) for k, v in d["fire"].items()),
+		"procese": dict((str(k), v) for k, v in d["procese"].items()), "intr": d["intr"], "stat": d["stat"]}
+
+
+def _instantaneu(pid):
+	d = _instantaneu_din_proces(pid) or _instantaneu_proc(pid)
+	d["fe"] = _contoare_frontend()
+	d["bucla"] = _contoare_bucla()
+	return d
 
 
 class Urmaritor(object):

@@ -148,6 +148,48 @@ class ChoiceBox(Screen):
 		# cu textul marit randurile cresc (Components/ChoiceList.py) si lista se strange la randuri intregi; fereastra
 		# creste ea, ca sa se vada cate randuri se vad la 100 % (hdsRanduriMarite)
 		self.onLayoutFinish.append(self.hdsRanduriMarite)
+		self.onLayoutFinish.append(self.hdsTextIntreg)
+
+	def hdsTextIntreg(self):
+		"""Masoara intrebarea cu fontul aplicat; lista si subsolul coboara impreuna."""
+		try:
+			from enigma import eSize, ePoint, getDesktop
+			text, lista = self["text"].instance, self["list"].instance
+			if text is None or lista is None or self.instance is None:
+				return
+			masura = text.calculateSize().height()
+			pt, mt = text.position(), text.size()
+			pl, ml = lista.position(), lista.size()
+			if masura <= mt.height() and pt.y() >= 0 and pt.y() + mt.height() <= pl.y():
+				return
+			sus = max(0, pt.y())
+			inaltimeText = max(mt.height(), masura + 8 if masura > mt.height() else mt.height())
+			fereastra, pozitie = self.instance.size(), self.instance.position()
+			client = self.instance.child().size()
+			ecran = getDesktop(0).size().height()
+			rand = max(1, lista.getItemHeight())
+			liber = max(0, ecran - fereastra.height())
+			crestere = min(max(0, sus + inaltimeText + 8 - pl.y()), liber + max(0, ml.height() - rand))
+			if crestere <= 0:
+				return
+			strangere = max(0, crestere - liber)
+			jos = pl.y() + ml.height()
+			for x in list(self.values()) + list(self.renderer) + list(self.additionalWidgets):
+				w = getattr(x, "instance", None)
+				if w is None or w is text or w is lista:
+					continue
+				pw = w.position()
+				if pw.y() >= pt.y() + mt.height():
+					w.move(ePoint(pw.x(), pw.y() + crestere - (strangere if pw.y() >= jos else 0)))
+			text.move(ePoint(pt.x(), sus))
+			text.resize(eSize(mt.width(), min(inaltimeText, pl.y() + crestere - sus - 8)))
+			lista.move(ePoint(pl.x(), pl.y() + crestere))
+			lista.resize(eSize(ml.width(), ml.height() - strangere))
+			inaltime = fereastra.height() + crestere - strangere
+			self.instance.resize(eSize(client.width(), client.height() + crestere - strangere))
+			self.instance.move(ePoint(pozitie.x(), max(0, min(pozitie.y() - (crestere - strangere) // 2, ecran - inaltime))))
+		except Exception as e:
+			print("[ChoiceBox] textul intreg:", e)
 
 	def hdsRanduriMarite(self):
 		"""Textul marit (Marimea textului peste 100 %): lista arata cate randuri arata caseta ei din skin (toate, cand la
@@ -304,6 +346,8 @@ class ChoiceBox(Screen):
 		self.goKey("blue")
 
 	def updateSummary(self, curpos=0):
+		def text(valoare):
+			return valoare.decode('utf-8', 'replace') if isinstance(valoare, bytes) else valoare
 		pos = 0
 		summarytext = ""
 		for entry in self.summarylist:
@@ -311,8 +355,8 @@ class ChoiceBox(Screen):
 				if pos == curpos:
 					summarytext += ">"
 				else:
-					summarytext += entry[0]
-				summarytext += ' ' + entry[1] + '\n'
+					summarytext += text(entry[0])
+				summarytext += ' ' + text(entry[1]) + '\n'
 			pos += 1
 		self["summary_list"].setText(summarytext)
 

@@ -17,6 +17,7 @@ LICENSE = "GPL-2.0-only"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171dd6425610833a22dbe6"
 PV = "1.0"
 PR = "r1"
+PR:append = ".dab1212a1"
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/../busybox/files:"
 SRC_URI = "file://hds-crond file://hds-cron-urmareste.sh"
@@ -64,7 +65,7 @@ sys.exit(h not in (
 	fi
 	cat "$s" > "$i.hds-nou" && chmod 0755 "$i.hds-nou" && mv -f "$i.hds-nou" "$i" || exit 1
 fi
-if [ ! -e /etc/init.d/busybox-cron ] && [ ! -L /etc/init.d/busybox-cron ]; then
+if [ -x "$i" ] && [ ! -e /etc/init.d/busybox-cron ] && [ ! -L /etc/init.d/busybox-cron ]; then
 	ln -s crond /etc/init.d/busybox-cron
 fi
 mkdir -p /etc/cron/crontabs

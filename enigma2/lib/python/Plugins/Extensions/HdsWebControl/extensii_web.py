@@ -405,7 +405,7 @@ def _rand(M, catalog, fel, obj, extra, pluginuri):
 	return {"fel": fel, "cheie": _cheie(fel, obj, pluginuri), "titlu": P._curat(titlu, 200),
 		"subtitlu": P._curat(sub, 300), "insigna": insigna or "", "culoare": culoare or "", "mic": mic or "",
 		"icoana": "/api/extensions?" + urlencode({"icoana": _cheie(fel, obj, pluginuri),
-			"nume": P._curat(titlu, 120)}) if fel in ("plugin", "indisponibil") or
+			"nume": P._curat(titlu, 120)}) if fel in ("plugin", "indisponibil", "actualizeaza") or
 			(fel == "pachet" and obj.instalat) else "",
 		"detalii": {"insigna": d["insigna"], "culoare": d["culoare"],
 			"randuri": [[a, P._curat(b, 400)] for a, b in zip(d["etichete"], d["valori"])],
@@ -445,6 +445,30 @@ def _pixmapWeb(plugin):
 	return None
 
 
+def imaginePlugin(fel, obj, rezerva=False):
+	"""Return the same icon for an installed extension and its launcher shortcut."""
+	from Screens.HdsExtensii import caiIcoanaPlugin
+	try:
+		from Components.HdsAplicatii import icoaneAplicatie
+	except ImportError:
+		from HdsAplicatii import icoaneAplicatie
+	proprie, generica = icoaneAplicatie(fel, obj)
+	if not rezerva:
+		if proprie:
+			imagine = _citesteIcoana(proprie)
+			if imagine is not None:
+				return imagine
+		if fel == "plugin":
+			imagine = _pixmapWeb(obj)
+			if imagine is not None:
+				return imagine
+		for cale in caiIcoanaPlugin(fel, obj):
+			imagine = _citesteIcoana(cale)
+			if imagine is not None:
+				return imagine
+	return _citesteIcoana(generica) if generica else None
+
+
 def icoanaWeb(arg, M):
 	"""Octetii unei icoane a unui rand instalat cunoscut, fara cale primita din browser."""
 	try:
@@ -457,21 +481,15 @@ def icoanaWeb(arg, M):
 	pluginuri = M.pluginuri()
 	randuri = M.L.randuriInstalate(catalog, pluginuri, M.plugins) + M.L.randuri(catalog, 'limbi', [], M.plugins)
 	for fel, obj, extra in randuri:
-		if fel not in ("plugin", "indisponibil", "pachet") or _cheie(fel, obj, pluginuri) != arg.get("icoana"):
+		if fel not in ("plugin", "indisponibil", "pachet", "actualizeaza") or _cheie(fel, obj, pluginuri) != arg.get("icoana"):
 			continue
 		cheie, titlu = V.descriereRand(M.L, catalog, fel, obj, extra)[:2]
 		if M.P._curat(titlu, 120) != arg.get("nume"):
 			return None
-		from Screens.HdsExtensii import caiIcoanaPlugin, caiIcoanaCategorie
-		if arg.get("rezerva") != "1":
-			if fel == "plugin":
-				imagine = _pixmapWeb(obj)
-				if imagine is not None:
-					return imagine
-			for cale in caiIcoanaPlugin(fel, obj):
-				imagine = _citesteIcoana(cale)
-				if imagine is not None:
-					return imagine
+		imagine = imaginePlugin(fel, obj, arg.get("rezerva") == "1")
+		if imagine is not None:
+			return imagine
+		from Screens.HdsExtensii import caiIcoanaCategorie
 		for cale in caiIcoanaCategorie(cheie, 160):
 			imagine = _citesteIcoana(cale)
 			if imagine is not None:
@@ -1492,7 +1510,7 @@ __STIL_PAGINI__
       <button type="button" id="sursaOpreste" class="rosu ascuns"></button>
     </div>
   </section>
-  <p class="butoane"><button type="button" id="instaleazaIpk">Instalează fișiere .ipk</button></p>
+  <p class="butoane"><button type="button" id="instaleazaIpk">Instalează fișiere .ipk</button> <button type="button" id="reparaImaginea">Repară imaginea</button></p>
   <nav class="butoane file" id="file" aria-label="File"></nav>
   <p class="butoane"><button type="button" id="surseFeed">Extension sources</button> <button type="button" id="adaugaFeed" class="ascuns">Adaugă feed</button></p>
   <form class="cautare" id="formCauta">
@@ -1567,6 +1585,7 @@ function trimite(cale, q, tacut, gata, complet){
   return cerere(cale, "POST", q).then(function(d){ if(!tacut || !d.result){ mesaj(d.message, !d.result); } urmaresteLucrarea(d); citeste(complet); return d; }).catch(function(){ nimicNuRaspunde(); }).then(function(d){ if(gata){ gata(d); } });
 }
 $("instaleazaIpk").addEventListener("click", function(){ FILA = "fisiere"; CAUTA = ""; $("cauta").value = ""; DESCHIS = ""; citeste(true); if(D && D.ipk_dosare){ ipkFolder(""); } });
+$("reparaImaginea").addEventListener("click", function(){ return cerere("/api/updates-repair", "POST", new URLSearchParams()).then(function(d){ if(d.result){ location.href = "/updates"; } else { mesaj(d.message, true); } }).catch(function(){ nimicNuRaspunde(); }); });
 var INLOCUITOR = "";
 function arataInlocuitor(x){ INLOCUITOR = x && x.inlocuitor ? x.inlocuitor : ""; $("inlocuitorBara").classList.toggle("ascuns", !INLOCUITOR); if(INLOCUITOR){ $("inlocuitor").textContent = x.text; } }
 function instaleazaInlocuitor(nume){ arataInlocuitor(null); var q = new URLSearchParams(); q.set("pachet", nume); cuConfirmare("/api/extensions-install", q, dupa); }
@@ -1915,6 +1934,7 @@ TEXTE_PAGINA = {
 		N_("Browse folders"),
 		N_("Setările deschise pe televizor"),
 		N_("Instalează fișiere .ipk"),
+		N_("Repară imaginea"),
 		N_("Plugins"),
 		N_("Extensiile de pe receptor și din feeduri. Fișierele .ipk de pe stick, disc, din /tmp sau din rețea. "
 			"Actualizările imaginii sunt în pagina <a href=\"/updates\" "

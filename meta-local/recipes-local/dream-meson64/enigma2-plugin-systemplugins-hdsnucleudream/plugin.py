@@ -58,6 +58,8 @@ def _dupaStare(s):
 		_oaspete(s, placa)
 	elif v in ('gpt', 'fara_antet'):
 		_mesaj('ecran_nepotrivit', placa)
+	elif v == 'intern_strain':
+		_internStrain(placa)
 	elif v == 'incercat':
 		_mesaj('ecran_incercat', placa)
 	elif v == 'de_scris':
@@ -66,6 +68,18 @@ def _dupaStare(s):
 
 def _areTuner():
 	return os.path.exists('/dev/dvb/adapter0')
+
+
+def _internStrain(placa):
+	"""DRF1412A: din memoria interna, cu alt nucleu decat cel din /boot. Mesajul (Rescue Mode scrie si nucleul) numai cand se vede
+	urmarea: fara /dev/dvb/adapter0 (modulele n-au mers pe nucleul acela) sau fara dreamaudio0 (dreamaudiod cade, sunetul se
+	opreste). Daca nucleul e alt build cu aceleasi simboluri (0.8.0 si 0.8.1 au aceleasi CRC-uri), totul merge: numai jurnalul."""
+	if _areTuner() and os.path.exists(DREAMAUDIO):
+		_jurnal('din memoria interna cu alt nucleu decat /boot, dar tunerul si dreamaudio0 merg: nimic de spus')
+		return
+	_jurnal('din memoria interna cu alt nucleu decat /boot: tuner %s, dreamaudio0 %s' % (
+		'da' if _areTuner() else 'NU', 'da' if os.path.exists(DREAMAUDIO) else 'NU'))
+	_mesaj('ecran_nepotrivit', placa)
 
 
 def _oaspete(s, placa):

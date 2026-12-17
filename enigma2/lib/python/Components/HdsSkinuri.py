@@ -497,6 +497,29 @@ def lista(root=None):
 	return skinuri
 
 
+_oferteTeme = (None, ())
+
+
+def temeDisponibile():
+	"""Read local feed indexes on a worker. Share only short labels with selectors."""
+	global _oferteTeme
+	from Components import HdsExtensiiLucru as L, HdsPachete as P
+	if L.lucrareInCurs():
+		return ()
+	semn = (P._generatie_strofe, L.semnCatalog(None))
+	vechi, oferte = _oferteTeme
+	if vechi == semn:
+		return oferte
+	catalog = L.catalogLaZi()
+	if catalog is None:
+		catalog = P.incarca()
+	oferte = tuple((p.nume, p.titlu) for p in catalog.din_categoria('skins')
+		if not p.instalat and p.se_poate_instala)
+	if semn == (P._generatie_strofe, L.semnCatalog(None)):
+		_oferteTeme = semn, oferte
+	return oferte
+
+
 def numeDinValoare(valoare):
 	"""Dosarul temei, inclusiv cand extensia ei a generat un alt fisier XML."""
 	if not isinstance(valoare, str) or "\\" in valoare or "\0" in valoare or ":" in valoare:
@@ -694,15 +717,25 @@ def aspect(config=None):
 
 
 def seteazaAspect(valoare, config=None):
-	"""Aspectul meniului (lista sau dale), salvat pe loc."""
+	"""Aspectul meniului (lista, dale sau coloane), salvat pe loc."""
 	c = _config(config).skin.layout_meniu
 	c.value = valoare
 	c.save()
 
 
-def comutaAspect(config=None):
-	"""Tasta galbena: lista <-> dale."""
-	seteazaAspect("lista" if aspect(config) == "dale" else "dale", config)
+def comutaAspect(config=None, dale=None, coloane=None):
+	"""Tasta galbena: lista -> dale -> coloane -> lista (MCL1312A), sarind ce nu se poate pe tema si ecranul de acum
+	(dale / coloane None: intreaba meniul, Screens/Menu.py)."""
+	from Components.HdsMeniuColoane import urmatorul
+	if dale is None or coloane is None:
+		try:
+			from Screens.Menu import skinulAreDale, coloaneIncap
+			dale = skinulAreDale() if dale is None else dale
+			coloane = coloaneIncap() if coloane is None else coloane
+		except Exception:
+			dale = True if dale is None else dale
+			coloane = True if coloane is None else coloane
+	seteazaAspect(urmatorul(aspect(config), dale=dale, coloane=coloane), config)
 
 
 # ------------------------------------------------------------------ pornirea sigura

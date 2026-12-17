@@ -52,9 +52,10 @@
 # trimite navigatorului prin harta. Pe aplicatiile de televizor (harta "tv"): Inapoi/RECALL ajunge ca Escape (asa merge
 # „inapoi” in YouTube pentru televizor; pagina de dinainte din istoric ar iesi din aplicatie), culorile, MENU, INFO si
 # TEXT nu ajung la navigator (ar deschide bara de adresa, favoritele, meniul navigatorului), volumul si sunetul oprit
-# raman la enigma2 (TASTE_ENIGMA2), EXIT inchide aplicatia si intoarce grila.
+# raman la enigma2 (TASTE_ENIGMA2), EXIT si Inapoi revin un pas in aplicatie.
 
 import json
+import hashlib
 import os
 import re
 
@@ -76,6 +77,8 @@ KEY_MUTE = 113
 KEY_VOLUMEDOWN = 114
 KEY_VOLUMEUP = 115
 KEY_POWER = 116
+KEY_REWIND = 168
+KEY_FASTFORWARD = 208
 KEY_MENU = 139
 KEY_BACK = 158
 KEY_EXIT = 174
@@ -95,6 +98,7 @@ OPRITA = None   # tasta nu ajunge nicaieri
 HARTI_TASTE = {
 	# aplicatiile facute pentru televizor (YouTube TV si altele ca el): Inapoi = Escape
 	"tv": {
+		KEY_FASTFORWARD: KEY_FASTFORWARD, KEY_REWIND: KEY_REWIND,
 		KEY_BACK: KEY_ESC, KEY_LAST: KEY_ESC, KEY_PREVIOUS: KEY_ESC,
 		KEY_RED: OPRITA, KEY_GREEN: OPRITA, KEY_YELLOW: OPRITA, KEY_BLUE: OPRITA,
 		KEY_MENU: OPRITA, KEY_INFO: OPRITA, KEY_TEXT: OPRITA,
@@ -335,7 +339,47 @@ def toate(dosar=None):
 		if s is not None and s["id"] not in vazute:
 			vazute.add(s["id"])
 			r.append(s)
+	if dosar is None:
+		candidati = pluginuriPentruAplicatii()
+		if candidati:
+			favorite = listaId(initConfig().favorite.value)
+			r.extend(a for a in candidati if a["id"] in favorite)
 	return r
+
+
+def pluginuriPentruAplicatii(pluginuri=None):
+	"""Descriptorii deja incarcati ai extensiilor; fara importul sau modificarea lor."""
+	try:
+		from Components import HdsExtensiiLucru as L
+		if pluginuri is None:
+			from Components.PluginComponent import plugins
+			pluginuri = L.unulPePlugin(L.pluginuriDeDeschis(plugins), plugins)
+		rez = []
+		for p in pluginuri:
+			cheie = L.idPlugin(getattr(p, "path", ""))
+			if not cheie:
+				continue
+			ident = "plugin-" + hashlib.sha256(cheie.encode("utf-8")).hexdigest()[:16]
+			rez.append({"id": ident, "fel": FEL_IMAGINE, "titlu": p.name,
+				"descriere": getattr(p, "description", "") or "", "culoare": "#374EA1",
+				"plugin_favorit": True, "_plugin": p})
+		return rez
+	except ImportError:
+		return []
+
+
+def salveazaPluginFavorit(ident, da=True):
+	if not any(a["id"] == ident for a in pluginuriPentruAplicatii()):
+		return False
+	c = initConfig()
+	valori = listaId(c.favorite.value)
+	if da and ident not in valori:
+		valori.append(ident)
+	elif not da and ident in valori:
+		valori.remove(ident)
+	c.favorite.value = textId(valori)
+	c.favorite.save()
+	return True
 
 
 # ------------------------------------------------------------ magazinul: aplicatiile instalabile
@@ -702,18 +746,71 @@ def pachetDinCatalog(a, catalog):
 	return catalog.pachete.get(numePachet(a)) if catalog is not None else None
 
 
+# Match installed extensions by directory, independent of translation or display name.
+_ICOANE_PLUGIN = {a["dosar"]: a["id"] for a in MAGAZIN_IMAGINE if a.get("dosar")}
+_ICOANE_PLUGIN.update({
+	"Extensions/HdsNavigator": "navigator",
+	"Extensions/HdsFisiere": "fisiere",
+	"Extensions/HdsImportSetari": "import",
+	"Extensions/HdsDvbIIndependent": "dvbi",
+	"Extensions/DabTerestru": "dab",
+	"Extensions/HdsYouTube": "youtube",
+	"Extensions/PicturePlayer": "foto",
+	"Extensions/MediaPlayer": "muzica",
+	"SystemPlugins/HdsDvbI": "dvbi",
+})
+
+
+def icoanaPlugin(dosar, exista=os.path.exists):
+	if not isinstance(dosar, str):
+		return None
+	cheie = "/".join(dosar.replace("\\", "/").rstrip("/").split("/")[-2:])
+	nume = _ICOANE_PLUGIN.get(cheie)
+	if nume:
+		cale = os.path.join(DOSAR_POSTERE, nume + ".png")
+		if exista(cale):
+			return cale
+	return None
+
+
+def icoanaGenerica():
+	return os.path.join(DOSAR_POSTERE, "plugin.png")
+
+
+def icoaneAplicatie(fel, obj):
+	"""Bundled artwork and fallback for installed plugins, shared with the web grid."""
+	if fel in ('dinfisier', 'actualizeaza'):
+		return os.path.join(DOSAR_POSTERE, "import.png"), None
+	if fel == 'plugin':
+		dosar = getattr(obj, 'path', None)
+	elif fel == 'indisponibil':
+		dosar = obj.get('path')
+	elif fel == 'pachet' and getattr(obj, 'instalat', False) and getattr(obj, 'dosar_plugin', None):
+		dosar = obj.dosar_plugin
+	else:
+		return None, None
+	return icoanaPlugin(dosar), icoanaGenerica()
+
+
 def pozaPentru(a, exista=os.path.exists):
-	"""Calea pozei cardului: `poza` din dosarul pluginului (cand e instalat, poza pachetului), apoi <id>.png din
-	DOSAR_POSTERE (poza din imagine, si pentru aplicatiile inca neinstalate); None = cardul colorat cu numele."""
+	"""Prefer bundled artwork over legacy package banners. Keep external plugin images."""
 	if a.get("id") is None:
 		return None
-	locuri = []
-	if a.get("dosar") and a.get("poza"):
-		locuri.append(DOSAR_PLUGINURI + "/" + a["dosar"] + "/" + a["poza"])
-	locuri.append(DOSAR_POSTERE + "/" + a["id"] + ".png")
-	for c in locuri:
-		if exista(c):
-			return c
+	p = a.get("_plugin")
+	if p is not None:
+		# The renderer also supports descriptors which only provide an in-memory pixmap.
+		cale = icoanaPlugin(getattr(p, "path", None), exista)
+		if cale:
+			return cale
+		from Screens.HdsExtensii import caiIcoanaPlugin
+		locuri = caiIcoanaPlugin("plugin", p)
+	else:
+		locuri = [os.path.join(DOSAR_POSTERE, a["id"] + ".png")]
+		if a.get("dosar") and a.get("poza"):
+			locuri.append(os.path.join(DOSAR_PLUGINURI, a["dosar"], a["poza"]))
+	for cale in locuri + [icoanaGenerica()]:
+		if exista(cale):
+			return cale
 	return None
 
 
@@ -728,9 +825,9 @@ def actiuni(a, stare_):
 		if stare_ == DISPONIBIL:
 			return ["instaleaza"]
 		if stare_ == ACTUALIZARE:
-			return ["porneste", "actualizeaza", "dezinstaleaza"]
+			return ["porneste", "actualizeaza"] + ([] if a.get("id") == "navigator" else ["dezinstaleaza"])
 		if stare_ == INSTALAT:
-			return ["porneste", "dezinstaleaza"]
+			return ["porneste"] + ([] if a.get("id") == "navigator" else ["dezinstaleaza"])
 	if f != FEL_PACHET:
 		return ["porneste"]
 	if stare_ == DISPONIBIL:
@@ -742,9 +839,30 @@ def actiuni(a, stare_):
 	return []
 
 
+def planDezinstalare(a, catalog, **optiuni):
+	from Components import HdsAplicatiiEliminare as E
+	return E.plan(a, catalog, __import__(__name__, fromlist=['']), **optiuni)
+
+
+def notaEliminare(a):
+	from Components import HdsAplicatiiEliminare as E
+	return E.explicatie(a, __import__(__name__, fromlist=['']))
+
+
 def porneste(session, a, importa=None):
 	"""Porneste aplicatia: scurtatura in navigator (modul aplicatie) sau functia de pornire a pluginului. Intoarce None
 	daca a pornit, altfel textul pentru om (pluginul lipseste sau a cazut la pornire)."""
+	if a.get("plugin_favorit"):
+		from Components import HdsExtensiiLucru as L
+		p = next((x["_plugin"] for x in pluginuriPentruAplicatii() if x["id"] == a["id"]), None)
+		if p is None:
+			return TEXT_NU_PORNESTE
+		try:
+			p.deschide(session, L.listaCanale())
+		except Exception as e:
+			print("[HdsAplicatii] plugin favorit: %s" % e.__class__.__name__)
+			return TEXT_NU_PORNESTE
+		return None
 	if fel(a) == FEL_SCURTATURA:
 		from Plugins.Extensions.HdsNavigator.plugin import deschideAplicatie
 		deschideAplicatie(session, a)
@@ -896,12 +1014,12 @@ def tastaPentruNavigator(harta, cod):
 
 
 def exitInapoi():
-	"""Opt-in back-then-close behavior, shared by TV apps using the browser."""
+	"""EXIT revine un pas; aplicatia hotaraste cand a ajuns la iesirea ei."""
 	try:
 		from Components.config import config
 		return bool(config.usage.hds_aplicatii_exit_inapoi.value)
 	except (ImportError, AttributeError):
-		return False
+		return True
 
 
 def indicatorTv():
@@ -1216,7 +1334,8 @@ def initConfig(config=None):
 	c = ConfigSubsection()
 	c.ordine = ConfigText(default="", fixed_size=False)
 	c.ascunse = ConfigText(default="", fixed_size=False)
-	c.iptv = ConfigYesNo(default=False)
+	c.favorite = ConfigText(default="", fixed_size=False)
+	c.iptv = ConfigYesNo(default=True)
 	# Valoarea goala pastreaza alegerea veche a catalogului pana alege omul.
 	c.browser = ConfigText(default="", fixed_size=False)
 	c.browser_aplicatii = ConfigText(default="{}", fixed_size=False)
@@ -1239,7 +1358,7 @@ def listaPentruOm(cu_ascunse=False, catalog=None, exista=os.path.exists):
 			a = dict(a, stare=s)
 			if a.get("id") in PACHETE_GESTIONABILE:
 				p = pachetDinCatalog(a, catalog)
-				a["gestionabil"] = p is not None
+				a["gestionabil"] = p is not None and (p.instalat or s == DISPONIBIL)
 				a["pachet"] = numePachet(a)
 			r.append(a)
 	return r
@@ -1276,6 +1395,9 @@ def schimbaSiSalveaza(id_, vecin):
 
 def ascundeSiSalveaza(id_, da=True):
 	c = initConfig()
+	if id_.startswith("plugin-"):
+		salveazaPluginFavorit(id_, not da)
+		return
 	if id_ == "iptv":
 		c.iptv.value = not da
 		c.iptv.save()

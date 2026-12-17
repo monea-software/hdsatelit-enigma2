@@ -49,3 +49,11 @@ HDS_XBOX_MN_KERNEL:vuzero4k = "4.1.20-1.9"
 HDS_XBOX_MN_KERNEL:vuduo4klite = "4.1.20-1.9"
 HDS_XBOX_MN_BASE = "kernel-module-mn88472${@'-%s' % d.getVar('HDS_XBOX_MN_KERNEL') if d.getVar('HDS_XBOX_MN_KERNEL') else ''}"
 HDS_XBOX_MN_DEP = "kernel-module-mn88472${@'-%s (>= %s)' % (d.getVar('HDS_XBOX_MN_KERNEL'), d.getVar('HDS_XBOX_MN_MIN')) if d.getVar('HDS_XBOX_MN_MIN') else ''}"
+
+# Only firmware is portable to the private Dinobot DVB stack.
+COMPATIBLE_MACHINE:u57 = "^u57$"
+COMPATIBLE_MACHINE:u571 = "^u571$"
+RDEPENDS:${PN}:u57 = "linux-firmware-dib0700 firmware-mn8847x"
+RDEPENDS:${PN}:u571 = "linux-firmware-dib0700 firmware-mn8847x"
+PR:append:u57 = ".1"
+PR:append:u571 = ".1"

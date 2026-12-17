@@ -157,7 +157,7 @@
 #     (la 15 s, apoi dupa READUCERE_PASI_S), apoi se opreste: randul "oprita" in urma motorului, "oprita" in
 #     /api/motor si pe televizor un singur mesaj (Tools.Notifications, cu ID, se inchide singur) ca antena nu prinde
 #     semnal pe acel satelit, cu ce poate verifica omul. Nu e o limita de siguranta, e capatul unei bucle. Readucerea
-#     porneste din nou, de la zero, la alt canal sau alt satelit, cand semnalul revine si cand omul deschide un ecran al
+#     porneste din nou, de la zero, la alt satelit, cand semnalul revine si cand omul deschide un ecran al
 #     antenei sau al comenzilor motorului (Rotirea antenei, Gasire semnal, configurarea tunerului); o verificare care
 #     arata antena la locul ei numara si ea incercarile iar de la zero, ca pana acum.
 import json
@@ -1196,9 +1196,9 @@ class PozitieMotor(object):
 			self._incheie(sec, slot, "alt satelit")
 			e = None
 		elif e is not None and e.get("program") is not None and program is not None and program != e["program"]:
-			if e.get("la_loc") is not None or e["revenit_la"] is not None or e.get("oprita") is not None:
-				# zap pe acelasi satelit dupa ce verificarea a aratat antena la locul ei, dupa ce semnalul a revenit sau dupa
-				# ce readucerea s-a oprit: nu e nicio readucere de amanat; sir nou pentru programul nou (zap-urile urmatoare
+			if e.get("la_loc") is not None or e["revenit_la"] is not None:
+				# zap pe acelasi satelit dupa ce verificarea a aratat antena la locul ei sau dupa ce semnalul a revenit:
+				# nu e nicio readucere de amanat; sir nou pentru programul nou (zap-urile urmatoare
 				# il pastreaza)
 				self._incheie(sec, slot, "alt program")
 				e = None
@@ -1218,7 +1218,8 @@ class PozitieMotor(object):
 			self._readuceri[slot] = e
 		e["fel"] = fel
 		if e.get("oprita") is not None:
-			# readucerea s-a oprit dupa READUCERE_INCERCARI_MAX incercari: nimic pana la alt canal, alt satelit, semnal
+			# readucerea s-a oprit dupa READUCERE_INCERCARI_MAX incercari: alt canal pe acelasi satelit nu schimba
+			# rezultatul celor trei incercari; reluare la alt satelit, semnal
 			# sau pana deschide omul un ecran al antenei (atunci sir nou, de la zero)
 			if _omulLaAntena():
 				del self._readuceri[slot]
@@ -1317,7 +1318,7 @@ class PozitieMotor(object):
 		self._acordaDinNou(slot)
 
 	def _zapAcelasiSatelit(self, slot, e, program, semnal, acum):
-		"""zap pe acelasi satelit cat readucerea e deschisa (antena nedovedita la locul ei, semnalul nerevenit): sirul
+		"""zap pe acelasi satelit cat semnalul nu a revenit, inclusiv dupa oprirea readucerii: sirul
 		ramane (numaratoarea, verificarile, incercarile, pasii si ocolirile), se schimba numai programul lui; programul nou
 		are ZAP_PRINDERE_S sa prinda singur inainte ca o verificare sau o incercare sa-i ia tunerul"""
 		e["program"] = program
@@ -1501,7 +1502,7 @@ class PozitieMotor(object):
 
 	def _opreste(self, sec, slot, e, acum):
 		"""READUCERE_INCERCARI_MAX incercari fara semnal la rand: readucerea se opreste (nicio verificare, nicio comanda)
-		pana la alt canal, alt satelit, semnal sau un ecran al antenei; pe televizor un singur mesaj"""
+		pana la alt satelit, semnal sau un ecran al antenei; pe televizor un singur mesaj"""
 		e["oprita"] = {"la": acum}
 		e["urmatoarea_la"] = None
 		e["fara_de"] = None
@@ -1509,7 +1510,7 @@ class PozitieMotor(object):
 		n = _faraSemnalLaRand(e)
 		self._rand(sec, slot, "oprita", n, e["sat"], fara_ms=fara_ms)
 		T.jurnal("tunerul %s: tot fara semnal pe %s dupa %d incercari de readucere (%d s fara semnal): readucerea se "
-			"opreste; porneste din nou la alt canal, alt satelit, semnal sau un ecran al antenei" % (T.numeTuner(slot),
+			"opreste; porneste din nou la alt satelit, semnal sau un ecran al antenei" % (T.numeTuner(slot),
 			_gradeText(e["sat"]), n, fara_ms // 1000))
 		_arataOprirea(e["sat"], n)
 
@@ -2786,8 +2787,8 @@ def _arataOprirea(orbital, incercari):
 		import builtins
 		_ = getattr(builtins, "_", None) or (lambda text: text)
 		text = _("Antena nu prinde semnal pe %s nici după %d încercări de readucere, așa că receptorul nu o mai mișcă. "
-			"Verifică antena, LNB-ul și cablul. Când alegi alt canal sau deschizi Găsire semnal, receptorul încearcă din "
-			"nou.") % (_gradeText(orbital), incercari)
+			"Verifică antena, LNB-ul și cablul. Pentru o nouă încercare, deschide Găsire semnal sau Rotirea antenei. "
+			"În Rotirea antenei, la Poziții memorate, poți alege reperul 0, apoi satelitul.") % (_gradeText(orbital), incercari)
 		from Tools import Notifications
 		from Screens.MessageBox import MessageBox
 		Notifications.RemovePopup(MESAJ_OPRITA_ID)

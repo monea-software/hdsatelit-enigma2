@@ -70,6 +70,7 @@ def copie_publica(M, c):
 		"descriere": M.descriere_copie(c),
 		"marime_kb": int((c.get("marime") or 0) + 1023) // 1024,
 		"intrebare_pune": M.text_intrebare_punere(c),
+		"intrebare_iptv": _t("Pui la loc și conturile și listele IPTV din copie?"),
 		"intrebare_sterge": M.text_intrebare_stergere(c),
 	}
 
@@ -235,7 +236,8 @@ def pune(a, sesiune, M=None):
 	M = _m(M)
 	if sesiune is None:
 		return {"result": False, "message": _t("Interfața nu este gata pentru repornire.")}
-	ok, mesaj = M.cere_punerea(a.get("copie", ""), M.stare()["copii"] or None)
+	opts = {"cu_iptv": True} if a.get("iptv") == "1" else {}
+	ok, mesaj = M.cere_punerea(a.get("copie", ""), M.stare()["copii"] or None, **opts)
 	if not ok:
 		return {"result": False, "message": mesaj}
 	from Screens.Standby import TryQuitMainloop
@@ -443,14 +445,19 @@ function desenMedii(d){
   }
   $("fa").disabled = d.lucreaza || asteapta === "copie";
 }
-function intrebare(loc, text, da, cand){
+function intrebare(loc, text, da, cand, optIptv){
   var vechi = loc.querySelector(".intrebare"); if(vechi){ vechi.remove(); }
   var q = el("div", "intrebare", text);
+  var iptv = el("input"); iptv.type = "checkbox";
+  if(optIptv){
+    var l = el("label", "alegere"); l.appendChild(iptv);
+    l.appendChild(document.createTextNode(optIptv)); q.appendChild(l);
+  }
   var b = el("div", "butoane");
   var nu = el("button", "", "Nu"); var dab = el("button", "rosu", da);
   nu.type = "button"; dab.type = "button";
   nu.addEventListener("click", function(){ q.remove(); });
-  dab.addEventListener("click", function(){ q.remove(); cand(); });
+  dab.addEventListener("click", function(){ q.remove(); cand(iptv.checked); });
   b.appendChild(nu); b.appendChild(dab); q.appendChild(b); loc.appendChild(q); nu.focus();
 }
 function desenCopii(d){
@@ -470,13 +477,13 @@ function desenCopii(d){
     var sterge = el("button", "", "Șterge"); sterge.type = "button";
     pune.addEventListener("click", function(){
       intrebare(r, x.intrebare_pune,
-        "Da, pune la loc", function(){
+        "Da, pune la loc", function(iptv){
           mesaj("mesaj-copii", "Se cere punerea la loc...");
-          cerere("/api/settings-backup-set?copie=" + encodeURIComponent(x.id), "POST").then(function(d){
+          cerere("/api/settings-backup-set?copie=" + encodeURIComponent(x.id) + (iptv ? "&iptv=1" : ""), "POST").then(function(d){
             mesaj("mesaj-copii", d.message, !d.result);
             if(d.result){ setTimeout(function(){ location.reload(); }, 20000); }
           }).catch(function(){ mesaj("mesaj-copii", "Receptorul nu răspunde.", true); });
-        });
+        }, x.intrebare_iptv);
     });
     sterge.addEventListener("click", function(){
       intrebare(r, x.intrebare_sterge, "Da, șterge", function(){

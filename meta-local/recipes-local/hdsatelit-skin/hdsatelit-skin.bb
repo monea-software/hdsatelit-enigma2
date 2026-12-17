@@ -22,6 +22,11 @@ PR:append = ".thm0212a1"
 # UNI0212B (Actualizarea 5): ecranul YouTubeMain (TDN5 6c9f9a0bf, YouTube lizibil) era numai in copia skinului din
 # depozitul imaginii, deci nu ajungea pe receptor; acum e si in skin.xml al pachetului (si in Simplu, prin unealta)
 PR:append = ".uni6yt1"
+# PYC1512A (15.12.2026): .py din pachet aveau alta data decat antetul .pyc (cursa SOURCE_DATE_EPOCH la ambalare);
+# pachetul refacut are alti octeti, deci nume nou, ca opkg sa-l ia peste 0.8.1-r3 rau (.122/.133)
+PR:append = ".pyc1512a"
+# Geometria codecului din tema Pro trebuie sa ajunga si la pachetele actualizate.
+PR:append = ".egl0312a1"
 
 # arborele de instalare al skinului (dosarul skin/usr al sursei), pus sau montat doar-citire in /hds/skin;
 # o cale file:// absoluta se despacheteaza cu tot cu cale, deci sursa ajunge in skin/hds/skin
@@ -62,8 +67,9 @@ do_install() {
     find ${D} -type f -exec chmod 0644 {} +
 }
 
+# PYC1512A: a treia valoare e limita SOURCE_DATE_EPOCH_FALLBACK; data din pachet e EPOCA_PYC fixa (vezi scriptul).
 do_install:append() {
-    ${PYTHON} ${UNPACKDIR}/hds-pyc-pornire.py ${D} ${libdir}/enigma2/python ${SOURCE_DATE_EPOCH} ${PYTHON_BASEVERSION}
+    ${PYTHON} ${UNPACKDIR}/hds-pyc-pornire.py ${D} ${libdir}/enigma2/python ${SOURCE_DATE_EPOCH_FALLBACK} ${PYTHON_BASEVERSION}
 }
 
 FILES:${PN} = "${datadir}/enigma2/HDSatelit ${libdir}/enigma2/python"

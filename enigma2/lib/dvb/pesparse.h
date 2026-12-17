@@ -9,6 +9,8 @@ public:
 	ePESParser();
 	void setStreamID(unsigned char id, unsigned char id_mask=0xff);
 	void processData(const __u8 *data, int len);
+	/* Drop a partial PES when its selected stream changes. */
+	void hdsResetPES() { m_pes_position = 0; m_pes_length = 0; }
 	virtual void processPESPacket(__u8 *pkt, int len) = 0;
 	virtual ~ePESParser() { }
 private:

@@ -75,12 +75,37 @@ def citesteCapuriVideo(text):
 	return rez
 
 
+def pePC():
+	"""HD Satelit OS si programele de birou (PCX1112B): decodare pe procesor sau placa video, deci limita e ecranul, nu un decodor de placa"""
+	return os.path.exists("/etc/hdsatelit-os") or os.environ.get("HDS_PROGRAM") in ("windows", "linux") or os.environ.get("HDS_PC") == "1"
+
+
+CAPURI_PC = {"vp9": {"width": 7680, "height": 4320, "hdr": True}, "av1": {"width": 7680, "height": 4320, "hdr": True}}
+
+
+def inaltime_aleasa(valoare, inaltime_ecran=None):
+	"""Calitatea aleasa ca numar de linii. „auto” (numai pe PC): cat are interfata, adica 2160 cand ecranul e 4K si interfata nativa 4K, 1080 la 1080p."""
+	if str(valoare) != "auto":
+		return int(valoare)
+	h = inaltime_ecran
+	if not h:
+		try:
+			from enigma import getDesktop
+			h = getDesktop(0).size().height()
+		except Exception:
+			h = 1080
+	return max(480, min(2160, int(h)))
+
+
 def capuriVideo():
 	"""One bounded registry inspection per process, called by playback workers."""
 	global _VIDEO_CAPS
 	with _VIDEO_CAPS_LACAT:
 		if _VIDEO_CAPS is None:
 			_VIDEO_CAPS = {}
+			if pePC():
+				_VIDEO_CAPS = {k: dict(v) for k, v in CAPURI_PC.items()}
+				return dict(_VIDEO_CAPS)
 			try:
 				import subprocess
 				import tempfile
@@ -134,6 +159,37 @@ CLIENT_MUZICA = {"clientName": "WEB_REMIX", "clientVersion": "1.20261118.01.00",
 
 class EroareYouTube(Exception):
 	"""text: a short reason for the person (already in the receiver's language when YouTube gave one)"""
+	cere_cont = False
+	cont_legat = False
+
+
+def cere_cont(motiv):
+	"""Recognise the service's challenge, including errors passed through older string-only callbacks."""
+	return bool(getattr(motiv, "cere_cont", False) or
+		(re.search(r"\bbot\b", str(motiv), re.I) and any(x in str(motiv).lower() for x in
+			("confirm", "conect", "sign in", "bestät", "connect"))))
+
+
+def mesaj_refuz(motiv, _=lambda s: s):
+	if getattr(motiv, "cont_legat", False):
+		return _("YouTube cere o verificare suplimentară pentru conexiunea la internet. Contul Google este deja conectat, dar redarea este încă refuzată. Dacă folosești un VPN, încearcă fără el, apoi pornește din nou clipul.")
+	return _("YouTube cere să confirmi că ești o persoană pentru această conexiune la internet. Se poate întâmpla când folosești un VPN. Poți conecta contul Google sau poți încerca fără VPN, apoi pornește din nou clipul.")
+
+
+def clienti_redare(tabel):
+	"""Feed preferences first, then independent anonymous clients; no third-party extractor."""
+	vr = dict(tabel.get("date") or CLIENTI_IMPLICITI["date"], live=True)
+	tv = dict(tabel.get("tv") or CLIENTI_IMPLICITI["tv"], live=True)
+	safari = {"clientName": "WEB", "clientVersion": "2.20261210.00.00", "id": 1, "live": True,
+		"ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15"}
+	mweb = {"clientName": "MWEB", "clientVersion": "2.20261210.01.00", "id": 2, "live": True,
+		"ua": "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36"}
+	vazuti = set()
+	for c in list(tabel["redare"]) + [vr, tv, safari, mweb]:
+		cheie = (c["clientName"], c["clientVersion"])
+		if cheie not in vazuti:
+			vazuti.add(cheie)
+			yield c
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -584,12 +640,13 @@ class ListaRedare(list):
 class YouTube(object):
 	"""InnerTube without an account. limba: the receiver's language ("ro_RO"); http(url, data, headers) -> (code, bytes)"""
 
-	def __init__(self, limba="en_US", http=None, stare=None, tabel=None, dosar_tmp=DOSAR_TMP):
+	def __init__(self, limba="en_US", http=None, stare=None, tabel=None, dosar_tmp=DOSAR_TMP, cont=None):
 		self.hl, self.gl = _limba_tara(limba)
 		self.http = http or http_implicit
 		self.stare = stare if stare is not None else Stare()
 		self.tabel = tabel or clienti()
 		self.dosar_tmp = dosar_tmp
+		self.cont = cont
 
 	# --- transport ---------------------------------------------------------------------------------------------------
 	def _cere(self, capat, client, corp, vizitator=None, gl=None):
@@ -794,16 +851,45 @@ class YouTube(object):
 			j = self._cere("player", client, corp, self.vizitator(nou=True))
 		return j
 
-	def redare(self, vid, inaltime=720, fps_max=30, piste_audio=False, multicanal=False, formate_avansate=False, hdr=False):
-		"""what the image's player gets for a film or a live: {"fel": "mpd"|"hls"|"url", "adresa", "titlu", "live",
-		"durata", "expira", "client"}. Raises EroareYouTube with YouTube's reason (or a short one) when nothing plays."""
-		motive = []
-		for client in self.tabel["redare"]:
+	def _raspunsuri_player(self, vid, motive):
+		provocare = False
+		for client in clienti_redare(self.tabel):
 			try:
 				j = self._player(client, vid)
 			except EroareYouTube as e:
 				motive.append(str(e))
+				# Changing client cannot restore a missing network connection.
+				if str(e).startswith("retea:"):
+					break
 				continue
+			ps = j.get("playabilityStatus") or {}
+			provocare = provocare or cere_cont(ps.get("reason", "")) or (
+				ps.get("status") == "LOGIN_REQUIRED" and bool(re.search(r"\bbot\b", ps.get("reason", ""), re.I)))
+			yield client, j
+		legat = False
+		if provocare:
+			google = None
+			try:
+				from Components.HdsYouTubeCont import account
+				google = self.cont if self.cont is not None else account()
+				legat = google.status()["linked"]
+				if legat and google.status().get("mode") == "tv":
+					yield dict(self.tabel.get("tv") or CLIENTI_IMPLICITI["tv"], live=True), google.player(vid, self.hl)
+			except Exception:
+				# Account errors must not expose credentials or replace the original service challenge.
+				pass
+			if google is not None:
+				legat = google.status()["linked"]
+		if provocare:
+			e = EroareYouTube(next((m for m in motive if cere_cont(m)), "LOGIN_REQUIRED"))
+			e.cere_cont, e.cont_legat = True, legat
+			raise e
+
+	def redare(self, vid, inaltime=720, fps_max=30, piste_audio=False, multicanal=False, formate_avansate=False, hdr=False):
+		"""what the image's player gets for a film or a live: {"fel": "mpd"|"hls"|"url", "adresa", "titlu", "live",
+		"durata", "expira", "client"}. Raises EroareYouTube with YouTube's reason (or a short one) when nothing plays."""
+		motive = []
+		for client, j in self._raspunsuri_player(vid, motive):
 			ps = j.get("playabilityStatus") or {}
 			if ps.get("status") != "OK":
 				motive.append(ps.get("reason") or ps.get("status") or "?")

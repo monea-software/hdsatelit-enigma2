@@ -21,6 +21,8 @@ SRC_URI = "git://github.com/oe-mirrors/serviceapp.git;branch=sig3;protocol=https
            file://0005-serviceapp-hds-piste-fara-intrebari-repetate.patch \
            file://0006-serviceapp-hds-hls-audio-separat.patch \
            file://0007-serviceapp-hds-uri-live.patch \
+           file://0008-serviceapp-hds-ff-error.patch \
+           file://0008-serviceapp-hds-fara-jurnal-lungime.patch \
            "
 # TDR3B: variante HLS cu port, ../, query si gazda relativa; seek refuzat fara durata pozitiva.
 # 04.12.2026 (SVA0412A, dovedit de SLT0412A): cu 0007, evStart vine inaintea playerului si ServiceApp nu trimitea niciodata
@@ -68,7 +70,7 @@ PE = "1"
 PKGV = "${PV}+hds${DISTRO_VERSION}"
 # 04.12.2026 (UNI0412C, la unirea in stratul r10): r20 e publicat pe feed din ramura sva0412a-strat; seria r10 il
 # reface cu alta amprenta, deci PR r21, ca opkg sa vada o versiune mai noua decat r20 de pe feed.
-PR = "r21"
+PR = "r22"
 # The ABI generation also covers rebuilds from the public source repository.
 RDEPENDS:${PN}:append = " enigma2-hdsatelit (>= 0.8.0+git57) gstplayer"
 CXXFLAGS:remove = "-std=c++11"

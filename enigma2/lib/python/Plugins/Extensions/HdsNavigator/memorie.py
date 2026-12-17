@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Independent page-process memory ceiling; proc reads stay on a single worker."""
 import os
+from Components.HdsResursePC import pePC
 import threading
 
 NUME_PAGINA = ('WPEWebProcess', 'WebKitWebProcess', 'WebKitWebProces')
@@ -25,6 +26,8 @@ class Paza:
 			return ''
 
 	def pas(self):
+		if pePC():
+			return
 		if self.pid < 1 or self.limita_kib < 1 or self._oprit.is_set():
 			return
 		coada, vazute, peste = [self.pid], set(), {}
@@ -63,6 +66,8 @@ class Paza:
 		self._citiri = peste
 
 	def porneste(self):
+		if pePC():
+			return False
 		if self.pid < 1 or self.limita_kib < 1 or not os.path.isdir(self.proc):
 			return False
 		if self._fir is not None:

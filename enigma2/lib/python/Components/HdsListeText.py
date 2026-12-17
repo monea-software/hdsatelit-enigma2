@@ -37,3 +37,37 @@ def text_lista(text):
 		except UnicodeEncodeError:
 			pass
 	return _VECHI.sub(_vechi, text)
+
+
+def decode_internet(data):
+	"""Keep valid UTF-8 spans, including in otherwise legacy responses."""
+	return text_lista(data).removeprefix("\ufeff")
+
+
+# A UTF-8 continuation byte may have been displayed as Latin-1 or Windows punctuation.
+# Match one code point at a time so an intact accent elsewhere cannot block a repair.
+_WINDOWS = bytes(range(128, 160)).decode("cp1252", "ignore")
+_PUNCT = dict(zip(map(ord, _WINDOWS), _WINDOWS.encode("cp1252")))
+_CONT = r"[\x80-\xbf" + _WINDOWS + "]"
+_MISREAD = re.compile(r"[\xc2-\xdf]" + _CONT + r"|[\xe0-\xef]" + _CONT + r"{2}|[\xf0-\xf4]" + _CONT + r"{3}")
+
+
+def _restore_char(match):
+	fragment = match.group()
+	try:
+		char = fragment.translate(_PUNCT).encode("latin-1").decode("utf-8")
+	except UnicodeDecodeError:
+		return fragment
+	return char if ord(char) >= 160 and char != "\ufffd" else fragment
+
+
+def repair_label(text):
+	"""Only for display fields, after parsing HTML entities, XML or JSON escapes."""
+	if text.isascii():
+		return text
+	for _ in range(2):
+		fixed = _MISREAD.sub(_restore_char, text)
+		if fixed == text:
+			break
+		text = fixed
+	return text

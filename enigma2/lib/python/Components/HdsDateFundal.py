@@ -24,6 +24,13 @@ INTARZIERE_MAX_S = 0.5
 LA_RAND = 5
 PORNIRE_MAX_S = 300
 PAS_COADA_MS = 1500
+# VDU1412A (15.12.2026): dupa etapa „Pregatim interfata” (Components/HdsEtapaPornire.py) firul interfetei e liber imediat,
+# deci cele LA_RAND batai la timp veneau la ~25 s dupa aparitia interfetei (in 0.8.0 la ~53 s, fiindca InfoBar isi facea
+# munca dupa aratare): pornirile amanate si firele care asteapta poarta cadeau peste primele taste ale omului (Zgemma H8.2H
+# Plus .133: lista jos/sus 2,2-2,9 s la 13-17 s dupa poarta, la fel ca in 0.8.0 la 41-45 s dupa ea). Numai cand etapa a
+# rulat, poarta asteapta si LINISTE_DUPA_ETAPA_S de la prima bataie cu interfata gata (canalul pregatit); fara etapa
+# (asistent, mod sigur, unelte, probe) ca inainte. Termenul PORNIRE_MAX_S ramane.
+LINISTE_DUPA_ETAPA_S = 45
 
 _poarta = threading.Event()
 _coada = []
@@ -162,7 +169,9 @@ class PazaPornirii(object):
 		self.ultima = None
 		self.inceput = None
 		self.serviciuGata = False
+		self.serviciuEsuat = False
 		self.evenimente = None
+		self.gata_la = None
 		if timer is None:
 			from enigma import eTimer
 			timer = eTimer()
@@ -186,11 +195,19 @@ class PazaPornirii(object):
 
 	def eveniment(self, ev):
 		from enigma import iPlayableService as P
-		if ev in (P.evStart, P.evEnd, P.evTuneFailed):
+		if ev in (P.evStart, P.evEnd):
 			self.serviciuGata = False
+			self.serviciuEsuat = False
+			self.la_rand = 0
+		elif ev == P.evTuneFailed or ev == getattr(P, "evUser", -256) + 16:
+			# Esueaza si playerul IPTV (de exemplu HTTP403), fara evUpdatedInfo.
+			# Canalul ramane esuat; numai asteptarea muncii amanate se incheie.
+			self.serviciuGata = False
+			self.serviciuEsuat = True
 			self.la_rand = 0
 		elif ev == P.evUpdatedInfo:
 			self.serviciuGata = True
+			self.serviciuEsuat = False
 
 	def opreste(self):
 		self.timer.stop()
@@ -213,9 +230,17 @@ class PazaPornirii(object):
 		except Exception:
 			pass
 		try:
+			if self.serviciuEsuat:
+				return self.session.nav.getCurrentlyPlayingServiceReference() is not None
 			return self.serviciuGata and self.session.nav.getCurrentService() is not None
 		except Exception:
 			return False
+
+	def _linisteGata(self, acum):
+		"""Dupa etapa pornirii: cel putin LINISTE_DUPA_ETAPA_S de la prima bataie cu interfata gata; altfel adevarat."""
+		if not _etapaFacuta():
+			return True
+		return self.gata_la is not None and acum - self.gata_la >= LINISTE_DUPA_ETAPA_S
 
 	def tic(self):
 		if _stare["oprita"]:
@@ -230,14 +255,26 @@ class PazaPornirii(object):
 			return
 		if la_timp and self.gata():
 			self.la_rand += 1
+			if self.gata_la is None:
+				self.gata_la = acum
 		else:
 			self.la_rand = 0
-		if self.la_rand >= LA_RAND:
+		if self.la_rand >= LA_RAND and self._linisteGata(acum):
 			self.opreste()
 			deschidePoarta("interfata gata la %.1f s" % (acum - self.inceput), self.timerCoada)
 		elif acum - self.inceput >= PORNIRE_MAX_S:
 			self.opreste()
 			deschidePoarta("termenul de %d s" % PORNIRE_MAX_S, self.timerCoada)
+
+
+def _etapaFacuta():
+	"""Adevarat cand etapa „Pregatim interfata” a rulat inaintea aratarii InfoBar (VDU1412A)."""
+	try:
+		import sys
+		E = sys.modules.get("Components.HdsEtapaPornire")
+		return bool(E is not None and E._stare.get("facuta"))
+	except Exception:
+		return False
 
 
 def oprestePorniri():

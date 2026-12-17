@@ -72,7 +72,7 @@ FAMILIE_CJK = {
 # Pachetul optional nu mareste imaginea de baza si nu ofera o alegere fara fisier instalat.
 if os.path.isfile(os.path.join(DIR_FONTURI, FAMILIE_CJK["fisiere"]["regular"])):
 	FAMILII += (FAMILIE_CJK,)
-LIMBI_FARA_LITERE_PROPRII = ("ar",)
+LIMBI_FARA_LITERE_PROPRII = ("ar", "ka", "zh")  # ka, zh: literele din fontul pachetului limbii (Components/HdsLimbaFont.py)
 
 
 def familie(fid):

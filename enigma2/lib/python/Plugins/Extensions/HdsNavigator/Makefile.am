@@ -14,4 +14,6 @@ hds_lib_python_Plugins_Extensions_HdsNavigator_install_PYTHON = \
 	lib/python/Plugins/Extensions/HdsNavigator/setari.py
 
 # stratul HbbTV (obiectele OIPF), dat navigatorului de lansator cu --hbbtv-js
-hds_lib_python_Plugins_Extensions_HdsNavigator_install_DATA = lib/python/Plugins/Extensions/HdsNavigator/hds-hbbtv.js
+hds_lib_python_Plugins_Extensions_HdsNavigator_install_DATA = \
+	lib/python/Plugins/Extensions/HdsNavigator/hds-hbbtv.js \
+	lib/python/Plugins/Extensions/HdsNavigator/youtube-tv.js

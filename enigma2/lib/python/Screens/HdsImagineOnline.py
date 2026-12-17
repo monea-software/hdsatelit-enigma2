@@ -166,7 +166,8 @@ class HdsImagineOnline(Screen):
 			if self._loc_strain():
 				# garda pornirii: ce s-a intamplat sus, locul bun dedesubt; altfel textul de pana acum
 				t = self._tinta_loc
-				text, pas = (t["text"], t.get("ajutor", "")) if t.get("text") else (_(IO.T_LOC_STRAIN), "")
+				text, pas = IO.text_loc(t), ""
+				pas = "\n".join(x for x in (pas, getattr(io, "explicatie_oferta", lambda o: "")(o)) if x)
 				rosu = _("Close")
 			else:
 				text = io.text_oferta(o)
@@ -177,6 +178,14 @@ class HdsImagineOnline(Screen):
 		else:
 			text = self._text_stare()
 			rosu = _("Close")
+		# Oferta completa poate fi ascunsa in favoarea feedului. Motivul ei
+		# ramane vizibil, fara a impiedica actualizarea pachetelor din feed.
+		originala = io.oferta or {}
+		if io.faza == "liber" and originala.get("treapta") and (o or {}).get("fel") != "imagine":
+			tinta = getattr(IO, "citeste_tinta_afisare", IO.citeste_tinta)()
+			if tinta is not None and not tinta.get("bun"):
+				pas = "\n".join(x for x in (pas, tinta.get("text"), tinta.get("ajutor"),
+					getattr(io, "explicatie_oferta", lambda o: "")(originala)) if x)
 		meniu = self.din_meniu and io.faza == "liber"
 		self._buton("key_yellow", _(IO.T_ALTE) if meniu and IO.imagini_straine() else "")
 		if meniu and not pas:
@@ -226,6 +235,7 @@ class HdsImagineOnline(Screen):
 			return
 		if self.io.faza == "liber":
 			self._jurnal("omul a ales Nu acum")
+			IO.amana_oferta(self.oferta)
 		self.close()
 
 	def iesire(self):
@@ -277,8 +287,8 @@ class HdsImagineOnlineStraine(Screen):
 		Screen.__init__(self, session)
 		self.setTitle(_(IO.T_ALTE))
 		self.io = IO.imagine_online
-		self.randuri = []
-		randuri, sectiune = [], None
+		self.randuri = [{"local": True}]
+		randuri, sectiune = [_("Imagine nouă de pe stick")], None
 		for x in IO.imagini_straine():
 			if x["sectiune"] != sectiune:
 				sectiune = x["sectiune"]
@@ -299,13 +309,16 @@ class HdsImagineOnlineStraine(Screen):
 		}, -2)
 
 	def _prima(self):
-		# primul rand e titlul sectiunii
-		self["lista"].moveToIndex(1)
+		self["lista"].moveToIndex(0)
 
 	def alege(self):
 		i = self["lista"].getSelectionIndex()
 		x = self.randuri[i] if 0 <= i < len(self.randuri) else None
 		if x is None:
+			return
+		if x.get("local"):
+			from Screens.HdsSoftwareUpdate import HdsSoftwareUpdate
+			self.session.open(HdsSoftwareUpdate)
 			return
 		from Screens.HdsPazaModel import HdsPazaModelIntrebare
 		self.session.openWithCallback(lambda raspuns, ales=dict(x): self._dupa_avertisment(raspuns, ales),

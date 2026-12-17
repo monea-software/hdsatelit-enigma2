@@ -157,6 +157,9 @@ public:
 	virtual ~eDVBUsbAdapter();
 		/* scrie /tmp/hds_tunere_usb cu legaturile facute (sau o sterge, daca nu e niciuna) */
 	static void scrieLista();
+		/* ATS0612A: enigma2 a deschis (sau a inchis) frontend-ul USB usb (eDVBFrontend::openFrontend/closeFrontend);
+		   pompa cu flux intreg tine stickul pornit numai cu tunerul deschis. Numai din firul principal. */
+	static void tunerDeschis(const char *usb, bool deschis);
 private:
 	std::atomic<bool> m_running;
 	pthread_t m_pumpThread;
@@ -164,11 +167,15 @@ private:
 	int m_pipeFd[2];
 	int m_demuxFd;
 	int m_vtunerFd;
+	int m_vtunerId;
+	bool m_fluxIntreg;                  /* ATS0612A: vtunerc 1.x (HiSilicon): tot fluxul stickului, nu PID-urile cerute */
+	std::atomic<bool> m_tunerDeschis;   /* ATS0612A: enigma2 tine deschis frontend-ul USB */
 	unsigned short m_pidList[30];
 	unsigned char m_buffer[(188 / 4) * 4096];
 	std::string m_virtualFrontendName;
 	std::string m_usbFrontendName;
 	static std::vector<hdsvtuner::Legatura> s_legaturi;
+	static std::vector<eDVBUsbAdapter *> s_adaptoare;
 	static void *threadproc(void *arg);
 	void *vtunerPump();
 };
@@ -336,6 +343,7 @@ public:
 	RESULT getCurrentPosition(iDVBDemux *decoding_demux, pts_t &pos, int mode);
 #if HAVE_HISILICON
 	void setPlaybackPaused(bool paused);
+	void setPlaybackTrick(bool trick);
 #endif
 
 	int getUseCount() { return m_use_count; }
@@ -364,6 +372,7 @@ private:
 		/* for PVR playback */
 	eDVBChannelFilePush *m_pvr_thread;
 	bool m_playback_paused = false; /* setPlaybackPaused (HiSilicon), given to every new push thread */
+	bool m_playback_trick = false; /* setPlaybackTrick (HiSilicon), given to every new push thread */
 	void pvrEvent(int event);
 	
 	int m_pvr_fd_dst;

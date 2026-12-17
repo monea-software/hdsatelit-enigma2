@@ -186,7 +186,15 @@ class inputDevices:
 				for code, value in ((0, delay), (1, period)):
 					if value is not None:
 						event = struct.pack("@llHHi", 0, 0, 0x14, code, int(value))
-						if os_write(fd, event) != len(event):
+						try:
+							written = os_write(fd, event)
+						except OSError as write_error:
+							if write_error.errno not in (errno.ENOTTY, errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP):
+								raise
+							# Butoanele fara EV_REP raman utilizabile cu repetarea driverului.
+							print("[iInputDevices] repetarea nu este reglabila:", device)
+							return
+						if written != len(event):
 							raise OSError(errno.EIO, "EV_REP incomplet")
 				old = self.getDeviceAttribute(device, 'repeatSettings') or (700, 100)
 				self.setDeviceAttribute(device, 'repeatSettings', (old[0] if delay is None else int(delay), old[1] if period is None else int(period)))

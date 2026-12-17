@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Catalog HDS in proces izolat. Numai biblioteca standard, fara interfata E2.
+"""Isolated HDS catalog reader. Standard library only, no E2 dependencies.
 
-Protocol 1: JSON UTF-8 cu lungime uint32 big endian, cel mult 32768 octeti
-pe mesaj. Textele sunt trimise in fragmente de 2048 caractere. Nu executam
-comenzi primite si nu scriem fisiere. EOF sau eroare abandoneaza catalogul.
+Protocol 1 uses length-prefixed UTF-8 JSON (uint32 big endian, up to 32768 bytes)
+and 2048-character text fragments. The reader never writes files. Only the
+build-time --index operation writes a seek table next to the installed catalog.
 """
 import json
 import os
@@ -86,7 +86,42 @@ def camp(iesire, cheie, valoare):
 	scrie(iesire, ['sfarsit_camp'])
 
 
+def indexeaza(cale):
+	"""Build a tiny seek table for the installed JSON. No duplicate translations."""
+	import hashlib
+	import re
+	with open(cale, 'rb') as f:
+		raw = f.read()
+	rows = catalog(cale)
+	decoded = raw.decode('utf-8')
+	decoder = json.JSONDecoder()
+	starts = re.finditer(r'"intrari"\s*:\s*\[\s*', decoded)
+	blocks = {}
+	pos = offset = 0
+	for v, start in zip(json.loads(decoded)['versiuni'], starts):
+		cursor = start.end()
+		parts = []
+		for i, entry in enumerate(v['intrari']):
+			value, end = decoder.raw_decode(decoded, cursor)
+			if value != entry:
+				raise ValueError('Invalid journal entry')
+			if i % 24 == 0:
+				pos, offset = cursor, offset + len(decoded[pos:cursor].encode('utf-8'))
+				begin = offset
+			if i % 24 == 23 or i + 1 == len(v['intrari']):
+				pos, offset = end, offset + len(decoded[pos:end].encode('utf-8'))
+				parts.append((begin, offset - begin, hashlib.sha256(raw[begin:offset]).hexdigest()))
+			cursor = end + re.match(r'\s*,?\s*', decoded[end:end + 1024]).end()
+		blocks[v['build']] = parts
+	meta = [dict(v, intrari=len(v['intrari']), parts=blocks[v['build']]) for v in rows]
+	with open(cale + '.idx', 'w', encoding='utf-8') as f:
+		json.dump([len(raw), meta], f, separators=(',', ':'))
+
+
 def main():
+	if len(sys.argv) == 3 and sys.argv[1] == '--index':
+		indexeaza(sys.argv[2])
+		return 0
 	try:
 		os.nice(19)
 	except (AttributeError, OSError):

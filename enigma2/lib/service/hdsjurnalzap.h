@@ -82,7 +82,8 @@ public:
 	Zap();
 	/* start(): masurat = canalul viu din fereastra principala */
 	void pornire(const eServiceReferenceDVB &ref, bool masurat);
-	/* serviceEvent: evenimentul PMT handler-ului; slot = tunerul la eventTuned, altfel -1 */
+	/* serviceEvent: evenimentul PMT handler-ului; slot = tunerul la eventTuned, codul alocarii (dvb.h, err*) la
+	   eventMisconfiguration, altfel -1 */
 	void eveniment(int ev, int slot);
 	/* updateDecoder: programul citit si PID-ul video dat decodorului (vpid <= 0 = fara imagine, radio) */
 	void program(const eDVBServicePMTHandler::program &p, int vpid, int vtip);

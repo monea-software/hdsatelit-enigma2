@@ -4,7 +4,7 @@
 """ScanerMaiMultiSateliti.py: felul 3 al scanarii de satelit, „Mai multi sateliti".
 
 E mecanismul multisatelit din Screens/ScanSetup.py (o bifa pe fiecare satelit al antenei, apoi toate
-transponderele lor din satellites.xml, cu cautare in retea), stins acolo prin permiteMultisat = False. Ecranul de
+transponderele lor din satellites.xml, cu cautare in retea optionala), stins acolo prin permiteMultisat = False. Ecranul de
 aici il aprinde, fara nicio linie scrisa in ScanSetup.py:
   - permiteMultisat = True si tipul pus direct pe multisatelit: nu mai apare „Un singur transponder" sau
     „Un satelit", care au felurile lor in lista Satelit;
@@ -30,7 +30,7 @@ aici il aprinde, fara nicio linie scrisa in ScanSetup.py:
 """
 from Screens.ScanSetup import ScanSetup
 from Screens.MessageBox import MessageBox
-from Screens.ScanerSatelit import motiv_refuz, sateliti_si_bife, roteste, treceri_pe_satelit, refuz_pozitii
+from Screens.ScanerSatelit import motiv_refuz, sateliti_si_bife, roteste, treceri_pe_satelit, refuz_pozitii, _citeste_config, _scrie_config, _da
 from Components.config import ConfigSelection
 from Components.NimManager import nimmanager
 
@@ -127,7 +127,16 @@ class ScanerMaiMultiSateliti(ScanSetup):
     def createSetup(self):
         """ScanSetup.createSetup bifeaza la "toti bifati" fiecare satelit din lista; aici raman bifati numai cei din
         sateliti_si_bife (la motorul USALS peste tot: cei care au deja canale), ceilalti raman de bifat de om."""
+        # ScanSetup reface randurile si pune mereu NIT pe Da la multisatelit.
+        # Retinem alegerea si la schimbarea tunerului ori a felului bifelor.
+        retea = self.scan_networkScan.value
         ScanSetup.createSetup(self)
+        self.scan_networkScan.value = retea
+        for i, rand in enumerate(self.list):
+            if rand[1] is self.scan_networkScan:
+                self.list[i] = (_('Căutare în rețea'),) + tuple(rand[1:])
+        self['config'].list = self.list
+        self['config'].l.setList(self.list)
         try:
             if not self.scan_type.value.endswith('_yes'):
                 return
@@ -160,6 +169,7 @@ class ScanerMaiMultiSateliti(ScanSetup):
     def createConfig(self, frontendData):
         self._bife = {}     # inaintea lui ScanSetup.createConfig: Satexists il foloseste oricand e chemat
         rez = ScanSetup.createConfig(self, frontendData)
+        self.scan_networkScan.value = _da(_citeste_config().get('retea_satelit', '1'))
         tunere = tunere_satelit()
         self.scan_nims = ConfigSelection(choices=tunere)
         alegeri = [('multisat', _('Bifez eu sateliții'))]
@@ -187,6 +197,9 @@ class ScanerMaiMultiSateliti(ScanSetup):
                      'tunerul îi primește (%s).') % (len(tlist), sarite[0][1])
             self.session.open(MessageBox, text, MessageBox.TYPE_ERROR)
             return
+        config = _citeste_config()
+        config['retea_satelit'] = '1' if self.scan_networkScan.value else '0'
+        _scrie_config(config)
         if self._roteste(feid):
             lista = treceri_pe_satelit(bune, feid, flags, self.hdsFel)
             if len(lista) > 1:

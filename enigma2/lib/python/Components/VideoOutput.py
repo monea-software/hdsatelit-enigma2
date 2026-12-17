@@ -103,6 +103,7 @@ WIZARD_FALLBACK = ("2160p50", "2160p", "1080p50", "1080p", "1080i50", "1080i", "
 WIZARD_DEFAULT = DEFAULT_MODES[0]
 # the value of the "Frecventa" row for "Automat dupa canal" (the mode then follows the rate of each channel)
 AUTO_RATE = "auto"
+AUTO_RATE_2530 = "auto2530"
 # what the screen shows while the channel changes: the driver file (the first that exists), the values in the order
 # offered, the default (the last picture stays until the new channel shows its own, instead of a black screen);
 # the labels are in zapLabel
@@ -510,14 +511,26 @@ def edidKey(text):
 	return (mspField(text, "CapIsValid"), raw)
 
 
+# Dreambox boards (all Broadcom: DM820/DM7080 bcm7435, DM900/DM920 bcm7252s, DM520/DM525 bcm73625, the older ones bcm74xx).
+# Their driver has no /proc/stb/info/chipset, only model (and mid), so they are known by model. RPA0612A (AS568, willi21,
+# DM920 418dccd6, 06.12.2026): without this the DM900/DM920 with 0.8.0 stayed at 720p with 1080p50 chosen (videomode
+# was never written, hds-hdmi.log "nod videomode 720p" at every start); with it videomode=1080p50 after the restart,
+# confirmed on his television. The Dreambox One/Two (model one/two, Amlogic) are not in the list.
+DREAMBOX_BROADCOM = ("dm500hd", "dm500hdv2", "dm520", "dm525", "dm7020hd", "dm7020hdv2", "dm7080", "dm800", "dm800se",
+	"dm800sev2", "dm8000", "dm820", "dm900", "dm920")
+
+
 def chipsetBroadcom(infoDir="/proc/stb/info"):
-	"""True for a Broadcom board: a "bcm..." chipset in /proc/stb/info/chipset (bcm7251s on the HD51) or a Vu+ board
-	(/proc/stb/info/vumodel); on the Vu+ Duo 4K SE (7444s) the output stayed at 720p50 with 2160p50 in the rate files
-	until videomode was written too"""
+	"""True for a Broadcom board: a "bcm..." chipset in /proc/stb/info/chipset (bcm7251s on the HD51), a Vu+ board
+	(/proc/stb/info/vumodel) or a Dreambox known by /proc/stb/info/model (DREAMBOX_BROADCOM); on the Vu+ Duo 4K SE
+	(7444s) the output stayed at 720p50 with 2160p50 in the rate files until videomode was written too, on the DM920
+	at 720p with 1080p50 chosen"""
 	if os.path.exists(os.path.join(infoDir, "vumodel")):
 		return True
 	text = readText_direct(os.path.join(infoDir, "chipset"))
-	return bool(text) and text.strip().lower().startswith("bcm")
+	if bool(text) and text.strip().lower().startswith("bcm"):
+		return True
+	return (readText_direct(os.path.join(infoDir, "model")) or "").strip().lower() in DREAMBOX_BROADCOM
 
 
 def chipsetHisilicon(infoDir="/proc/stb/info"):
@@ -532,7 +545,7 @@ def inStandby():
 	return getattr(module, "inStandby", None) is not None
 
 
-def rateModes(mode, byChannel, rateChoices):
+def rateModes(mode, byChannel, rateChoices, lowRates=False):
 	"""{rate: mode} for each rate file that exists (rateChoices = {50: [...], 60: [...], 24: [...]}, the driver list
 	of each file). No: the chosen mode for every rate. Yes: the same resolution at each rate
 	(1080p50 / 1080p / 1080p24); 24 Hz without its own variant takes the 60 Hz one (1080i), a rate without
@@ -543,7 +556,9 @@ def rateModes(mode, byChannel, rateChoices):
 	for rate, choices in rateChoices.items():
 		candidates = []
 		if byChannel and base:
-			if rate == 50:
+			if lowRates and base == "2160p":
+				candidates = [base + {50: "25", 60: "30"}.get(rate, "24")]
+			elif rate == 50:
 				candidates = [base + "50"]
 			elif rate == 60:
 				candidates = [base, base + "60"]
@@ -576,6 +591,7 @@ class VideoOutput:
 		("hdrtype", "hds_hdrtype", "hdmi_hdrtype", "hdmi_hdrtype_choices"),
 	)
 	RATE_ATTR = "hds_videorate_by_channel"
+	LOW_RATE_ATTR = "hds_videorate_2530"
 
 	def __init__(self, root=None):
 		self.root = root if root is not None else VIDEO
@@ -584,6 +600,7 @@ class VideoOutput:
 			self.choices[name] = self.readChoices(choices)
 		self.preferred = self.readTvModes()
 		self.lastModeReached = None
+		self.startupModeError = ""
 		self.colors = None         # HdmiColors, set by InitVideoOutput
 		self.simulation = not self.choices["videomode"]
 		if self.simulation:
@@ -608,7 +625,13 @@ class VideoOutput:
 		# A direct write was verified at 720p50, 1080i50 and 1080p50 on the receiver.
 		nativeH8 = (readText_direct(os.path.join(infoDir, "model")) or "").strip().lower() in ("h8", "h8se") and \
 			(readText_direct(os.path.join(infoDir, "chipset")) or "").strip().lower() == "hi3798mv200"
-		self.mainToo = not self.simulation and not self.duo4kLite and (chipsetBroadcom(infoDir) or nativeH8)
+		self.novalerDirect = not self.simulation and \
+			(readText_direct(os.path.join(infoDir, "model")) or "").strip().lower() in \
+			("multibox", "multiboxse", "multiboxpro", "novaler4k", "novaler4kse", "novaler4kpro") and \
+			(readText_direct(os.path.join(infoDir, "chipset")) or "").strip().lower() in ("hi3798mv200", "3798mv200")
+		# These boards accepted the rate files while HDMI stayed at the old mode (AS492/AS613).
+		self.mainToo = not self.simulation and not self.duo4kLite and \
+			(chipsetBroadcom(infoDir) or nativeH8 or self.novalerDirect)
 		if self.duo4kLite:
 			self.choices["videomode"] = list(HdsPlacaVuplus.MODURI_DUO4KLITE)
 		# rate -> modes the driver accepts in that rate file; only for the files that exist
@@ -633,7 +656,8 @@ class VideoOutput:
 		self.zapFile = None
 		self.zapChoices = []
 		for name in ZAP_FILES:
-			if self.simulation or os.path.exists(self.root + name):
+			mesonZap = bool(globals().get("_MESON") and self.root == VIDEO and name == "zapmode" and self.readChoices(name + "_choices"))
+			if self.simulation or os.path.exists(self.root + name) or mesonZap:
 				self.zapFile = name
 				offered = [] if self.simulation else self.readChoices(name + "_choices")
 				offered = offered or list(ZAP_MODES)
@@ -664,7 +688,7 @@ class VideoOutput:
 	def hasRates(self):
 		return bool(self.rateChoices)
 
-	def autoMode(self, modes, group):
+	def autoMode(self, modes, group, low=False):
 		"""the mode saved with "Automat dupa canal" for a resolution of `modes` (its 50 Hz mode, else its first), or
 		None when the rate files would all get the same mode (no rate files, SD, 3D): then the "Frecventa" row has
 		no "Automat" for it"""
@@ -673,6 +697,11 @@ class VideoOutput:
 		members = groupModes(modes, group)
 		if not members:
 			return None
+		if low:
+			if group != "2160p" or not all(m in members for m in ("2160p25", "2160p30")):
+				return None
+			rates = rateModes("2160p25", True, self.rateChoices, lowRates=True)
+			return "2160p25" if rates.get(50) == "2160p25" and rates.get(60) == "2160p30" else None
 		fifty = [mode for mode in members if modeParts(mode)[1] == "50"]
 		mode = (fifty or members)[0]
 		if len(set(rateModes(mode, True, self.rateChoices).values())) < 2:
@@ -681,17 +710,28 @@ class VideoOutput:
 
 	def rateRow(self, modes, group):
 		"""the "Frecventa" row of a resolution, with "Automat dupa canal" where it changes something"""
-		return rateChoices(modes, group, self.autoMode(modes, group) is not None)
+		row = rateChoices(modes, group, self.autoMode(modes, group) is not None)
+		if self.autoMode(modes, group, low=True) is not None:
+			row.append((AUTO_RATE_2530, _("Automat 25/30 Hz")))
+		return row
 
-	def splitMode(self, modes, mode, byChannel):
+	def splitMode(self, modes, mode, byChannel, lowRates=None):
 		"""(resolution, "Frecventa" value) shown for the saved mode and "Refresh rate by channel" """
 		group = groupKey(mode)
+		if lowRates is None:
+			element = configElement(self.LOW_RATE_ATTR)
+			lowRates = element is not None and element.value
+		if byChannel and lowRates and self.autoMode(modes, group, low=True) is not None:
+			return group, AUTO_RATE_2530
 		if byChannel and self.autoMode(modes, group) is not None:
 			return group, AUTO_RATE
 		return group, mode
 
 	def joinMode(self, modes, group, rate):
 		"""(mode, byChannel) saved for a resolution and a "Frecventa" value; None when they do not go together"""
+		if rate == AUTO_RATE_2530:
+			mode = self.autoMode(modes, group, low=True)
+			return (mode, True) if mode is not None else None
 		if rate == AUTO_RATE:
 			mode = self.autoMode(modes, group)
 			return (mode, True) if mode is not None else None
@@ -769,11 +809,17 @@ class VideoOutput:
 		videomode_60hz only if the first write worked; videomode = fallback only if one of the two failed or has
 		no value; then videomode_24hz. Boards with mainToo also get videomode after successful rate writes.
 		Without rate files only videomode. [(file, value, written)] in write order."""
+		verify = write is None and getattr(self, "novalerDirect", False)
 		write = write or self.write
 		written = []
 
 		def put(name, value):
 			done = bool(write(name, value))
+			if done and verify and name == "videomode":
+				actual = readText_direct(self.root + name)
+				done = actual == value
+				if not done:
+					print("[VideoOutput] videomode requested %s, read back %s" % (value, actual))
 			written.append((name, value, done))
 			return done
 
@@ -800,10 +846,10 @@ class VideoOutput:
 		reached = done["videomode"] if "videomode" in done else (done.get(RATE_FILE[50]) and done.get(RATE_FILE[60]))
 		return bool(reached and done.get(RATE_FILE[24], True))
 
-	def writeMode(self, mode, byChannel, write=None):
+	def writeMode(self, mode, byChannel, write=None, lowRates=False):
 		"""writes the driver files for this mode (see writeModeFiles); a rate file that does not offer the mode is
 		not written and counts as a failed write; videomode as fallback gets the 50 Hz mode"""
-		rates = rateModes(mode, byChannel, self.rateChoices)
+		rates = rateModes(mode, byChannel, self.rateChoices, lowRates=lowRates)
 		for rate, name in RATE_FILES:
 			if rate in self.rateChoices and rate not in rates:
 				print("[VideoOutput] %s does not offer %s, left as it is" % (name, mode))
@@ -905,7 +951,11 @@ class VideoOutput:
 					self.lastModeReached = False
 				continue
 			if name == "videomode":
-				self.lastModeReached = self.modeReached(self.writeMode(value, bool(values.get("rate_by_channel"))))
+				element = configElement(self.LOW_RATE_ATTR)
+				lowRates = values.get("low_rates", element is not None and element.value)
+				self.lastModeReached = self.modeReached(self.writeMode(value, bool(values.get("rate_by_channel")), lowRates=lowRates))
+				if self.lastModeReached:
+					self.startupModeError = ""
 				if not self.lastModeReached:
 					print("[VideoOutput] the driver did not take the video mode %s" % value)
 				ok = self.lastModeReached and ok
@@ -936,6 +986,24 @@ class VideoOutput:
 		values["rate_by_channel"] = element is not None and element.value
 		return self.apply(values)
 
+	def applyAtStart(self):
+		"""Apply the saved choice; restore the actual previous output after a refused Novaler write."""
+		previous = self.snapshot() if self.novalerDirect else None
+		ok = self.applyConfig()
+		if previous is not None and self.lastModeReached is False:
+			restored = self.restore(previous)
+			self.lastModeReached = False
+			text = _("Modul video ales nu a fost aplicat. S-a revenit la modul anterior.") if restored else \
+				_("Modul video ales nu a fost aplicat. Nici revenirea la modul anterior nu a reușit.")
+			self.startupModeError = text
+			try:
+				from Tools import Notifications
+				from Screens.MessageBox import MessageBox
+				Notifications.AddNotification(MessageBox, text, type=MessageBox.TYPE_INFO)
+			except Exception as error:
+				print("[VideoOutput] startup mode refused; restored=%s; notification=%s" % (restored, type(error).__name__))
+		return ok
+
 	def setMode(self, mode, byChannel=None):
 		"""for other screens (start wizard): sets config.av.hds_videomode, applies it and saves it in memory; the
 		caller writes the settings file (configfile.save()). False if the driver does not offer the mode."""
@@ -950,10 +1018,15 @@ class VideoOutput:
 		rate = configElement(self.RATE_ATTR)
 		if byChannel is not None and rate is not None:
 			rate.value = byChannel
+		low = configElement(self.LOW_RATE_ATTR)
+		if byChannel is not None and low is not None:
+			low.value = False
 		ok = self.applyConfig()
 		element.save()
 		if rate is not None:
 			rate.save()
+		if low is not None:
+			low.save()
 		return ok
 
 
@@ -1219,7 +1292,7 @@ def updateModeChoices(reread=True, extra=(), output=None):
 def videoElements():
 	"""the saved settings of the video output that exist on this receiver: the mode, the HDMI ones and "Refresh rate
 	by channel" (not zapmode: it cannot leave the TV black, so it needs no question)"""
-	attrs = [attr for name, attr, current, choices in VideoOutput.SETTINGS] + [VideoOutput.RATE_ATTR]
+	attrs = [attr for name, attr, current, choices in VideoOutput.SETTINGS] + [VideoOutput.RATE_ATTR, VideoOutput.LOW_RATE_ATTR]
 	return [element for element in (configElement(attr) for attr in attrs) if element is not None]
 
 
@@ -1509,8 +1582,8 @@ def initVideoCompat(output):
 		byChannel = element is not None and element.value
 		previous = output.splitMode(modes, mode, byChannel)[1]
 		chosen = output.rateAfterResolution(modes, group, previous)
-		if chosen == AUTO_RATE:
-			return AUTO_RATE
+		if chosen in (AUTO_RATE, AUTO_RATE_2530):
+			return chosen
 		rate = modeParts(chosen)[1] if chosen else None
 		return rate + "Hz" if rate else ""
 
@@ -1536,6 +1609,8 @@ def initVideoCompat(output):
 				choices.append(value)
 		if output.autoMode(modes, group) is not None:
 			choices.append(AUTO_RATE)
+		if output.autoMode(modes, group, low=True) is not None:
+			choices.append(AUTO_RATE_2530)
 		rateViews[group] = _VideoConfigView(lambda group=group: currentRate(group), choices)
 	# Unele pluginuri folosesc si numele complet din driver, de exemplu 1080p24.
 	for mode in modes:
@@ -1579,21 +1654,28 @@ def InitVideoOutput(root=None, msp=MSP, pidFile=DAEMON_PID, timer=None):
 		element = ConfigYesNo(default=False)
 		element.save_forced = True
 		setattr(config.av, VideoOutput.RATE_ATTR, element)
+		low = ConfigYesNo(default=False)
+		low.save_forced = True
+		setattr(config.av, VideoOutput.LOW_RATE_ATTR, low)
 	# the mode and the rate option always go in the settings file (the next configfile.save() writes them),
 	# so what is applied at start can be seen there; a saved mode the driver no longer offers is replaced
-	for attr in ("hds_videomode", VideoOutput.RATE_ATTR):
+	for attr in ("hds_videomode", VideoOutput.RATE_ATTR, VideoOutput.LOW_RATE_ATTR):
 		element = configElement(attr)
 		if element is not None and element.saved_value != element.tostring(element.value):
 			element.save()
 	if videoOutput.simulation:
 		print("[VideoOutput] no video driver files: video settings run as a simulation")
 	# the saved choice comes back at start (and the default when nothing is saved)
-	videoOutput.applyConfig()
+	videoOutput.applyAtStart()
 	# zapmode: only when the driver has the file; the notifier writes the value now (the saved one or the default)
 	# and at every change, so a choice on the screen is used from the next channel change
 	SystemInfo["HdsZapMode"] = bool(videoOutput.zapChoices)
 	if videoOutput.zapChoices:
 		default = ZAP_DEFAULT if ZAP_DEFAULT in videoOutput.zapChoices else videoOutput.zapChoices[0]
+		if globals().get("_MESON"):
+			citit = readText(videoOutput.root + "zapmode")
+			if citit in videoOutput.zapChoices:
+				default = citit
 		element = ConfigSelection(choices=[(value, zapLabel(value)) for value in videoOutput.zapChoices], default=default)
 		setattr(config.av, ZAP_ATTR, element)
 		output = videoOutput

@@ -47,16 +47,21 @@
 # opkg separata, inaintea fisierului: intr-o singura comanda opkg ruleaza preinst-urile tuturor pachetelor inainte sa despacheteze
 # ceva, iar un preinst cazut opreste tot (probat pe Octagon 0.7.7, opkg 0.10.0, in ambele ordini).
 import io
+import json
 import os
 import posixpath
 import struct
 import tarfile
 import time
+import tempfile
+import threading
 import zlib
 
 RADACINA = ""
 DOSARE = ("/lib", "/usr/lib")
 OPKG_INFO = "/var/lib/opkg/info"
+REPORNIRI = "/etc/enigma2/hds-biblioteci-reporniri.json"
+_zavorUmbre = threading.Lock()
 ELF_MAXIM = 64 * 1024 * 1024
 ANTET_MAXIM = 1024 * 1024
 NUME_MAXIM = 255
@@ -288,12 +293,23 @@ def umbrePentru(cai):
 	fara interpretor si fara DT_NEEDED) adauga legaturile umbrite din familia OpenSSL (numeOpenssl)."""
 	rez = []
 	impachetat = False
-	for cale in cai:
+	noi = masinaNoastra()
+	coada, vazute = list(cai), set()
+	while coada:
+		cale = coada.pop(0)
+		if cale in vazute:
+			continue
+		vazute.add(cale)
 		elf = citesteElf(cale)
-		if not elf:
+		if not elf or noi is None or elf[0] != noi:
 			continue
 		if not elf[1] and not elf[2]:
-			impachetat = True
+			# Un ELF static nu cere OpenSSL. Semnul impachetarii este separat de e_machine.
+			try:
+				with open(_c(cale), "rb") as f:
+					impachetat = impachetat or b"UPX!" in f.read(ANTET_MAXIM)
+			except (OSError, IOError):
+				pass
 			continue
 		for b in elf[2]:
 			if "/" in b:
@@ -301,6 +317,14 @@ def umbrePentru(cai):
 			for leg in legaturiUmbrite(b):
 				if leg not in rez:
 					rez.append(leg)
+			straine = legaturiStraine(b)
+			for d in DOSARE:
+				c = d + "/" + b
+				if c not in straine:
+					tinta = _tinta(c)
+					if tinta:
+						coada.append(tinta)
+						break
 	if impachetat:
 		for b in numeOpenssl():
 			for leg in legaturiUmbrite(b):
@@ -342,6 +366,31 @@ def scoateUmbre(legaturi):
 			_jurnal("legatura straina %s -> %s stearsa: umbrea biblioteca adevarata cu acelasi nume" % (leg, tinta))
 		except OSError as e:
 			_jurnal("legatura %s: %r" % (leg, e))
+	# ldconfig poate fi lasat un alias catre numele strain. Stergem numai aliasurile
+	# neimpachetate devenite goale din cauza stergerii de acum, inclusiv un lant de aliasuri.
+	ramase = set(sterse)
+	while ramase:
+		urmatoare = set()
+		for d in DOSARE:
+			try:
+				intrari = os.listdir(_c(d))
+			except OSError:
+				continue
+			for nume in intrari:
+				c = d + "/" + nume
+				try:
+					if not os.path.islink(_c(c)) or _tinta(c) is not None:
+						continue
+					t = os.readlink(_c(c)).replace("\\", "/")
+					t = posixpath.normpath(t if t.startswith("/") else d + "/" + t)
+					if t not in ramase or _aleUnuiPachet([c]):
+						continue
+					os.remove(_c(c))
+					sterse.append(c)
+					urmatoare.add(c)
+				except OSError as e:
+					_jurnal("alias %s: %r" % (c, e))
+		ramase = urmatoare
 	if sterse and not RADACINA:
 		try:
 			import subprocess
@@ -352,6 +401,43 @@ def scoateUmbre(legaturi):
 		except Exception as e:
 			_jurnal("ldconfig: %r" % (e,))
 	return sterse
+
+
+def _reparaUmbreModul(fel, sufix, cai):
+	"""O corectie automata pe modul si zi, persistenta intre repornirile interfetei."""
+	with _zavorUmbre:
+		legaturi = umbrePentru(cai)
+		if not legaturi:
+			return []
+		cale = _c(REPORNIRI)
+		try:
+			with open(cale, encoding="utf-8") as f:
+				stare = json.load(f)
+			if not isinstance(stare, dict):
+				stare = {}
+		except (OSError, ValueError):
+			stare = {}
+		cheie, zi = "%s.%s" % (fel, sufix), time.strftime("%Y-%m-%d")
+		if stare.get(cheie) == zi:
+			_jurnal("%s: corectia automata a fost deja incercata astazi" % cheie)
+			return []
+		stare[cheie] = zi
+		temporar = None
+		try:
+			os.makedirs(os.path.dirname(cale), exist_ok=True)
+			fd, temporar = tempfile.mkstemp(prefix=".hds-biblioteci-", dir=os.path.dirname(cale))
+			with os.fdopen(fd, "w", encoding="utf-8") as f:
+				json.dump(stare, f, sort_keys=True)
+				f.flush()
+				os.fsync(f.fileno())
+			os.replace(temporar, cale)
+		except OSError as e:
+			_jurnal("evidenta repornirilor: %r" % (e,))
+			return []
+		finally:
+			if temporar and os.path.exists(temporar):
+				os.unlink(temporar)
+		return scoateUmbre(legaturi)
 
 
 def lipsa(cale, harta=None):
@@ -593,27 +679,55 @@ _ceasuri = []
 def _pornesteDinNou(fel, sufix, incercari=2):
 	"""Modulul pornit din nou (Operatie „porneste”); daca alta operatie a modulelor ruleaza chiar atunci („ocupat”), inca o
 	incercare peste 10 s."""
+	_operatieDinNou("porneste", fel, sufix, incercari)
+
+
+def _operatieDinNou(cerere, fel, sufix, incercari):
+	"""Rezultatul Operatie vine prin callback inclusiv la refuzul asincron al cititorului."""
 	try:
-		from Components.HdsModuleAcces import Operatie
-		rez = {}
-		o = Operatie("porneste", fel, sufix, la_final=rez.update)
-		if o.porneste() or rez.get("motiv") != "ocupat" or incercari <= 1:
-			return
-		from enigma import eTimer
-		t = eTimer()
-		_ceasuri.append(t)
+		from Components import HdsModuleAcces as M
+		terminata = [False]
 
-		def iar():
-			if t in _ceasuri:
-				_ceasuri.remove(t)
-			_pornesteDinNou(fel, sufix, incercari - 1)
-		t.callback.append(iar)
-		t.start(10000, True)
+		def gata(rez):
+			if terminata[0]:
+				return
+			terminata[0] = True
+			if rez.get("motiv") != "ocupat" or incercari <= 1:
+				return
+			from enigma import eTimer
+			t = eTimer()
+			_ceasuri.append(t)
+			inca_ales = _alegereRepornire(M, fel, sufix)
+
+			def iar():
+				if t in _ceasuri:
+					_ceasuri.remove(t)
+				if inca_ales():
+					_operatieDinNou(cerere, fel, sufix, incercari - 1)
+			t.callback.append(iar)
+			t.start(10000, True)
+		M.Operatie(cerere, fel, sufix, la_final=gata).porneste()
 	except Exception as e:
-		_jurnal("pornirea din nou a %s.%s: %r" % (fel, sufix, e))
+		_jurnal("%s %s.%s: %r" % (cerere, fel, sufix, e))
 
 
-def dupaCadereModul(fel, sufix):
+def _alegereRepornire(M, fel, sufix):
+	"""Terminarea altei operatii schimba generatia, fara sa schimbe alegerea omului."""
+	if hasattr(M, "_semn_alegere_profil") and hasattr(M, "_ales_pentru_profil"):
+		sistem = M.SistemAcces(RADACINA or "/")
+		semn = M._semn_alegere_profil(sistem, fel)
+		admis = M._ales_pentru_profil(sistem, fel, sufix)
+		return lambda: admis and semn == M._semn_alegere_profil(sistem, fel) and M._ales_pentru_profil(sistem, fel, sufix)
+	# Medii de proba fara legaturile /etc/init.d.
+	g = getattr(M, "generatie", lambda: None)
+	semn = g()
+	return lambda: g() == semn
+
+
+_citiriCaderi = {}
+
+
+def dupaCadereModul(fel, sufix, cititor=None):
 	"""Un modul de acces care nu a pornit (HdsModuleAcces._dupa_operatie): legaturile straine care umbresc o biblioteca adevarata
 	sterse (AS571), bibliotecile lipsa din feed, apoi pornit din nou (dupa instalare; fara pachet de instalat, imediat ce s-a sters
 	o legatura)."""
@@ -623,12 +737,52 @@ def dupaCadereModul(fel, sufix):
 
 		def din_nou():
 			_pornesteDinNou(fel, sufix)
-		cai = _executabileModul(fel, sufix)
-		sterse = scoateUmbre(umbrePentru(cai))
-		puse = cerePentru(cai, sufix, dupa=din_nou)
-		if sterse and not puse:
-			din_nou()
-		return puse
+		def citeste():
+			cai = _executabileModul(fel, sufix)
+			sterse = _reparaUmbreModul(fel, sufix, cai)
+			return sterse, [(cale, lipsa(cale)) for cale in cai]
+
+		def cere(rez):
+			try:
+				from Components import HdsModuleLipsa as ML
+			except ImportError:
+				import HdsModuleLipsa as ML
+			sterse, cai = rez
+			puse = []
+			for cale, biblioteci in cai:
+				for bib, _pachet in biblioteci:
+					p = ML.cereBiblioteca(bib, cale, sufix, dupa=din_nou)
+					if p and p not in puse:
+						puse.append(p)
+			if sterse and not puse:
+				din_nou()
+			return puse
+
+		if RADACINA and cititor is None:
+			return cere(citeste())
+		from Components import HdsModuleAcces as M
+		cheie = (fel, sufix)
+		if cheie in _citiriCaderi:
+			return []
+		c = cititor or M.CitirePeFir()
+		_citiriCaderi[cheie] = c
+		inca_ales = _alegereRepornire(M, fel, sufix)
+
+		def gata(rezultat, eroare):
+			if _citiriCaderi.get(cheie) is not c:
+				return
+			_citiriCaderi.pop(cheie, None)
+			if eroare is not None:
+				_jurnal("dupaCadereModul pe fir: %r" % (eroare,))
+			elif inca_ales():
+				cere(rezultat)
+		try:
+			if not c.porneste(citeste, gata):
+				_citiriCaderi.pop(cheie, None)
+		except Exception:
+			_citiriCaderi.pop(cheie, None)
+			raise
+		return []
 	except Exception as e:
 		_jurnal("dupaCadereModul: %r" % (e,))
 		return []
@@ -665,7 +819,7 @@ def _aleseFaraBiblioteci():
 			continue
 		try:
 			programe = _executabileModul(fel, e.sufix)
-			sterse = scoateUmbre(umbrePentru(programe))
+			sterse = _reparaUmbreModul(fel, e.sufix, programe)
 			if e.pids and not sterse:
 				continue
 			cai = [] if e.pids else [(cale, lipsa(cale)) for cale in programe]
@@ -716,25 +870,7 @@ def _reporneste(fel, sufix, incercari=4):
 	in acelasi timp cu citirea de aici; daca operatia aceea ruleaza chiar acum („ocupat”), poate ca a pornit programul cu legatura
 	veche si cade, iar dupaCadereModul nu mai gaseste nimic de sters. Deci inca o incercare peste 10 s, de cel mult `incercari` ori
 	(o pornire tine scriptul plus VERIFICARI = 6 s), ca la _pornesteDinNou."""
-	try:
-		from Components.HdsModuleAcces import Operatie
-		rez = {}
-		o = Operatie("reporneste", fel, sufix, la_final=rez.update)
-		if o.porneste() or rez.get("motiv") != "ocupat" or incercari <= 1:
-			return
-		_jurnal("repornirea %s.%s: alta operatie a modulelor ruleaza acum; incerc din nou peste 10 s" % (fel, sufix))
-		from enigma import eTimer
-		t = eTimer()
-		_ceasuri.append(t)
-
-		def iar():
-			if t in _ceasuri:
-				_ceasuri.remove(t)
-			_reporneste(fel, sufix, incercari - 1)
-		t.callback.append(iar)
-		t.start(10000, True)
-	except Exception as e:
-		_jurnal("repornirea %s.%s: %r" % (fel, sufix, e))
+	_operatieDinNou("reporneste", fel, sufix, incercari)
 
 
 def verificaAlese(cititor=None):

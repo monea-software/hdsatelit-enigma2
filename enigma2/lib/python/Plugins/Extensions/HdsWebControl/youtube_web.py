@@ -11,10 +11,24 @@
 #   POST /api/youtube-play?id=<11-character film id>
 #   GET  /api/youtube-settings                       the two settings of the TV screen's MENU, with their choices
 #   POST /api/youtube-settings?calitate=&deschide=   the same, saved
+#   GET  /api/youtube-photo?fel=film|canal|lista&id=  the picture of a tile, brought by the receiver (YTM1212A)
 # The network work runs on a thread (deferToThread), never on the main loop.
 # YTN3 (0.8.x): tiles like the TV screen's: the 320x180 picture with the length (or "live") on it, the title on two
 # lines, the channel and the views under it; a click on the picture plays the film on the TV (opens a channel/playlist).
+#
+# THE PICTURES (YTM1212A, 12.12.2026): the pages' CSP (plugin._anteteHtml) has img-src 'self', so the
+# https://i.ytimg.com/... addresses the page used to put in <img> were blocked by every browser (broken picture icons
+# under the titles). The page now asks the receiver, like the forum (forum_web.py) and Movies and series
+# (filme_seriale_web.py): /api/youtube-photo?fel=&id= carries only the kind and the id, never an address. The receiver
+# takes the address the TV tile uses (HdsYouTubeDale.poza_dala: a film's 320x180 mqdefault, built here from the id; a
+# channel's or playlist's own picture, remembered from the list answer in _ADRESE_POZE) and downloads it once into the
+# TV screen's cache (YouTube.poza: /tmp/hds-youtube/poze, at most MAX_POZE files), so the TV and the web share the
+# files. Downloads run on a small pool of their own (POZE_FIRE threads, each with its HTTPS connections kept open), not
+# on the reactor's shared pool. A picture that does not come answers 404; the page tries again, then hides it.
+import os
 import re
+import threading
+from collections import OrderedDict
 
 
 def _t(text):
@@ -41,6 +55,109 @@ def _account_state(state):
 
 _ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _ID_LISTA = re.compile(r"^[A-Za-z0-9_-]{2,64}$")
+# the id of a tile's picture: a film, a channel, a playlist (the account's playlists are "GACC_" + Google's id)
+_ID_POZA = re.compile(r"^[A-Za-z0-9_-]{2,140}$")
+FELURI_POZA = ("film", "canal", "lista")
+MAX_ADRESE_POZE = 1000          # channel and playlist picture addresses remembered from the list answers
+POZE_FIRE = 3                   # pictures downloaded at the same time
+MAX_OCTETI_POZA = 1024 * 1024
+
+_ADRESE_POZE = OrderedDict()    # "fel:id" -> the address YouTube gave for that channel or playlist
+_lacatPoze = threading.Lock()
+_poze = {"yt": None, "fire": None}
+_legaturi = threading.local()   # the kept HTTPS connections, one set per download thread
+
+
+def adresaPozaYouTube(fel, id_):
+	"""the address of a tile's picture, as the TV tile takes it (HdsYouTubeDale.poza_dala); "" when not known"""
+	if fel == "film":
+		return "https://i.ytimg.com/vi/%s/mqdefault.jpg" % id_ if _ID.match(id_ or "") else ""
+	with _lacatPoze:
+		return _ADRESE_POZE.get("%s:%s" % (fel, id_), "")
+
+
+def cuPozaWeb(e):
+	"""a copy of a list item with "poza_web", the receiver's own address of its picture ("" when it has none); the
+	channel's or playlist's picture address is remembered for /api/youtube-photo. A copy: the watched list and the
+	queue are the state the TV screen keeps."""
+	if not isinstance(e, dict):
+		return e
+	e = dict(e)
+	fel, id_ = e.get("fel"), e.get("id") or ""
+	e["poza_web"] = ""
+	if fel not in FELURI_POZA or not _ID_POZA.match(id_):
+		return e
+	if fel != "film":
+		u = e.get("poza") or ""
+		if not (isinstance(u, str) and u.startswith("https://")):
+			return e
+		cheie = "%s:%s" % (fel, id_)
+		with _lacatPoze:
+			_ADRESE_POZE.pop(cheie, None)
+			_ADRESE_POZE[cheie] = u
+			while len(_ADRESE_POZE) > MAX_ADRESE_POZE:
+				_ADRESE_POZE.popitem(last=False)
+	elif not _ID.match(id_):
+		return e
+	e["poza_web"] = "/api/youtube-photo?fel=%s&id=%s" % (fel, id_)
+	return e
+
+
+def _httpPastrat(url, date=None, antete=None, termen=10):
+	"""GET with the HTTPS connections of this download thread kept open (the TLS handshake is most of a thumbnail's
+	time on a weak receiver), like the TV screen's tile downloader"""
+	from Components.HdsYouTube import _ia_pastrat
+	if not hasattr(_legaturi, "d"):
+		_legaturi.d = {}
+	return _ia_pastrat(_legaturi.d, url, antete, termen)
+
+
+def tipPoza(octeti):
+	"""the picture's type from its first bytes (avatars can be PNG or WebP)"""
+	if octeti[:8] == b"\x89PNG\r\n\x1a\n":
+		return b"image/png"
+	if octeti[:4] == b"RIFF" and octeti[8:12] == b"WEBP":
+		return b"image/webp"
+	if octeti[:4] == b"GIF8":
+		return b"image/gif"
+	return b"image/jpeg"
+
+
+def pozaWeb(fel, id_, adresa, yt, http=None):
+	"""on a download thread: (bytes, type) of a tile's picture, from the TV screen's cache or downloaded into it; None"""
+	if not adresa:
+		return None
+	cale = yt.poza({"fel": fel, "id": id_}, adresa, http or _httpPastrat)
+	if not cale:
+		return None
+	try:
+		with open(cale, "rb") as f:
+			octeti = f.read(MAX_OCTETI_POZA)
+	except (IOError, OSError):
+		return None
+	if not octeti:
+		return None
+	return octeti, tipPoza(octeti)
+
+
+def _ytPoze():
+	"""one YouTube object for the pictures (made on the reactor thread, once: it reads the state file)"""
+	if _poze["yt"] is None:
+		from Components import HdsYouTube as Y
+		_poze["yt"] = Y.YouTube()
+	return _poze["yt"]
+
+
+def _firePoze():
+	"""the pictures' own thread pool (POZE_FIRE threads), stopped with the reactor"""
+	if _poze["fire"] is None:
+		from twisted.internet import reactor
+		from twisted.python.threadpool import ThreadPool
+		fire = ThreadPool(0, POZE_FIRE, "HdsYouTubeWebPoze")
+		fire.start()
+		reactor.addSystemEventTrigger("during", "shutdown", fire.stop)
+		_poze["fire"] = fire
+	return _poze["fire"]
 
 
 def _arg(request, cheie, implicit=b""):
@@ -104,9 +221,18 @@ def liste(fel, q="", id_="", cont="", capat="browse", Y=None, yt=None, fila="vid
 	elif fel == "coada":
 		e, c, capat = yt.stare.coada(), None, "browse"
 	elif fel in ("subscriptions", "my-playlists", "account-history", "watch-later"):
-		from Components.HdsYouTubeCont import account
-		e, c = account().lista({"subscriptions":"subscriptions", "my-playlists":"playlists",
-			"account-history":"history", "watch-later":"watch-later"}[fel])
+		from Components.HdsYouTubeCont import account, Error
+		google = account()
+		kind = {"subscriptions":"subscriptions", "my-playlists":"playlists",
+			"account-history":"history", "watch-later":"watch-later"}[fel]
+		if not google.status()["linked"]:
+			from Components.HdsYouTubeCont import list_message
+			return {"result":False, "message":list_message(kind, False, _t), "account_required":True}
+		try:
+			e, c = google.lista(kind)
+		except Error:
+			from Components.HdsYouTubeCont import list_message
+			return {"result":False, "message":list_message(kind, google.status()["linked"], _t)}
 		capat = "browse"
 	elif fel == "canal" and _ID_LISTA.match(id_):
 		if fila not in ("videos", "playlists", "streams"):
@@ -118,7 +244,8 @@ def liste(fel, q="", id_="", cont="", capat="browse", Y=None, yt=None, fila="vid
 		e, c, capat = yt.inrudite(id_) + ("next",)
 	else:
 		return {"result": False, "message": _t(N_("Cererea nu e bună."))}
-	return {"result": True, "elemente": e, "cont": c, "capat": capat, "cautari": yt.stare.cautari()}
+	return {"result": True, "elemente": [cuPozaWeb(x) for x in (e or [])], "cont": c, "capat": capat,
+		"cautari": yt.stare.cautari()}
 
 
 def setari(argumente=None):
@@ -175,7 +302,30 @@ def rute(baza, resource):
 	class AccountResource(baza):
 		def render_GET(self, request):
 			from Components.HdsYouTubeCont import account
-			return self._raspunde(request, {"result":True, "account":_account_state(account().status())})
+			google = account()
+			state = google.status()
+			if not state["linked"] or state.get("display_name"):
+				return self._raspunde(request, {"result":True, "account":_account_state(state)})
+			from twisted.internet.threads import deferToThread
+			from twisted.web.server import NOT_DONE_YET
+			closed = [False]
+			request.notifyFinish().addErrback(lambda error:closed.__setitem__(0,True))
+			def work():
+				google = account()
+				if google.status()["linked"] and not google.status().get("display_name"):
+					try:
+						from Screens.HdsYouTube import numeContGoogle
+						numeContGoogle(google)
+					except Exception:
+						pass
+				return {"result":True, "account":_account_state(google.status())}
+			def done(result):
+				if not closed[0] and not getattr(request, "finished", False):
+					request.write(self._raspunde(request,result))
+					request.finish()
+			deferToThread(work).addCallbacks(done,lambda error:done({"result":False,
+				"message":_t(N_("Conectarea contului Google nu este disponibilă acum."))}))
+			return NOT_DONE_YET
 
 		def render_POST(self, request):
 			from twisted.internet.threads import deferToThread
@@ -195,7 +345,7 @@ def rute(baza, resource):
 				if not closed[0] and not getattr(request, "finished", False):
 					request.write(self._raspunde(request,result))
 					request.finish()
-			deferToThread(work).addCallbacks(done,lambda error:done({"result":False,"message":_t(N_("Google account linking is unavailable."))}))
+			deferToThread(work).addCallbacks(done,lambda error:done({"result":False,"message":_t(N_("Conectarea contului Google nu este disponibilă acum."))}))
 			return NOT_DONE_YET
 
 	class ListeResource(baza):
@@ -215,7 +365,7 @@ def rute(baza, resource):
 
 			def esec(motiv):
 				print("[HdsWebControl] youtube: %s" % motiv.getErrorMessage())
-				gata({"result": False, "message": _t(N_("YouTube nu răspunde acum. Verifică internetul și încearcă din nou."))})
+				gata({"result": False, "message": _t(N_("Această listă nu s-a putut încărca. Încearcă din nou."))})
 
 			request.notifyFinish().addErrback(deconectata)
 			deferToThread(liste, argumente["fel"] or "acasa", argumente["q"][:200], argumente["id"], argumente["cont"],
@@ -261,7 +411,7 @@ def rute(baza, resource):
 					return self._eroare(request, _t(N_("The queue is full or the video id is invalid.")), 400)
 			else:
 				return self._eroare(request, _t(N_("Invalid queue action.")), 400)
-			return self._raspunde(request, {"result": True, "elemente": yt.stare.coada()})
+			return self._raspunde(request, {"result": True, "elemente": [cuPozaWeb(x) for x in yt.stare.coada()]})
 
 	class SetariResource(baza):
 		def render_GET(self, request):
@@ -278,6 +428,41 @@ def rute(baza, resource):
 				print("[HdsWebControl] youtube-settings: %s" % e)
 				return self._eroare(request, _t(N_("Eroare pe receptor.")), 500)
 
+	class PozaResource(baza):
+		"""GET /api/youtube-photo?fel=&id=: a tile's picture through the receiver (YTM1212A); 404 with an empty body
+		when it does not come (the page tries again, then hides the picture)"""
+
+		def render_GET(self, request):
+			from twisted.internet import reactor
+			from twisted.internet.threads import deferToThreadPool
+			from twisted.web.server import NOT_DONE_YET
+			fel, id_ = _arg(request, b"fel"), _arg(request, b"id")
+			adresa = adresaPozaYouTube(fel, id_) if fel in FELURI_POZA and _ID_POZA.match(id_) else ""
+			if not adresa:
+				return lipsa(request)
+			inchisa = [False]
+
+			def gata(rez):
+				if inchisa[0] or getattr(request, "finished", False):
+					return
+				if not rez:
+					request.write(lipsa(request))
+				else:
+					request.setResponseCode(200)
+					request.setHeader(b"content-type", rez[1])
+					request.setHeader(b"cache-control", b"private, max-age=86400")
+					request.setHeader(b"x-content-type-options", b"nosniff")
+					request.write(rez[0])
+				request.finish()
+
+			def esec(motiv):
+				print("[HdsWebControl] youtube-photo: %s" % motiv.getErrorMessage())
+				gata(None)
+
+			request.notifyFinish().addErrback(lambda _motiv: inchisa.__setitem__(0, True))
+			deferToThreadPool(reactor, _firePoze(), pozaWeb, fel, id_, adresa, _ytPoze()).addCallbacks(gata, esec)
+			return NOT_DONE_YET
+
 	class PaginaResource(resource.Resource):
 		isLeaf = True
 
@@ -285,7 +470,15 @@ def rute(baza, resource):
 			from .meniu_comun_web import pagina as pagina_comuna
 			return pagina_comuna(request, pagina_text)
 
-	return {b"youtube": ListeResource(), b"youtube-play": RedaResource(), b"youtube-queue": CoadaResource(), b"youtube-settings": SetariResource(), b"youtube-account": AccountResource(), b"youtube-account-page": PaginaContResource()}, PaginaResource()
+	return {b"youtube": ListeResource(), b"youtube-play": RedaResource(), b"youtube-queue": CoadaResource(), b"youtube-settings": SetariResource(), b"youtube-account": AccountResource(), b"youtube-account-page": PaginaContResource(), b"youtube-photo": PozaResource()}, PaginaResource()
+
+
+def lipsa(request):
+	"""the answer for a picture that is not there: 404, empty, not kept by the browser"""
+	request.setResponseCode(404)
+	request.setHeader(b"content-type", b"text/plain; charset=utf-8")
+	request.setHeader(b"cache-control", b"no-store")
+	return b""
 
 
 def pagina_text(stil, config):
@@ -403,10 +596,10 @@ async function cere(cale,post){
  if(post){opt.method="POST";if(CFG.csrf){opt.headers["X-HDS-CSRF"]=CFG.csrf;}}
  var r=await fetch(adresa(cale),opt),d;
  try{d=await r.json();}catch(e){throw new Error("Receptorul a răspuns neașteptat.");}
- if(!r.ok||!d.result){throw new Error(d.message||"Nu am putut termina. Încearcă din nou.");}
+ if(!r.ok||!d.result){var err=new Error(d.message||"Nu am putut termina. Încearcă din nou.");err.hds=true;throw err;}
  return d;
 }
-function eroare(e){return e&&e.message&&e.name!=="TypeError"?e.message:"Receptorul nu răspunde. Verifică legătura și încearcă din nou.";}
+function eroare(e){return e&&e.hds&&e.message?e.message:"Receptorul nu răspunde. Verifică legătura și încearcă din nou.";}
 var googleTimer,googleLinked=false,googleAccount=null,googleBusy=false,googleWaiting=false,chosenTab=null,chosenMainTab=null;
 var ACCOUNT_KINDS=["subscriptions","my-playlists","account-history","watch-later"];
 var CONT_PAGINA=false;
@@ -417,8 +610,9 @@ async function deschideCont(action,id){
 document.querySelectorAll("button[data-cont]").forEach(function(b){b.addEventListener("click",function(){deschideCont(b.getAttribute("data-cont"));});});
 function googleState(d){
  var a=d.account,wasLinked=googleLinked;googleAccount=a;googleLinked=!!a.linked;
- el("googleConnect").hidden=googleLinked;el("googleTabs").hidden=!googleLinked;
+ el("googleConnect").hidden=googleLinked;el("googleTabs").hidden=false;
  el("googleUnlink").disabled=!googleLinked;
+ var accountButton=el("contulMeu");accountButton.lastChild.textContent=googleLinked?" "+"Cont: %s".replace("%s",a.display_name||"Conectat"):" "+"Cont";
  el("googleState").textContent=a.message||(a.linked?"Google account linked.":"No Google account is linked.");
  var steps=a.pending?["Pe telefon deschide google.com/device și scrie codul afișat.","Alege contul Google și confirmă. Abonamentele apar automat pe receptor."]:a.steps;el("googleSteps").textContent="";
  (steps||[]).forEach(function(t){var li=document.createElement("p");li.dir="auto";li.textContent=t;el("googleSteps").appendChild(li);});
@@ -448,13 +642,17 @@ el("googleLink").addEventListener("click",conecteazaGoogle);
 el("googleDisconnect").addEventListener("click",function(){googleAction("disconnect");});
 el("googleUnlink").addEventListener("click",function(){googleAction("disconnect");});
 cere("/api/youtube-account").then(googleState).catch(function(){});
+// the tile's picture comes through the receiver (/api/youtube-photo, YTM1212A): the pages allow only img-src 'self'.
+// One that does not come is asked again twice, then hidden (no broken picture icon).
+function poza(p,src){var i=document.createElement("img"),n=0;i.loading="lazy";i.alt="";
+ i.onerror=function(){if(++n<3){setTimeout(function(){i.src=src+"&r="+n;},1500*n);}else{i.remove();}};
+ i.src=src;p.appendChild(i);}
 function buton(text,f){var b=document.createElement("button");b.type="button";b.textContent=text;b.addEventListener("click",f);return b;}
 function card(e){
  if(e.fel==="raft"){var h=document.createElement("h3");h.className="raft";h.textContent=e.titlu;return h;}
  var c=document.createElement("div");c.className="card";
  var p=document.createElement("button");p.type="button";p.className="poza"+(e.fel==="canal"?" canal-poza":"");p.title=e.titlu;
- var src=e.fel==="film"&&e.id?"https://i.ytimg.com/vi/"+encodeURIComponent(e.id)+"/mqdefault.jpg":e.poza;
- if(src){var i=document.createElement("img");i.loading="lazy";i.alt="";i.src=src;p.appendChild(i);}
+ if(e.poza_web){poza(p,adresa(e.poza_web));}
  if(e.live||((e.fel==="film"||e.fel==="lista")&&e.durata)){var d=document.createElement("span");d.className="durata"+(e.live?" direct":"");d.textContent=e.live?"în direct":e.durata;p.appendChild(d);}
  p.addEventListener("click",function(){if(e.fel==="film"){pePoza(e);}else if(e.fel==="canal"||e.fel==="lista"){deschide(e.fel,"",e.id,e.titlu);}});
  c.appendChild(p);
@@ -501,11 +699,11 @@ function arata(d,titlu,adauga){
  if(FEL==="cauta"){(d.cautari||[]).forEach(function(t){cs.appendChild(buton(t,function(){el("q").value=t;incarca("cauta",t);}));});}
 }
 async function incarca(fel,q,id,titlu,fila){
- if(ACCOUNT_KINDS.indexOf(fel)>=0&&!googleLinked){conecteazaGoogle();return;}
+ if(ACCOUNT_KINDS.indexOf(fel)>=0&&!googleLinked){++LIST_GEN;var names={"subscriptions":"abonamentele","my-playlists":"playlisturile tale","account-history":"istoricul contului","watch-later":"lista Vizionez mai târziu"};mesaj("Leagă contul Google ca să vezi %s. Apasă butonul Cont.".replace("%s",names[fel]),false);return;}
  var generation=++LIST_GEN;
  mesaj("Se încarcă...",false);
  try{var d=await cere("/api/youtube?fel="+fel+"&q="+encodeURIComponent(q||"")+"&id="+encodeURIComponent(id||"")+"&fila="+encodeURIComponent(fila||"videos"));if(generation===LIST_GEN){arata(d,titlu||(q?"Caută: "+q:""));}}
- catch(e){mesaj(eroare(e),true);}
+ catch(e){if(generation===LIST_GEN){mesaj(eroare(e),true);}}
 }
 function deschide(fel,q,id,titlu,fila){incarca(fel,q,id,titlu,fila);}
 function alegeFila(b){
@@ -527,7 +725,7 @@ el("forma").addEventListener("submit",function(ev){ev.preventDefault();var q=el(
 el("mai").addEventListener("click",async function(){
  if(!CONT){return;}
  var generation=LIST_GEN;
- try{var d=await cere("/api/youtube?cont="+encodeURIComponent(CONT)+"&capat="+CAPAT);if(generation===LIST_GEN){arata(d,el("titlu").textContent,true);}}catch(e){mesaj(eroare(e),true);}
+ try{var d=await cere("/api/youtube?cont="+encodeURIComponent(CONT)+"&capat="+CAPAT);if(generation===LIST_GEN){arata(d,el("titlu").textContent,true);}}catch(e){if(generation===LIST_GEN){mesaj(eroare(e),true);}}
 });
 function setari(d){
  CONT_PAGINA=!!(d.setari.cont_pagina&&d.setari.cont_pagina.valoare==="da");["calitate","deschide","tara","aspect","date_bara","redare_auto","urmeaza","repetare","amestecare","subtitrari","piste_audio","multicanal","formate_avansate","hdr","cont_pagina","bara_completa"].forEach(function(k){if(!d.setari[k]){return;}var s=el(k);s.textContent="";d.setari[k].alegeri.forEach(function(a){var o=document.createElement("option");o.value=a[0];o.textContent=a[1];o.selected=a[0]===d.setari[k].valoare;s.appendChild(o);});});if(typeof googleAccount!=="undefined"&&googleAccount){googleState({account:googleAccount});}}
@@ -558,6 +756,9 @@ TEXTE_PAGINA = {"html": (
  N_("Calitatea"), N_("YouTube din Aplicații"), N_("Muzică"), N_("Jocuri"), N_("Știri"), N_("Sport"),
  N_("Podcasturi"), N_("Țara"), N_("Aspect"), N_("Datele detaliate în bara de redare"), N_("Redare automată"), N_("Anunțul clipului următor"),
  ), "js": (
+ N_('Cont: %s'), N_('Conectat'), N_('Cont'),
+ N_('Leagă contul Google ca să vezi %s. Apasă butonul Cont.'),
+ N_('abonamentele'), N_('playlisturile tale'), N_('istoricul contului'), N_('lista Vizionez mai târziu'),
  N_('Pe telefon deschide google.com/device și scrie codul afișat.'),
  N_('Alege contul Google și confirmă. Abonamentele apar automat pe receptor.'),
  N_('Deschide contul în pagina YouTube'),

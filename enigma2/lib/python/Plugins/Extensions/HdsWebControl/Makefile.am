@@ -147,6 +147,7 @@ hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON = \
 	lib/python/Plugins/Extensions/HdsWebControl/vpn_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/vpn_furnizori_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/vpn_nord_web.py \
+	lib/python/Plugins/Extensions/HdsWebControl/servere_media_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/asistenta_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/subtitrari_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py \
@@ -189,3 +190,5 @@ hds_lib_python_Plugins_Extensions_HdsWebControl_tvwasm_DATA = \
 hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON += \
 	lib/python/Plugins/Extensions/HdsWebControl/calibration_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/infrared_web.py
+hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON += lib/python/Plugins/Extensions/HdsWebControl/tailscale_web.py
+hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON += lib/python/Plugins/Extensions/HdsWebControl/cron_web.py

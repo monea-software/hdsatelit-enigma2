@@ -386,6 +386,7 @@ def _ajutorLnb():
 	L, _A = _lnb()
 	return {
 		"bandstacked": L.ajutorBandstacked(),
+		"circular": L.ajutorCircular(),
 		"tip": _t("Universal: aproape toate antenele Ku din România. Un oscilator: LNB vechi cu o singură frecvență. "
 			"Banda C: antenele mari de bandă C. Personalizat: scrie valorile de pe eticheta LNB-ului."),
 		"tip_simplu": _t("În modul simplu, receptorul lucrează numai cu LNB universal. Dacă alegi alt tip, tunerul "
@@ -1015,6 +1016,14 @@ def motorDate(cerere=None):
 			# toti sub orizont din locul scris: acelasi motiv ca in banda televizorului
 			rez["sub_orizont"] = T.refuzFaraLoc(slot, toti[0][0]) or ""
 	rez["locul"] = _locul().stare()
+	poz_tp = _int((cerere or {}).get("tp_orbital"))
+	if poz_tp is None:
+		poz_tp = getattr(c, "orbitalCurent", lambda: None)()
+	rez["transponder_orbital"] = poz_tp
+	ascultare = getattr(c, "satelitiAscultare", lambda: [])()
+	rez["transpondere"] = ([{"id": str(i), "text": T.transponderText(tp)}
+		for i, tp in enumerate(T.transpondereBune(poz_tp, slot))]
+		if poz_tp is not None and poz_tp in [o for o, _n in ascultare] else [])
 	rez["unghi_manual"] = getattr(C, "unghiManualPermis", lambda: False)()
 	# unde e antena acum (randul ales din liste, ca pe televizor; MOT0612A)
 	curent = getattr(c, "orbitalCurent", None)
@@ -1073,11 +1082,17 @@ def motorComanda(cerere):
 			ok, text = c.laReferinta("web")
 		elif actiune == "la_satelit":
 			ok, text = c.laSatelit(cerere.get("orbital"), "web")
+		elif actiune == "reper_satelit":
+			ok, text = c.reperApoiSatelit(cerere.get("orbital"), "web")
 		elif actiune == "la_unghi":
 			ok, text = c.laUnghi(cerere.get("grade"), "web")
 		elif actiune == "asculta":
 			# satelitul pe care se masoara semnalul, antena nu se misca (televizorul: tasta 2)
-			ok, text = c.asculta(cerere.get("orbital"), "web")
+			if "tp" in cerere:
+				tp, text = C.transponderAscultare(cerere.get("orbital"), c._slotAles(), cerere)
+				ok, text = c.asculta(cerere.get("orbital"), "web", transponder=tp) if tp is not None else (False, text)
+			else:
+				ok, text = c.asculta(cerere.get("orbital"), "web")
 		elif actiune == "reglaj_fin":
 			# reglajul fin automat pe satelitul masurat (televizorul: tasta 5); oprirea e „opreste”, ca la orice miscare
 			ok, text = c.reglajFin("web")
@@ -1284,8 +1299,8 @@ def _textReaducere(r, ora, cine):
 		text = "readucerea spre %s nu a pornit (codul nucleului %s)" % (unde, r.get("cod", 0))
 	elif faza == "oprita":
 		cate = _t("o încercare") if inc == 1 else _t("%s încercări") % inc
-		text = _t("readucerea spre %s s-a oprit după %s fără semnal (%s fără semnal); pornește din nou la alt canal, "
-			"alt satelit sau din Găsire semnal") % (unde, cate, _durataUrma(r.get("fara_semnal_ms")))
+		text = _t("readucerea spre %s s-a oprit după %s fără semnal (%s fără semnal); pornește din nou la alt "
+			"satelit sau din Găsire semnal") % (unde, cate, _durataUrma(r.get("fara_semnal_ms")))
 	elif faza == "ocolire":
 		text = _t("readucerea antenei spre %s prin altă poziție, încercarea %s, după %s fără semnal (%s)") % (unde, inc,
 			_durataUrma(r.get("fara_semnal_ms")), cine)
@@ -2428,6 +2443,7 @@ function deseneazaCampuri(){
     var ajutorTip = (S.date.model.simplu && tip !== S.date.tipuri.universal) ? a.tip_simplu : a.tip;
     alegere(c, "Tipul LNB-ului", l, "tip", l.alegeri.tip, ajutorTip);
     if(tip === "banda_c_bandstacked"){ c.appendChild(el("p", "nota", a.bandstacked)); }
+    if(tip === "banda_c_5150_5750"){ c.appendChild(el("p", "nota", a.circular)); }
     if(tip === S.date.tipuri.personalizat){
       var d = el("div", "doua");
       var j = el("div"), s = el("div");
@@ -2769,6 +2785,7 @@ PAGINA_SEMNAL = """<!DOCTYPE html>
     <button type="button" class="buton secundar" id="canale">Televiziunile de pe această frecvență</button>
     <button type="button" class="buton secundar" id="opreste">Oprește măsurarea</button>
     <button type="button" class="buton secundar" id="bip" aria-pressed="false">Sunet: oprit</button>
+    <a class="buton secundar ascuns" id="rotireSemnal" href="/motor">Rotirea antenei</a>
   </div>
   <div class="intrebare ascuns" id="intrebare"></div>
   <p class="nota" id="notaPornire">Pe transponderul programului de acum măsurarea citește tunerul lui, iar programul merge mai departe. Pe alt transponder măsurarea ia tunerul: programul se oprește dacă folosește același tuner și pornește la loc când oprești măsurarea sau închizi pagina.</p>
@@ -2816,6 +2833,7 @@ function arataManual(){
 }
 function puneFelul(){
   var fel = felAles();
+  arata($("rotireSemnal"), fel === "S" && !!tunerAles().motor);
   arata($("randSatelit"), fel === "S");
   $("etichetaTransponder").textContent = fel === "S" ? "Transponder" : "Frecvența";
   arata($("randT"), fel === "T");
@@ -3224,6 +3242,15 @@ $("opreste").addEventListener("click", function(){
     if(inDrum && d && d.result !== false){ mesaj($("mesaj"), "Antena s-a oprit din drum; merge unde trebuie la următorul canal de satelit."); }
   });
 });
+$("rotireSemnal").addEventListener("click", function(e){
+  e.preventDefault();
+  if(!tunerAles().motor){ return; }
+  clearTimeout(S.ceasAcord);
+  if(!aWebului()){ location.href = "/motor"; return; }
+  trimite("/api/find-signal-stop").then(function(d){
+    if(d && d.result){ location.href = "/motor"; }
+  });
+});
 // la inchiderea paginii masurarea se opreste si programul porneste la loc (altfel ar ramane oprit pana la 30 s)
 window.addEventListener("pagehide", function(){
   if(CFG.csrf && aWebului()){ cerere("/api/find-signal-stop", "POST", new URLSearchParams(), true).catch(function(){}); }
@@ -3362,7 +3389,7 @@ PAGINA_MOTOR = """<!DOCTYPE html>
     <select id="satelitMotor" aria-label="Satelitul"></select>
     <p class="nota" id="usals"></p>
     <p class="nota"><a id="legaturaLoc" href="/antenna/location">Schimbă locul antenei</a></p>
-    <div class="butoane"><button type="button" class="buton" id="mergiSatelit">Mergi la satelit</button></div>
+    <div class="butoane"><button type="button" class="buton" id="mergiSatelit">Mergi la satelit</button><button type="button" class="buton" id="reperSatelit">Reperul 0, apoi satelitul ales</button></div>
     <div id="unghiManual" hidden>
       <label for="unghiMotor">Manual motor angle</label>
       <input class="text" id="unghiMotor" inputmode="decimal" value="0.00">
@@ -3372,6 +3399,15 @@ PAGINA_MOTOR = """<!DOCTYPE html>
 
     <h3>Măsoară semnalul pe</h3>
     <select id="satelitAscultat" aria-label="Măsoară semnalul pe"></select>
+    <label for="transponderMotor">Transponder / frecvență</label>
+    <select id="transponderMotor"></select>
+    <div id="manualMotor" hidden>
+      <label for="tpFrecventa">Frecvență (MHz)</label><input id="tpFrecventa" class="text" inputmode="numeric" value="11000">
+      <label for="tpSr">Rata de simbol (kSymb/s)</label><input id="tpSr" class="text" inputmode="numeric" value="27500">
+      <label for="tpPol">Polarizare</label><select id="tpPol"><option value="0">H</option><option value="1">V</option><option value="2">L</option><option value="3">R</option></select>
+      <label for="tpSistem">Sistem</label><select id="tpSistem"><option value="0">DVB-S</option><option value="1">DVB-S2</option></select>
+      <label for="tpMod">Modulație</label><select id="tpMod"><option value="1">QPSK</option><option value="2">8PSK</option></select>
+    </div>
     <p class="nota">Antena nu se mișcă. După poziția 0 sau după pași vezi aici dacă antena a ajuns pe satelitul căutat.</p>
     <div class="butoane"><button type="button" class="buton secundar" id="asculta">Măsoară semnalul pe acest satelit</button></div>
 
@@ -3495,17 +3531,24 @@ function unghiAfara(unghi, a, dinSpate){
   return ((unghi > 0) !== !!dinSpate) ? 360 + jos : 180 - jos;
 }
 function deseneaza(d){
-  let s = `<rect width="860" height="250" rx="8" fill="${C.fond}"/>`;
-  if (d.la_grade === null) {
-    // tinta nu se stie (pas, miscare fara oprire): bolta goala si sageata directiei; nicio antena, niciun satelit
-    s += arcSvg(CX, CY, RAZA, 180, 360, C.arc, 4);
+  const repaus = !!d.repaus;
+  if (repaus) {
+    const r = d.repaus, angle = r.bolta.acum === null ? 0 : r.bolta.acum;
+    d = Object.assign({}, r, {de_la_grade: null, la_grade: r.pozitie_grade,
+      bolta: Object.assign({}, r.bolta, {de_la: angle, la: angle})});
+  }
+  const view = typeof matchMedia === "function" && matchMedia("(max-width:520px)").matches ? "160 0 540 250" : "0 0 860 250";
+  let s = `<rect width="860" height="250" fill="${C.fond}"/>`;
+  if (!repaus && d.la_grade === null) {
+    // Manual steps have a direction but no reliable position or destination.
+    s += arcSvg(CX, CY, RAZA, 180, 360, C.arc, 4) + antenaSvg(270);
     if (d.directie === "est" || d.directie === "vest") {
       // estul in dreapta, ca pe bolta; in stanga cand desenul e vazut din spatele antenei
       const semn = (d.directie === "est" ? 1 : -1) * (d.din_spate ? -1 : 1), r = RAZA * 0.62, inceput = 270 - semn * 32, capat = 270 + semn * 32;
       s += arcSvg(CX, CY, r, Math.min(inceput, capat), Math.max(inceput, capat), C.facut, 7);
       s += poligonSvg([pe(capat + semn * 9, r), pe(capat - semn, r - 12), pe(capat - semn, r + 12)], C.facut);
     }
-    return `<svg viewBox="0 0 860 250" role="img" aria-label="Antena și drumul ei">${s}</svg>`;
+    return `<svg viewBox="${view}" role="img" aria-label="Antena și drumul ei">${s}</svg>`;
   }
   // plecarea nestiuta, estimata din ultima pozitie prinsa cu semnal (MOT1): antena se misca pe arc dupa viteza motorului
   if (d.de_la_grade === null && d.pozitie_grade === null && d.plecare_estimata_grade !== null && d.plecare_estimata_grade !== undefined &&
@@ -3518,14 +3561,14 @@ function deseneaza(d){
   // 180 = stanga, 360 = dreapta; vazut din spate, oglinda (estul in stanga), ca HdsDishMotor._unghi
   const u = g => { const p = Math.min(1, Math.max(0, sus <= jos ? 0.5 : (g - jos) / (sus - jos))); return 180 + 180 * (d.din_spate ? 1 - p : p); };
   const B = (d.bolta && d.bolta.la !== null && d.bolta.de_la !== null) ? d.bolta : null;
-  // pozitia nu se stie (o mutare de mana, o oprire pe drum, plecarea necunoscuta): antena si raza nu se deseneaza
+  // Keep the neutral dish but omit the beam when only the destination is known.
   const stiuta = d.pozitie_grade !== null;
   const uDeLa = B ? unghiBolta(B.de_la, B.a, d.din_spate) : u(de_la), uLa = B ? unghiBolta(B.la, B.a, d.din_spate) : u(la);
   const uAcum = !stiuta ? uDeLa : (B && B.acum !== null ? unghiBolta(B.acum, B.a, d.din_spate) : u(d.pozitie_grade));
   if (stiuta) {
     // raza semnalului: varful pe bolta, unde e indreptata antena, baza pe gura talerului; aurie cand a ajuns pe tinta
     const f = pe(uAcum, TALER_DEPARTE + TALER_RAZA), varf = pe(uAcum, RAZA);
-    const straturi = d.a_ajuns && !d.manual ? CON_SOSIT : CON_MERS;
+    const straturi = repaus || (d.a_ajuns && !d.manual && !d.fara_semnal_la_sosire) ? CON_SOSIT : CON_MERS;
     [TALER_DESCHIDERE, TALER_DESCHIDERE * 0.45].forEach((deschidere, i) => {
       s += poligonSvg([varf, pe(uAcum + 180 - deschidere, TALER_RAZA, f[0], f[1]), pe(uAcum + 180 + deschidere, TALER_RAZA, f[0], f[1])],
         straturi[i][0], straturi[i][1]);
@@ -3555,25 +3598,35 @@ function deseneaza(d){
       s += cercSvg(pe(u(sat.grade), RAZA), 4.5, C.satelit);
   // plecarea (violet) si tinta (aurie, cu un inel in jur), mai mari decat punctele obisnuite
   if (plecare) s += cercSvg(pe(uDeLa, RAZA), 6.5, C.plecare);
-  const t = pe(uLa, RAZA);
-  s += `<circle cx="${z(t[0])}" cy="${z(t[1])}" r="11" fill="none" stroke="${C.tinta}" stroke-opacity="0.5" stroke-width="1.6"/>` + cercSvg(t, 7, C.tinta);
-  if (stiuta) s += antenaSvg(uAcum);
-  // gradele plecarii si ale tintei; cand plecarea e prea aproape de tinta ramane numai eticheta tintei
-  const cutieLa = cutieEticheta(uLa);
-  s += etichetaSvg(cutieLa, C.tinta, scapat(d.la_scurt));
-  const puse = [cutieLa];
+  const cutieLa = cutieEticheta(uLa), puse = [];
+  if (la !== null) {
+    const t = pe(uLa, RAZA);
+    s += `<circle cx="${z(t[0])}" cy="${z(t[1])}" r="11" fill="none" stroke="${C.tinta}" stroke-opacity="0.5" stroke-width="1.6"/>` + cercSvg(t, 7, C.tinta);
+    s += etichetaSvg(cutieLa, C.tinta, scapat(d.la_scurt));
+    puse.push(cutieLa);
+  }
+  s += antenaSvg(stiuta ? uAcum : 270);
   if (plecare) {
     const cutieDeLa = cutieEticheta(uDeLa);
     if (!seSuprapun(cutieDeLa, cutieLa)) { s += etichetaSvg(cutieDeLa, C.plecare, scapat(d.de_la_scurt)); puse.push(cutieDeLa); }
   }
   if (B) {
-    // capetele boltii (satelitul de la orizont) si sudul, cand nu se suprapun cu plecarea si tinta
+    // Current position and target take precedence over limit labels.
+    for (const side of ["vest", "est"]) {
+      const label = B["limita_" + side + "_scurt"];
+      if (!label) continue;
+      const box = cutieEticheta(unghiBolta(B["limita_" + side], B.a, d.din_spate));
+      if (!puse.some(c => seSuprapun(box, c))) {
+        s += etichetaSvg(box, "#ffa040", scapat(label));
+        puse.push(box);
+      }
+    }
     [[-B.a, B.vest_scurt], [B.a, B.est_scurt], [0, B.sud_scurt]].forEach(function(x){
       const cutie = cutieEticheta(unghiBolta(x[0], B.a, d.din_spate));
       if (x[1] && !puse.some(function(c){ return seSuprapun(cutie, c); })) { s += etichetaSvg(cutie, "#8aa2b8", scapat(x[1])); puse.push(cutie); }
     });
   }
-  return `<svg viewBox="0 0 860 250" role="img" aria-label="Antena și drumul ei">${s}</svg>`;
+  return `<svg viewBox="${view}" role="img" aria-label="Antena și drumul ei">${s}</svg>`;
 }
 // o zecimala mereu, ca pe televizor („%.1f”): „17,0 grade”, nu „17 grade”
 function nr(x){ return (Math.round(x * 10) / 10).toFixed(1).replace(".", ","); }
@@ -3604,7 +3657,7 @@ function notaReaducere(d){
   }
   if (r.in_curs) return "Readucerea antenei pe " + unde + " după pierderea semnalului: încercarea " + r.incercari + ", în curs.";
   // oprita dupa 3 incercari fara semnal (HdsMotorPozitie, READUCERE_INCERCARI_MAX): antena nu se mai misca singura
-  if (r.oprita) return "Antena nu prinde semnal pe " + unde + " nici după " + r.incercari + " încercări de readucere, așa că receptorul nu o mai mișcă. Verifică antena, LNB-ul și cablul. Când alegi alt canal sau deschizi Găsire semnal, receptorul încearcă din nou.";
+  if (r.oprita) return "Antena nu prinde semnal pe " + unde + " nici după " + r.incercari + " încercări de readucere, așa că receptorul nu o mai mișcă. Verifică antena, LNB-ul și cablul. Pentru o nouă încercare, deschide Găsire semnal sau Rotirea antenei. În Rotirea antenei, la Poziții memorate, poți alege reperul 0, apoi satelitul.";
   const u = r.ultima || {};
   if (r.semnal_revenit) {
     let t = "Semnalul a revenit pe " + unde + " după readucerea antenei (încercarea " + r.incercari + ")";
@@ -3617,23 +3670,24 @@ function notaReaducere(d){
 }
 function afiseaza(d){
   const titlu = $("titlu"), continut = $("continut");
+  const frame = d.repaus ? JSON.stringify([d.repaus, notaReaducere(d), matchMedia("(max-width:520px)").matches]) : null;
+  if (frame && frame === S.frame && !$("subtitlu").textContent) return;
+  S.frame = frame;
   // verde numai la o sosire adevarata; dupa o oprire (manual) miscarea s-a terminat, dar antena nu a ajuns nicaieri stiut;
   // dupa timpul maxim fara semnal (fara_semnal_la_sosire) nu se stie nici ca a ajuns
   $("cutie").className = "card" + (d.a_ajuns && !d.manual && !d.fara_semnal_la_sosire ? " ajuns" : "");
   goleste(continut);
+  continut.insertAdjacentHTML("beforeend", deseneaza(d));
+  if (d.incarcare) return;
   if (!d.activ){
     titlu.textContent = "Antena nu se rotește";
-    continut.appendChild(el("p", "gol", "Când receptorul mută antena spre alt satelit, aici se vede drumul ei, gradele și cât mai are de mers."));
-    const c = d.comenzi || {};
-    if (c.pozitie_stiuta !== undefined && c.pozitie_stiuta >= 0 && S.pozitii[c.pozitie_stiuta])
-      continut.appendChild(el("p", "nota", "Antena e pe " + S.pozitii[c.pozitie_stiuta] + "."));
+    if (d.repaus && d.repaus.sat_text) continut.appendChild(el("p", "nota", d.repaus.sat_text));
     if (notaReaducere(d)) continut.appendChild(el("p", "nota", notaReaducere(d)));
     $("subtitlu").textContent = "";
     return;
   }
   // textul vine de la receptor (HdsMotorStare._textStare); cand lipseste nu se spune nimic despre miscare
   titlu.textContent = d.stare_text || "Rotirea antenei";
-  continut.insertAdjacentHTML("beforeend", deseneaza(d));
   const randuri = el("div", "randuri");
   // plecarea nestiuta (MOT1): fara "necunoscut"; plecarea estimata, cand e
   if (d.plecare_nestiuta) randuri.appendChild(celula(d.plecare_estimata_text ? "De la (estimat)" : "", d.plecare_estimata_text || "", "", "plecare"));
@@ -3675,24 +3729,33 @@ function afiseaza(d){
 }
 
 // ---- comenzile: aceleasi functii ca tastele ecranului de pe televizor (Components/HdsMotorComenzi.py)
-var S = {info: null, comenzi: {}, pozitii: {}, bataie: 0, trimis: false};
+var S = {info: null, comenzi: {}, frame: null, bataie: 0, trimis: false};
 const MISCARE = ["misca_manual", "misca_nucleu", "trimite", "oprire"];
 
 function slotAles(){ return $("tunerMotor").value || (S.info ? String(S.info.slot) : ""); }
+let motorInfoGeneration = 0;
 function incarcaInfo(){
   const slot = slotAles();
-  return cerere("/api/motor-commands" + (slot !== "" ? "?slot=" + encodeURIComponent(slot) : "")).then(function(d){
+  const generation = ++motorInfoGeneration;
+  const args = new URLSearchParams();
+  if(slot !== "") args.set("slot", slot);
+  if($("satelitAscultat").value !== "") args.set("tp_orbital", $("satelitAscultat").value);
+  return cerere("/api/motor-commands?" + args).then(function(d){
+    if(generation !== motorInfoGeneration) return;
     if (!d.result) return;
     S.info = d;
     optiuni($("tunerMotor"), d.tunere.map(t => [t.slot, t.nume]), d.slot);
     arata($("randTunerMotor"), d.tunere.length > 1);
     const ales = $("satelitMotor").value;
     optiuni($("satelitMotor"), d.sateliti.map(s => [s.orbital, s.text]), ales !== "" ? ales : (d.curent !== null ? d.curent : ""));
-    S.pozitii = {};
-    d.sateliti.forEach(s => { S.pozitii[s.orbital] = s.text; });
     // satelitul pe care se masoara semnalul (antena nu se misca) si pozitia pastrata pentru el (cererea AS535)
     const ascultat = $("satelitAscultat").value;
     optiuni($("satelitAscultat"), d.sateliti.map(s => [s.orbital, s.text]), ascultat !== "" ? ascultat : (d.curent !== null ? d.curent : ""));
+    const tp = $("transponderMotor");
+    const old = tp.dataset.orbital === String(d.transponder_orbital) ? tp.value : "";
+    optiuni(tp, (d.transpondere || []).map(t => [t.id, t.text]).concat([["manual", "Introducere manuală"]]), old);
+    tp.dataset.orbital = String(d.transponder_orbital);
+    $("manualMotor").hidden = tp.value !== "manual";
     const p = d.pastrare || {};
     $("pastreaza").hidden = !p.text || !!p.motiv;
     $("pastreaza").textContent = p.text || "";
@@ -3759,7 +3822,8 @@ function deseneazaComenzile(c){
   $("reglajFin").textContent = c.reglaj ? "Oprește reglajul fin" : "Reglaj fin automat";
   $("reglajFin").classList.toggle("misca", !!c.reglaj);
   // ANT0712A: dupa reglajul fin pozitia se memoreaza singura (nicio intrebare); memorarea se spune in c.reglaj_text
-  $("semnalMotor").textContent = textSemnal(c);
+  $("semnalMotor").textContent = [c.satelit_curent_text, textSemnal(c),
+    (c.semnal || {}).varf_text].filter(Boolean).join("\\n");
   const misca = MISCARE.indexOf(c.stare) !== -1;
   $("oprire").classList.toggle("misca", misca);
   $("termina").disabled = !c.tuner_luat || c.stapan !== "web";
@@ -3836,6 +3900,19 @@ function pozitieScrisa(){
   if (n < 1 || n > 255){ mesaj($("mesajMotor"), "Poziția trebuie să fie un număr între 1 și 255.", true); return null; }
   return n;
 }
+// Arrows only change focus. Native Enter and clicks activate the selected control.
+$("comenzi").addEventListener("keydown", function(e){
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const horizontal = e.key === "ArrowLeft" || e.key === "ArrowRight";
+  // Keep the text cursor and native option selection available.
+  if ((horizontal && e.target.tagName === "INPUT") || (!horizontal && e.target.tagName === "SELECT")) return;
+  const step = {ArrowLeft:-1, ArrowUp:-1, ArrowRight:1, ArrowDown:1}[e.key];
+  if (!step) return;
+  const controls = Array.from(this.querySelectorAll("button:enabled, select:enabled, input:enabled, a[href]"))
+    .filter(node => node.getClientRects().length);
+  const next = controls[controls.indexOf(e.target) + step];
+  if (next) { e.preventDefault(); next.focus(); }
+});
 $("oprire").addEventListener("click", () => comanda("opreste"));
 $("pasVest").addEventListener("click", () => comanda("pas", {est: 0}));
 $("pasEst").addEventListener("click", () => comanda("pas", {est: 1}));
@@ -3844,11 +3921,18 @@ $("pasMare").addEventListener("click", () => comanda("marime", {delta: 1}));
 $("contVest").addEventListener("click", () => comanda("continuu", {est: 0}));
 $("contEst").addEventListener("click", () => comanda("continuu", {est: 1}));
 $("mergiSatelit").addEventListener("click", () => { if ($("satelitMotor").value !== "") comanda("la_satelit", {orbital: $("satelitMotor").value}); });
+$("reperSatelit").addEventListener("click", () => { if ($("satelitMotor").value !== "") comanda("reper_satelit", {orbital: $("satelitMotor").value}); });
 $("mergiUnghi").addEventListener("click", () => comanda("la_unghi", {grade: $("unghiMotor").value}));
 $("laPozitie").addEventListener("click", () => { const n = pozitieScrisa(); if (n) comanda("la_pozitie", {pozitie: n}); });
 $("memoreaza").addEventListener("click", () => { const n = pozitieScrisa(); if (n) comanda("memoreaza", {pozitie: n}); });
 $("laZero").addEventListener("click", () => comanda("la_referinta"));
-$("asculta").addEventListener("click", () => { if ($("satelitAscultat").value !== "") comanda("asculta", {orbital: $("satelitAscultat").value}); });
+$("satelitAscultat").addEventListener("change", () => incarcaInfo());
+$("transponderMotor").addEventListener("change", () => { $("manualMotor").hidden = $("transponderMotor").value !== "manual"; });
+$("asculta").addEventListener("click", () => {
+  if ($("satelitAscultat").value !== "") comanda("asculta", {orbital: $("satelitAscultat").value,
+    tp: $("transponderMotor").value, frecventa: $("tpFrecventa").value, sr: $("tpSr").value,
+    pol: $("tpPol").value, sistem: $("tpSistem").value, mod: $("tpMod").value, fec: 0, rolloff: 0, pilot: 2});
+});
 $("reglajFin").addEventListener("click", () => comanda(S.comenzi.reglaj ? "opreste" : "reglaj_fin"));
 $("pastreaza").addEventListener("click", () => { const n = pozitieScrisa(); if (n) comanda("pastreaza", {pozitie: n}); });
 $("pozitie").addEventListener("input", () => { S.pozitieScrisa = true; });
@@ -3893,7 +3977,10 @@ async function citeste(){
   programeaza(d.alunecare ? 200 : undefined);
 }
 function programeaza(ms){ clearTimeout(S.ceas); S.ceas = setTimeout(citeste, ms === undefined ? 500 : ms); }
-incarcaInfo().then(() => programeaza(0));
+// Render the neutral dish immediately, even while the tuner list is still loading.
+afiseaza({incarcare: true, repaus: {pozitie_grade: null, bolta: {a: 180, acum: null}}});
+incarcaInfo();
+citeste();
 </script>
 </body>
 </html>
@@ -3905,6 +3992,7 @@ incarcaInfo().then(() => programeaza(0));
 # nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
 TEXTE_PAGINA = {
 	"html": (
+		N_("Sunet: oprit"),
 		N_("Instrument cu ac"), N_("Bare cu LED-uri"), N_("Nivel și calitate"),
 		N_("Locul antenei"),
 		N_("Nimic nu s-a salvat în lista de canale. Ca să le adaugi, folosește Scanare."),
@@ -3991,6 +4079,7 @@ TEXTE_PAGINA = {
 		N_("Receptorul caută singur, cu pași mici spre vest și spre est, locul cu semnalul cel mai bun pe satelitul "
 			"măsurat și oprește antena acolo. Durează 1-5 minute; orice comandă îl oprește."),
 		N_("Mergi la satelit"),
+		N_("Reperul 0, apoi satelitul ales"),
 		N_("Manual motor angle"),
 		N_("Move to motor angle"),
 		N_("Enter a motor angle from -90 to 90 degrees (east +, west -)."),
@@ -4002,6 +4091,13 @@ TEXTE_PAGINA = {
 		N_("Mergi la poziția 0 (referința motorului)"),
 		# satelitul pe care se masoara semnalul, antena nu se misca (cererea AS535, 06.12.2026)
 		N_("Măsoară semnalul pe"),
+		N_("Transponder / frecvență"),
+		N_("Introducere manuală"),
+		N_("Frecvență (MHz)"),
+		N_("Rata de simbol (kSymb/s)"),
+		N_("Polarizare"),
+		N_("Sistem"),
+		N_("Modulație"),
 		N_("Antena nu se mișcă. După poziția 0 sau după pași vezi aici dacă antena a ajuns pe satelitul căutat."),
 		N_("Măsoară semnalul pe acest satelit"),
 		N_("Limite"),
@@ -4024,6 +4120,7 @@ TEXTE_PAGINA = {
 			"oprești măsurarea sau închizi pagina."),
 	),
 	"js": (
+		N_("Sunet: bip"), N_("Sunet: voce"), N_("Sunet: bip și voce"), N_("Sunet: oprit"),
 		# GSW2: Gasire semnal
 		N_("Receptorul nu răspunde"),
 		N_("Pornește de la transponderul programului de acum."),
@@ -4094,6 +4191,11 @@ TEXTE_PAGINA = {
 		N_("Măsurarea se pornește numai dintr-un browser (nu cu cheia pentru scripturi). Aici se vede starea."),
 		N_("satelitul canalului"),
 		N_("Fără semnal pe"),
+		N_("Antena nu prinde semnal pe"),
+		N_("nici după"),
+		N_("încercări de readucere, așa că receptorul nu o mai mișcă. Verifică antena, LNB-ul și cablul. Pentru o nouă "
+			"încercare, deschide Găsire semnal sau Rotirea antenei. În Rotirea antenei, la Poziții memorate, poți alege "
+			"reperul 0, apoi satelitul."),
 		N_(": se verifică alt transponder al satelitului ("),
 		N_("din"),
 		N_("), fără rotirea antenei."),

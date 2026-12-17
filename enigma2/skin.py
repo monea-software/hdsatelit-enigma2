@@ -555,7 +555,9 @@ config.skin.primary_skin = ConfigText(default = "HDSatelit/skin.xml")
 # DAL0912A (09.12.2026): descrierile sunt msgid-urile "Listă" si "Dale" (cele ale tastei galbene din Screens/Menu.py), nu
 # _("..."): ConfigSelection.getText le traduce la afisare, deci randul „Aspectul meniului” din Setari generale
 # (data/setup.xml, usage) si /settings?id=usage le arata traduse; valorile raman "lista" si "dale".
-config.skin.layout_meniu = ConfigSelection(default="lista", choices=[("lista", "Listă"), ("dale", "Dale")])
+# MCL1312A (13.12.2026, Abu Omar pe Messenger): a treia valoare, "coloane" = meniurile alaturate pe coloane, ca o cascada
+# (Components/HdsMeniuColoane.py); implicitul ramane lista.
+config.skin.layout_meniu = ConfigSelection(default="lista", choices=[("lista", "Listă"), ("dale", "Dale"), ("coloane", "Coloane")])
 # HDSatelit: tema interfetei de pe televizor, Clasic (skin.xml asa cum e), Pro (ecranele din HDSatelit/skin_pro.xml peste
 # cele cu acelasi nume din skin.xml) sau Simplu (THM0112A, Eduard 01.12.2026: aspectul de aplicatie IPTV, toate ecranele din
 # HDSatelit/skin_simplu.xml, scris de receptor/skin/tools/fa_skin_simplu.py). Se alege din Meniu > Interfata si aspect >
@@ -581,6 +583,10 @@ except Exception:
 	# numai pe bancurile de proba de pe PC, cu Components inlocuit; pe receptor modulul exista mereu
 	_rezImplicita, _rezValori = "1080", ("auto", "1080", "1440")
 config.skin.rezolutie_tv = ConfigSelection(default=_rezImplicita, choices=[(_v, _v) for _v in _rezValori])
+# PCX1112B: "2160" (4K nativ) se accepta ca valoare salvata pe orice imagine; il alege numai PC-ul (HdsRezolutieTv.pePC)
+config.skin.rezolutie_tv.setChoices([(_v, _v) for _v in tuple(_rezValori) + ("2160",)], _rezImplicita)
+# valoarea salvata "2160" a fost respinsa la crearea elementului (nu era in lista): se citeste din nou acum, cu lista completa
+config.skin.rezolutie_tv.load()
 
 profile("LoadSkin")
 # HDSatelit: in the safe mode started by enigma2.sh (HDS_MOD_SIGUR=1, Components/HdsModSigur.py) the user additions in
@@ -2722,6 +2728,9 @@ def lookupScreen(name, style_id, numaiHds=False):
 				if screen_style_id == -1 and name.find('ummary') > 0:
 					screen_style_id = 1
 				if (style_id != 2 and screen_style_id == -1) or screen_style_id == style_id:
+					if name == "HdsInfoBarBase" and style_id == 0 and esteDinHds(path):
+						from Components.HdsTemaTv import asezareBara
+						x = asezareBara(x)
 					return x, path
 	# Panoul propriu completeaza numai o tema activa care nu il furnizeaza.
 	if name == "p700_DateMid" and style_id == 0 and not numaiHds:
@@ -3026,6 +3035,9 @@ def readSourceWidget(screen, widget, name, skin_path_prefix, scara = None, strai
 		source = c
 
 	renderer = renderer_class() # instantiate renderer
+	if wrender == "Canvas" and (esteDinHds(skin_path_prefix) or (not skin_path_prefix and modulImagine(screen.__class__.__module__))):
+		# Empty canvases must not erase the OSD before the first drawing arrives.
+		renderer.hdsCanvas = True
 	renderer.connect(source) # connect to source
 	attributes = renderer.skinAttributes = [ ]
 	collectAttributes(attributes, widget, skin_path_prefix, ignore=('render', 'source', 'conditional', 'excludes', 'objectTypes'))
@@ -3276,6 +3288,11 @@ def _citesteTemaInEtape(screen, skin, names, desktop):
 		yield from pregateste(screen, noduri, {"pixmap", "backgroundPixmap", "selectionPixmap"} | set(POZE_BARA) | set(POZE_PISTA))
 
 	collectAttributes(screen.skinAttributes, myscreen, skin_path_prefix, ignore=("name", "resolution"))
+	# The editor already has a dedicated video widget. Keep its surrounding controls
+	# backed even on installed themes that still declare a transparent window.
+	if myscreen.get("name") == "CutListEditor" and esteDinHds(skin_path_prefix):
+		screen.skinAttributes = [(a, "hdsPanelSolid" if a == "backgroundColor" and v == "transparent" else v)
+			for a, v in screen.skinAttributes]
 	if scara is not None:
 		screen.skinAttributes = scara.atribute(screen.skinAttributes)
 		if scara.scaleaza and name not in _ecraneScalate:
@@ -3320,6 +3337,10 @@ def _citesteTemaInEtape(screen, skin, names, desktop):
 				if getattr(screen[wname], "GUI_WIDGET", None) is ePixmap:
 					screen[wname].hdsScaraPixmap = sc if pluginStrain and sc is not None and sc.scaleaza else None
 					screen[wname].hdsMarimePixmap = widget.get("size")
+					# alphatest=off disables background painting even before a picture exists.
+					# Keep the parent visible until setPixmap checks the actual image size.
+					if (esteDinHds(prefix) or (not prefix and modulImagine(modulEcran))) and not get_attr("pixmap") and get_attr("alphatest") in ("off", "0"):
+						attributes.append(("transparent", "1"))
 				# FUR: lista de setari din ecranul temei sau al unui plugin (sub o tema straina) ia ce nu are din stilul
 				# ferestrei, ca in OE-Alliance: fonturile din <configList> si randul centrat pe verticala
 				completare = []
@@ -3466,9 +3487,13 @@ def _guiInEtape(self, desktop):
 	self.hide()
 
 
-def pregatesteEcranInEtape(screen, desktop, gata, esec):
+def pregatesteEcranInEtape(screen, desktop, gata, esec, fundal=None):
 	"""Meniul se pregateste ascuns, cu un singur obiect pe tic.
 	Un singur obiect nativ nu poate fi intrerupt; durata maxima ramane verificabila.
+	fundal (VDU1412A 14.12.2026): functie fara argumente; cat intoarce True (nimeni nu asteapta ecranul), fiecare tic
+	cedeaza si fereastra de dupa ultima tasta (HdsRaspunsTaste.FEREASTRA_S), nu numai tastele deja in coada. Altfel
+	pregatirea pornita la aparitia interfetei (meniul, a doua bara) mergea pe firul interfetei chiar cat omul
+	deschidea lista sau bara, intre ticurile lor; pe a35 nimic nu se pregatea dupa interfata.
 	"""
 	from time import monotonic
 	from enigma import eTimer
@@ -3491,7 +3516,7 @@ def pregatesteEcranInEtape(screen, desktop, gata, esec):
 		if stare["gata"]:
 			return
 		from Tools.HdsRaspunsTaste import cedeaza_interfata
-		if cedeaza_interfata(ceas):
+		if cedeaza_interfata(ceas, fundal=bool(fundal is not None and fundal())):
 			return
 		inceput = monotonic()
 		terminat = False
@@ -3517,6 +3542,38 @@ def pregatesteEcranInEtape(screen, desktop, gata, esec):
 			gata(screen)
 		else:
 			ceas.start(1, True)
+	def termina():
+		"""VDU1412A 18:25: omul a cerut ecranul (MENU, OK) inainte ca feliile sa se termine: restul pasilor merg pe loc,
+		fara cedare, ca pe a35 (unde ecranul se construia sincron), in loc de un cadru gol umplut tic cu tic.
+		Asteptarea resurselor citite pe alt fir nu se invarte in gol. Fara plafon: pe .133 incarcat (19:00) un plafon de
+		10 s arunca pasii facuti si oprea pregatirea, iar meniul direct mai lua 12 s (22 s in loc de ~12 s); terminarea nu
+		poate fi mai lunga decat construirea de la capat. True = gata(screen) chemat; False = esec (exceptie)."""
+		if stare["gata"]:
+			return False
+		ceas.stop()
+		inceput = monotonic()
+		pasi = 0
+		try:
+			for pas in iteratie:
+				pasi += 1
+				if pas == "resurse-asteptare":
+					cerere = getattr(screen, "_hdsCerereResurse", None)
+					gata_ev = getattr(cerere, "gata", None)
+					if gata_ev is not None:
+						gata_ev.wait(0.05)
+		except Exception as eroare:
+			iteratie.close()
+			stare["gata"] = True
+			stare["termina_ms"] = (monotonic() - inceput) * 1000
+			esec(screen, eroare)
+			return False
+		stare["gata"] = True
+		stare["termina_ms"] = (monotonic() - inceput) * 1000
+		stare["termina_pasi"] = pasi
+		print("[HdsTemaFelii] ecran=%s termina pe tasta: ticuri=%d pasi_ramasi=%d ms=%.0f" % (type(screen).__name__, stare["ticuri"], pasi, stare["termina_ms"]))
+		gata(screen)
+		return True
+	stare["termina"] = termina
 	ceas.callback.append(tic)
 	ceas.start(1, True)
 	return stare

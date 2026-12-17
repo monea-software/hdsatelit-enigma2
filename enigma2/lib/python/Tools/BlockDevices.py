@@ -27,22 +27,21 @@ def runtimePartitionLayout(root=None, rules=None, cmdline=""):
 				return f.read(4097)
 		except (OSError, UnicodeError):
 			return ""
-	try:
-		names = os.listdir(os.path.join(root or "/", "sys/class/block"))
-	except OSError:
+	if not os.path.isdir(os.path.join(root or "/", "sys/class/block")):
 		return {"error": "sysfs-unavailable"}
 	parts = []
-	for name in sorted(names):
-		if not re.fullmatch(re.escape(disk) + r"p[1-9][0-9]*", name):
-			continue
+	# DAT1412A: si intrarile numite dupa eticheta (nucleul Dreambox One/Two), cu numele <disc>pN dupa major:minor
+	for entry in diskPartitions(disk, root):
+		name = entry["sysfs"]
 		if len(parts) >= 64:
 			return {"error": "too-many-partitions"}
 		start, size = read(name, "start").strip(), read(name, "size").strip()
 		if not (re.fullmatch(r"[0-9]{1,18}", start) and re.fullmatch(r"[0-9]{1,18}", size) and int(size) > 0):
 			continue
-		label = next((x[9:] for x in read(name, "uevent").splitlines() if x.startswith("PARTNAME=")), "")
+		label = next((x[9:] for x in read(name, "uevent").splitlines() if x.startswith("PARTNAME=")), "") or (
+			name if name != entry["device"] else "")
 		label = label if re.fullmatch(r"(?:(?:boot|kernel|linuxkernel|rootfs|linuxrootfs|recovery)[0-9]{0,2}|userdata)", label, re.I) else ""
-		parts.append({"device": name, "start_sectors": int(start), "size_sectors": int(size), "label": label})
+		parts.append({"device": entry["device"], "start_sectors": int(start), "size_sectors": int(size), "label": label})
 	known = {x["device"] for x in parts}
 	kernel, rootfs = device("kernel"), device("root")
 	sub = p.get("rootsubdir", "")
@@ -177,6 +176,54 @@ def sysBlockNames(listdir=None, exists=None, class_dir=SYS_CLASS_BLOCK, block_di
 		except OSError:
 			pass
 	return names
+
+# DAT1412A (14.12.2026): nucleul Dreambox One/Two (AS1102, sesiunea juandon, MOH Boot) numeste partitiile eMMC in sysfs
+# dupa eticheta GPT (boot, dreambox-data, dreambox-rootfs, ...), nu mmcblk0pN; /proc/partitions si /dev pastreaza mmcblk0pN
+# cu acelasi major:minor (179:N). Nucleul nostru le numeste mmcblk0pN si in sysfs. Cautarile dupa <disc>pN in sysfs nu gaseau
+# nimic sub nucleul Dream; diskPartitions le da pe amandoua, cu numele mmcblk0pN legat dupa major:minor
+# (MediuImagine.partitiiGptPeDisc, runtimePartitionLayout; Harddisk.dreamDataIdentity face la fel cu functiile lui).
+
+def _readSmall(p):
+	try:
+		with open(p, encoding="ascii") as f:
+			return f.read(4097).strip()
+	except (OSError, UnicodeError):
+		return ""
+
+def diskPartitions(disk, root=None, listdir=None, exists=None, read=None, class_dir=None, block_dir=None, proc_partitions=None):
+	"""[{"sysfs": numele intrarii din /sys/class/block, "device": <disc>pN, "devno": "major:minor"}] pentru partitiile discului,
+	in ordinea intrarilor. Intrarile <disc>pN raman ca inainte. O intrare cu alt nume (eticheta, nucleul Dream) e partitie a
+	discului cand major:minor-ul ei e al unei <disc>pN din /proc/partitions, de unde vine si numele; fara pereche se lasa
+	deoparte. [] cand sysfs nu se citeste. Functiile de fisiere (listdir, exists, read: textul unui fisier, IOError/OSError
+	daca lipseste) si caile se pot da din afara, ca la sysBlockNames (Harddisk si probele lui); altfel sub `root`."""
+	rad = root or "/"
+	class_dir = class_dir or os.path.join(rad, "sys/class/block")
+	block_dir = block_dir or os.path.join(rad, "sys/block")
+	proc_partitions = proc_partitions or os.path.join(rad, "proc/partitions")
+	exists = exists or os.path.exists
+	read = read or _readSmall
+	def text(p):
+		try:
+			return (read(p) or "").strip()
+		except (IOError, OSError, UnicodeError):
+			return ""
+	rx = re.compile(re.escape(disk) + r"p[1-9][0-9]*")
+	try:
+		names = sysBlockNames(listdir, exists, class_dir, block_dir)
+	except OSError:
+		return []
+	proc = {}
+	for line in text(proc_partitions).splitlines():
+		c = line.split()
+		if len(c) == 4 and c[0].isdigit() and c[1].isdigit() and rx.fullmatch(c[3]):
+			proc["%s:%s" % (c[0], c[1])] = c[3]
+	parts = []
+	for name in sorted(names):
+		devno = text(sysBlockPath(name, exists, class_dir, block_dir).rstrip("/") + "/dev")
+		device = name if rx.fullmatch(name) else proc.get(devno, "")
+		if device:
+			parts.append({"sysfs": name, "device": device, "devno": devno})
+	return parts
 
 def physicalBlockPath(real, realpath=None, block_dir=SYS_BLOCK):
 	"""real = the resolved sysfs path of a block device. On current sysfs it is already its place on the buses

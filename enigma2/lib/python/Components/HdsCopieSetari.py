@@ -22,6 +22,8 @@
 #                             fara legaturi; plus
 #                             etc/enigma2/settings-fara-token: settings fara jetonul interfetei web si fara
 #                             config.crash.enabledebug (importul il recunoaste), cu SETARI_FIXE scrise (vezi mai jos);
+#                             plus etc/enigma2/hds-pachete-copie.json (PACHETE_COPIE, REI0712A): pachetele puse de om
+#                             sau de actualizari, puse din nou din feed de HdsReinstalare.porneste_pachete;
 #   retea.tar.gz              etc/network/interfaces, etc/resolv.conf, etc/wpa_supplicant.conf (cu parolele Wi-Fi),
 #                             brute, cu drepturile lor (pe FAT drepturile nu se pastreaza, in arhiva da);
 #   machine-id                /etc/machine-id (fisierul cheilor de traducere pus sub 0.1.9 e legat de el);
@@ -40,7 +42,9 @@
 #                             /usr/<fel>s sau un script /etc/init.d/<fel>.<x>, felurile dupa forma: feluri_acces):
 #                             pachetul .ipk daca e pe receptor, altfel fisierele lui dupa lista opkg
 #                             (info/<pachet>.list = „opkg files”), informatiile opkg ale pachetului, /etc/tuxbox/config
-#                             si legaturile de pornire; in fisier nu e scris niciun nume de modul sau de fel;
+#                             si legaturile de pornire; in fisier nu e scris niciun nume de modul sau de fel; plus
+#                             pachetele de care au nevoie modulele si care nu vin cu imaginea, numai ca .ipk
+#                             (DEPENDINTELE MODULELOR, CPS0612A);
 #   ciplus.tar.gz             certificatele CI+ ale aparatului puse de om in /etc/ciplus (param, root.pem, customer.pem,
 #                             device.pem; 0600), fara autentificarile tinute minte (ci_auth_slot_N.bin, le reface modulul);
 #                             puse la loc numai pe receptorul copiei si numai cele care lipsesc (nimic scris peste);
@@ -171,6 +175,10 @@ MAX_FISIER_CIPLUS = 64 * 1024
 FISIERE_COPIE = (ARH_SETARI, ARH_RETEA, ARH_ACCES, ARH_PLUGINURI, FIS_MASINA, FIS_CHEI, FIS_SISTEM, FIS_PAROLA,
 	ARH_CHEI_GAZDA, ARH_CHEI_MODULE, ARH_CIPLUS, FIS_PROFIL_TESTER)
 SETTINGS_COPIE = "etc/enigma2/settings-fara-token"
+# lista pachetelor puse de om sau de actualizari (REI0712A, 07.12.2026; acelasi nume ca HdsReinstalare.PACHETE_COPIE):
+# membru al lui setari.tar.gz, ca o punere la loc mai veche (imaginea 0.8.0 din 27.11) s-o scrie in /etc/enigma2 ca pe
+# orice fisier de acolo; o citeste HdsReinstalare.porneste_pachete. Cea de pe disc nu intra in copie (se scrie din nou).
+PACHETE_COPIE = "etc/enigma2/hds-pachete-copie.json"
 
 DOSAR_RESTAURARE = "home/root/hds-restaurare"
 SEMN_GATA = "gata"
@@ -223,7 +231,9 @@ SEMNE_PORNIRE = ("hds-accel.pornire", "hds-accel.lucru", "hds-gpu.pornire", "hds
 # puse la loc pe alta baza, paza listelor stergea toate listele HD Satelit dupa fiecare opkg update (Wlad, Amiko V10,
 # 11.11.2026). Fara ele, prima paza sau prima cautare le ia din nou din stare.json semnat.
 FISIERE_NEPUSE = SEMNE_PORNIRE + ("hds-fara-accel", "hds-cu-accel", "hds-fara-gpu", "hds-fara-motor",
-	"hds-paznic.eveniment", "hds-indexuri-semnate.json")
+	"hds-paznic.eveniment", "hds-indexuri-semnate.json",
+	# PRN0712A (REV-PRN0712A G4): lista fisierelor pornirii (Tools/HdsPreincarcare.py) e a imaginii si a modelului care a scris-o
+	"hds-pornire-fisiere.txt")
 FISIERE_RETEA = ("etc/network/interfaces", "etc/resolv.conf", "etc/wpa_supplicant.conf")
 # setarile omului din afara /etc/enigma2 (sistem.json): regula „Fără parolă în rețeaua locală” (Components/HdsAccesSsh.py),
 # sursele de pachete adaugate (Components/HdsPachete.py), interfata implicita (Screens/NetworkSetup.py, fara rand nou)
@@ -321,6 +331,11 @@ CAMPURI_CONTROL = ("Package", "Version", "Architecture", "Maintainer", "Depends"
 SCRIPTURI_OPKG = ("preinst", "postinst", "prerm", "postrm")
 META_ACCES = "hds-copie/"
 PACHETE_ACCES = META_ACCES + "pachete.json"
+# DEPENDINTELE MODULELOR (CPS0612A, 06.12.2026): vezi _dependinte_module
+CAMPURI_DEPENDINTE = ("Depends", "Pre-Depends")
+DOSARE_BIBLIOTECI = ("lib/", "usr/lib/")
+MAX_DEPENDINTE = 20
+BUGET_IPK_DEPENDINTE = 8 * 1024 * 1024
 DOSAR_PANOURI = "etc/hdsatelit/module-panou.d/"
 PANOURI_MAXIM = 32
 TIPAR_PROGRAM_PANOU = re.compile(r"usr/(?:bin|sbin|softcams|cams)/[A-Za-z0-9_.+-]{1,80}")
@@ -949,11 +964,31 @@ def semn_alegere_modul(rel):
 	return False
 
 
+# AS556 (06.12.2026, Lanus, SF8008): memoria siglelor pluginului nostru DVB-I independent (HdsDvbIIndependent, CacheSigle
+# in /etc/enigma2/hds-dvbi-independent-picon: 266 MB, 2933 de poze) se reface singura si nu e o setare. Cu ea in copie,
+# setari.tar.gz trecea de MAX_ARHIVA, copia cadea si „Imagine nouă de pe internet” se oprea de fiecare data (T_FARA_COPIE).
+DOSARE_MEMORIE_SIGLE = ("hds-dvbi-independent-picon",)
+# Orice alt dosar mare de sigle sau de memorie (cache) din etc/enigma2, al altui plugin (_memorii_mari): peste
+# PRAG_MEMORIE_MARE si cu numele de memorie sau aproape numai poze. Cel cu „cache” in nume se sare mereu (se reface);
+# siglele (picon, logo, poze) se sar numai cand, cu ele, copia ar trece de limitele ei (adica ar cadea oricum), cele mai
+# mari intai: setari.tar.gz estimat peste BUGET_SETARI (siglele intregi, fiindca pozele nu se comprima, restul la o treime;
+# limita adevarata e MAX_ARHIVA comprimat), octetii bruti peste MAX_DECOMPRIMAT sau intrarile peste BUGET_MEMBRI. Altfel
+# intra ca pana acum. Fiecare dosar sarit are un rand in jurnal.
+PRAG_MEMORIE_MARE = 16 * 1024 * 1024
+BUGET_SETARI = 48 * 1024 * 1024
+BUGET_MEMBRI = MAX_MEMBRI - 1000
+TIPAR_NUME_CACHE = re.compile(r"cache", re.I)
+TIPAR_NUME_SIGLE = re.compile(r"picon|logo", re.I)
+SUFIXE_POZE = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".bmp")
+
+
 def _exclus_setari(rel):
 	"""Membrii lui etc/enigma2 care nu intra in copie, pe fiecare nume din cale (ca --exclude din copie-de-mana.sh, dar
 	numele de module se recunosc dupa regula generala _nume_de_modul, mai larga decat cele doua nume ale scriptului).
 	Semnele imaginii cu felul in nume (SEMNE_ALEGERE_MODUL) si buchetele omului (TIPAR_BUCHET) intra."""
 	if rel.startswith(".hds-google-") and "/" not in rel:
+		return True
+	if rel.split("/", 1)[0] in DOSARE_MEMORIE_SIGLE:
 		return True
 	if semn_alegere_modul(rel) or TIPAR_BUCHET.match(rel):
 		return False
@@ -1020,9 +1055,84 @@ def _inchide_tar_scriere(f, tf):
 	f.close()
 
 
+def _marime_dosar(cale):
+	"""(octeti, octeti in poze) ai fisierelor obisnuite din dosar, fara sa urmeze legaturile."""
+	total = poze = 0
+	for dosar, _dosare, fisiere in os.walk(cale):
+		for n in fisiere:
+			try:
+				st = os.lstat(os.path.join(dosar, n))
+			except OSError:
+				continue
+			if stat.S_ISREG(st.st_mode):
+				total += st.st_size
+				if n.lower().endswith(SUFIXE_POZE):
+					poze += st.st_size
+	return total, poze
+
+
+def _memorie(cale, rel, sus):
+	"""None pentru un dosar obisnuit din etc/enigma2. "cache": memorie mare (peste PRAG_MEMORIE_MARE) cu „cache” in nume,
+	sarita de copie (pluginul o reface). (octeti, rel): dosar mare de sigle (numele cu picon/logo sau, direct in
+	etc/enigma2, cel putin 80% din octeti in poze), sarit numai daca altfel copia n-ar incapea (_fara_sigle_mari)."""
+	nume = rel.rsplit("/", 1)[-1]
+	cache = bool(TIPAR_NUME_CACHE.search(nume))
+	sigle = bool(TIPAR_NUME_SIGLE.search(nume))
+	if not (cache or sigle or sus):
+		return None
+	total, poze = _marime_dosar(cale)
+	if total <= PRAG_MEMORIE_MARE:
+		return None
+	if cache:
+		_jurnal("copia sare etc/enigma2/%s: memorie (cache) de %d MB, se reface singura" % (rel, total >> 20))
+		return "cache"
+	if sigle or poze * 5 >= total * 4:
+		return (total, rel)
+	return None
+
+
+def _fara_sigle_mari(rez, sigle):
+	"""Scoate din lista copiei dosarele mari de sigle, cele mai mari intai, numai cat timp copia ar trece de limitele ei
+	(cu ele ar cadea oricum, iar fara copie imaginea noua nu se scrie): marimea comprimata estimata (siglele ramase intregi,
+	restul la o treime) peste BUGET_SETARI, octetii bruti peste MAX_DECOMPRIMAT fara o rezerva, sau intrarile peste
+	BUGET_MEMBRI."""
+	if not sigle:
+		return rez
+	marimi = {}
+	for c, n, este_dosar in rez:
+		if not este_dosar:
+			try:
+				marimi[n] = os.lstat(c).st_size
+			except OSError:
+				marimi[n] = 0
+	def in_sigle(n):
+		return any(n == "etc/enigma2/" + r or n.startswith("etc/enigma2/" + r + "/") for _o, r in sigle)
+
+	def incape():
+		total = sum(marimi.values())
+		poze = sum(v for n, v in marimi.items() if in_sigle(n))
+		return (poze + (total - poze) // 3 <= BUGET_SETARI and total <= MAX_DECOMPRIMAT - 16 * 1024 * 1024
+			and len(rez) <= BUGET_MEMBRI)
+
+	for _octeti, rel in sorted(sigle, reverse=True):
+		if incape():
+			break
+		prefix = "etc/enigma2/" + rel
+		scos = [x for x in rez if x[1] == prefix or x[1].startswith(prefix + "/")]
+		if not scos:
+			continue
+		rez = [x for x in rez if not (x[1] == prefix or x[1].startswith(prefix + "/"))]
+		octeti = sum(marimi.pop(x[1], 0) for x in scos if not x[2])
+		_jurnal("copia sare etc/enigma2/%s: %d MB de sigle (%d intrari); cu ele copia setarilor nu incapea"
+			% (rel, octeti >> 20, len(scos)))
+	return rez
+
+
 def _fisiere_setari(rad):
-	"""[(cale, nume in arhiva, este_dosar)]: tot etc/enigma2 (fara excluderi si legaturi) si etc/tuxbox/*.xml."""
+	"""[(cale, nume in arhiva, este_dosar)]: tot etc/enigma2 (fara excluderi, legaturi si memoriile mari de sigle sau
+	cache ale pluginurilor, _memorie) si etc/tuxbox/*.xml."""
 	rez = []
+	sigle = []
 	e2 = _c(rad, "etc/enigma2")
 	if os.path.isdir(e2) and not os.path.islink(e2):
 		rez.append((e2, "etc/enigma2", True))
@@ -1034,12 +1144,17 @@ def _fisiere_setari(rad):
 				cale = os.path.join(dosar, d)
 				if os.path.islink(cale) or _exclus_setari(rel_dosar + d):
 					continue
+				fel = _memorie(cale, rel_dosar + d, rel_dosar == "")
+				if fel == "cache":
+					continue
+				if fel:
+					sigle.append(fel)
 				pastrate.append(d)
 				rez.append((cale, "etc/enigma2/" + rel_dosar + d, True))
 			dosare[:] = pastrate
 			for n in sorted(fisiere):
 				cale = os.path.join(dosar, n)
-				if _exclus_setari(rel_dosar + n):
+				if _exclus_setari(rel_dosar + n) or "etc/enigma2/" + rel_dosar + n == PACHETE_COPIE:
 					continue
 				try:
 					st = os.lstat(cale)
@@ -1047,6 +1162,7 @@ def _fisiere_setari(rad):
 					continue
 				if stat.S_ISREG(st.st_mode):
 					rez.append((cale, "etc/enigma2/" + rel_dosar + n, False))
+		rez = _fara_sigle_mari(rez, sigle)
 	tux = _c(rad, "etc/tuxbox")
 	if os.path.isdir(tux) and not os.path.islink(tux):
 		xml = []
@@ -1188,6 +1304,7 @@ def module_acces(rad=None, sistem=None):
 	strofe = _strofe_status(rad)
 	ale_pachetelor = set()
 	toate_pachetele = set()
+	al_cui = {}   # calea unei biblioteci (lib/, usr/lib/) -> pachetul care o are (_dependinte_module)
 	try:
 		liste = sorted(n for n in os.listdir(info) if n.endswith(".list"))
 	except OSError:
@@ -1198,6 +1315,9 @@ def module_acces(rad=None, sistem=None):
 			continue
 		fisiere = _lista_opkg(os.path.join(info, n))
 		toate_pachetele.update(fisiere)
+		for f in fisiere:
+			if f.startswith(DOSARE_BIBLIOTECI):
+				al_cui.setdefault(f, pachet)
 		if not any(_e_fisier_de_acces(f, feluri) for f in fisiere):
 			continue
 		strofa = strofe.get(pachet, "")
@@ -1260,7 +1380,164 @@ def module_acces(rad=None, sistem=None):
 	for panel in _panouri_copie(rad, rez["manifeste"]):
 		rez["libere"].extend(n for n in _fisiere_panou(panel) if n not in rez["libere"] and n not in rez["config"])
 	_module_din_procese(rad, rez, toate_pachetele, sistem)
+	rez["pachete"] = _dependinte_module(rad, rez, strofe, al_cui) + rez["pachete"]
 	return rez
+
+
+# ---------------------------------------------------------------- dependintele modulelor (CPS0612A, 06.12.2026)
+# Proba de pe .122 (Amiko Viper 4K V20, 06.12, IMN0512A): dupa treapta (imaginea 0.8.0 scrisa din „Imagine nouă”, copia pusa la
+# loc pe aceeasi baza) oscam, ncam, oscam-emu si oscam-smod nu porneau: „libpcsclite.so.1: cannot open shared object file”.
+# Copia punea la loc fisierele modulelor si strofele lor opkg, dar nu si pachetele de care au nevoie (pcsc-lite-lib nu e in
+# imaginea 0.8.0 din 27.11). Acum copia ia si dependintele modulelor care nu vin cu imaginea: inchiderea campurilor Depends si
+# Pre-Depends ale pachetelor modulelor (cu Provides) si pachetele care dau bibliotecile cerute de programele modulelor
+# (DT_NEEDED, citit cu HdsBibliotecaLipsa.citesteElf; si pentru programele puse fara opkg), fara cele de care au nevoie si
+# pachetele venite cu imaginea (ora de instalare a imaginii, ca HdsReinstalare.pluginuri_puse_de_om): libc, OpenSSL si celelalte
+# vin si cu imaginea noua. Fiecare intra in pachete.json cu "dependinta": true si "biblioteci" (ce da din DT_NEEDED), NUMAI cu
+# .ipk-ul ei (din memoria opkg sau refacut din fisierele instalate: _ipk_dependinte), fara fisiere, fara informatii opkg si fara
+# strofa. Asa orice punere la loc a acestui format (si cea a imaginii 0.8.0 din 27.11, care nu stie de camp) face „opkg install”
+# pe .ipk, fara retea (opkg nu coboara o versiune si nu reinstaleaza una egala, deci nimic nu se scrie peste imagine), iar daca
+# nu merge pachetul ramane neinstalat si intra in coada reinstalarii din feed (_coada_module_lipsa), fara o strofa care sa spuna
+# ca e instalat. Dependintele stau inaintea modulelor in lista: un modul cu .ipk le gaseste instalate.
+
+def _nume_din_camp(text):
+	"""Numele de pachete dintr-un camp Depends, Pre-Depends sau Provides („a (>= 1), b | c”), fara versiuni; la „a | b”
+	amandoua."""
+	rez = []
+	for parte in re.split(r"[,|]", text or ""):
+		n = re.split(r"[\s(]", parte.strip(), 1)[0]
+		if TIPAR_PACHET.match(n):
+			rez.append(n)
+	return rez
+
+
+def _strofa_instalata(strofa):
+	stare = _camp(strofa, "Status").split()
+	return "installed" in stare and "not-installed" not in stare
+
+
+def _hbl():
+	try:
+		from Components import HdsBibliotecaLipsa as BL
+	except ImportError:  # probe pe PC: modulul incarcat singur, din dosarul Components
+		import HdsBibliotecaLipsa as BL
+	return BL
+
+
+def _biblioteci_cerute(rad, rel):
+	"""Bibliotecile DT_NEEDED ale fisierului `rel` cand e un ELF dinamic (al procesorului acestui receptor, pe radacina
+	adevarata); [] altfel. Numai antetul, nimic rulat."""
+	cale = _c(rad, rel)
+	try:
+		if not os.path.isfile(cale) or os.path.islink(cale) or os.path.getsize(cale) > MAX_ARHIVA:
+			return []
+		BL = _hbl()
+		elf = BL.citesteElf(open(cale, "rb"))
+		if not elf:
+			return []
+		noi = BL.masinaNoastra() if rad == "/" else None
+		if noi is not None and elf[0] != noi:
+			return []
+		return [b for b in elf[2] if b and "/" not in b]
+	except Exception:
+		return []
+
+
+def _dependinte_module(rad, rez, strofe, al_cui):
+	"""Intrarile "dependinta" pentru rez["pachete"] (rezultatul lui module_acces), vezi sus. `strofe`: _strofe_status;
+	`al_cui`: {calea bibliotecii: pachetul}. Numai citire; nu arunca."""
+	try:
+		module = set(p["nume"] for p in rez["pachete"])
+		if not module and not rez["libere"]:
+			return []
+		instalate = dict((n, s) for n, s in strofe.items() if _strofa_instalata(s))
+		ofera = {}
+		for n, s in instalate.items():
+			ofera.setdefault(n, set()).add(n)
+			for v in _nume_din_camp(_camp(s, "Provides")):
+				ofera.setdefault(v, set()).add(n)
+
+		def cerute(n):
+			gasite = set()
+			for camp in CAMPURI_DEPENDINTE:
+				for d in _nume_din_camp(_camp(instalate.get(n, ""), camp)):
+					gasite.update(ofera.get(d, ()))
+			return gasite
+
+		directe = set()
+		biblioteci = {}
+		for rel in [f for p in rez["pachete"] for f in p["fisiere"]] + list(rez["libere"]):
+			if not rel.startswith(("usr/", "bin/", "sbin/")):
+				continue
+			for b in _biblioteci_cerute(rad, rel):
+				for d in DOSARE_BIBLIOTECI:
+					n = al_cui.get(d + b)
+					if n in instalate:
+						directe.add(n)
+						biblioteci.setdefault(n, set()).add(b)
+						break
+		for n in module:
+			directe |= cerute(n)
+		candidati = set()
+		coada = sorted(directe - module)
+		while coada:
+			n = coada.pop()
+			if n in candidati or n in module:
+				continue
+			candidati.add(n)
+			coada.extend(sorted(cerute(n) - candidati - module))
+		if not candidati:
+			return []
+		# ce cer pachetele venite cu imaginea (toate au ora constructiei: cea mai des intalnita) vine si cu imaginea noua
+		ore = {}
+		for s in instalate.values():
+			t = _camp(s, "Installed-Time")
+			ore[t] = ore.get(t, 0) + 1
+		ora = max(sorted(ore), key=lambda t: ore[t]) if ore else ""
+		imagine = set(n for n, s in instalate.items() if not ora or _camp(s, "Installed-Time") == ora)
+		necesare = set()
+		coada = sorted(imagine - module - candidati)
+		while coada:
+			for d in cerute(coada.pop()):
+				if d not in necesare:
+					necesare.add(d)
+					coada.append(d)
+		intrari = []
+		for n in sorted(candidati - necesare)[:MAX_DEPENDINTE]:
+			s = instalate[n]
+			p = {"nume": n, "versiune": _camp(s, "Version"), "arhitectura": _camp(s, "Architecture"), "fisiere": [],
+				"info": [], "strofa": "", "ipk": None, "dependinta": True, "biblioteci": sorted(biblioteci.get(n, ()))}
+			p["ipk"] = _gaseste_ipk(rad, p)
+			intrari.append(p)
+		if intrari:
+			_jurnal("dependintele modulelor de acces care nu vin cu imaginea: %s" % ", ".join(p["nume"] for p in intrari))
+		return intrari
+	except Exception as eroare:
+		_jurnal("dependintele modulelor de acces: %s" % eroare.__class__.__name__)
+		return []
+
+
+def _ipk_dependinte(rad, module, punct):
+	""".ipk-ul fiecarei dependinte a modulelor (module_acces) care nu l-are in memoria opkg, refacut din fisierele instalate
+	(_ipk_refacut) in dosarul pachetelor refacute de pe mediu (fa_copia il sterge la sfarsit); cel mult BUGET_IPK_DEPENDINTE
+	pentru toate. Una fara .ipk ramane in lista: punerea la loc o cere atunci din feed. Nu arunca."""
+	total = 0
+	for p in module.get("pachete") or []:
+		if not p.get("dependinta"):
+			continue
+		try:
+			if not p.get("ipk"):
+				p["ipk"] = _ipk_refacut(rad, p["nume"], dosar_ipk_refacute(punct))
+			if p["ipk"]:
+				marime = os.path.getsize(p["ipk"])
+				if total + marime > BUGET_IPK_DEPENDINTE:
+					_jurnal("dependinta %s fara .ipk in copie (peste %d KiB); se pune din feed" % (p["nume"],
+						BUGET_IPK_DEPENDINTE // 1024))
+					p["ipk"] = None
+				else:
+					total += marime
+		except Exception as eroare:
+			_jurnal("dependinta %s: %s" % (p["nume"], eroare.__class__.__name__))
+			p["ipk"] = None
 
 
 # ---------------------------------------------------------------- modulul pornit de alt program (HOT0212A, nr 196 b)
@@ -1460,6 +1737,10 @@ def _scrie_acces(rad, cale, module):
 				intrare["ipk"] = META_ACCES + "ipk/" + os.path.basename(p["ipk"])
 				_adauga_fisier(tf, p["ipk"], intrare["ipk"])
 				n += 1
+			if p.get("dependinta"):
+				# CPS0612A: o imagine mai veche nu stie campurile; strofa goala = nicio stare opkg scrisa fara .ipk instalat
+				intrare["dependinta"] = True
+				intrare["biblioteci"] = list(p.get("biblioteci") or [])
 			meta.append(intrare)
 		_adauga_date(tf, PACHETE_ACCES, json.dumps(meta, ensure_ascii=True, indent=1).encode("ascii"))
 		# HOT0212A: manifestele de panou scrise de imagine (module_acces) intra din memorie, in locul celor de pe disc
@@ -1493,7 +1774,7 @@ def _scrie_acces(rad, cale, module):
 				n += 1
 	finally:
 		_inchide_tar_scriere(f, tf)
-	return n, len(module["pachete"])
+	return n, len([p for p in module["pachete"] if not p.get("dependinta")])
 
 
 def _spatiu_liber(dosar):
@@ -1551,6 +1832,18 @@ def _pluginuri_de_pus(rad, module):
 	except Exception as eroare:
 		_jurnal("lista pluginurilor: %s" % eroare.__class__.__name__)
 		return []
+
+
+def _lista_pachete(rad, pluginuri, module, acum=None):
+	"""Continutul lui PACHETE_COPIE (HdsReinstalare.lista_pachete_copie), fara pluginurile copiei si fara pachetele
+	modulelor de acces (au coada lor), cu ora copiei; None fara pachete sau la o eroare (copia merge mai departe fara
+	lista)."""
+	try:
+		exclus = set(pluginuri) | set(p["nume"] for p in module["pachete"])
+		return _reinstalare().lista_pachete_copie(rad, model_aici(rad), amprenta_aici(rad), exclus, acum)
+	except Exception as eroare:
+		_jurnal("lista pachetelor: %s" % textEroare(eroare))
+		return None
 
 
 # ---------------------------------------------------------------- datele pluginurilor
@@ -2190,8 +2483,8 @@ def fa_copia(punct, text_setari=None, fel="manuala", rad=None, acum=None, reface
 	try:
 		return _fa_copia(punct, text_setari, fel, rad, acum, reface_pachete)
 	finally:
-		if reface_pachete:
-			shutil.rmtree(dosar_ipk_refacute(punct), ignore_errors=True)
+		# si pachetele refacute ale dependintelor modulelor (_ipk_dependinte), la orice copie
+		shutil.rmtree(dosar_ipk_refacute(punct), ignore_errors=True)
 
 
 def _fa_copia(punct, text_setari=None, fel="manuala", rad=None, acum=None, reface_pachete=False):
@@ -2213,8 +2506,10 @@ def _fa_copia(punct, text_setari=None, fel="manuala", rad=None, acum=None, refac
 	dosar_copii = os.path.join(punct, *DOSAR_PE_MEDIU.split("/"))
 	fisiere = _fisiere_setari(rad)
 	module = module_acces(rad)
+	_ipk_dependinte(rad, module, punct)
 	chei_module = fisiere_chei_module(rad)
 	pluginuri = _pluginuri_de_pus(rad, module)
+	lista_pachete = _lista_pachete(rad, pluginuri, module, acum)
 	try:
 		from Components.HdsPluginPolicy import snapshot, option
 	except ImportError:
@@ -2286,6 +2581,10 @@ def _fa_copia(punct, text_setari=None, fel="manuala", rad=None, acum=None, refac
 					_adauga_dosar(tf, "etc/enigma2")
 				_adauga_date(tf, SETTINGS_COPIE, text_settings_fara_token(text_setari).encode("utf-8", "surrogateescape"),
 					0o600)
+			if lista_pachete:
+				if text_setari is None and not any(n == "etc/enigma2" for _c2, n, _d in fisiere):
+					_adauga_dosar(tf, "etc/enigma2")
+				_adauga_date(tf, PACHETE_COPIE, lista_pachete, 0o644)
 		finally:
 			_inchide_tar_scriere(f, tf)
 		are.append("setari")
@@ -3139,8 +3438,8 @@ def text_intrebare_punere(c):
 	if c.get("acest"):
 		return _("Pui la loc copia din %s? Interfața repornește și o pune la loc. Dacă rețeaua din copie e alta, "
 			"receptorul mai repornește o dată, singur.") % c.get("data_text", "")
-	return _("Copia din %s e de pe alt receptor: se pun la loc numai canalele și listele DAB+ și DVB-T2. Interfața "
-		"repornește acum. Continui?") % c.get("data_text", "")
+	return _("Copia din %s e de pe alt receptor. Se mută canalele, ghidul și preferințele aplicațiilor. "
+		"Modulul de acces se reinstalează pentru acest model. Interfața repornește acum. Continui?") % c.get("data_text", "")
 
 
 def text_intrebare_stergere(c):
@@ -3256,7 +3555,7 @@ def verifica_punerea(dosar, d=None):
 	return None
 
 
-def _parcurge(cale, permis, functie=None, max_decomprimat=MAX_DECOMPRIMAT):
+def _parcurge(cale, permis, functie=None, max_decomprimat=MAX_DECOMPRIMAT, omite=None):
 	"""O trecere prin arhiva: fiecare membru verificat (cale curata, fel permis: fisier, dosar sau legatura, loc
 	permis de `permis(nume, ti)`, limitele); `functie(nume, ti, date)` primeste membrii in ordine, cu continutul
 	fisierelor (None la dosare si legaturi). Intoarce None daca a mers, altfel motivul; un singur membru rau = toata
@@ -3279,6 +3578,8 @@ def _parcurge(cale, permis, functie=None, max_decomprimat=MAX_DECOMPRIMAT):
 					total += max(0, m.size)
 					if total > max_decomprimat:
 						return Nota.N_("arhiva e prea mare după decomprimare")
+					if omite is not None and omite(nume):
+						continue
 					if functie is not None:
 						f = t.extractfile(m)
 						date = f.read() if f is not None else b""
@@ -3410,6 +3711,14 @@ def _perechi(text):
 		yield rand[:i], rand[i + 1:]
 
 
+def setari_portabile(text):
+	"""Preferinte fara dependenta de placa, folosite la o mutare ceruta manual."""
+	prefixe = ("config.epg.", "config.epgselection.", "config.autolanguage.",
+		"config.plugins.hdsaplicatii.", "config.plugins.hdsiptv.", "config.plugins.epgimport.")
+	return "".join("%s=%s\n" % (k, v) for k, v in _perechi(text)
+		if k == "config.osd.language" or k.startswith(prefixe))
+
+
 def unire_setari(acum_text, copie_text):
 	"""Setarile unite ca in trusa (awk-ul din enigma2_pre_start.sh): cheile din copie, in ordinea lor, cu valorile
 	copiei, afara de PASTREZ (valoarea de acum, daca exista) si de SCOT si jeton (sarite); apoi cheile de acum care nu
@@ -3495,7 +3804,43 @@ def _rezultat_gol(motiv):
 		"cand": int(time.time()), "copie": {}}
 
 
-def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
+def _fisier_iptv(rel):
+	return (rel.split("/")[0] in ("hds_iptv", "iptv.txt") or
+		rel.startswith(("userbouquet.hdsiptv.", "subbouquet.hdsiptv_")) or
+		rel.lower().endswith((".m3u", ".m3u8")))
+
+
+def _fara_iptv(rel, date, eliminate=()):
+	"""Keep DVB services and markers, including those in mixed bouquets."""
+	if _fisier_iptv(rel) or rel in eliminate:
+		return None
+	if not rel.endswith((".tv", ".radio")) or not date:
+		return date
+	out = bytearray()
+	skip = False
+	for line in date.splitlines(True):
+		if line.startswith(b"#SERVICE"):
+			ref = line[8:].lstrip(b" :").lower()
+			skip = (b'userbouquet.hdsiptv.' in ref or b'subbouquet.hdsiptv_' in ref or
+				re.search(rb":(?:https?|rtmps?|rtsp|udp|rtp|srt)(?:%3a|:)(?:/|%2f){2}", ref) is not None)
+			if not skip and eliminate and b'from bouquet "' in ref:
+				target = line.split(b'"', 2)[1].decode("utf-8", "surrogateescape")
+				skip = target in eliminate
+			if skip:
+				continue
+		elif skip and line.startswith(b"#DESCRIPTION"):
+			continue
+		out.extend(line)
+	return bytes(out)
+
+
+def _citeste_cerere(cale):
+	# A legacy request contains only the path and never implies IPTV consent.
+	path, _, option = (_citeste_mic(cale, 4096) or b"").decode("utf-8", "surrogateescape").partition("\n")
+	return path.strip(), option.strip() == "IPTV"
+
+
+def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None, cu_iptv=False):
 	"""Pune la loc copia din `dosar`, cu enigma2 oprit (enigma2.sh). Ordinea ca in carligul trusei: totul pregatit si
 	verificat langa tinte, apoi canalele, semnul garzii si setarile, apoi reteaua, machine-id si cheile; modulele de
 	acces conditionat la sfarsit. Intoarce {"ok", "acest", "pus", "note", "repornire" (ceruta / nu), "copie", ...};
@@ -3520,16 +3865,35 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 		return rez
 	acest = _e_acest_receptor(d, amprenta_aici(rad), model_aici(rad))
 	rez["acest"] = acest
+	portabil = not acest and motiv == "cerere"
+	rez["portabil"] = portabil
 	try:
 		profil_tester = _profil_tester_din_copie(dosar, d) if acest else None
 	except (ValueError, UnicodeError):
 		note.append(Nota.N_("Profilul de tester din copie nu corespunde înscrierii."))
 		return rez
 	if not acest:
-		_jurnal("copia e de pe alt receptor (amprenta sau modelul difera): pun numai canalele, fara setari, fara retea "
-			"si fara fisierele receptorului")
+		_jurnal("copia e de pe alt receptor: mutare portabila ceruta" if portabil else
+			"copia e de pe alt receptor: numai canalele la restaurarea automata")
 	arh_setari = os.path.join(dosar, ARH_SETARI)
-	eroare = _parcurge(arh_setari, _permis_setari)
+	# Detect stream-only bouquets before writing their parents, in any archive order.
+	eliminate = set()
+	def fara_date(nume):
+		return _fisier_iptv(nume.removeprefix("etc/enigma2/"))
+	def verifica_buchet(nume, m, date):
+		if not date:
+			return
+		rel = nume.removeprefix("etc/enigma2/")
+		if rel in ("bouquets.tv", "bouquets.radio"):
+			return
+		rest = _fara_iptv(rel, date)
+		if rest != date and rest is not None and not re.search(rb"^#SERVICE\s+\d+:(?!64:|832:)", rest, re.M):
+			eliminate.add(rel)
+	if cu_iptv:
+		eroare = _parcurge(arh_setari, _permis_setari)
+	else:
+		eroare = _parcurge(arh_setari, _permis_setari, verifica_buchet,
+			omite=lambda name: not name.endswith((".tv", ".radio")) or fara_date(name))
 	if eroare:
 		_jurnal("arhiva canalelor refuzata, nu scriu nimic")
 		note.append(Nota.N_("Arhiva canalelor din copie nu e bună (%s); nu s-a pus nimic la loc.", eroare))
@@ -3563,7 +3927,7 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 			return rez
 	acces = None
 	pachete = []
-	if acest and ARH_ACCES in d["md5"]:
+	if (acest or portabil) and ARH_ACCES in d["md5"]:
 		acces, eroare = _citeste_arhiva(os.path.join(dosar, ARH_ACCES), _permis_acces(feluri_acces(rad)))
 		if acces is not None:
 			pachete, eroare = _verifica_acces(acces)
@@ -3614,7 +3978,7 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 		os.makedirs(dosar_restaurare(rad), exist_ok=True)
 		_scrie_atomic(os.path.join(dosar_restaurare(rad), SEMN_INCEPUT), json.dumps({
 			"copie": os.path.abspath(dosar), "descriere": _md5(os.path.join(dosar, DESCRIERE)),
-			"motiv": rez["motiv"]}, ensure_ascii=True).encode("ascii"), 0o600)
+			"motiv": rez["motiv"], "cu_iptv": cu_iptv}, ensure_ascii=True).encode("ascii"), 0o600)
 		_sincronizeaza()
 	except OSError:
 		note.append(Nota.N_("Restaurarea nu a putut începe. Se reia la pornirea următoare."))
@@ -3627,6 +3991,14 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 			date = filtrate[rel_filtru]
 			if date is None:
 				return
+		if not cu_iptv and nume.startswith("etc/enigma2/"):
+			if m.isdir():
+				if rel_filtru.split("/")[0] == "hds_iptv":
+					return
+			else:
+				date = _fara_iptv(rel_filtru, date, eliminate)
+				if date is None:
+					return
 		if m.isdir():
 			if nume.startswith("etc/enigma2/") and not _exclus_setari(nume[len("etc/enigma2/"):]):
 				if not _fara_legaturi(rad, nume):
@@ -3668,12 +4040,19 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 	try:
 		os.makedirs(E, exist_ok=True)
 		# 1. fisierele din etc/enigma2, langa tinte (a doua trecere prin arhiva, membru cu membru)
-		eroare = _parcurge(arh_setari, _permis_setari, pune_membru)
+		eroare = _parcurge(arh_setari, _permis_setari, pune_membru, omite=None if cu_iptv else fara_date)
 		if eroare:
 			raise IOError(eroare)
 		# 2. setarile unite (numai pe acest receptor), cu instantaneul celor de acum pentru garda de caderi
 		settings_copie = stare_canale["settings"]
-		if acest and settings_copie is not None:
+		if (acest or portabil) and settings_copie is not None:
+			if not cu_iptv:
+				settings_copie = "".join("%s=%s\n" % (k, v) for k, v in _perechi(settings_copie)
+					if not k.startswith(("config.plugins.hdsiptv.", "config.plugins.hds_iptv."))
+					and not (k.startswith(("config.tv.", "config.radio.")) and
+						("hdsiptv" in v or re.search(r"(?:https?|rtsp)(?:%3a|:)//", v, re.I))))
+			if portabil:
+				settings_copie = setari_portabile(settings_copie)
 			acum_text = _text_settings_de_pe_disc(rad)
 			unit = unire_setari(acum_text, settings_copie)
 			if profil_tester is not None:
@@ -3918,7 +4297,7 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 		profil.curata()
 		note.append(Nota.N_("Punerea la loc s-a întrerupt. Se reia la pornirea următoare."))
 		return rez
-	if acest and stare_canale["settings"] is not None:
+	if (acest or portabil) and stare_canale["settings"] is not None:
 		try:
 			from Components import HdsLimbaRestaurare
 			date_limba = dict((sistem or {}).get("limba") or
@@ -3931,7 +4310,7 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 			_jurnal("pregatirea limbii: %s; restul merge mai departe" % eroare.__class__.__name__)
 	# modulele de acces conditionat, la sfarsit (opkg poate dura); de pe alta baza a imaginii numai configurarile si
 	# legaturile, pachetele intra in coada reinstalarii
-	baza_alta = alta_baza(d, rad)
+	baza_alta = portabil or alta_baza(d, rad)
 	if baza_alta:
 		_jurnal("copia e de pe alta baza a imaginii (%s, acum %s): binarele ei nu se copiaza, pachetele se pun din nou "
 			"din feeduri" % (d.get("versiune") or "?", versiune_imagine(rad)[1] or "?"))
@@ -3988,7 +4367,7 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 	try:
 		if acest:
 			_jurnal_criptate(rad)
-		rez["nepus"] = _jurnal_rezumat(pus, nepus, acest, d, stare_canale["settings"], acces, sistem_refuzat)
+		rez["nepus"] = _jurnal_rezumat(pus, nepus, acest, d, stare_canale["settings"], acces, sistem_refuzat, portabil)
 	except Exception as eroare:
 		_jurnal("rezumatul: %s" % eroare.__class__.__name__)
 	return rez
@@ -4060,7 +4439,7 @@ def _jurnal_criptate(rad):
 				"se scriu din nou la Locuri din retea"))
 
 
-def _jurnal_rezumat(pus, nepus, acest, d, settings_copie, acces, sistem_refuzat):
+def _jurnal_rezumat(pus, nepus, acest, d, settings_copie, acces, sistem_refuzat, portabil=False):
 	"""Rezumatul punerii la loc in jurnal: ce s-a pus si ce nu, cu motivul. Intoarce codurile celor nepuse (rezultat.json:
 	numai nume)."""
 	_jurnal("pus la loc: %s" % (", ".join(pus) or "nimic"))
@@ -4074,8 +4453,11 @@ def _jurnal_rezumat(pus, nepus, acest, d, settings_copie, acces, sistem_refuzat)
 		randuri.append("%d semne ale imaginii vechi (porniri, probe, opriri automate)" % nepus["semne"])
 	if not acest:
 		coduri.append("alt-receptor")
-		randuri.append("copia e de pe alt receptor: setarile, reteaua, machine-id, cheile SSH, sistem.json, modulele de "
-			"acces conditionat si %d fisiere ale receptorului" % nepus["proprii"])
+		if portabil:
+			randuri.append("mutare portabila: raman reteaua, identitatea, setarile hardware si cheile legate de receptor")
+		else:
+			randuri.append("copia e de pe alt receptor: setarile, reteaua, machine-id, cheile SSH, sistem.json, modulele de "
+				"acces conditionat si %d fisiere ale receptorului" % nepus["proprii"])
 	scoase = [k for k in SCOT if k in dict(_perechi(settings_copie))]
 	if acest and scoase:
 		coduri.append("setari-scoase")
@@ -4119,8 +4501,19 @@ def _pune_acces(rad, membri, pachete, porneste_modulele, baza_alta=False):
 	opkg = os.environ.get("HDS_OPKG") or (_c(rad, "usr/bin/opkg") if rad == "/" else "")
 	instalate = set()
 	date_dupa_nume = dict((n, (m, date)) for n, m, date in membri)
+	# CPS0612A: dependintele modulelor (numai .ipk) pe care imaginea noua le are deja nu se ating
+	dependinte = [p for p in pachete if p.get("dependinta")]
+	module_copie = [p for p in pachete if not p.get("dependinta")]
+	deja = set()
+	if dependinte:
+		try:
+			deja = _reinstalare().instalate(rad) & set(p["nume"] for p in dependinte)
+		except Exception as eroare:
+			_jurnal("dependintele modulelor: starea opkg: %s" % eroare.__class__.__name__)
 	for p in pachete:
 		ipk = p.get("ipk")
+		if p["nume"] in deja:
+			continue
 		if ipk and ipk in date_dupa_nume and opkg and os.path.isfile(opkg):
 			d = os.path.join(dosar_restaurare(rad), "ipk")
 			os.makedirs(d, exist_ok=True)
@@ -4209,10 +4602,83 @@ def _pune_acces(rad, membri, pachete, porneste_modulele, baza_alta=False):
 			_scrie_atomic(status, adaugat.encode("utf-8"), 0o644)
 	# programele sau scripturile modulelor puse din copie (module puse fara opkg): modulul e pe receptor, nu se intreaba
 	are_programe = any(_e_fisier_de_acces(n, feluri) for n, m, _d in membri if not m.isdir())
-	_coada_module_lipsa(rad, membri, pachete, [p["nume"] for p in pachete], intrebari=not are_programe)
+	_coada_module_lipsa(rad, membri, module_copie, [p["nume"] for p in module_copie], intrebari=not are_programe)
+	if dependinte:
+		_jurnal("dependintele modulelor din copie: %s; deja in imagine: %s; puse acum din copie: %s" % (
+			", ".join(p["nume"] for p in dependinte), ", ".join(sorted(deja)) or "-",
+			", ".join(sorted(instalate & set(p["nume"] for p in dependinte))) or "-"))
+	_verifica_dependinte(rad, membri, pachete)
 	if porneste_modulele:
 		_porneste_modulul(rad)
 	return pus, note
+
+
+def _harta_biblioteci(rad):
+	"""{biblioteca: pachet} fara retea: harta imaginii (campul "biblioteci" din HdsModuleLipsa.HARTA, facuta la constructie
+	din pachetele feedului) si HdsModuleLipsa.BIBLIOTECI peste ea. {} cand nu se poate citi."""
+	h = {}
+	try:
+		try:
+			from Components import HdsModuleLipsa as M
+		except ImportError:  # probe pe PC
+			import HdsModuleLipsa as M
+		date = json.loads((_citeste_mic(_c(rad, M.HARTA.lstrip("/")), 1024 * 1024) or b"{}").decode("utf-8"))
+		if isinstance(date, dict) and isinstance(date.get("biblioteci"), dict):
+			h.update((b, p) for b, p in date["biblioteci"].items()
+				if isinstance(b, str) and isinstance(p, str) and TIPAR_PACHET.match(p))
+		h.update(M.BIBLIOTECI)
+	except Exception as eroare:
+		_jurnal("harta bibliotecilor: %s" % eroare.__class__.__name__)
+	return h
+
+
+def _verifica_dependinte(rad, membri, pachete):
+	"""CPS0612A: dupa punerea la loc pe aceeasi baza, programele si bibliotecile modulelor din copie (fisierele ELF din usr/
+	ale arhivei, numai antetul, nimic rulat) au tot ce cer (DT_NEEDED, in lib/ sau usr/lib/)? Fiecare biblioteca lipsa se
+	spune in jurnal; pachetul care o da (dependinta din copie, harta imaginii, HdsModuleLipsa.BIBLIOTECI) intra in coada
+	reinstalarii ca HdsReinstalare.FEL_DEPENDINTA: dupa pornirea interfetei se pune din feed, apoi modulul ales porneste.
+	Fara retea atunci, se reincearca la pornirile urmatoare (HdsReinstalare). Nimic aratat pe ecran in plus. Intoarce
+	numele puse in coada; nu arunca."""
+	try:
+		lipsa = {}
+		for nume, m, _d in membri:
+			if not m.isreg() or nume.startswith(META_ACCES) or not nume.startswith("usr/"):
+				continue
+			for b in _biblioteci_cerute(rad, nume):
+				if not any(os.path.exists(_c(rad, d + b)) for d in DOSARE_BIBLIOTECI):
+					lipsa.setdefault(b, []).append(nume)
+		if not lipsa:
+			if any(p.get("dependinta") for p in pachete):
+				_jurnal("modulele de acces din copie au toate bibliotecile")
+			return []
+		harta = _harta_biblioteci(rad)
+		for p in pachete:
+			if p.get("dependinta") and TIPAR_PACHET.match(p.get("nume") or ""):
+				for b in p.get("biblioteci") or []:
+					if isinstance(b, str):
+						harta[b] = p["nume"]
+		R = _reinstalare()
+		acum = R.instalate(rad)
+		de_pus = []
+		for b in sorted(lipsa):
+			p = harta.get(b)
+			cine = ", ".join("/" + n for n in sorted(lipsa[b])[:4])
+			if not p:
+				_jurnal("modulele de acces din copie: lipseste biblioteca %s (cerut de %s); nu stiu ce pachet o da" % (b, cine))
+			elif p in acum:
+				_jurnal("modulele de acces din copie: lipseste biblioteca %s (cerut de %s), desi pachetul %s e instalat"
+					% (b, cine, p))
+			else:
+				_jurnal("modulele de acces din copie: lipseste biblioteca %s (cerut de %s); pachetul %s se pune din feed"
+					% (b, cine, p))
+				if p not in de_pus:
+					de_pus.append(p)
+		if de_pus:
+			R.adauga(rad, [(p, R.FEL_DEPENDINTA) for p in de_pus])
+		return de_pus
+	except Exception as eroare:
+		_jurnal("verificarea bibliotecilor modulelor: %s" % eroare.__class__.__name__)
+		return []
 
 
 def _legaturi_alese(membri):
@@ -4281,11 +4747,12 @@ def _pune_acces_alta_baza(rad, membri, pachete):
 			os.makedirs(d)
 		_scrie_atomic(tinta, date, _mod_fisier(m, 0o644))
 		pus += 1
-	nume_pachete = [p["nume"] for p in pachete if TIPAR_PACHET.match(p.get("nume") or "")]
+	# CPS0612A: dependintele modulelor nu intra ca module; instalarea modulului din feed le aduce pe cele potrivite bazei
+	nume_pachete = [p["nume"] for p in pachete if TIPAR_PACHET.match(p.get("nume") or "") and not p.get("dependinta")]
 	n = _reinstalare().adauga(rad, [(p, "acces") for p in nume_pachete], legaturi)
 	_jurnal("modulele de acces de pe alta baza: %d fisiere de configurare puse ca atare, %d fisiere ale pachetelor "
 		"lasate (binarele bazei vechi), %d pachete in coada reinstalarii" % (pus, sarite, n))
-	_coada_module_lipsa(rad, membri, pachete, [])
+	_coada_module_lipsa(rad, membri, [p for p in pachete if not p.get("dependinta")], [])
 	return pus, []
 
 
@@ -4349,7 +4816,7 @@ def _atinge(cale):
 		pass
 
 
-def cere_punerea(id_copie, lista=None, rad=None):
+def cere_punerea(id_copie, lista=None, rad=None, cu_iptv=False):
 	"""Cererea de punere la loc, facuta la urmatoarea pornire a interfetei (enigma2.sh). (ok, mesaj)."""
 	rad = radacina(rad)
 	lista = copii(rad=rad) if lista is None else lista
@@ -4359,7 +4826,7 @@ def cere_punerea(id_copie, lista=None, rad=None):
 	d = dosar_restaurare(rad)
 	try:
 		os.makedirs(d, exist_ok=True)
-		_scrie_atomic(os.path.join(d, CERERE), (c["id"] + "\n").encode("utf-8", "surrogateescape"), 0o600)
+		_scrie_atomic(os.path.join(d, CERERE), (c["id"] + ("\nIPTV\n" if cu_iptv else "\n")).encode("utf-8", "surrogateescape"), 0o600)
 	except OSError as eroare:
 		return False, _("Cererea nu s-a putut scrie (%s).") % (eroare.strerror or eroare.__class__.__name__)
 	return True, _("Copia se pune la loc la repornirea interfeței.")
@@ -4464,10 +4931,10 @@ def _reia_restaurarea(rad, asteapta):
 		for dosar in dict.fromkeys(candidati):
 			if os.path.isfile(os.path.join(dosar, DESCRIERE)) and _md5(os.path.join(dosar, DESCRIERE)) == semn["descriere"]:
 				_jurnal("reiau restaurarea intrerupta inainte de scurtatura settings")
-				rez = pune_la_loc(dosar, rad, semn.get("motiv", "automat"))
+				rez = pune_la_loc(dosar, rad, semn.get("motiv", "automat"), cu_iptv=semn.get("cu_iptv") is True)
 				_incheie_restaurarea(rad, rez)
 				cerere = os.path.join(dosar_restaurare(rad), CERERE)
-				if rez.get("incheiata") and (_citeste_mic(cerere, 4096) or b"").decode("utf-8", "surrogateescape").strip() == semn["copie"]:
+				if rez.get("incheiata") and _citeste_cerere(cerere)[0] == semn["copie"]:
 					anuleaza_cererea(rad)
 				return True
 		if not asteapta or time.time() - inceput >= ASTEPTARE_MEDII_S:
@@ -4635,8 +5102,7 @@ def _pornire(rad, d, asteapta):
 		return 0
 	cerere = os.path.join(d, CERERE)
 	if os.path.isfile(cerere):
-		date = _citeste_mic(cerere, 4096) or b""
-		dosar = date.decode("utf-8", "surrogateescape").strip()
+		dosar, cu_iptv = _citeste_cerere(cerere)
 		if not os.path.isfile(os.path.join(dosar, DESCRIERE)):
 			anuleaza_cererea(rad)
 			_jurnal("cererea arata spre o copie care nu mai e pe mediu, nu scriu nimic")
@@ -4645,7 +5111,7 @@ def _pornire(rad, d, asteapta):
 				"cand": int(time.time()), "copie": {}})
 			return 0
 		_jurnal("=== %s, cererea din meniu sau web" % time.strftime("%Y-%m-%d %H:%M:%S"))
-		rez = pune_la_loc(dosar, rad, "cerere")
+		rez = pune_la_loc(dosar, rad, "cerere", cu_iptv=cu_iptv)
 		_incheie_restaurarea(rad, rez)
 		if rez.get("incheiata"):
 			anuleaza_cererea(rad)
@@ -4728,7 +5194,9 @@ def parti_rezultat(rez):
 	else:
 		sus = _("Copia setărilor nu s-a pus la loc.")
 	note = []
-	if rez.get("pus") and not rez.get("acest"):
+	if rez.get("pus") and rez.get("portabil"):
+		note.append(_("Mutare pe alt receptor: canale, IPTV, ghid și preferințe portabile; modulul de acces vine din feedul modelului nou."))
+	elif rez.get("pus") and not rez.get("acest"):
 		note.append(_("Copia era de pe alt receptor, deci numai canalele."))
 	# notele scrise inainte sa fie incarcata limba (enigma2.sh), traduse acum (texte_note)
 	note.extend(texte_note(rez)[:3])
@@ -5071,6 +5539,12 @@ def porneste(session):
 		_reinstalare().porneste(session, rez_copie)
 	except Exception as eroare:
 		_jurnal("reinstalarea pachetelor: %s" % eroare.__class__.__name__)
+	try:
+		# pachetele puse de om sau de actualizari, din lista copiei (REI0712A), dupa coada pluginurilor; si cand punerea
+		# la loc a facut-o o imagine mai veche, care a lasat lista in /etc/enigma2
+		_reinstalare().porneste_pachete(session, rez_copie, amprenta_aici(), model_aici())
+	except Exception as eroare:
+		_jurnal("pachetele din copie: %s" % eroare.__class__.__name__)
 	try:
 		# prima pornire fara copie HD Satelit: copia altei imagini, cu intrebare (semnul l-a pus pornire())
 		from Components import HdsImportAltaImagine

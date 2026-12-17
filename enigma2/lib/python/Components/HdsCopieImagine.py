@@ -575,7 +575,8 @@ def textSuport(motiv):
 			"Software & Firmware, Copia setărilor): ea păstrează canalele, setările și pluginurile, iar imaginea o iei de pe site.")
 	if motiv == NU_LOC:
 		return _("Imaginea rulează dintr-un loc de pornire multiplă al cărui nucleu nu stă într-o partiție, deci copia ei "
-			"nu s-ar putea pune înapoi. Pornește imaginea HD Satelit din memoria receptorului și fă copia de acolo.")
+			"nu s-ar putea pune înapoi. Copia setărilor păstrează canalele, setările și pluginurile. Pentru copia completă, "
+			"pornește imaginea HD Satelit din memoria receptorului.")
 	if motiv == NU_KEXEC:
 		return _("Imaginea rulează dintr-un loc de pornire multiplă Vu+, dar fișierul nucleului acestui loc (zImage din "
 			"dosarul locului) nu s-a găsit, deci copia nu s-ar putea pune înapoi. Fă copia setărilor (Meniu, Setări, "
@@ -589,6 +590,11 @@ def textSuport(motiv):
 			"Software & Firmware, Copia setărilor): ea păstrează canalele, setările și pluginurile, iar imaginea o iei de pe site.")
 	return _("Imaginea care rulează nu spune pentru ce receptor este, deci copia ei nu s-ar putea pune înapoi. Copia "
 		"completă se face numai pe imaginea HD Satelit pornită din memoria receptorului.")
+
+
+def setariLaRefuz(motiv):
+	"""Loc fara nucleu copiabil: acces direct la copia setarilor din TV si web."""
+	return motiv in (NU_LOC, NU_KEXEC, NU_DOSAR)
 
 
 def dispozitivNucleu(reguli, cmdline):
@@ -814,9 +820,22 @@ def _radacinaInDosar(punct, radacina=None):
 	`punct` e chiar /, False: montarea se sare ca inainte.
 	0.8.0 (HDD0312A): fara rootsubdir= (ZGEMMA pornit de pe stick: initramfs-ul citeste STARTUP singur, /proc/cmdline ramane
 	root=ubi0:rootfs) subdosarul locului se ia din campul root al lui / din /proc/self/mountinfo (HdsStocare.subdosarRadacina);
-	partitia stickului e atunci montata a doua oara pe un nume din /media (Harddisk.addSystemDisk)."""
-	sub = _subdosarKexec(_citesteText(_cale(radacina, "proc/cmdline"), 4096) or "")
-	if not sub:
+	partitia stickului e atunci montata a doua oara pe un nume din /media (Harddisk.addSystemDisk).
+	Montarile bind cu alte nume se identifica tot din mountinfo, cu aceeasi proba de dispozitiv si inod."""
+	# Un bind poate avea orice nume de dosar. Coordonatele montarii au
+	# prioritate fata de conventiile sloturilor din linia de comanda.
+	montate = _montariCopie(radacina)
+	rad_m = next((m for m in reversed(montate) if m["punct"] == "/"), None)
+	dest_m = next((m for m in reversed(montate) if m["punct"] == punct), None)
+	identificate = rad_m and dest_m and rad_m["numar"] and dest_m["numar"]
+	if identificate:
+		if (rad_m["numar"] != dest_m["numar"] or dest_m["radacina"] != "/"
+				or rad_m["radacina"] == "/"):
+			return False
+		sub = rad_m["radacina"].lstrip("/")
+	else:
+		sub = _subdosarKexec(_citesteText(_cale(radacina, "proc/cmdline"), 4096) or "")
+	if not sub and not identificate:
 		try:
 			from Components.HdsStocare import subdosarRadacina
 			sub = subdosarRadacina(_citesteText(_cale(radacina, "proc/self/mountinfo"), 65536) or "")
@@ -851,6 +870,9 @@ def medii(radacina=None, root_dev=None, diagnostic=None):
 	vazute = set()
 	rez = []
 	motive = []
+	def omite(text):
+		motive.append(_("%s, montat în %s (%s): %s") % (
+			dispozitiv or montare["dispozitiv"], montare["punct"], montare["tip"], text))
 	montari_copie = _montariCopie(radacina)
 	# Montarea intregului sistem de fisiere are prioritate fata de aliasurile bind din subdosare.
 	for montare in sorted(montari_copie, key=lambda m: m["radacina"] != "/"):
@@ -858,33 +880,33 @@ def medii(radacina=None, root_dev=None, diagnostic=None):
 		dispozitiv = _dispozitivMontarii(montare, radacina)
 		cheie = montare["numar"] or dispozitiv
 		if dispozitiv.startswith("/dev/mmcblk"):
-			motive.append(_("Memoria internă sau cardul nu este un disc USB pentru copie."))
+			omite(_("Memoria internă sau cardul nu este un disc USB pentru copie."))
 			continue
 		if not _USB_RX.fullmatch(dispozitiv):
 			if montare["dispozitiv"].startswith("/dev/") and not dispozitiv:
-				motive.append(_("Dispozitivul montat nu mai este disponibil."))
+				omite(_("Dispozitivul montat nu mai este disponibil."))
 			continue
 		if cheie in vazute:
 			continue
 		if punct == "/":
-			motive.append(_("Discul conține întregul sistem pornit; copia nu poate fi scrisă în el."))
+			omite(_("Discul conține întregul sistem pornit; copia nu poate fi scrisă în el."))
 			continue
 		try:
 			dev = os.stat(punct).st_dev
 			if montare["numar"] and "%s:%s" % (os.major(dev), os.minor(dev)) != montare["numar"]:
-				motive.append(_("Discul nu mai este montat în locul afișat."))
+				omite(_("Discul nu mai este montat în locul afișat."))
 				continue
 			if root_dev is not None and dev == root_dev and not _radacinaInDosar(punct, radacina):
-				motive.append(_("Discul conține întregul sistem pornit; copia nu poate fi scrisă în el."))
+				omite(_("Discul conține întregul sistem pornit; copia nu poate fi scrisă în el."))
 				continue
 		except OSError:
-			motive.append(_("Discul nu mai este montat în locul afișat."))
+			omite(_("Discul nu mai este montat în locul afișat."))
 			continue
 		if "ro" in montare["optiuni"]:
-			motive.append(_("Discul este montat numai citire; copia are nevoie de scriere."))
+			omite(_("Discul este montat numai citire; copia are nevoie de scriere."))
 			continue
 		if not os.access(punct, os.W_OK):
-			motive.append(_("Nu există permisiune de scriere pe discul montat."))
+			omite(_("Nu există permisiune de scriere pe discul montat."))
 			continue
 		vazute.add(cheie)
 		liber = _octetiLiberi(punct)
@@ -904,7 +926,7 @@ def medii(radacina=None, root_dev=None, diagnostic=None):
 		if nemontate:
 			motive.insert(0, _("Partiții USB detectate, dar nemontate: %s. Le verific în fundal.") % ", ".join(p for p, n in nemontate))
 		diagnostic["motive"] = list(dict.fromkeys(motive))
-		diagnostic["text"] = "\n".join(diagnostic["motive"]) if not rez else ""
+		diagnostic["text"] = "\n".join(diagnostic["motive"])
 		if not rez and not motive:
 			diagnostic["text"] = _("Nu este detectat niciun disc USB montat pentru copie. Lista se reface singură.")
 	return rez

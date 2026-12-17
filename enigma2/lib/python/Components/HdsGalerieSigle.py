@@ -22,7 +22,11 @@ from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Requ
 
 API_URL = "https://stb.hdsatelit.com/api/galerie/v1/"
 CALE_DATE = "/etc/enigma2/hdsatelit/sigle-pornire"
-CALE_CACHE = "/tmp/hds-galerie-sigle"
+CALE_CACHE = "/home/root/.cache/hds-galerie-sigle"
+_FLASH_LIMIT = 4 * 1024 * 1024
+_MEDIA_LIMIT = 32 * 1024 * 1024
+_PREVIEW_AGE = 30 * 86400
+_PREVIEW_FETCH = threading.Lock()
 TARGETS = {
 	"bootlogo": "/usr/share/bootlogo.mvi",
 	"backdrop": "/usr/share/backdrop.mvi",
@@ -48,7 +52,6 @@ _SHA = re.compile(r"^[a-f0-9]{64}$")
 _CATALOG = None
 _CATALOG_TIME = 0
 _CATALOG_MORE = False
-_PREVIEWS = {}
 _STATS = None
 _CONTRIBUTORS = None
 _CONTRIBUTOR_CATALOG = None
@@ -466,6 +469,11 @@ def _item(value, privat=False):
 	result = {"id": id_, "title": _text(value.get("title"), 120) or id_,
 		"author": _text(value.get("author"), 80), "kind": _text(value.get("kind"), 30),
 		"preview": preview, "variants": clean, "contributor": _contributor(value.get("contributor"))}
+	# Older catalogs have no preview date. The generated frames still identify the artwork.
+	stamp = value.get("preview_mtime")
+	hashes = [meta["sha256"] for roles in clean.values() for meta in roles.values()]
+	version = str(stamp if type(stamp) is int else 0) + ":" + "".join(hashes)
+	result["preview_tag"] = hashlib.sha256(version.encode("ascii")).hexdigest()[:24]
 	if privat:
 		# fara numere: o privata nu primeste like-uri si nu se numara
 		result.update({"privata": True, "motiv": value["motiv_privat"]})
@@ -879,14 +887,103 @@ def _preserveDownloads():
 	_atomic(path, data)
 
 
+def _previewItem(id_):
+	with LOCK:
+		for item in _PRIVATE or ():
+			if item["id"] == id_:
+				return item
+		catalogs = [(_CATALOG or [], _CATALOG_TIME, False)]
+		catalogs.extend((_CONTRIBUTOR_CATALOG or {}).values())
+		for items, _, _more in sorted(catalogs, key=lambda row: row[1], reverse=True):
+			for item in items:
+				if item["id"] == id_:
+					return item
+	return None
+
+
+def _previewDirs(private):
+	# A mount point left behind after unplugging a disk is just a flash directory.
+	# Keep personal thumbnails off removable media.
+	if not private:
+		try:
+			with open("/proc/mounts", encoding="utf-8", errors="replace") as mounts:
+				media = set()
+				for row in mounts:
+					fields = row.split()
+					if (len(fields) >= 4 and fields[0].startswith("/dev/") and
+							re.fullmatch(r"/media/(usb|hdd|sd[a-z])[0-9]*", fields[1]) and
+							"rw" in fields[3].split(",")):
+						media.add(fields[1])
+			for root in sorted(media, key=lambda path: ("usb" not in path, path)):
+				yield os.path.join(root, ".hds-galerie-sigle"), _MEDIA_LIMIT
+		except OSError:
+			pass
+	yield CALE_CACHE, _FLASH_LIMIT
+
+
+def _previewName(item):
+	key = "%s:%s:%s" % (item["id"], item.get("privata", False), item["preview_tag"])
+	return hashlib.sha256(key.encode("ascii")).hexdigest() + ".jpg"
+
+
 def localPreview(id_):
 	if not _id(id_):
 		return None
-	for directory in (_path("previzualizari"), CALE_CACHE):
-		path = os.path.join(directory, id_ + ".jpg")
+	item = _previewItem(id_)
+	if item:
+		name = _previewName(item)
+		for directory, _limit in _previewDirs(item.get("privata")):
+			path = os.path.join(directory, name)
+			try:
+				if (not os.path.islink(directory) and not os.path.islink(path) and
+						os.path.isfile(path) and time.time() - os.stat(path).st_mtime < _PREVIEW_AGE):
+					_jpeg(_read(path, MAX_PREVIEW))
+					return path
+			except (OSError, GalleryError):
+				continue
+	else:
+		# Installed screens remain usable even when the catalog is offline.
+		path = _path(os.path.join("previzualizari", id_ + ".jpg"))
 		if os.path.isfile(path) and not os.path.islink(path):
-			return path
+			try:
+				_jpeg(_read(path, MAX_PREVIEW))
+				return path
+			except (OSError, GalleryError):
+				pass
 	return None
+
+
+def _savePreview(item, data):
+	name = _previewName(item)
+	for directory, limit in _previewDirs(item.get("privata")):
+		try:
+			if os.path.islink(directory):
+				continue
+			os.makedirs(directory, mode=0o700, exist_ok=True)
+			if limit == _MEDIA_LIMIT and not os.path.ismount(os.path.dirname(directory)):
+				continue
+			now = time.time()
+			files = []
+			with os.scandir(directory) as entries:
+				for entry in entries:
+					if (entry.name != name and re.fullmatch(r"[a-f0-9]{64}\.jpg", entry.name)
+							and entry.is_file(follow_symlinks=False)):
+						stat = entry.stat(follow_symlinks=False)
+						files.append((stat.st_mtime, stat.st_size, entry.path))
+			used = len(data)
+			for stamp, size, old in sorted(files, reverse=True):
+				if now - stamp >= _PREVIEW_AGE or used + size > limit:
+					os.unlink(old)
+				else:
+					used += size
+			if shutil.disk_usage(directory).free < MIN_FREE + len(data):
+				continue
+			path = os.path.join(directory, name)
+			_atomic(path, data)
+			return path
+		except (OSError, GalleryError):
+			continue
+	raise GalleryError("Nu este loc pentru previzualizare.")
 
 
 def install(id_, role="backdrop", resolution="1920x1080"):
@@ -1056,34 +1153,21 @@ def preview(id_):
 	try:
 		if not _id(id_):
 			raise GalleryError("Sigla ceruta nu exista.")
+		# A stalled download must not delay a cache hit on another screen.
 		path = localPreview(id_)
 		if path:
-			_jpeg(_read(path, MAX_PREVIEW))
 			return {"ok": True, "path": path, "mime": "image/jpeg", "message": ""}
-		with LOCK:
-			cached = _PREVIEWS.get(id_)
-			if cached and time.monotonic() - cached[1] < 300 and os.path.isfile(cached[0]):
-				return {"ok": True, "path": cached[0], "mime": "image/jpeg", "message": ""}
-		item = _privata(id_)
-		if item is not None:
-			data = _fetch(item["preview"], MAX_PREVIEW, ("image/jpeg",), _antetPrivat())
-		else:
-			item = _detail(id_)
-			data = _fetch(item["preview"], MAX_PREVIEW, ("image/jpeg",))
-		_jpeg(data)
-		with LOCK:
-			path = os.path.join(CALE_CACHE, id_ + ".jpg")
-			_atomic(path, data)
-			if any(i["id"] == id_ for i in downloaded()):
-				_atomic(_path(os.path.join("previzualizari", id_ + ".jpg")), data)
-			_PREVIEWS[id_] = (path, time.monotonic())
-			while len(_PREVIEWS) > 16:
-				old = min(_PREVIEWS, key=lambda key: _PREVIEWS[key][1])
-				old_path, _when = _PREVIEWS.pop(old)
-				try:
-					os.unlink(old_path)
-				except OSError:
-					pass
+		# Recheck inside the lock: TV and browser can request the same image.
+		with _PREVIEW_FETCH:
+			path = localPreview(id_)
+			if not path:
+				item = _previewItem(id_) or _detail(id_)
+				if item.get("privata"):
+					data = _fetch(item["preview"], MAX_PREVIEW, ("image/jpeg",), _antetPrivat())
+				else:
+					data = _fetch(item["preview"], MAX_PREVIEW, ("image/jpeg",))
+				_jpeg(data)
+				path = _savePreview(item, data)
 		return {"ok": True, "path": path, "mime": "image/jpeg", "message": ""}
 	except (GalleryError, OSError) as error:
 		return {"ok": False, "path": None, "message": str(error)}

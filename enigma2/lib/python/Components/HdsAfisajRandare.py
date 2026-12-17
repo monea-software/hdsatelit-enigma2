@@ -7,6 +7,7 @@ import ctypes
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import tempfile
@@ -20,7 +21,7 @@ from PIL import Image, ImageDraw, ImageFont
 MARIMI = ((240, 80), (96, 64), (400, 240), (480, 320), (800, 480))
 T, S, C, G, R = "#DCE9F4", "#A5B9CE", "#42DDE5", "#F2BD68", "#FF7D8D"
 # Temele mari (alese la „Tema afișajului”): literele cele mai mari care incap, citite de la cativa metri.
-TEME_MARI = ("picon_mare", "text_mare", "ora_urmatoarea", "picon_ora", "picon_emisiune", "picon_ora_emisiune")
+TEME_MARI = ("picon_mare", "text_mare", "ora_urmatoarea", "picon_ora", "picon_emisiune", "picon_ora_emisiune", "canal_progres_ora")
 PISTA_BARA = "#2B3D52"   # pista barei de progres din temele mari cu emisiunea de acum (plinul e C)
 PAS_MARE = 1.06          # distanta dintre randurile unui text mare, fata de corpul literei
 REF_MARE = 100           # corpul la care se masoara textele mari (restul marimilor se socotesc proportional)
@@ -279,6 +280,123 @@ def _poza(cale, versiune):
 		return im.convert("RGBA")
 
 
+# Pozele ecranelor color marite pentru tableta (AFC1512A): marite o singura data, tinute dupa marime in octeti, nu dupa
+# numar (un fond marit la 1920x1152 are ~8,8 MB), ca receptorul sa nu-si umple memoria cu cadrele tabletei.
+_MARITE = OrderedDict()
+_MARITE_OCTETI = 0
+def _limitaMarite():
+	"""Plafonul pozelor marite dupa memoria receptorului: 1/16 din MemTotal, intre 16 si 64 MB (Viper 4K V20, 822 MB: ~51 MB;
+	receptoarele de 256-512 MB: 16-32 MB). Ce nu incape se mareste la nevoie, fara pregatire dinainte."""
+	try:
+		with open("/proc/meminfo") as f:
+			for rand in f:
+				if rand.startswith("MemTotal:"):
+					return max(16 << 20, min(64 << 20, int(rand.split()[1]) * 1024 // 16))
+	except (OSError, ValueError, IndexError):
+		pass
+	return 32 << 20
+
+
+_MARITE_LIMITA = _limitaMarite()   # numai cat e legata o tableta (golesteMarite la ultima deconectare)
+_LACAT_MARITE = threading.Lock()
+
+
+def _octeti(im):
+	return im.width * im.height * len(im.getbands())
+
+
+def pozaMarita(cale, k, fond=False, numaiDacaIncape=False):
+	"""Poza ecranului color marita de k ori (LANCZOS); k = 1 este poza nativa, neschimbata. `fond`: fondul intreg al
+	ecranului, tinut RGB (3 octeti pe pixel, nu 4), Compozitie il face RGBA o data pe cadru. `numaiDacaIncape`: pregatirea
+	dinainte nu scoate din memorie alte poze; intoarce None cand n-ar mai incapea."""
+	global _MARITE_OCTETI
+	versiune = _urmaresteResursa(cale)
+	im = _poza(cale, versiune)
+	if k == 1:
+		return im
+	cheie = (cale, versiune, round(k, 4), fond)
+	marime = (max(1, int(round(im.width * k))), max(1, int(round(im.height * k))))
+	with _LACAT_MARITE:
+		rez = _MARITE.get(cheie)
+		if rez is not None:
+			_MARITE.move_to_end(cheie)
+			return rez
+		if numaiDacaIncape and _MARITE_OCTETI + marime[0] * marime[1] * (3 if fond else 4) > _MARITE_LIMITA:
+			return None
+	rez = im.resize(marime, Image.Resampling.LANCZOS)
+	if fond:
+		rez = rez.convert("RGB")
+	octeti = _octeti(rez)
+	with _LACAT_MARITE:
+		if cheie not in _MARITE and octeti <= _MARITE_LIMITA:
+			_MARITE[cheie] = rez
+			_MARITE_OCTETI += octeti
+			while _MARITE_OCTETI > _MARITE_LIMITA and len(_MARITE) > 1:
+				_c, vechi = _MARITE.popitem(last=False)
+				_MARITE_OCTETI -= _octeti(vechi)
+	return rez
+
+
+def pastreazaMarite(marimi):
+	"""Pastreaza numai pozele marite pentru tabletele legate acum (`marimi`): dupa ce o tableta se roteste, pozele marimii
+	vechi nu mai ocupa memoria de care au nevoie cele noi (altfel primul zap dupa rotire astepta secunde, .122 15.12)."""
+	global _MARITE_OCTETI
+	kuri = set(round(_asezareTableta(m, 2 if m[1] > m[0] else 1)[0], 4) for m in marimi)
+	with _LACAT_MARITE:
+		for cheie in [c for c in _MARITE if c[2] not in kuri]:
+			_MARITE_OCTETI -= _octeti(_MARITE.pop(cheie))
+
+
+def golesteMarite():
+	"""Elibereaza pozele marite (ultima tableta s-a deconectat)."""
+	global _MARITE_OCTETI
+	with _LACAT_MARITE:
+		_MARITE.clear()
+		_MARITE_OCTETI = 0
+
+
+@lru_cache(maxsize=32)
+def _fontMarit(cale, marime):
+	return _incarca(cale, marime)
+
+
+class _DesenMarit:
+	"""Desenul unui ecran color pe cadrul marit al tabletei: coordonatele si masuratorile raman ale ecranului LCD
+	(manifestul 800x480), iar literele se rasterizeaza direct la marimea finala, deci raman clare."""
+
+	def __init__(self, d, k):
+		self.d, self.k = d, k
+
+	def _xy(self, xy):
+		return [v * self.k for v in xy]
+
+	def textbbox(self, xy, text, font=None, anchor=None, **kw):
+		# numai masurare, in coordonatele ecranului LCD
+		return self.d.textbbox(xy, text, font=font, anchor=anchor, **kw)
+
+	def text(self, xy, text, font=None, fill=None, anchor=None, **kw):
+		lat = font.getlength(text) * self.k
+		n = max(1, int(round(font.size * self.k)))
+		f = _fontMarit(font.path, n)
+		# rotunjirea literelor mari poate da un pixel in plus: textul nu iese din caseta lui
+		while n > 1 and f.getlength(text) > lat + 1:
+			n -= 1
+			f = _fontMarit(font.path, n)
+		self.d.text((xy[0] * self.k, xy[1] * self.k), text, font=f, fill=fill, anchor=anchor, **kw)
+
+	def rectangle(self, box, **kw):
+		self.d.rectangle(self._xy(box), **kw)
+
+	def rounded_rectangle(self, box, radius=0, **kw):
+		self.d.rounded_rectangle(self._xy(box), radius=radius * self.k, **kw)
+
+	def ellipse(self, box, **kw):
+		self.d.ellipse(self._xy(box), **kw)
+
+	def line(self, xy, fill=None, width=1, **kw):
+		self.d.line(self._xy(xy), fill=fill, width=max(1, int(round(width * self.k))), **kw)
+
+
 def _grupe(ecran):
 	grupe = OrderedDict()
 	for t in ecran["text"]:
@@ -406,8 +524,9 @@ def _asezareMare(text, familie, latime, inaltime, maxim, minim, linii):
 
 
 class Compozitie:
-	def __init__(self, scena, marime, sablon):
-		self.s, self.marime = scena, marime
+	def __init__(self, scena, marime, sablon, k=1):
+		# k > 1: acelasi ecran color, desenat marit pe tableta (randeazaTableta); marime ramane cea a LCD-ului
+		self.s, self.marime, self.k = scena, marime, k
 		self.e = manifest(marime)[sablon]
 		self.root = os.path.join(dosar(), "orbita", "%dx%d" % marime)
 		fond = self.e["background"]
@@ -417,8 +536,9 @@ class Compozitie:
 		elif scena.get("pagina") == "tema_mare":
 			# fondul Orbita fara placa piconului: tot afisajul ramane pentru litere
 			fond = self.e.get("background_no_picon", fond)
-		self.im = poza(os.path.join(self.root, fond)).copy()
-		self.d = ImageDraw.Draw(self.im)
+		self.im = (pozaMarita(os.path.join(self.root, fond), k, fond=True).convert("RGBA") if k != 1
+			else pozaMarita(os.path.join(self.root, fond), k).copy())
+		self.d = ImageDraw.Draw(self.im) if k == 1 else _DesenMarit(ImageDraw.Draw(self.im), k)
 		self.grupe = _grupe(self.e)
 		self.audit = []
 
@@ -467,7 +587,7 @@ class Compozitie:
 			baza = min(y + h - b[3], max(y - b[1], baza))
 			px, py = int(round(stanga - b[0])), int(round(baza))
 			ink = self.d.textbbox((px, py), linie, font=f, anchor="ls")
-			self.audit.append(dict(text=linie, box=[x, y, w, h], ink=list(ink), principal=principal))
+			self.audit.append(dict(text=linie, box=[x, y, w, h], ink=list(ink), principal=principal, marime=size))
 			if principal and (":" in linie or "%" in linie) and not _RTL.search(linie):
 				for j, litera in enumerate(linie):
 					culoare = C if litera == ":" else G if litera == "%" else color
@@ -535,12 +655,12 @@ class Compozitie:
 	def art(self, a, x=None, y=None, flip=False):
 		if a.get("in_background"):
 			return
-		im = poza(os.path.join(self.root, a["file"]))
+		im = pozaMarita(os.path.join(self.root, a["file"]), self.k)
 		if flip:
 			im = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
 		x = a["box"][0] if x is None else x
 		y = a["box"][1] if y is None else y
-		self.im.alpha_composite(im, (round(x), round(y)))
+		self.im.alpha_composite(im, (round(x * self.k), round(y * self.k)))
 
 	def icoane(self):
 		for a in self.e["artwork"]:
@@ -557,10 +677,11 @@ class Compozitie:
 			im = poza(cale)
 		except (OSError, ValueError):
 			return False
-		x, y, w, h = [round(v) for v in box]
+		x, y, w, h = [round(v * self.k) for v in box]
 		k = min(w / im.width, h / im.height)
 		if not mareste:
-			k = min(k, 1)
+			# „nemarit” inseamna marimea de pe LCD; pe tableta cat ar avea pe LCD, marit cu ecranul
+			k = min(k, self.k)
 		im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.Resampling.LANCZOS)
 		self.im.alpha_composite(im, (x + (w - im.width) // 2, y + (h - im.height) // 2))
 		return True
@@ -577,11 +698,11 @@ class Compozitie:
 			if role in ("progress-track", "progress-overlay"):
 				self.art(a)
 			elif role == "progress-fill" and p > 0:
-				im = poza(os.path.join(self.root, a["file"]))
+				im = pozaMarita(os.path.join(self.root, a["file"]), self.k)
 				cx, cy, w, h = a["content_box"]
 				# Taiem fotografia barei, fara a intinde gradientul.
-				im = im.crop((0, 0, min(im.width, round(cx + w * p)), im.height))
-				self.im.alpha_composite(im, (round(a["box"][0]), round(a["box"][1])))
+				im = im.crop((0, 0, min(im.width, round((cx + w * p) * self.k)), im.height))
+				self.im.alpha_composite(im, (round(a["box"][0] * self.k), round(a["box"][1] * self.k)))
 			elif role == "progress-cap" and p > 0:
 				b = a.get("data_box")
 				if b:
@@ -737,6 +858,14 @@ def _temaMare(c):
 	def ceasul(box):
 		return c.mare(ceas, box, "condensed", maxim=box[3] * 1.4, minim=box[3] // 3, principal=True)
 
+	if tema == "canal_progres_ora":
+		c.mare(nume, (m, sus, lat, int(h * .30)), maxim=h * .23, minim=int(h * .08), linii=2)
+		_baraEmisiune(c, (m, int(h * .53), lat, max(6, int(h * .05))))
+		inaltime = int(h * .23)
+		c.mare(s.get("tuner", ""), (m, jos - inaltime, int(lat * .25), inaltime),
+			maxim=h * .15, minim=int(h * .06))
+		ceasul((m + int(lat * .35), jos - inaltime, int(lat * .65), inaltime))
+		return
 	if not nume and tema != "ora_urmatoarea":
 		# fara canal (filme, redare): numai ora, cat tot afisajul
 		ceasul((m, sus, lat, jos - sus))
@@ -898,8 +1027,38 @@ def _compact(scena):
 	return im
 
 
-def randeaza(scena, marime=(480, 320), audit=None):
+def randeazaSatfinder(scena, marime, audit=None):
+	"""Doua bare mari cu aceleasi procente ca Satfinder, inclusiv valoarea indisponibila."""
+	w, h = marime
+	im = Image.new("RGB", marime, "#0C1828")
+	d = ImageDraw.Draw(im)
+	def text(value, x, y, size, color=T):
+		f = font("regular", max(8, int(size)))
+		d.text((int(x), int(y)), value, font=f, fill=color)
+	text(scena.get("titlu", ""), w * .05, h * .03, h * .09)
+	for i, (cheie, nom) in enumerate((("calitate", "SNR"), ("nivel", "AGC"))):
+		v = scena.get(cheie)
+		if not isinstance(v, (int, float)) or not math.isfinite(v):
+			v = None
+		v = max(0, min(100, v)) if v is not None else None
+		y = h * (.22 + .34 * i)
+		text(nom, w * .05, y, h * .11)
+		text("--" if v is None else "%d%%" % round(v), w * .55, y, h * .12)
+		box = (int(w * .05), int(y + h * .15), int(w * .95), int(y + h * .29))
+		d.rectangle(box, fill=PISTA_BARA)
+		if v is not None and v > 0:
+			d.rectangle((box[0], box[1], box[0] + int((box[2] - box[0]) * v / 100), box[3]), fill=C)
+		if audit is not None:
+			audit.append(dict(bara=cheie, procent=v, box=list(box)))
+	return im
+
+
+def randeaza(scena, marime=(480, 320), audit=None, k=1):
+	"""Ecranul color al LCD-ului de `marime`. k > 1: acelasi ecran, marit pe tableta (randeazaTableta); cadrul are atunci
+	marimea LCD-ului inmultita cu k, iar `audit` ramane in coordonatele LCD-ului."""
 	marime = tuple(marime)
+	if scena.get("pagina") == "satfinder":
+		return randeazaSatfinder(scena, marime, audit)
 	if scena.get("pagina") == "panou":
 		return randeazaPanou(scena, marime, audit)
 	if marime not in MARIMI:
@@ -912,7 +1071,7 @@ def randeaza(scena, marime=(480, 320), audit=None):
 	w, h = marime
 	if s.get("stins"):
 		return Image.new("RGB", marime, "black")
-	c = Compozitie(s, marime, _sablon(s, w))
+	c = Compozitie(s, marime, _sablon(s, w), k)
 	p = s.get("pagina", "generic")
 	if p in ("ceas", "ceas_vreme", "asteptare"):
 		gi = 1 if p in ("ceas", "asteptare") else 0
@@ -1186,98 +1345,81 @@ def randeazaPanou(scena, marime, audit=None):
 	return im
 
 
-def randeazaTableta(scena, marime, audit=None):
-	"""Acelasi continut color, cu litere rasterizate direct la marimea tabletei."""
+# Tableta sau telefonul ca afisaj color (AFC1512A, Eduard 30.11 22:58: „un fel de afisaj color ca la Dreambox si altele,
+# cu grafica marita ca la acelea”): ACELEASI ecrane color ale LCD-ului (manifestul cel mai mare, 800x480), desenate marit
+# la rezolutia tabletei. Culcat: un ecran cat tot ecranul. In picioare: ecranul de acum sus si, sub el, al doilea ecran
+# color (ora, vremea sau canalul), ca tableta sa fie plina si totul sa se vada dintr-o privire.
+TABLETA_BAZA = (800, 480)
+TABLETA_FOND = "#0C1828"
+
+
+def _asezareTableta(marime, n):
+	"""(k, latimea, inaltimea, x, y, golul) pentru n ecrane 800x480 asezate unul sub altul, cat mai mari."""
+	w, h = marime
+	bw, bh = TABLETA_BAZA
+	gol = int(round(min(w, h) * .025)) if n > 1 else 0
+	k = min(w / float(bw), (h - gol * (n - 1)) / float(bh * n))
+	pw, ph = int(round(bw * k)), int(round(bh * k))
+	return k, pw, ph, (w - pw) // 2, (h - n * ph - (n - 1) * gol) // 2, gol
+
+
+# Ecranele care apar cel mai des pe tableta (canalul la zap, ceasul, volumul, asteptarea): pozele lor marite se pregatesc
+# dupa legarea tabletei, cate una, cand nu se deseneaza nimic, ca primul zap sa nu astepte marirea fondului (0,45-0,85 s pe
+# Viper 4K V20, masurat 15.12).
+INCALZITE = ("03-canal", "03-canal-fara-epg", "06-schimbare-canal", "01-ceas", "02-ceas-vreme", "05-volum", "08-asteptare")
+
+
+def deIncalzit(marime):
+	"""(cale, k, fond) pentru pozele ecranelor INCALZITE la marimea tabletei (doua ecrane cand sta in picioare), in
+	ordinea lor; pregatirea se opreste cand memoria pozelor marite e plina (numaiDacaIncape)."""
+	w, h = marime
+	k = _asezareTableta(marime, 2 if h > w else 1)[0]
+	root = os.path.join(dosar(), "orbita", "%dx%d" % TABLETA_BAZA)
+	m = manifest(TABLETA_BAZA)
+	rez = []
+	for nume in INCALZITE:
+		e = m.get(nume)
+		if not e:
+			continue
+		for f, este_fond in [(e.get("background"), True), (e.get("background_no_picon"), True)] + [(a["file"], False)
+				for a in e.get("artwork", ()) if not a.get("in_background")]:
+			if f and (os.path.join(root, f), k, este_fond) not in rez:
+				rez.append((os.path.join(root, f), k, este_fond))
+	return rez
+
+
+def randeazaTableta(scena, marime, audit=None, insotitor=None):
+	"""Ecranele color ale LCD-ului, marite la `marime` (latimea, inaltimea tabletei). `insotitor`: al doilea ecran color,
+	pus sub primul numai cand tableta sta in picioare. Paginile personale si Satfinder se aseaza direct la marimea
+	tabletei, ca pe orice afisaj."""
 	w, h = marime
 	if not (160 <= w <= 1920 and 160 <= h <= 1920 and w * h <= 2073600):
 		raise ValueError("Rezolutie nevalida")
 	if scena.get("pagina") == "panou":
 		return randeazaPanou(scena, marime, audit)
-	c = Compozitie.__new__(Compozitie)
-	c.s, c.marime, c.audit = scena, marime, []
-	c.im = Image.new("RGBA", marime, "#0C1828")
-	# Numai fondul decorativ se adapteaza. Niciun text nu vine din cadrul LCD.
-	try:
-		from PIL import ImageOps
-		e = manifest((800, 480))[_sablon(scena, 800)]
-		fond = e.get("background_no_picon", e["background"])
-		c.im = ImageOps.fit(poza(os.path.join(dosar(), "orbita", "800x480", fond)), marime).convert("RGBA")
-	except (OSError, KeyError, ValueError):
-		pass
-	c.d = ImageDraw.Draw(c.im)
+	if scena.get("pagina") == "satfinder":
+		return randeazaSatfinder(scena, marime, audit)
 	if scena.get("stins"):
 		return Image.new("RGB", marime, "black")
-	m, portret = max(8, round(min(w, h) * .035)), h > w
-	lat = w - 2 * m
-	p = scena.get("pagina", "generic")
-	ch = scena.get("canal") or {}
-	tema = scena.get("tema", "orbita")
-	ceas = scena.get("ceas", "--:--")
-	def text(t, x, y, ww, hh, color=T, linii=1, principal=False):
-		return c.mare(t, (x, y, ww, hh), maxim=hh, minim=max(8, int(hh * .20)),
-			linii=linii, color=color, principal=principal)
-	def rand(t, sus, alt, color=T, linii=1, principal=False):
-		return text(t, m, h*sus, lat, h*alt, color, linii, principal)
-	def bara(v, sus=.91):
-		if v is None or not scena.get("bara", True):
-			return
-		v = max(0, min(1, v))
-		y, hh = round(h*sus), max(4, round(h*.025))
-		c.d.rounded_rectangle((m, y, w-m, y+hh), radius=hh//2, fill=PISTA_BARA)
-		if v > 0:
-			c.d.rounded_rectangle((m, y, max(m+hh, m+round(lat*v)), y+hh), radius=hh//2, fill=C)
-	if p in ("asteptare", "ceas", "ceas_vreme"):
-		rand("HD Satelit", .04, .10, C)
-		rand(scena.get("valoare") or ceas, .22, .39, C, principal=True)
-		rand(" · ".join(v for v in (scena.get("ziua"), scena.get("data")) if v), .68, .13)
-		rand(scena.get("detaliu") or (scena.get("vreme") or {}).get("temperatura_text", ""), .85, .09, G)
-	elif p == "personaj":
-		rand("HD Satelit", .02, .10, C)
-		c.imagine(scena.get("imagine"), (m, h*.14, lat, h*.72))
-		rand(ceas, .88, .09, C)
-	elif p in ("canal", "tema_mare", "picon"):
-		e, urm = ch.get("emisiune") or {}, ch.get("urmatoarea") or {}
-		if tema == "text_mare":
-			rand(ceas, .05, .40, C, principal=True)
-			rand(ch.get("nume"), .50, .40, linii=2)
-		elif tema == "ora_urmatoarea":
-			rand(ceas, .04, .38, C, principal=True)
-			rand(_("Urmează") + " " + (urm.get("interval") or ""), .47, .12, G)
-			rand(urm.get("titlu") or e.get("titlu"), .62, .28, linii=3)
-		else:
-			rand(ceas, .015, .13, C, principal=True)
-			rand(ch.get("nume") or "HD Satelit", .16, .15, linii=2)
-			arata_epg = tema not in ("picon_ora", "picon_mare") and scena.get("picon_mode") != "singur"
-			if portret:
-				c.imagine(ch.get("sigla"), (m, h*.33, lat, h*(.27 if arata_epg else .50)))
-				if arata_epg:
-					rand(e.get("titlu"), .64, .12, linii=2)
-					rand(urm.get("titlu"), .80, .07, S, linii=2)
-			else:
-				c.imagine(ch.get("sigla"), (m, h*.34, lat*(.34 if arata_epg else 1), h*.51))
-				if arata_epg:
-					text(e.get("titlu"), w*.39, h*.35, w*.57, h*.25, linii=3)
-					text(urm.get("titlu"), w*.39, h*.66, w*.57, h*.16, S, 2)
-			if arata_epg:
-				bara(e.get("progres"))
-	elif p == "vreme":
-		v = scena.get("vreme") or {}
-		rand(v.get("oras") or scena.get("titlu"), .03, .14)
-		rand(v.get("temperatura_text"), .23, .36, C, principal=True)
-		rand(v.get("stare") or scena.get("detaliu"), .64, .14, G, 2)
-		rand(ceas, .84, .12, C)
-	else:
-		rand(scena.get("titlu") or "HD Satelit", .03, .16, C, 2)
-		rand(scena.get("valoare"), .25, .35, R if p in ("inregistrare_esuata", "lipsa_semnal") else T, 3, True)
-		rand(scena.get("detaliu"), .65, .18, G, 3)
-		bara(scena.get("progres"))
-	if scena.get("inregistrari"):
-		text("REC", w*.82, h*.01, w*.15, h*.07, R)
-	if scena.get("mut"):
-		text(_("MUT"), m, h*.01, w*.15, h*.07, G)
-	if audit is not None:
-		audit.extend(c.audit)
-	return c.im.convert("RGB")
+	ecrane = [scena]
+	if h > w and insotitor and not insotitor.get("stins") and insotitor.get("pagina") not in ("panou", "satfinder"):
+		ecrane.append(insotitor)
+	k, pw, ph, x, y, gol = _asezareTableta(marime, len(ecrane))
+	im = Image.new("RGB", marime, TABLETA_FOND)
+	for i, s in enumerate(ecrane):
+		a = [] if audit is not None else None
+		cadru_ = randeaza(s, TABLETA_BAZA, a, k)
+		sus = y + i * (ph + gol)
+		im.paste(cadru_, (x, sus))
+		if audit is not None:
+			for e in a:
+				e = dict(e, ecran=i)
+				e["ink"] = [x + e["ink"][0] * k, sus + e["ink"][1] * k, x + e["ink"][2] * k, sus + e["ink"][3] * k]
+				e["box"] = [x + e["box"][0] * k, sus + e["box"][1] * k, e["box"][2] * k, e["box"][3] * k]
+				if "marime" in e:
+					e["marime"] = e["marime"] * k   # corpul literei pe tableta
+				audit.append(e)
+	return im
 
 
 def cadru(scena, marime=(480, 320)):

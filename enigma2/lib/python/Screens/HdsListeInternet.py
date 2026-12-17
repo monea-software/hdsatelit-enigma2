@@ -109,7 +109,7 @@ class HdsListeInternet(Screen):
 			M._AUTO_ABONATI.remove(self._deseneaza)
 
 	def _citit(self):
-		if not self._deschis:
+		if not getattr(self, "_deschis", False):
 			return
 		M = _M()
 		self._deseneaza()
@@ -117,6 +117,8 @@ class HdsListeInternet(Screen):
 		self._stare(" ".join(erori) if erori else (M.text_gol() if not self._randuri else M.text_ajutor()))
 
 	def _deseneaza(self, pastreaza=True):
+		if not getattr(self, "_deschis", False):
+			return
 		M = _M()
 		ales = self._idAles() if pastreaza else None
 		self._randuri = M.filtreaza(M.stare()["liste"], self._fel, self._autor, self._ant)
@@ -257,7 +259,7 @@ class HdsListeInternet(Screen):
 			self._stare(_t("Se pune la loc lista de dinainte..."))
 
 	def _gata(self, rezultat):
-		if not self._deschis:
+		if not getattr(self, "_deschis", False):
 			return
 		mesaje = (rezultat or {}).get("mesaje") or []
 		self._deseneaza()

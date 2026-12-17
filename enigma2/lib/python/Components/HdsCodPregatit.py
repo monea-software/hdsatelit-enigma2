@@ -253,6 +253,42 @@ def _semnCod(cale):
 	return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
 
 
+# VPR1412A 14.12.2026: pyc-ul de langa sursa (Python-ul imaginii il tine acolo, nu in __pycache__) e folosit cand
+# sursa nu s-a schimbat dupa el; altfel sursa se compileaza, ca in IHC1012A. Pe H8, 42 de module ale temei (822 KB)
+# costau 11,4 s CPU compilate din sursa si 0,5 s din pyc: compilarea tinea lacatul Python in toata pornirea
+# (prima bataie 89 s fata de 47 s pe a35), iar cu supravegherea cazuta compila si pe firul interfetei, la import.
+PYC_TOLERANTA_NS = 2 * 1000 * 1000 * 1000
+
+
+def _pycSigur(cale, stat=os.stat):
+	"""True cand pyc-ul nu e mai vechi decat ultima schimbare a sursei (ctime, deci si inlocuirea fisierului);
+	antetul lui (secunda si marimea sursei) il verifica apoi get_code. Fara pyc sau fara stat: False."""
+	try:
+		from importlib.util import cache_from_source
+		sursa = stat(cale)
+		pyc = stat(cache_from_source(cale))
+	except (OSError, ValueError, NotImplementedError, TypeError):
+		return False
+	return sursa.st_ctime_ns <= pyc.st_ctime_ns + PYC_TOLERANTA_NS
+
+
+def codSursa(loader, nume, scrie=False):
+	"""Codul unui SourceFileLoader: din pyc-ul valid cand sursa nu e mai noua decat el, altfel din sursa citita acum.
+	Pe lucrator (scrie=False) nu se scrie niciun pyc."""
+	if _pycSigur(loader.path):
+		if scrie:
+			return loader.get_code(nume)
+		loader.set_data = lambda *a, **k: None
+		try:
+			return loader.get_code(nume)
+		finally:
+			try:
+				del loader.set_data
+			except AttributeError:
+				pass
+	return loader.source_to_code(loader.get_data(loader.path), loader.path)
+
+
 def _semneCautare(cai):
 	semne = []
 	for cale in cai:
@@ -292,14 +328,33 @@ class _Incarcator:
 		acelasi = _proaspat(self.jeton) and self.generatie == _generatie
 		if not acelasi or cod is None:
 			if type(self.original) is machinery.SourceFileLoader:
-				# Citim sursa actuala, inclusiv cand pyc-ul are aceeasi secunda.
-				cod = self.original.source_to_code(self.original.get_data(self.original.path), self.original.path)
+				# Sursa actuala; pyc-ul numai cand sursa nu s-a schimbat dupa el (VPR1412A, codSursa).
+				cod = codSursa(self.original, modul.__name__, scrie=True)
 			else:
 				return self.original.exec_module(modul)
 		exec(cod, modul.__dict__)
 
 	def __getattr__(self, nume):
 		return getattr(self.original, nume)
+
+
+def _invalideazaCai(cai):
+	"""Rezolvarea proaspata a unui singur modul: numai cautatorii directoarelor in care se cauta el (VPR1412A).
+	PathFinder.invalidate_caches() golea cache-ul TUTUROR directoarelor din sys.path; cu supravegherea cazuta, la fiecare
+	modul pregatit consumat, iar fiecare import de dupa relista directoarele (_fill_cache in pornirea 0.8.1)."""
+	for cale in (sys.path if cai is None else cai):
+		cautator = sys.path_importer_cache.get(cale)
+		if cautator is not None and hasattr(cautator, 'invalidate_caches'):
+			try:
+				cautator.invalidate_caches()
+			except Exception:
+				pass
+
+
+def elibereazaExpirate(acum):
+	with _lacatCod:
+		if acum >= _pana:
+			_cod.clear()
 
 
 def specificatie(nume, cai):
@@ -320,7 +375,7 @@ def specificatie(nume, cai):
 	if not _proaspat(spec.loader.jeton):
 		# Fallback coerent inclusiv pe filesystem cu timestamp slab: rezolvare
 		# proaspata si sursa recitita, niciodata codul pregatit neverificat.
-		machinery.PathFinder.invalidate_caches()
+		_invalideazaCai(cai)
 		spec = machinery.PathFinder.find_spec(nume, list(cai) if cai is not None else None)
 		if spec is not None and type(spec.loader) is machinery.SourceFileLoader and os.path.isfile(spec.origin + '.hds-pyc.json'):
 			# Un modul recuperat ulterior revine la adaptorul sau obisnuit.
@@ -393,7 +448,8 @@ def pregateste(cereri, peFir=True, dependinte=None, verifica=False):
 					if sursa:
 						# Niciun pyc nou si nicio incredere intr-un pyc cu secunda
 						# si marimea potrivite, dar cu sursa deja inlocuita.
-						cod = spec.loader.source_to_code(spec.loader.get_data(spec.origin), spec.origin)
+						# Niciun pyc scris aici; pyc-ul existent numai daca sursa nu e mai noua (VPR1412A, codSursa).
+						cod = codSursa(spec.loader, nume)
 					else:
 						cod = spec.loader.get_code(nume)
 					if cod is None or _semnCod(spec.origin) != stats:

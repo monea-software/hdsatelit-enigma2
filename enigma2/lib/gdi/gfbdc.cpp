@@ -5,6 +5,7 @@
 
 #include <lib/gdi/accel.h>
 
+#include <stdio.h>
 #include <time.h>
 
 gFBDC::gFBDC()
@@ -15,7 +16,24 @@ gFBDC::gFBDC()
 		eFatal("no framebuffer available");
 
 	surface.clut.data = 0;
-	setResolution(720, 576); // default res
+	/* HD Satelit (VDL1112B): pe HiSilicon trecerea 720x576 -> 1920x1080 (la incarcarea skinului, ~19 s dupa pornire,
+	 * sub incarcare) reconfigureaza compozitorul OSD cat video-ul ruleaza: candidat pentru imaginea video mutata
+	 * 1-2 cadre. Daca exista rezolutia de la ultima rulare, interfata porneste direct pe ea; altfel 720x576 ca inainte. */
+	int pornire_x = 720, pornire_y = 576;
+	{
+		FILE *f = fopen("/etc/enigma2/hds-fb-ultima-rezolutie", "r");
+		if (f)
+		{
+			int x = 0, y = 0;
+			if (fscanf(f, "%d %d", &x, &y) == 2 && x >= 720 && x <= 1920 && y >= 576 && y <= 1080)
+			{
+				pornire_x = x;
+				pornire_y = y;
+			}
+			fclose(f);
+		}
+	}
+	setResolution(pornire_x, pornire_y); // default res
 
 	reloadSettings();
 }
@@ -245,6 +263,28 @@ void gFBDC::setResolution(int xres, int yres)
 	surface_back.clut = surface.clut;
 
 	m_pixmap = new gPixmap(&surface);
+
+	/* HD Satelit (VDL1112B): tine minte rezolutia de lucru (peste 720x576) pentru urmatoarea pornire; se scrie numai la schimbare */
+	if (m_xres > 720 || m_yres > 576)
+	{
+		int x = 0, y = 0;
+		FILE *f = fopen("/etc/enigma2/hds-fb-ultima-rezolutie", "r");
+		if (f)
+		{
+			if (fscanf(f, "%d %d", &x, &y) != 2)
+				x = y = 0;
+			fclose(f);
+		}
+		if (x != m_xres || y != m_yres)
+		{
+			f = fopen("/etc/enigma2/hds-fb-ultima-rezolutie", "w");
+			if (f)
+			{
+				fprintf(f, "%d %d\n", m_xres, m_yres);
+				fclose(f);
+			}
+		}
+	}
 }
 
 void gFBDC::saveSettings()

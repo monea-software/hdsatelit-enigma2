@@ -60,11 +60,50 @@ void eRCDeviceInputDev::handleCode(long rccode)
 
 	masoaraTasta(ev);
 
+	/*
+	 * HDSatelit (DIG1312A, Emi2027 cu telecomanda universala Samsung: 210 -> 20): o repetare (2) a unei taste care nu e
+	 * tinuta pe acest dispozitiv (nicio apasare de la ultima ei eliberare) e o apasare noua pe care decodorul a luat-o
+	 * drept tinere (acelasi bit de comutare ca apasarea dinainte). eActionMap ar fi aruncat-o (repetare fara apasare
+	 * vazuta), deci se da ca apasare, numai chiar dupa alt eveniment al dispozitivului (hdstaste.h: nu la pornire, nu dupa
+	 * blocarea tastelor). Starea se tine inaintea filtrului tastaturii, pentru toate tastele dispozitivului.
+	 */
+#ifdef input_event_sec
+	long long msNucleu = (long long)ev->input_event_sec * 1000 + ev->input_event_usec / 1000;
+#else
+	long long msNucleu = (long long)ev->time.tv_sec * 1000 + ev->time.tv_usec / 1000;
+#endif
+	int valoare = m_forma.valoare(ev->code, ev->value, msNucleu);
+	if (valoare != ev->value)
+	{
+		static hdsjurnal::Frana franaForma(2000);
+		unsigned long sarite = 0;
+		if (franaForma.lasa(sarite))
+			hdsjurnal::scrief("taste", hdsjurnal::AVERT, "repetare-fara-apasare", "cod=%d data ca apasare (pana acum %u; "
+				"sarite=%lu) dispozitiv=%s", ev->code, m_forma.refacute(), sarite, id.c_str());
+	}
+
 //	eDebug("%x %x %x", ev->value, ev->code, ev->type);
 
 	/* o tastatura asociata ca telecomanda (tastele neasociate oprite) nu scrie text: toate codurile ei merg la
 	   traducere, ca in lista de canale si in setari (kmAscii) sa mearga butoanele ei asociate */
 	bool remote = mapper && mapper->isRemote(id);
+#ifdef HDS_TASTE_DINOBOT_CV200
+	/* HDSatelit (CVD1312A): the dinobot1 remote of the Hi3798CV200 Dinobot boards sends KEY_F6 for FAV, KEY_CONTEXT_MENU
+	   for MOUSE, KEY_WWW for HOME and KEY_HELP for SETTINGS; here they become the keys printed on the remote. Only for
+	   a remote (a device that is not a keyboard, or a keyboard used as a remote): a USB keyboard keeps its F6, Menu,
+	   WWW and Help keys. */
+	if (!iskeyboard || remote)
+	{
+		switch (ev->code)
+		{
+		case KEY_F6: ev->code = KEY_FAVORITES; break;
+		case KEY_CONTEXT_MENU: ev->code = KEY_BACK; break;
+		case KEY_WWW: ev->code = KEY_FILE; break;
+		case KEY_HELP: ev->code = KEY_AUDIO; break;
+		default: break;
+		}
+	}
+#endif
 	int km = (iskeyboard && !remote) ? input->getKeyboardMode() : eRCInput::kmNone;
 
 //	eDebug("keyboard mode %d", km);
@@ -102,7 +141,7 @@ void eRCDeviceInputDev::handleCode(long rccode)
 //		eDebug("passed!");
 	}
 
-	switch (ev->value)
+	switch (valoare)
 	{
 	case 0:
 		/*emit*/ input->keyPressed(eRCKey(this, ev->code, eRCKey::flagBreak));

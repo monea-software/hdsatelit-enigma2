@@ -307,6 +307,9 @@ class VideoSetup(ConfigListScreen, Screen):
 		if joined is None:
 			return
 		mode, byChannel = joined
+		low = VideoOutput.configElement(VideoOutput.VideoOutput.LOW_RATE_ATTR)
+		if low is not None:
+			low.value = self.rate.value == VideoOutput.AUTO_RATE_2530
 		VideoOutput.configElement("hds_videomode").value = mode
 		element = VideoOutput.configElement(VideoOutput.VideoOutput.RATE_ATTR)
 		if element is not None:

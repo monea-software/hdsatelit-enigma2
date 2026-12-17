@@ -41,6 +41,52 @@ NEDESCHISE = frozenset((("Standby", "Standby"), ("Standby", "TryQuitMainloop")))
 MAX_ADANCIME = 6
 
 
+def _radacinaAntena():
+	# NEU1212A: gruparea antenei se aplica peste gruparea preferintelor, ca pe televizor (Menu.py)
+	radacina = _radacinaPreferinte()
+	if not _antenaGrupata():
+		return radacina
+	from Components.UsageConfig import hdsMeniuAntena
+	return hdsMeniuAntena(radacina)
+
+
+def _antenaGrupata():
+	from Components.config import config
+	try:
+		return bool(config.usage.hds_antena_grupata.value)
+	except (AttributeError, KeyError):
+		return False
+
+
+def _idAntena(entry):
+	if not _antenaGrupata():
+		return entry
+	from Components.UsageConfig import hdsIdAntena
+	return hdsIdAntena(entry)
+
+
+def _aliasuriAntena(grup):
+	"""Ancorele salvate urmeaza destinatia activa, inclusiv suprascrierile extensiilor."""
+	def noduri(g):
+		yield g
+		for copil in g.get("copii", []):
+			yield from noduri(copil)
+	toate = list(noduri(grup))
+	rez = {}
+	for vechi in ("hds_tunere_scanare", "hds_tunere_antena", "hds_tunere_scanare_canale", "hds_tunere_setari_tuner"):
+		nou = _idAntena(vechi)
+		if nou == vechi:
+			continue
+		nod = next((x for x in toate if x.get("ordine_id") == vechi), None)
+		if nod is None:
+			nod = next((x for x in toate if x.get("ordine_id") == nou or x.get("id") == nou), None)
+		if nod is not None:
+			ancora = ("g-" if nod.get("tip") == "grup" else "i-") + nod["id"]
+			for prefix in ("i-", "g-"):
+				rez[prefix + vechi] = ancora
+	return rez
+
+
 def _sw():
 	from . import scanare_web
 	return scanare_web
@@ -351,6 +397,14 @@ def _grup(nod, nivel, adancime, setari=None):
 	if adancime < MAX_ADANCIME:
 		for x in W._copiiVizibili(nod, nivel):
 			if x.tag == "item":
+				if x.get("entryID") in ("hds_cauta_setari", "hds_cauta_setari_principal"):
+					try:
+						from .cadru_web import _campMeniu
+					except ImportError:
+						pass
+					else:
+						if not _campMeniu():
+							continue
 				intrare = _intrare(x, setari)
 				cheie_grup = x.get("submeniuPrincipal")
 				if cheie_grup and _grupeazaPrincipal():
@@ -414,7 +468,10 @@ def _intrariExtensii(nod):
 		if nod.get("hdsExtensiiDoar") or nod.get("hdsExtensiiFara"):
 			from Components.UsageConfig import hdsExtensiiPreferinte
 			intrari = hdsExtensiiPreferinte(nod, intrari)
-		return intrari
+		if nod.get("hdsAntenaExtensii"):
+			from Components.UsageConfig import hdsExtensiiAntena
+			intrari = hdsExtensiiAntena(nod, intrari, lambda cheie: meniuriUtilizator(plugins, cheie))
+		return [x for x in intrari if len(x) > 1]
 	except Exception as eroare:
 		# o singura data pe meniu si fel de eroare: arborele se face la multe pagini (bara de sus, setarile)
 		cheie = (id_meniu, type(eroare).__name__)
@@ -485,8 +542,9 @@ def _nodMeniuVizibil(nod, cheie, nivel, adancime=0):
 def deschideExtensie(meniu, id_intrare, sesiune=None):
 	"""POST /api/menu-tv?meniu=<cheie>&id=ext.<cheie>: extensia din meniul dat, gasita din nou prin extensiile
 	instalate (nimic din cerere nu se ruleaza), pornita pe televizor ca OK in meniu: functia ei cu sesiunea."""
+	meniu = _idAntena(meniu)
 	W = _sw()
-	radacina = _radacinaPreferinte()
+	radacina = _radacinaAntena()
 	principal = radacina.find("menu") if radacina is not None else None
 	nod = _nodMeniuVizibil(principal, meniu, W._nivelUtilizator()) if principal is not None and meniu else None
 	if nod is None:
@@ -496,6 +554,9 @@ def deschideExtensie(meniu, id_intrare, sesiune=None):
 		if _idAncora(_cheieExtensie(x)) == id_intrare:
 			gasita = x
 			break
+	if gasita is None and id_intrare.startswith(ID_EXTENSIE):
+		nou = _idAncora(_idAntena(id_intrare[len(ID_EXTENSIE):]))
+		gasita = next((x for x in _intrariExtensii(nod) if _idAncora(_cheieExtensie(x)) == nou), None)
 	if gasita is None or not callable(gasita[1]):
 		return {"result": False, "message": _t("Intrarea nu e în meniu.")}
 	if sesiune is None:
@@ -592,7 +653,7 @@ def schimbaOrdinea(arg):
 	a = arbore()
 	if not a.get("result"):
 		return a
-	g = _grupDupaCheie(a["meniu"], arg.get("meniu", ""))
+	g = _grupDupaCheie(a["meniu"], _idAntena(arg.get("meniu", "")))
 	if g is None:
 		return {"result": False, "message": _t("Meniul nu e pe receptor.")}
 	cheie = g["cheie"]
@@ -642,7 +703,7 @@ def schimbaOrdinea(arg):
 def arbore():
 	"""GET /api/menu: {"result", "meniu": grupul principal}."""
 	W = _sw()
-	radacina = _radacinaPreferinte()
+	radacina = _radacinaAntena()
 	if radacina is None:
 		return {"result": False, "message": _t("Meniul receptorului nu se poate citi.")}
 	principal = radacina.find("menu")
@@ -658,9 +719,31 @@ def arbore():
 		extensie = _suprascriereAliasPreferinte(vechi)
 		aliasuri[vechi] = _idAncora(_cheieExtensie(extensie[1])) if extensie else _idPreferinte(vechi)
 		aliasuri["i-usage_setup"] = "g-usage_setup"
-	return {"result": True, "meniu": g, "sortare_az": az, "aliasuri": aliasuri,
+	aliasuri.update(_aliasuriAntena(g))
+	aspect, rtl = _aspectTv()
+	return {"result": True, "meniu": g, "sortare_az": az, "aliasuri": aliasuri, "aspect": aspect, "rtl": rtl,
 		"sortare_rapida": bool(O is not None and getattr(O, "sortareRapida", lambda: False)()),
 		"text_sortare_az": _t("Sortare automată A-Z: %s") % (_t("Da") if az else _t("Nu"))}
+
+
+def _aspectTv():
+	"""MCL1312A: (aspectul meniului asa cum se vede pe televizor: lista / dale / coloane, limba de la dreapta la stanga?),
+	ca pagina sa arate meniul pe coloane cand televizorul il arata asa (si oglindit in araba)."""
+	try:
+		from Screens.Menu import aspectVazut
+		aspect = aspectVazut()
+	except Exception:
+		try:
+			from Components.config import config
+			aspect = config.skin.layout_meniu.value
+		except Exception:
+			aspect = "lista"
+	try:
+		from Components.HdsMeniuColoane import esteRtl, limbaActuala
+		rtl = esteRtl(limbaActuala())
+	except Exception:
+		rtl = False
+	return aspect, rtl
 
 
 def sectiune(id_meniu):
@@ -676,6 +759,7 @@ def sectiune(id_meniu):
 		return None
 
 	a = arbore()
+	id_meniu = _idAntena(id_meniu)
 	return cauta(a["meniu"]) if a.get("result") else None
 
 
@@ -728,11 +812,12 @@ def drum(id_intrare):
 	suprascriere = _suprascriereAliasPreferinte(id_intrare)
 	id_intrare = suprascriere[0].get("entryID") if suprascriere else _idPreferinte(id_intrare)
 	W = _sw()
-	radacina = _radacinaPreferinte()
+	radacina = _radacinaAntena()
 	principal = radacina.find("menu") if radacina is not None else None
 	if principal is None or not id_intrare:
 		return []
-	noduri = _cautaDrum(principal, id_intrare, []) or []
+	noduri = (_cautaDrum(principal, id_intrare, []) or
+		_cautaDrum(principal, _idAntena(id_intrare), []) or [])
 	rez = [_t(x.get("text") or "") for x in noduri]
 	if suprascriere:
 		rez.append(str(suprascriere[1][0] or ""))
@@ -775,9 +860,10 @@ def drumHtml(id_intrare):
 			html.escape(_idAncora(_cheieExtensie(extensie)), quote=True), html.escape(str(extensie[0] or "")))
 	id_intrare = _idPreferinte(id_intrare)
 	W = _sw()
-	radacina = _radacinaPreferinte()
+	radacina = _radacinaAntena()
 	principal = radacina.find("menu") if radacina is not None else None
-	noduri = (_cautaDrum(principal, id_intrare, []) or []) if principal is not None and id_intrare else []
+	noduri = (_cautaDrum(principal, id_intrare, []) or
+		_cautaDrum(principal, _idAntena(id_intrare), []) or []) if principal is not None and id_intrare else []
 	ghilimele = _t("„%s”")
 	if ghilimele.count("%s") != 1:
 		ghilimele = u"„%s”"
@@ -840,7 +926,7 @@ def deschide(id_intrare, sesiune=None):
 		return deschideExtensie(_cheieMeniu(nod), _idAncora(_cheieExtensie(extensie)), sesiune)
 	id_intrare = _idPreferinte(id_intrare)
 	W = _sw()
-	radacina = _radacinaPreferinte()
+	radacina = _radacinaAntena()
 	principal = radacina.find("menu") if radacina is not None else None
 	if principal is None or not id_intrare:
 		return {"result": False, "message": _t("Intrarea nu e în meniu.")}
@@ -851,9 +937,16 @@ def deschide(id_intrare, sesiune=None):
 		if original is not None:
 			nod, parinti = _cauta(original.find("menu"), id_intrare, W._nivelUtilizator(), [])
 	if nod is None:
+		nod, parinti = _cauta(principal, _idAntena(id_intrare), W._nivelUtilizator(), [])
+	if nod is None and _idAntena(id_intrare) != id_intrare:
+		# Legaturile vechi ale grupei deschid acelasi meniu, fara a porni o scanare.
+		lant = _cautaDrum(principal, _idAntena(id_intrare), []) or []
+		if lant and lant[-1].tag == "menu" and W._cerintaIndeplinita(lant[-1]):
+			nod, parinti = lant[-1], lant[:-1]
+	if nod is None:
 		return {"result": False, "message": _t("Intrarea „%s” nu e în meniu.") % id_intrare[:40]}
 	tinta = W._tinta(nod)
-	merge, motiv = _seDeschide(tinta)
+	merge, motiv = (True, "") if nod.tag == "menu" else _seDeschide(tinta)
 	if not merge:
 		return {"result": False, "message": _t(_MOTIVE.get(motiv) or "Se deschide numai din telecomandă.")}
 	if sesiune is None:
@@ -873,7 +966,10 @@ def deschide(id_intrare, sesiune=None):
 				_jurnal("salvarea setarilor dupa %s: %s" % (id_intrare, eroare))
 
 	try:
-		if tinta["fel"] == "setup":
+		if nod.tag == "menu":
+			from Screens.Menu import Menu
+			dlg = sesiune.openWithCallback(_laIesire, Menu, nod)
+		elif tinta["fel"] == "setup":
 			from Screens.Setup import Setup
 			dlg = sesiune.openWithCallback(_laIesire, Setup, tinta["id"])
 		else:
@@ -1028,6 +1124,14 @@ PAGINA = """<!DOCTYPE html>
   body.aranjeaza .actiuni-normale{display:none;}
   .aranjare button{min-width:44px;font-size:1rem;}
   .aranjare label{display:inline-flex;align-items:center;gap:6px;font-size:.85rem;min-height:44px;}
+  body.pe-coloane main{max-width:1500px;}
+  .coloane{display:flex;gap:10px;overflow-x:auto;align-items:flex-start;padding:0 0 8px;}
+  .coloana{flex:0 0 300px;max-width:85vw;background:var(--panou);border:1px solid var(--bordura);border-radius:10px;padding:4px 10px 8px;}
+  .coloana h2{font-size:1rem;margin:8px 2px 6px;}
+  .coloana .intrare .text{flex-basis:100%;}
+  .rand-grup{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;text-align:start;margin:4px 0;background:#1b2028;}
+  .rand-grup.ales{background:#22304a;border-color:#4a76c9;}
+  .rand-grup .sageata{opacity:.7;}
   #fabrica-tot{display:none;}
   body.aranjeaza #fabrica-tot{display:inline-block;}
 </style>
@@ -1036,10 +1140,10 @@ PAGINA = """<!DOCTYPE html>
 <main>
 <h1>Meniul receptorului</h1>
 <p><a href="/settings?deschis=1">Setările deschise pe televizor</a></p>
-<p><a href="/skin">Listă sau dale pe televizor</a></p>
+<p><a href="/skin">Listă, dale sau coloane pe televizor</a></p>
 <form class="cauta-setari" action="/search-settings" method="get" role="search"><input type="search" name="q" maxlength="60" placeholder="Caută în meniu" aria-label="Caută în meniu" autocomplete="off"><button type="submit">Caută</button></form>
 <p class="nota">Același meniu ca la tasta MENU, cu aceleași intrări pentru nivelul ales pe receptor. La fiecare intrare: pagina ei din interfața web, dacă are, pagina de setări sau „Deschide pe televizor”.</p>
-<div class="fila"><button type="button" id="aranjeaza">Aranjează meniul</button><button type="button" id="fabrica-tot">Ordinea din fabrică pentru tot meniul</button><button type="button" id="sortare-az" hidden></button></div>
+<div class="fila"><button type="button" id="aranjeaza">Aranjează meniul</button><button type="button" id="fabrica-tot">Ordinea din fabrică pentru tot meniul</button><button type="button" id="sortare-az" hidden></button><button type="button" id="vedere" hidden></button></div>
 <p class="nota" id="nota-aranjare" hidden>Mută intrările cu săgețile și bifează ce nu vrei să vezi în meniul de pe televizor. Se salvează pe loc; intrările ascunse rămân aici și în căutare. Pe televizor: MENU pe o intrare.</p>
 <p class="mesaj" id="mesaj">Se citește meniul...</p>
 <div id="meniu"></div>
@@ -1049,6 +1153,8 @@ PAGINA = """<!DOCTYPE html>
 // 0.8.0 FX3: Sortare automata A-Z (as MENU on the TV); the label comes translated from /api/menu
 var SORTARE_AZ = false;
 var SORTARE_RAPIDA = false, ARBORE = null, SCHITA = null, ALIASURI = {};
+// MCL1312A: meniul pe coloane, ca pe televizor cand acolo e ales aspectul Coloane (DRUM = cheile grupelor deschise)
+var VEDERE = "lista", DRUM = [], RTL = false;
 var CFG = __CONFIG__;
 function $(id){ return document.getElementById(id); }
 function adresa(cale){
@@ -1223,6 +1329,7 @@ function grup(g, deschis, meniu, i, n){
 }
 // tot meniul din nou (dupa o schimbare), cu aceleasi grupe deschise si intrarea mutata in vedere
 function deseneaza(principal, ales){
+  if(VEDERE === "coloane"){ deseneazaColoane(principal, ales); return; }
   ARBORE = principal;
   $("fabrica-tot").disabled = !!SCHITA; $("sortare-az").disabled = !!SCHITA;
   var m = $("meniu");
@@ -1242,6 +1349,62 @@ function deseneaza(principal, ales){
     });
   }
 }
+function randGrup(x, nivel){
+  var b = document.createElement("button"); b.type = "button";
+  b.className = "rand-grup" + (DRUM[nivel + 1] === x.cheie ? " ales" : "") + (x.ascuns ? " ascuns" : "");
+  if(x.id){ b.id = "g-" + x.id; }
+  b.setAttribute("data-ordine", x.ordine_id || "");
+  var n = document.createElement("span"); n.className = "nume"; n.textContent = x.text; pictograma(x.pictograma, n); semnAscuns(x, n);
+  var s = document.createElement("span"); s.className = "sageata"; s.setAttribute("aria-hidden", "true"); s.textContent = RTL ? "\u2039" : "\u203a";
+  b.appendChild(n); b.appendChild(s);
+  b.addEventListener("click", function(){ DRUM = DRUM.slice(0, nivel + 1); DRUM.push(x.cheie); deseneazaColoane(ARBORE); });
+  return b;
+}
+function coloana(g, nivel){
+  var d = document.createElement("div"); d.className = "coloana";
+  var h = document.createElement("h2"); h.textContent = g.text; d.appendChild(h);
+  d.appendChild(controlsSorting(g));
+  if(g.descriere){ var ds = document.createElement("p"); ds.className = "descriere"; ds.textContent = g.descriere; d.appendChild(ds); }
+  var k = g.copii.length;
+  g.copii.forEach(function(x, j){
+    if(x.tip === "grup"){
+      d.appendChild(randGrup(x, nivel));
+      if(x.ordine_id && g.cheie){ d.appendChild(aranjare(x, g.cheie, j, k)); }
+    }else{ d.appendChild(intrare(x, g.cheie, j, k)); }
+  });
+  return d;
+}
+// coloanele: meniul principal, apoi fiecare grupa deschisa, alaturi (de la dreapta la stanga in araba)
+function deseneazaColoane(principal, ales){
+  ARBORE = principal;
+  $("fabrica-tot").disabled = !!SCHITA; $("sortare-az").disabled = !!SCHITA;
+  if(!DRUM.length || DRUM[0] !== principal.cheie){ DRUM = [principal.cheie]; }
+  var grupe = [principal];
+  for(var i = 1; i < DRUM.length; i++){
+    var g = null, p = grupe[grupe.length - 1];
+    for(var j = 0; j < p.copii.length; j++){ if(p.copii[j].tip === "grup" && p.copii[j].cheie === DRUM[i]){ g = p.copii[j]; break; } }
+    if(!g){ DRUM = DRUM.slice(0, i); break; }
+    grupe.push(g);
+  }
+  var m = $("meniu"); m.textContent = "";
+  var c = document.createElement("div"); c.className = "coloane"; c.dir = RTL ? "rtl" : "ltr";
+  grupe.forEach(function(g, nivel){ c.appendChild(coloana(g, nivel)); });
+  m.appendChild(c);
+  // ultima coloana in vedere, numai in sir (pagina nu se misca): in araba sirul curge spre stanga
+  c.scrollLeft = RTL ? -c.scrollWidth : c.scrollWidth;
+  if(ales){
+    Array.prototype.forEach.call(m.querySelectorAll("[data-ordine]"), function(x){
+      if(x.getAttribute("data-ordine") === ales){ x.scrollIntoView({block: "nearest"}); }
+    });
+  }
+}
+function puneVedere(v){
+  VEDERE = v === "coloane" ? "coloane" : "lista";
+  document.body.classList.toggle("pe-coloane", VEDERE === "coloane");
+  var b = $("vedere"); b.hidden = false;
+  b.textContent = VEDERE === "coloane" ? "Arată ca listă" : "Arată pe coloane";
+}
+$("vedere").addEventListener("click", function(){ puneVedere(VEDERE === "coloane" ? "lista" : "coloane"); if(ARBORE){ deseneaza(ARBORE); arataDinAdresa(); } });
 function aranjeaza(da){
   document.body.classList.toggle("aranjeaza", da);
   $("aranjeaza").textContent = da ? "Gata" : "Aranjează meniul";
@@ -1265,16 +1428,31 @@ function arataDinAdresa(){
   if(ALIASURI[h]){ h = ALIASURI[h]; }
   else if(h.slice(0,2) === "i-" && ALIASURI[h.slice(2)]){ h = "i-" + ALIASURI[h.slice(2)]; }
   if(!/^[ig]-[A-Za-z0-9_.-]{1,64}$/.test(h) && !/^[ig]-[^\\u0000-\\u001f\\u007f]{1,256}$/.test(h)){ return; }
+  if(VEDERE === "coloane" && ARBORE){
+    var cale = drumSpre(ARBORE, h.slice(2), [ARBORE.cheie]);
+    if(cale){ DRUM = cale; deseneazaColoane(ARBORE); }
+  }
   var x = $(h); if(!x){ return; }
   for(var p = x; p; p = p.parentNode){ if(p.tagName === "DETAILS"){ p.open = true; } }
   if(h.charAt(0) === "g"){ x.scrollIntoView({block: "start"}); return; }
   x.classList.add("ales");
   x.scrollIntoView({block: "center"});
 }
+// cheile grupelor pana la intrarea sau grupa cu id-ul dat (pentru /menu#i-... si #g-... pe coloane)
+function drumSpre(g, id, cale){
+  for(var i = 0; i < g.copii.length; i++){
+    var x = g.copii[i];
+    if(x.id === id){ return x.tip === "grup" ? cale.concat([x.cheie]) : cale; }
+    if(x.tip === "grup"){ var r = drumSpre(x, id, cale.concat([x.cheie])); if(r){ return r; } }
+  }
+  return null;
+}
 window.addEventListener("hashchange", arataDinAdresa);
 cerere("/api/menu").then(function(d){
   if(!d.result){ mesaj(d.message, true); return; }
   ALIASURI = d.aliasuri || {};
+  RTL = !!d.rtl;
+  puneVedere(d.aspect);
   mesaj("");
   sortareAz(d);
   deseneaza(d.meniu);
@@ -1317,6 +1495,9 @@ TEXTE_PAGINA = {
 
 
 TEXTE_PAGINA["html"] += (N_("Listă sau dale pe televizor"),)
+# MCL1312A: meniul pe coloane (ca pe televizor cu aspectul Coloane)
+TEXTE_PAGINA["html"] += (N_("Listă, dale sau coloane pe televizor"),)
+TEXTE_PAGINA["js"] += (N_("Arată ca listă"), N_("Arată pe coloane"))
 TEXTE_PAGINA["html"] += (N_("Setările deschise pe televizor"),)
 TEXTE_PAGINA["js"] += (N_("Deschide și arată aici"),)
 # MNH (0.7.5): fila Aranjeaza (ordinea si ascunderea intrarilor, ca MENU pe televizor)

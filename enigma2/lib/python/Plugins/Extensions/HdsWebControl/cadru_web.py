@@ -1407,7 +1407,7 @@ def meniu(arbore, legaturi, rute):
 	# Mai intai tastele uzuale, apoi registrul; paginile TV isi pastreaza locul din XML.
 	taste = [(h, _t(t)) for h, t in PAGINI_TASTE if h.strip("/") in rute]
 	for href, text in taste + list(legaturi):
-		if href not in vazute:
+		if href not in vazute and _cale(href) != CALE_CAUTA:
 			vazute.add(href)
 			alte.append({"text": text, "href": href, "tv": False})
 	if alte:
@@ -1929,13 +1929,13 @@ SCRIPT_BARA = u"""(function(){
     T.addEventListener("input", function(){
       clearTimeout(ceas);
       var text = T.value.trim();
-      if(text.length < 2){ nr++; inchideL(); return; }
+      var eu = ++nr;
+      if(!text){ inchideL(); return; }
       ceas = setTimeout(function(){
-        var eu = ++nr;
         api("/api/search-settings?q=" + encodeURIComponent(text)).then(function(d){
           if(eu === nr && d && d.result){ arata(d.rezultate); }
         }).catch(function(){});
-      }, 220);
+      }, 24);
     });
     T.addEventListener("keydown", function(e){
       if(e.key === "ArrowDown" || e.key === "ArrowUp"){
@@ -2179,7 +2179,12 @@ def imbraca(html, ctx):
 		atribute += ' data-culori="%s"' % _e(ctx["culori"])
 	cap = html[m_html.end():a_head]
 	cap = _RE_STIL.sub(lambda m: m.group(1) + culoriPeTema(m.group(2)) + m.group(3), cap)
-	stil_text = u'<style id="hdsCadruStil">%s</style>\n' % (ctx.get("stil") or stil())
+	css = ctx.get("stil") or stil()
+	if not ctx.get("camp_meniu", True):
+		css += "form.hds-caut,form.hds-cauta,form.cauta-setari{display:none !important}"
+	elif ctx.get("cale") == CALE_CAUTA:
+		css += "form.hds-caut{display:none !important}"
+	stil_text = u'<style id="hdsCadruStil">%s</style>\n' % css
 	return u"".join((html[:m_html.start()], u"<html%s>" % atribute, cap, stil_text, html[a_head:m_body.end()],
 		u"\n", antetHtml(ctx), u"\n", ctx.get("banda_nota") or u"", html[m_body.end():]))
 
@@ -2305,7 +2310,7 @@ def _cheieCache(rute, legaturi):
 		limba = config.osd.language.value
 	except Exception:
 		limba = ""
-	return (cale, semn, limba, scanare_web._nivelUtilizator(), tuple(sorted(rute)), legaturi)
+	return (cale, semn, limba, _campMeniu(), scanare_web._nivelUtilizator(), tuple(sorted(rute)), legaturi)
 
 
 def grupeMeniu(rute, legaturi):
@@ -2338,6 +2343,20 @@ def _registruPanou(P):
 		return []
 
 
+def _campMeniu():
+	# All pages render the header. Only search requests need the index.
+	try:
+		from Components.config import config
+		return config.usage.hds_arata_cautare.value
+	except (ImportError, AttributeError):
+		pass
+	try:
+		from Components.HdsCautaSetari import arataCamp
+		return arataCamp()
+	except ImportError:
+		return True
+
+
 def context(request, html, P, jeton="", csrf=""):
 	rute = _ruteRadacina(request)
 	grupe = grupeMeniu(rute, lambda: _registruPanou(P))
@@ -2346,6 +2365,7 @@ def context(request, html, P, jeton="", csrf=""):
 	c = culoriPaleta(culori) or culoriSkin()
 	return {
 		"tema": temaDinCerere(request),
+		"camp_meniu": _campMeniu(),
 		"culori": culori,
 		"jeton": jeton,
 		"csrf": csrf,
@@ -2357,7 +2377,7 @@ def context(request, html, P, jeton="", csrf=""):
 		"nume": numeReceptor(),
 		"versiune": versiuneImagine(),
 		"stil": stil(c),
-		"banda_nota": bandaNota(cale) + bandaSpatiu() + (bandaReceptoare() if cale == "/" else ""),
+		"banda_nota": bandaNota(cale) + bandaSpatiu(cale) + (bandaReceptoare() if cale == "/" else ""),
 	}
 
 
@@ -2428,9 +2448,9 @@ def _incepeCadruAsync(request, corp):
 	cale = caleCerere(request)
 	foto = {"aleasa": aleasa, "implicita": implicita, "grupe": grupe, "arbore": arbore,
 		"legaturi": legaturi, "rute": rute,
-		"context": {"tema": tema, "jeton": jeton, "csrf": csrf, "cale": cale, "rute": rute,
+		"context": {"tema": tema, "camp_meniu": _campMeniu(), "jeton": jeton, "csrf": csrf, "cale": cale, "rute": rute,
 			"nume": numeReceptor(), "pictograma_retea": _pictogramaRetea(),
-			"banda_nota": bandaNota(cale) + bandaSpatiu() + (bandaReceptoare() if cale == "/" else "")}}
+			"banda_nota": bandaNota(cale) + bandaSpatiu(cale) + (bandaReceptoare() if cale == "/" else "")}}
 	from . import canale_web
 	from twisted.web.server import NOT_DONE_YET
 	plecat = [False]
@@ -2486,11 +2506,14 @@ def bandaReceptoare():
 		'})();</script>' % _e(_t("Receivers on your network"))
 
 
-def bandaSpatiu():
+def bandaSpatiu(cale=None):
 	"""Anuntul memoriei interne aproape pline (Components/HdsJurnalSistem.anuntSpatiu, perechea anuntului de pe
 	ecran), sus pe orice pagina cat / e sub prag; fara citiri de disc aici (starea verificarii de la 30 s)."""
 	try:
 		from Components import HdsJurnalSistem
+		if cale is not None and not HdsJurnalSistem.pePC():
+			# HdsMemoryInfo already supplies the same status on TV and web.
+			return u""
 		text = HdsJurnalSistem.anuntSpatiu()
 	except Exception as eroare:
 		_jurnal("banda memoriei interne: %s" % eroare)

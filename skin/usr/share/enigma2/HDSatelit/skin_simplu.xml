@@ -3619,6 +3619,9 @@
 		<panel name="HdsCadru1776" />
 		<widget name="coloana1" position="32,104" size="840,756" itemHeight="42" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" selectionDisabled="1" scrollbarMode="showNever" zPosition="2" itemCornerRadiusSelected="8" itemBorderWidthSelected="2" itemBorderColorSelected="hdsBrandLight" />
 		<widget name="coloana2" position="904,104" size="840,756" itemHeight="42" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" selectionDisabled="1" scrollbarMode="showNever" zPosition="2" itemCornerRadiusSelected="8" itemBorderWidthSelected="2" itemBorderColorSelected="hdsBrandLight" />
+		<!-- TAB1412A: bara de derulare a tabelului (sina si cursorul, pozitionat de Screens/Information.py: cat din total se vede si unde) -->
+		<widget name="derulare" conditional="derulare" position="1754,104" size="6,756" backgroundColor="hdsTrack" zPosition="2" />
+		<widget name="derulare_cursor" conditional="derulare_cursor" position="1754,104" size="6,100" backgroundColor="hdsBrandLight" zPosition="3" />
 		<widget name="despartitor" position="887,104" size="1,756" backgroundColor="hdsTrack" zPosition="1" />
 		<widget name="text" position="32,104" size="1712,756" font="HdsCond;28" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="0" scrollbarMode="showOnDemand" zPosition="3" itemCornerRadiusSelected="8" itemBorderWidthSelected="2" itemBorderColorSelected="hdsBrandLight" scrollbarWidth="6" scrollbarRadius="3" scrollbarForegroundColor="hdsBrandLight" scrollbarBackgroundColor="hdsTrack" scrollbarBorderWidth="0" />
 		<widget source="qr" render="Canvas" conditional="qr" position="32,104" size="210,210" zPosition="4" />
@@ -4373,7 +4376,7 @@
 		<widget source="detaliu" render="Label" position="30,630" size="1290,39" font="HdsCond;26" foregroundColor="hdsLabel" backgroundColor="hdsPanelSolid" transparent="1" halign="center" valign="center" noWrap="1" zPosition="1" />
 		<widget source="viteza" render="Label" position="30,669" size="1290,39" font="HdsRegular;26" foregroundColor="hdsText2" backgroundColor="hdsPanelSolid" transparent="1" halign="center" valign="center" noWrap="1" zPosition="1" />
 	</screen>
-	<screen name="HdsDishMotorEcran" position="285,40" size="1350,993" backgroundColor="hdsPanelSolid" flags="wfNoBorder" zPosition="150" cornerRadius="16">
+	<screen name="HdsDishMotorEcran" position="285,25" size="1350,1047" backgroundColor="hdsPanelSolid" flags="wfNoBorder" zPosition="150" cornerRadius="16">
 		<eLabel position="0,0" size="1350,4" backgroundColor="hdsBrandLight" zPosition="1" />
 		<widget source="titlu" render="Label" position="30,21" size="1290,60" font="HdsBold;40" foregroundColor="hdsText" backgroundColor="hdsPanelSolid" transparent="1" halign="center" valign="center" noWrap="1" zPosition="1" />
 		<widget source="canvas" render="Canvas" position="30,90" size="1290,375" zPosition="1" />
@@ -4389,15 +4392,15 @@
 		<widget source="limite_oprite" render="Label" position="30,729" size="1290,42" font="HdsRegular;30" foregroundColor="hdsBad" backgroundColor="hdsPanelSolid" transparent="1" halign="right" valign="center" noWrap="1" zPosition="1" />
 		<widget source="mesaj" render="Label" position="30,774" size="1290,78" font="HdsRegular;30" foregroundColor="hdsAmber" backgroundColor="hdsPanelSolid" transparent="1" halign="left" valign="top" zPosition="1" />
 		<widget source="semnal" render="Label" position="30,855" size="1290,42" font="HdsRegular;30" foregroundColor="hdsGood" backgroundColor="hdsPanelSolid" transparent="1" halign="left" valign="center" noWrap="1" zPosition="1" />
-		<widget source="ajutor" render="Label" position="30,900" size="1290,36" font="HdsCond;26" foregroundColor="hdsLabel" backgroundColor="hdsPanelSolid" transparent="1" halign="left" valign="center" noWrap="1" zPosition="1" />
-		<widget name="bara_rosu" position="30,958" size="12,16" backgroundColor="key_red" zPosition="1" cornerRadius="3" />
-		<widget source="key_red" render="Label" position="46,944" size="300,42" font="HdsCond;28" foregroundColor="hdsText" backgroundColor="hdsPanelSolid" transparent="1" halign="left" valign="center" noWrap="1" zPosition="1" />
-		<widget name="bara_verde" position="360,958" size="12,16" backgroundColor="key_green" zPosition="1" cornerRadius="3" />
-		<widget source="key_green" render="Label" position="376,944" size="300,42" font="HdsCond;28" foregroundColor="hdsText" backgroundColor="hdsPanelSolid" transparent="1" halign="left" valign="center" noWrap="1" zPosition="1" />
-		<widget name="bara_galben" position="690,958" size="12,16" backgroundColor="key_yellow" zPosition="1" cornerRadius="3" />
-		<widget source="key_yellow" render="Label" position="706,944" size="300,42" font="HdsCond;28" foregroundColor="hdsText" backgroundColor="hdsPanelSolid" transparent="1" halign="left" valign="center" noWrap="1" zPosition="1" />
-		<widget name="bara_albastru" position="1020,958" size="12,16" backgroundColor="key_blue" zPosition="1" cornerRadius="3" />
-		<widget source="key_blue" render="Label" position="1036,944" size="284,42" font="HdsCond;28" foregroundColor="hdsText" backgroundColor="hdsPanelSolid" transparent="1" halign="left" valign="center" noWrap="1" zPosition="1" />
+		<widget source="ajutor" render="Label" position="30,900" size="1290,90" font="HdsCond;26" foregroundColor="hdsLabel" backgroundColor="hdsPanelSolid" transparent="1" halign="left" valign="top" noWrap="1" zPosition="1" />
+		<widget name="bara_rosu" position="30,1012" size="12,16" backgroundColor="key_red" zPosition="1" cornerRadius="3" />
+		<widget source="key_red" render="Label" position="46,998" size="300,42" font="HdsCond;28" foregroundColor="hdsText" backgroundColor="hdsPanelSolid" transparent="1" halign="left" valign="center" noWrap="1" zPosition="1" />
+		<widget name="bara_verde" position="360,1012" size="12,16" backgroundColor="key_green" zPosition="1" cornerRadius="3" />
+		<widget source="key_green" render="Label" position="376,998" size="300,42" font="HdsCond;28" foregroundColor="hdsText" backgroundColor="hdsPanelSolid" transparent="1" halign="left" valign="center" noWrap="1" zPosition="1" />
+		<widget name="bara_galben" position="690,1012" size="12,16" backgroundColor="key_yellow" zPosition="1" cornerRadius="3" />
+		<widget source="key_yellow" render="Label" position="706,998" size="300,42" font="HdsCond;28" foregroundColor="hdsText" backgroundColor="hdsPanelSolid" transparent="1" halign="left" valign="center" noWrap="1" zPosition="1" />
+		<widget name="bara_albastru" position="1020,1012" size="12,16" backgroundColor="key_blue" zPosition="1" cornerRadius="3" />
+		<widget source="key_blue" render="Label" position="1036,998" size="284,42" font="HdsCond;28" foregroundColor="hdsText" backgroundColor="hdsPanelSolid" transparent="1" halign="left" valign="center" noWrap="1" zPosition="1" />
 	</screen>
 	<screen name="HdsDvbISetup" position="260,80" size="1400,920" backgroundColor="hdsPanelSolid" flags="wfNoBorder" cornerRadius="16">
 		<eLabel position="0,0" size="1400,2" backgroundColor="hdsBrand" zPosition="1" />
@@ -5609,16 +5612,28 @@
 		<widget name="gol" position="32,560" size="1712,120" font="HdsRegular;30" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" halign="center" valign="center" zPosition="3" />
 	</screen>
 	<screen name="HdsEditorCanale" position="72,40" size="1776,1000" backgroundColor="hdsPanelDialog" flags="wfNoBorder" cornerRadius="16">
-		<panel name="HdsCadru1776" />
-		<widget name="moduri" position="32,100" size="1712,48" itemHeight="48" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="0" selectionDisabled="1" scrollbarMode="showNever" zPosition="2" itemCornerRadiusSelected="8" itemBorderWidthSelected="2" itemBorderColorSelected="hdsBrandLight" />
-		<widget name="capSursa" position="32,156" size="836,44" font="HdsBold;26" foregroundColor="hdsBrandLight" backgroundColor="hdsPanelDialog" transparent="0" valign="center" noWrap="1" zPosition="2" />
-		<widget name="capBuchet" position="908,156" size="836,44" font="HdsBold;26" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="0" valign="center" noWrap="1" zPosition="2" />
+		<widget source="Title" render="Label" position="32,10" size="1492,58" font="HdsRegular;38" foregroundColor="hdsText" transparent="1" valign="center" noWrap="1" zPosition="1" />
+		<widget source="global.CurrentTime" render="Label" position="1544,10" size="200,58" font="HdsRegular;36" foregroundColor="hdsText" transparent="1" valign="center" halign="right" zPosition="1">
+			<convert type="ClockToText">Format:%H:%M</convert>
+		</widget>
+		<widget name="moduri" position="32,76" size="1712,60" itemHeight="60" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="0" selectionDisabled="1" scrollbarMode="showNever" zPosition="2" itemCornerRadiusSelected="8" itemBorderWidthSelected="2" itemBorderColorSelected="hdsBrandLight" />
+		<widget name="capSursa" position="32,146" size="836,50" font="HdsBold;29" foregroundColor="hdsBrandLight" backgroundColor="hdsPanelDialog" transparent="0" valign="center" noWrap="1" zPosition="2" />
+		<widget name="capBuchet" position="908,146" size="836,50" font="HdsBold;29" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="0" valign="center" noWrap="1" zPosition="2" />
 		<eLabel position="887,156" size="1,700" backgroundColor="hdsTrack" zPosition="1" />
 		<widget name="sursa" position="32,204" size="836,648" itemHeight="54" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" backgroundColorSelected="hdsBrand" foregroundColorSelected="white" transparent="0" scrollbarMode="showOnDemand" zPosition="2" itemCornerRadiusSelected="8" itemBorderWidthSelected="2" itemBorderColorSelected="hdsBrandLight" scrollbarWidth="6" scrollbarRadius="3" scrollbarForegroundColor="hdsBrandLight" scrollbarBackgroundColor="hdsTrack" scrollbarBorderWidth="0" />
 		<widget name="buchet" position="908,204" size="836,648" itemHeight="54" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" backgroundColorSelected="hdsBrand" foregroundColorSelected="white" transparent="0" scrollbarMode="showOnDemand" zPosition="2" itemCornerRadiusSelected="8" itemBorderWidthSelected="2" itemBorderColorSelected="hdsBrandLight" scrollbarWidth="6" scrollbarRadius="3" scrollbarForegroundColor="hdsBrandLight" scrollbarBackgroundColor="hdsTrack" scrollbarBorderWidth="0" />
 		<widget name="golSursa" position="52,400" size="796,160" font="HdsRegular;30" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" halign="center" valign="center" zPosition="3" />
 		<widget name="golBuchet" position="928,400" size="796,160" font="HdsRegular;30" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" halign="center" valign="center" zPosition="3" />
-		<widget name="indiciu" position="32,864" size="1712,48" font="HdsCond;26" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="0" valign="center" noWrap="1" zPosition="2" />
+		<widget name="indiciu" position="32,858" size="1712,52" font="HdsCond;30" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="0" valign="center" noWrap="1" zPosition="2" />
+		<widget name="key_red" position="32,920" size="416,62" font="HdsCond;32" foregroundColor="#00FFFFFF" backgroundColor="#00AC2D41" transparent="0" halign="center" valign="center" noWrap="1" zPosition="2" />
+		<widget name="key_green" position="464,920" size="416,62" font="HdsCond;32" foregroundColor="#00FFFFFF" backgroundColor="#00087147" transparent="0" halign="center" valign="center" noWrap="1" zPosition="2" />
+		<widget name="key_yellow" position="896,920" size="416,62" font="HdsCond;32" foregroundColor="#0010162A" backgroundColor="#00F3BD37" transparent="0" halign="center" valign="center" noWrap="1" zPosition="2" />
+		<widget name="key_blue" position="1328,920" size="416,62" font="HdsCond;32" foregroundColor="#00FFFFFF" backgroundColor="#002259B4" transparent="0" halign="center" valign="center" noWrap="1" zPosition="2" />
+	</screen>
+	<screen name="HdsEditorOptiuni" position="center,center" size="720,510" flags="wfNoBorder" backgroundColor="hdsPanelSolid" cornerRadius="16">
+		<eLabel position="0,0" size="720,4" backgroundColor="hdsBrandLight" />
+		<widget name="text" position="20,6" size="680,58" font="HdsBold;30" foregroundColor="hdsBrandLight" valign="center" noWrap="1" transparent="1" />
+		<widget name="list" position="20,66" size="680,432" itemHeight="48" backgroundColor="hdsPanelSolid" backgroundColorSelected="hdsBrand" foregroundColorSelected="white" scrollbarMode="showOnDemand" itemCornerRadiusSelected="8" itemBorderWidthSelected="2" itemBorderColorSelected="hdsBrandLight" scrollbarWidth="6" scrollbarRadius="3" scrollbarForegroundColor="hdsBrandLight" scrollbarBackgroundColor="hdsTrack" scrollbarBorderWidth="0" />
 	</screen>
 	<screen name="HdsEditorCanaleBife" position="72,40" size="1776,1000" backgroundColor="hdsPanelDialog" flags="wfNoBorder" cornerRadius="16">
 		<panel name="HdsCadru1776" />
@@ -5672,6 +5687,9 @@
 		<widget name="coloana1" position="32,100" size="544,756" itemHeight="42" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" selectionDisabled="1" scrollbarMode="showNever" zPosition="2" itemCornerRadiusSelected="8" itemBorderWidthSelected="2" itemBorderColorSelected="hdsBrandLight" />
 		<widget name="coloana2" position="616,100" size="544,756" itemHeight="42" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" selectionDisabled="1" scrollbarMode="showNever" zPosition="2" itemCornerRadiusSelected="8" itemBorderWidthSelected="2" itemBorderColorSelected="hdsBrandLight" />
 		<widget name="coloana3" position="1200,100" size="544,756" itemHeight="42" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" selectionDisabled="1" scrollbarMode="showNever" zPosition="2" itemCornerRadiusSelected="8" itemBorderWidthSelected="2" itemBorderColorSelected="hdsBrandLight" />
+		<!-- TAB1412A: bara de derulare a coloanelor (Components/HdsInformatiiTabel.arata_bara) -->
+		<widget name="derulare" conditional="derulare" position="1754,100" size="6,756" backgroundColor="hdsTrack" zPosition="2" />
+		<widget name="derulare_cursor" conditional="derulare_cursor" position="1754,100" size="6,100" backgroundColor="hdsBrandLight" zPosition="3" />
 		<widget name="brut" position="32,100" size="1712,756" font="HdsCond;26" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" zPosition="3" />
 		<widget name="actualizat" position="32,868" size="1712,44" font="HdsCond;28" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="2" />
 	</screen>

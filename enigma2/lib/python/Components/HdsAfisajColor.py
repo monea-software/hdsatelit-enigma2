@@ -334,6 +334,11 @@ class Afisaj(A.Afisaj):
 			self._colorCedat = False
 			self.ultim, self.lumina, self.arata = None, None, None
 		c = A._cfg()
+		satfinder = None if self.inAsteptare else A.satfinderScena()
+		if satfinder is not None:
+			self.live.aplica("nu")
+			self._lumineaza(acum)
+			return self._arataScena(satfinder, satfinder["titlu"], 400)
 		mod = "nu" if self.inAsteptare else c.color_live.value
 		canalFaraOsd = (mod == "osd_singur" and getattr(getattr(c, "color_osd_canal", None), "value", "nu") == "da"
 			and not osdDeschis(self.session))
@@ -708,6 +713,11 @@ def cadruPrevizualizare(alegere="", expresie="", cadru=0, valori=None, tema=None
 	if tema or picon:
 		return cadruTema(tema or A.temaColor(), picon, valori)
 	motor = getattr(A, "_afisaj", None)
+	if not alegere and not expresie and not getattr(motor, "inAsteptare", False):
+		satfinder = A.satfinderScena()
+		if satfinder is not None:
+			info = getattr(motor, "infoColor", None) or A.colorInfo() or dict(latime=400, inaltime=240)
+			return R.cadru(satfinder, (info["latime"], info["inaltime"]))
 	if not alegere and not expresie and getattr(motor, "ultim", None) == "live":
 		raise ValueError("Previzualizarea video este oferita de driver")
 	info = getattr(motor, "infoColor", None) or A.colorInfo() or dict(latime=480, inaltime=320)

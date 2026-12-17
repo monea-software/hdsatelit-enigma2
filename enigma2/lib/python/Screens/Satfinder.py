@@ -110,6 +110,7 @@ class Satfinder(ConfigListScreen, Screen):
 		self._textCanale = None
 		self._program = None          # GSW2: programul de acum (citit la deschidere, înainte de orice oprire)
 		self.cProgram = None
+		self._motorDeschis = False
 
 		if self.tunere:
 			self._creeazaCampurile()
@@ -147,6 +148,7 @@ class Satfinder(ConfigListScreen, Screen):
 			"yellow": self.keyYellow,
 			"blue": self.keyBlue,
 		}, -2)
+		self["motorActions"] = ActionMap(["MenuActions"], {"menu": self.keyMotor}, -2)
 
 		self.list = []
 		ConfigListScreen.__init__(self, self.list, session=session, on_change=self.changedConfig)
@@ -460,9 +462,12 @@ class Satfinder(ConfigListScreen, Screen):
 
 	def _laStare(self, stare):
 		"""Ascultătorul măsurării: se schimbă pe ecran numai ce s-a schimbat."""
+		detalii = "\n".join(stare["detalii"])
+		if self.tunere and self.cTuner is not None and self._tunerCurent().get("motor"):
+			detalii += "\n" + _("MENU: Rotirea antenei")
 		valori = {
 			"header": stare["verdict"],
-			"description": "\n".join(stare["detalii"]),
+			"description": detalii,
 			"pos": stare["pozitie_text"],
 			"tsid": stare["tsid_text"],
 			"onid": stare["onid_text"],
@@ -487,7 +492,7 @@ class Satfinder(ConfigListScreen, Screen):
 		mut = eDVBVolumecontrol.getInstance().isMuted()
 		self._bip.actualizeaza(stare, config.usage.hds_finder_bip.value and not mut)
 		if self._bip.eroare and config.usage.hds_finder_bip.value:
-			self["description"].setText(_("Sunetul finderului nu s-a pornit. Bipul este disponibil și în pagina web Găsire semnal.") + "\n" + "\n".join(stare["detalii"]))
+			self["description"].setText(_("Sunetul finderului nu s-a pornit. Bipul este disponibil și în pagina web Găsire semnal.") + "\n" + detalii)
 
 	# ---------------------------------------------------------------- tastele și schimbările
 	def _tineMinteValorile(self):
@@ -713,6 +718,29 @@ class Satfinder(ConfigListScreen, Screen):
 		la loc la ieșire)."""
 		self._pornesteMasurarea()
 
+	def keyMotor(self):
+		"""Măsurarea cedează tunerul înainte de deschiderea comenzilor motorului."""
+		if self._motorDeschis or not self.tunere or self.cTuner is None or not self._tunerCurent().get("motor"):
+			return
+		from Screens.HdsDishMotor import HdsDishMotorEcran
+		self._ceasAcord.stop()
+		self._bip.opreste()
+		self.masurare.opreste(reda_canalul=False, cine="ecran")
+		self.masurare.ecran_deschis = False
+		self._motorDeschis = True
+		try:
+			self.session.openWithCallback(self._dupaMotor, HdsDishMotorEcran)
+		except Exception:
+			self._dupaMotor()
+			raise
+
+	def _dupaMotor(self, *argumente):
+		if not self._motorDeschis:
+			return
+		self._motorDeschis = False
+		self.masurare.ecran_deschis = True
+		self._pornesteMasurarea()
+
 	def keyCancel(self):
 		# ANT0712A (cererea): EXIT iese direct; cand antena era in drum, un rand scurt spune ce se intampla cu ea
 		if self.masurare.iesirea_opreste_antena():
@@ -732,6 +760,7 @@ class Satfinder(ConfigListScreen, Screen):
 		self._pornesteMasurarea()
 
 	def _laInchidere(self):
+		self._motorDeschis = False
 		self._bip.opreste()
 		self._ceasAcord.stop()
 		self.masurare.nu_mai_asculta(self._laStare)

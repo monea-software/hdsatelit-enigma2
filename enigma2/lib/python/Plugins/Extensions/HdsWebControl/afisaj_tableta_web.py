@@ -9,6 +9,14 @@ from urllib.parse import urlsplit
 
 COOKIE = b"hds_display"
 _icoana_png = None
+# AFC1512A: ecranul tabletei tinut aprins si pe http://<receptor>/display, unde navigatorul nu da Wake Lock (numai HTTPS
+# sau localhost): un film mut, in bucla, de 2 s, 64x64, culoarea fondului, cat timp afisajul e vizibil. Chrome tine ecranul
+# aprins pentru un film care ruleaza numai daca filmul e vazut si destul de mare (probat pe Redmi Pad 15.12: la 4x4 px nu,
+# cat tot ecranul da), deci filmul sta sub cadru, cat tot ecranul, de aceeasi culoare ca fondul paginii. Facut de noi:
+# ffmpeg -f lavfi -i color=c=0x0C1828:s=64x64:r=1:d=2 -c:v libvpx -b:v 8k -an (webm) si -c:v libx264 -profile:v baseline
+# -pix_fmt yuv420p -an -movflags +faststart (mp4), fara metadate.
+VIDEO_TREAZ = (("video/webm", "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAH4EU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEiTbuMU6uEHFO7a1OsggHi7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiECfQAAAAAAAFlSua9euAQAAAAAAAE7XgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhDuaygDgkLCBQLqBQJqBAlWwhFW5gQFV7oEA7AEAAAAAAAACAAASVMNn0HNzzWPAi2PFiAAAAAAAAAABZ8iYRaOHRU5DT0RFUkSHi0xhdmMgbGlidnB4Z8ihRaOIRFVSQVRJT05Eh5MwMDowMDowMi4wMDAwMDAwMDAAH0O2debngQCjtYEAAIAQAwCdASpAAEAAAMcIhYWImYSIBIICdPJbmYVVkQe7MXoA/v6UgHI7CG7Dl1xc2Q3go6qBA+gAcQIAAxAQABgHYBA2YuaZgCFDAFaoAP7/dHA+1MEkZS/9CjZRL5gcU7trkbuPs4EAt4r3gQHxggF38IED"),
+	("video/mp4", "AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMHbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAlZ0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAABAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAAAAABAAAAAAHObWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABeW1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAATlzdGJsAAAAuXN0c2QAAAAAAAAAAQAAAKlhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAQABIAAAASAAAAAAAAAABDExhdmMgbGlieDI2NAAAAAAAAAAAAAAAAAAAAAAAAAAAGP//AAAAL2F2Y0MBQsAK/+EAF2dCwArZBCbARAAAAwAEAAADAAg8SJkgAQAFaMuDyyAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAAKlAAAAAAAAAAYc3R0cwAAAAAAAAABAAAAAgAAQAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAABxzdHNjAAAAAAAAAAEAAAABAAAAAgAAAAEAAAAcc3RzegAAAAAAAAAAAAAAAgAAApsAAAAKAAAAFHN0Y28AAAAAAAAAAQAAAzcAAAA9dWR0YQAAADVtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAAAhpbHN0AAAACGZyZWUAAAKtbWRhdAAAAnAGBf//bNxF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjUgcjMyMjMgMDQ4MGNiMCAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjUgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0zIGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDE6MHgxMTEgbWU9aGV4IHN1Ym1lPTcgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MSBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTEgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9LTIgdGhyZWFkcz0yIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTI1MCBrZXlpbnRfbWluPTEgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD00MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAjZYiEBb///wRRQABQZ8cAAQuI4AAg2ycnJ1111111111114AAAAAGQZo4CvhG"))
 
 
 def _t(text):
@@ -44,6 +52,23 @@ def _acces(request):
 	if cookie:
 		return T.valid(cookie)
 	return W._verificaAcces(request)[1] is None
+
+
+def _jetonGata():
+	"""Jetonul tabletei se citeste pe un fir (HdsAfisajTableta.porneste, la pornirea interfetei). Pana e citit, o tableta
+	cu cookie primeste 503 (reia), nu 401 („legatura refacuta”): altfel, dupa orice repornire, tableta care intreba prea
+	devreme ramanea oprita (vazut pe .122, 15.12, AFC1512A)."""
+	from Components import HdsAfisajTableta as T
+	if T._jeton:
+		return True
+	from twisted.internet import reactor
+	def citeste():
+		try:
+			T.legatura()
+		except OSError:
+			pass
+	reactor.callInThread(citeste)
+	return False
 
 
 def _eroare(request, cod=403):
@@ -109,7 +134,7 @@ def raspunde(request):
 	"""None inseamna ruta veche. Accesul limitat nu ajunge niciodata la editor/API."""
 	from Components import HdsAfisajTableta as T
 	ce = request.args.get(b"panou", [b""])[0]
-	if ce not in (b"ecran", b"flux", b"manifest", b"icoana", b"asociere", b"legatura"):
+	if ce not in (b"ecran", b"flux", b"manifest", b"icoana", b"asociere", b"legatura", b"verifica"):
 		return None
 	_antete(request)
 	if not _local(request):
@@ -125,7 +150,8 @@ def raspunde(request):
 		d["activ"] = P.setari(A._cfg())["panou_ecran_browser"] == "da"
 		d.update(plin=_t("Ecran complet"), asteapta=_t("Se pregătește afișajul..."),
 			oprit=_t("Al doilea ecran este oprit. Îl poți porni din setările afișajului."))
-		corp = PAGINA.replace("__TEXTE__", json.dumps(d, ensure_ascii=False).replace("<", "\\u003c")).replace(
+		corp = PAGINA.replace("__TREAZ__", json.dumps(VIDEO_TREAZ)).replace(
+			"__TEXTE__", json.dumps(d, ensure_ascii=False).replace("<", "\\u003c")).replace(
 			"__TITLU__", html.escape(d["titlu"])).encode("utf-8")
 		from . import plugin as W
 		if b"token" in request.args and W._jetonValid(request):
@@ -154,8 +180,20 @@ def raspunde(request):
 		return b"{}"
 	if ce == b"legatura":
 		return _legatura(request)
+	if _cookie(request) and not _jetonGata():
+		request.setHeader(b"retry-after", b"2")
+		return _eroare(request, 503)
 	if not _acces(request):
 		return _eroare(request, 401)
+	if ce == b"verifica":
+		# AFC1512A: dupa o repornire a interfetei (sau a receptorului) navigatorul inchide fluxul de tot (EventSource
+		# nu reia dupa un raspuns gresit); pagina intreaba aici daca legatura e buna (204), refacuta (401) sau oprita (403)
+		from Components import HdsAfisaj as A
+		from Components import HdsAfisajPagini as P
+		if P.setari(A._cfg())["panou_ecran_browser"] != "da":
+			return _eroare(request, 403)
+		request.setResponseCode(204)
+		return b""
 	from Components import HdsAfisaj as A
 	from Components import HdsAfisajPagini as P
 	if P.setari(A._cfg())["panou_ecran_browser"] != "da":
@@ -283,6 +321,7 @@ PAGINA = r'''<!doctype html><html><head><meta charset="utf-8">
 #butoane{position:fixed;bottom:max(10px,env(safe-area-inset-bottom));right:10px;display:flex;flex-wrap:wrap;gap:8px;max-width:95vw;transition:opacity .3s}
 .ascuns{opacity:0;pointer-events:none}button{padding:10px;background:#1f344b;color:white;border:1px solid #42DDE5;border-radius:8px;cursor:pointer}
 #mesaj{position:fixed;top:10px;left:4%;right:4%;text-align:center;background:#0C1828dd;padding:8px;font-size:clamp(15px,3vw,26px)}#mesaj:empty{display:none}
+#treaz{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:-1;object-fit:cover;pointer-events:none}
 </style></head><body><main id="monitor"><img id="imagine" alt="__TITLU__"></main><p id="mesaj" role="status"></p>
 <div id="butoane"><button id="plin"></button><button id="aprins"></button><button id="instaleaza"></button></div><script>
 "use strict";const T=__TEXTE__,$=id=>document.getElementById(id);
@@ -290,16 +329,31 @@ $('plin').textContent=T.plin;$('aprins').textContent=T.aprins;$('instaleaza').te
 let flux=null,resize=null,ascunde=null,blocare=null,instalare=null,oprit=false;
 function mesaj(t){$('mesaj').textContent=t;}
 function arata(){clearTimeout(ascunde);$('butoane').classList.remove('ascuns');ascunde=setTimeout(()=>$('butoane').classList.add('ascuns'),6000);}
-let cereBlocare=false;
-async function aprins(){if(document.hidden||blocare||cereBlocare)return;cereBlocare=true;try{if(navigator.wakeLock){const nou=await navigator.wakeLock.request('screen');if(document.hidden){await nou.release();return;}blocare=nou;nou.addEventListener('release',()=>{if(blocare===nou)blocare=null;});}
-else mesaj(T.aprins_manual);}catch(_){mesaj(T.aprins_manual);}finally{cereBlocare=false;}}
-function inchide(){if(flux){flux.close();flux=null;}if(blocare){blocare.release().catch(()=>{});blocare=null;}}
+let cereBlocare=false,treaz=null;
+function tineTreaz(){if(document.hidden)return;if(!treaz){treaz=document.createElement('video');treaz.muted=true;treaz.loop=true;
+treaz.setAttribute('muted','');treaz.setAttribute('playsinline','');treaz.setAttribute('aria-hidden','true');treaz.id='treaz';
+__TREAZ__.forEach(([t,d])=>{const s=document.createElement('source');s.type=t;s.src='data:'+t+';base64,'+d;treaz.append(s);});
+document.body.append(treaz);}treaz.play().catch(()=>mesaj(T.aprins_manual));}
+async function aprins(){if(document.hidden||blocare||cereBlocare)return;cereBlocare=true;try{if(navigator.wakeLock&&window.isSecureContext){const nou=await navigator.wakeLock.request('screen');if(document.hidden){await nou.release();return;}blocare=nou;nou.addEventListener('release',()=>{if(blocare===nou)blocare=null;});}
+else tineTreaz();}catch(_){tineTreaz();}finally{cereBlocare=false;}}
+function inchide(){if(flux){flux.close();flux=null;}}
+function odihna(){inchide();if(blocare){blocare.release().catch(()=>{});blocare=null;}if(treaz)treaz.pause();}
 function porneste(){if(document.hidden||oprit)return;inchide();mesaj(T.asteapta);
 const dpr=Math.min(devicePixelRatio||1,1.75),w=Math.max(160,Math.round(innerWidth*dpr)),h=Math.max(160,Math.round(innerHeight*dpr));
 flux=new EventSource('/display?panou=flux&w='+w+'&h='+h);
-flux.addEventListener('cadru',ev=>{$('imagine').src='data:image/png;base64,'+ev.data;mesaj('');});
-['revocat','oprit'].forEach(n=>flux.addEventListener(n,()=>{oprit=true;inchide();mesaj(T[n]);}));
-flux.onerror=()=>mesaj(flux&&flux.readyState===EventSource.CLOSED?T.revocat:T.asteapta);aprins();}
+flux.addEventListener('cadru',ev=>{$('imagine').src='data:image/jpeg;base64,'+ev.data;mesaj('');pauza=2000;fara=0;aprins();});
+flux.addEventListener('revocat',()=>{oprit=true;odihna();mesaj(T.revocat);});
+flux.addEventListener('oprit',()=>{inchide();mesaj(T.oprit);verifica();});
+flux.onerror=()=>{mesaj(T.asteapta);if(flux&&flux.readyState===EventSource.CLOSED){inchide();verifica();}};
+// ecranul ramane aprins cat se reia legatura; dupa 10 minute fara receptor (stins, scos din priza) tableta se poate stinge
+if(!fara||Date.now()-fara<600000)aprins();}
+let reia=null,pauza=2000,fara=0;
+function verifica(){if(!fara)fara=Date.now();clearTimeout(reia);reia=setTimeout(async()=>{if(oprit||document.hidden)return;
+if(Date.now()-fara>600000&&(treaz||blocare)){if(blocare){blocare.release().catch(()=>{});blocare=null;}if(treaz)treaz.pause();}
+let cod=0;
+try{cod=(await fetch('/display?panou=verifica',{cache:'no-store'})).status;}catch(_){}
+if(cod===401){oprit=true;odihna();mesaj(T.revocat);return;}
+pauza=Math.min(pauza*2,30000);if(cod===403){mesaj(T.oprit);verifica();return;}porneste();},pauza);}
 async function intrare(){const fragment=new URLSearchParams(location.hash.slice(1)),jeton=fragment.get('hds-display');
 if(new URLSearchParams(location.search).has('token'))history.replaceState(null,'','/display?panou=ecran'+location.hash);
 if(jeton){history.replaceState(null,'','/display?panou=ecran');try{const r=await fetch('/display?panou=asociere',{method:'POST',body:jeton,cache:'no-store'});if(!r.ok){mesaj(T.revocat);return;}$('manifest').href='/display?panou=manifest&paired=1';}catch(_){mesaj(T.asteapta);return;}}
@@ -307,8 +361,8 @@ if(T.activ)porneste();else mesaj(T.oprit);}
 $('plin').onclick=async()=>{try{if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else if(document.documentElement.webkitRequestFullscreen)document.documentElement.webkitRequestFullscreen();}catch(_){}await aprins();};
 $('aprins').onclick=aprins;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instalare=e;});
 $('instaleaza').onclick=async()=>{if(instalare){await instalare.prompt();instalare=null;}else mesaj(T.manual);};
-document.addEventListener('visibilitychange',()=>{if(document.hidden)inchide();else porneste();});
-window.addEventListener('pagehide',inchide);window.addEventListener('pageshow',e=>{if(e.persisted)porneste();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)odihna();else porneste();});
+window.addEventListener('pagehide',odihna);window.addEventListener('pageshow',e=>{if(e.persisted)porneste();});
 window.addEventListener('resize',()=>{clearTimeout(resize);resize=setTimeout(porneste,250);});
 document.addEventListener('pointerdown',arata);arata();intrare();
 </script></body></html>'''

@@ -476,6 +476,8 @@ def scrieAlegerea(descrieri, cale=None):
 
 def adapteazaImportator(plugin):
 	"""Adaptorul imaginii pentru citirile automate; fisierele pluginului raman intacte."""
+	from Components.HdsEpgImportLucru import instaleaza
+	instaleaza(plugin)
 	cfg = getattr(plugin, "EPGConfig", None)
 	if cfg is None or getattr(cfg, "_hds_identitati", False):
 		return cfg is not None
@@ -656,11 +658,15 @@ LUCREAZA = ("actualizez", "instalez", "aplic")
 
 
 def asculta(functie):
+	from Components import HdsEpgImportDiagnostic
+	HdsEpgImportDiagnostic.asculta(functie)
 	if functie not in _ASCULTATORI:
 		_ASCULTATORI.append(functie)
 
 
 def lasa(functie):
+	from Components import HdsEpgImportDiagnostic
+	HdsEpgImportDiagnostic.lasa(functie)
 	if functie in _ASCULTATORI:
 		_ASCULTATORI.remove(functie)
 
@@ -693,6 +699,21 @@ def instalat(dosar_plugin=None, dosar_surse=None):
 def _config():
 	from Components.config import config
 	return config
+
+
+def vpnPentruImport():
+	try:
+		return bool(_config().usage.hds_epg_vpn.value)
+	except (AttributeError, ImportError):
+		return False
+
+
+def seteazaVpnImport(pornit):
+	from Components.config import configfile
+	element = _config().usage.hds_epg_vpn
+	element.value = bool(pornit)
+	element.save()
+	configfile.save()
 
 
 def taraAcum():
@@ -786,6 +807,7 @@ def textPlin(n):
 
 def stare():
 	"""totul pentru ecran si pentru pagina web"""
+	from Components import HdsEpgImportDiagnostic
 	t = taraAcum()
 	surse = citesteSurse() if instalat() else []
 	programat, ora, ultimul = _programare()
@@ -805,8 +827,15 @@ def stare():
 		"programat": programat, "ora": ora, "ultimul": ultimul,
 		"faza": _STARE["faza"], "mesaj": _STARE["mesaj"], "in_lucru": inLucru(),
 		"refuzate": emisiuniRefuzate(),
+		"diagnostic_import": HdsEpgImportDiagnostic.text(),
 		"regionale": _stareRegionale(),
+		"vpn_import": vpnPentruImport(), "diagnostic_vpn": _diagnosticVpn(),
 	}
+
+
+def _diagnosticVpn():
+	from Components.HdsEpgImportVpn import text
+	return text()
 
 
 def _stareRegionale():
@@ -842,10 +871,15 @@ def textStare(s=None):
 	if s.get("refuzate"):
 		r.append(textPlin(s["refuzate"]))
 	for name, count in sorted(s.get("regionale", {}).items()):
-		r.append((_t("%s: %d emisiuni din grila oficială.") % (name, count)) if count else
+		r.append((_t("%s: %d emisiuni din grila publicată.") % (name, count)) if count else
 			(_t("%s: nu am putut citi acum ore complete pentru import. Ghidul existent se păstrează.") % name))
 	if s["mesaj"]:
 		r.append(s["mesaj"])
+	if s.get("diagnostic_import"):
+		r.append(s["diagnostic_import"])
+	r.append(_t('VPN înaintea importului: %s. MENU pentru alegere.') % _t('Da' if s.get('vpn_import') else 'Nu'))
+	if s.get('diagnostic_vpn'):
+		r.append(s['diagnostic_vpn'])
 	return "\n".join(r)
 
 

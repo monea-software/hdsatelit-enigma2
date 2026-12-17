@@ -30,7 +30,7 @@ hds_data_pkgdatadir = $(pkgdatadir)
 dist_hds_data_pkgdata_DATA = \
 	data/black.mvi data/cablu-romania.json data/contributori.json data/defaultsatlists.xml \
 	data/defaultwizard.xml data/dreampackagewizard.xml data/encoding.conf data/hds-baza-pornire.jsonl.gz \
-	data/hds-cursor-mouse.png data/hds-protectie-sigla.png data/hds-drivere-pachete.json \
+	data/hds-cursor-mouse.png data/hds-protectie-sigla.png data/hds-drivere-pachete.json data/hds-intrari-profiluri.json \
 	data/hds-locuri.tsv.gz data/hds-module-pachete.json data/hds-producatori-mac.txt.gz \
 	data/hbbtv-aplicatii.json data/jurnal-versiuni.json data/keymap.xml data/menu.xml \
 	data/multumiri-producatori.json data/multumiri-testeri.json data/nota-testeri.json \
@@ -49,9 +49,14 @@ dist_hds_data_nested2_DATA = \
 	data/vremea/ceata.png data/vremea/furtuna.png data/vremea/noapte.png data/vremea/surse.json
 hds_data_nested3dir = $(hds_data_pkgdatadir)/hds-aplicatii
 dist_hds_data_nested3_DATA = \
-	data/hds-aplicatii/navigator.png data/hds-aplicatii/hdsatelit-browser.png \
-	data/hds-aplicatii/media-center.png data/hds-aplicatii/hdsatelit.png data/hds-aplicatii/satbase.png \
-	data/hds-aplicatii/stb.png
+	data/hds-aplicatii/dab.png data/hds-aplicatii/disney-plus.png data/hds-aplicatii/dvbi.png \
+	data/hds-aplicatii/extensii.png data/hds-aplicatii/filme-seriale.png data/hds-aplicatii/fisiere.png \
+	data/hds-aplicatii/foto.png data/hds-aplicatii/hbo-max.png data/hds-aplicatii/hdsatelit-browser.png \
+	data/hds-aplicatii/hdsatelit.png data/hds-aplicatii/import.png data/hds-aplicatii/iptv.png \
+	data/hds-aplicatii/legal-online-tv.png data/hds-aplicatii/media-center.png data/hds-aplicatii/muzica.png \
+	data/hds-aplicatii/navigator-mic.png data/hds-aplicatii/navigator.png data/hds-aplicatii/netflix.png \
+	data/hds-aplicatii/plugin.png data/hds-aplicatii/radio-online.png data/hds-aplicatii/satbase.png \
+	data/hds-aplicatii/skyshowtime.png data/hds-aplicatii/stb.png data/hds-aplicatii/youtube.png
 
 # Copia din pachet ramane disponibila pentru revenirea din galerie.
 hds_data_sigleoriginaledir = $(pkgdatadir)/sigle-pornire
@@ -61,6 +66,7 @@ dist_hds_data_sigleoriginale_DATA = data/sigle-pornire/radio.mvi
 # (UserSkin, generateLCDskin) scriu acolo skin_LCD_<tema>.xml fara sa-l faca singure si cadeau la OK in setari (Vu+ Uno
 # 4K SE, 0.7.7). FILES ${datadir}/enigma2 din reteta il ia; SystemInfo["LCDSKIN"] il vede.
 hds_data_install_data_hook:
+	python3 -I -B $(srcdir)/lib/python/Components/HdsJurnalVersiuniProces.py --index "$(DESTDIR)$(pkgdatadir)/jurnal-versiuni.json"
 	$(MKDIR_P) $(DESTDIR)$(pkgdatadir)/display
 if !HDS_ZGEMMA
 	sed '/<map context="HdsZgemmaActions">/,/<\/map>/d' $(DESTDIR)$(pkgdatadir)/keymap.xml > $(DESTDIR)$(pkgdatadir)/keymap.xml.tmp

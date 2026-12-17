@@ -45,7 +45,7 @@ def _key(ref):
     copy = _source_copy(ref)
     if copy.getData(7) in MARKERS or copy.getData(7) == MARKER_NATIVE:
         copy.setData(7, 0)
-    return hashlib.sha256(copy.toString().encode('utf-8')).hexdigest()
+    return hashlib.sha256(copy.toString().encode('utf-8', 'surrogateescape')).hexdigest()
 
 
 def _copy(ref):

@@ -12,6 +12,7 @@ from Components.SystemInfo import SystemInfo
 from Components import HdsDale
 from Components import HdsGrilaDerulare as GD
 from Components import HdsMeniuOrdine
+from Components import HdsMeniuColoane
 from Components.HdsTasteRapide import sens_tasta
 
 from Tools.Directories import resolveFilename, SCOPE_SKIN
@@ -63,10 +64,12 @@ mdom = xml.etree.ElementTree.parse(resolveFilename(SCOPE_SKIN, 'menu.xml'))
 # menu.xml care deschid acelasi ecran (Components/HdsCautaSetari.ID_PROPRII: prima din Setări, cea din meniul principal)
 # se sar pe televizor, ca sa nu apara de doua ori; raman in menu.xml pentru interfata web si index.
 ID_RAND_CAUTARE = "hds_cauta_meniu"
-try:
-	from Components.HdsCautaSetari import ID_PROPRII as _ID_CAUTARE_XML
-except ImportError:
-	_ID_CAUTARE_XML = frozenset(("hds_cauta_setari", "hds_cauta_setari_principal"))
+_ID_CAUTARE_XML = frozenset(("hds_cauta_setari", "hds_cauta_setari_principal"))
+
+
+def _campCautareVizibil(config):
+	# Reading the preference must not pull the index or keyboard into an ordinary menu.
+	return getattr(getattr(config.usage, "hds_arata_cautare", None), "value", True)
 
 
 # HDSatelit 0.7.7 (DRG, darog69, forum 789 #2379: „o descriere scurta pentru fiecare intrare din meniu, ca la alte imagini”):
@@ -185,6 +188,37 @@ def aspectDale():
 		return config.skin.layout_meniu.value == "dale"
 	except AttributeError:
 		return False
+
+
+def aspectColoane():
+	try:
+		return config.skin.layout_meniu.value == "coloane"
+	except AttributeError:
+		return False
+
+
+def coloaneIncap():
+	"""MCL1312A: au loc trei coloane pe ecranul de acum? Sub 1280x720 (ecranele SD) meniul ramane lista, fara eroare."""
+	try:
+		from enigma import getDesktop
+		s = getDesktop(0).size()
+		return HdsMeniuColoane.incap(s.width(), s.height())
+	except Exception:
+		return True
+
+
+def aspectVazut():
+	"""Aspectul meniului asa cum se vede acum: dale numai cand tema le are, coloane numai cand au loc, altfel lista."""
+	if aspectDale() and skinulAreDale():
+		return "dale"
+	if aspectColoane() and coloaneIncap():
+		return "coloane"
+	return "lista"
+
+
+# MCL1312A: numele aspectelor pe tasta galbena si in MENU (aceleasi msgid-uri ca in setarea „Aspectul meniului”)
+def _numeAspect(aspect):
+	return {"lista": _("Listă"), "dale": _("Dale"), "coloane": _("Coloane")}.get(aspect, aspect)
 
 
 def _pregatestePanouriMeniu(skin):
@@ -446,6 +480,9 @@ class Menu(Screen):
 		self.session.openWithCallback(self.menuClosed, Setup, dialog)
 
 	def addMenu(self, destList, node):
+		from Components.HdsMeniuOrdine import copieAscunsa
+		if node.get("copie") and copieAscunsa(node, mdom.getroot()):
+			return
 		requires = node.get("requires")
 		if requires:
 			if requires[0] == '!':
@@ -456,21 +493,55 @@ class Menu(Screen):
 		MenuTitle = _hdsTextNod(node, _)
 		entryID = node.get("entryID", "undefined")
 		weight = node.get("weight", 50)
-		x = node.get("flushConfigOnClose")
-		if x:
-			a = boundFunction(self.session.openWithCallback, self.menuClosedWithConfigFlush, Menu, node)
-		else:
-			a = boundFunction(self.session.openWithCallback, self.menuClosed, Menu, node)
+		# MNU1512A: submeniul se deschide prin deschideMeniu (ecranul construit o data si refolosit, vezi
+		# deschideRefolosit); flushConfigOnClose se trateaza acolo, ca inainte
+		a = boundFunction(self.deschideMeniu, node)
 		#TODO add check if !empty(node.childNodes)
 		destList.append(intrareMeniu(MenuTitle, a, entryID, weight, _(node.get("text") or "??"), _hdsStare(node),
 			_glifNod(node)))
 
 	def deschideMeniu(self, nod):
-		"""Submeniul `nod` (intrarile cu meniu=), ca o intrare <menu>: salveaza setarile la inchidere daca are flushConfigOnClose."""
-		if nod.get("flushConfigOnClose"):
-			self.session.openWithCallback(self.menuClosedWithConfigFlush, Menu, nod)
-		else:
-			self.session.openWithCallback(self.menuClosed, Menu, nod)
+		"""Submeniul `nod` (o intrare <menu> sau meniu=): salveaza setarile la inchidere daca are flushConfigOnClose.
+		MNU1512A: ecranul gata construit se arata din nou (deschideRefolosit); altfel se construieste ca inainte."""
+		callback = self.menuClosedWithConfigFlush if nod.get("flushConfigOnClose") else self.menuClosed
+		if deschideRefolosit(self.session, nod, callback):
+			return
+		self.session.openWithCallback(callback, Menu, nod)
+
+	def hdsLaRedeschidere(self):
+		"""MNU1512A: ecranul refolosit porneste ca unul nou: cursorul pe primul rand de sub „Caută în meniu”, fara mutare
+		sau sortare ramase deschise (randurile se refac numai cand s-a schimbat ceva, vezi semnSubmeniu)."""
+		if getattr(self, "_mutare", None) is not None:
+			try:
+				self._mutareIesi()
+			except Exception as e:
+				print("[Menu] refolosit, mutarea ramasa: %s" % e)
+		# „Cauti ceva?” (Components/HdsCautiCeva) numara intrarea in meniu ca una noua, nu ca o revenire dintr-un submeniu
+		self._hdsCautiVazut = False
+		lista = self._flatlist
+		if not lista:
+			return
+		i = min(self._inceputIntrari(), len(lista) - 1)
+		self._alesInitial = i
+		if self._modDale:
+			if self._dalaGata:
+				self._dalaMuta(i)
+			else:
+				self._dalaAles = i
+		elif "menu" in self:
+			self["menu"].setIndex(i)
+
+	def close(self, *retval):
+		# MNU1512A: ca la meniul principal pregatit: EXIT invalideaza citirea codului unui ecran cerut din acest meniu, chiar
+		# daca obiectul ramane pentru alta deschidere
+		if getattr(self, "hdsRefolosit", False):
+			citire = getattr(self, "_citireCodMeniu", None)
+			if citire is not None:
+				citire.inchide()
+				if citire.inchide in self.onClose:
+					self.onClose.remove(citire.inchide)
+				del self._citireCodMeniu
+		return Screen.close(self, *retval)
 
 	def menuClosedWithConfigFlush(self, *res):
 		getattr(configfile, "saveInBackground", configfile.save)()
@@ -481,6 +552,9 @@ class Menu(Screen):
 			self.close(True)
 
 	def addItem(self, destList, node):
+		from Components.HdsMeniuOrdine import copieAscunsa
+		if node.get("copie") and copieAscunsa(node, mdom.getroot()):
+			return
 		requires = node.get("requires")
 		if requires:
 			if requires[0] == '!':
@@ -614,6 +688,8 @@ class Menu(Screen):
 
 		# HDSatelit: aspectul dale numai cu skinul HDSatelit (ecranul MenuDale), altfel lista
 		self._modDale = aspectDale() and skinulAreDale()
+		# MCL1312A: aspectul coloane, cu orice tema (ecranul scris in cod), numai cand trei coloane au loc pe ecran
+		self._modColoane = (not self._modDale) and aspectColoane() and coloaneIncap()
 
 		# for the skin: first try a menu_<menuID>, then Menu (in modul dale: menu_<menuID>_dale, apoi MenuDale)
 		self.skinName = [ ]
@@ -621,9 +697,16 @@ class Menu(Screen):
 			if menuID is not None:
 				self.skinName.append("menu_" + menuID + "_dale")
 			self.skinName.append("MenuDale")
-		if menuID is not None:
-			self.skinName.append("menu_" + menuID)
-		self.skinName.append("Menu")
+		if self._modColoane:
+			# numai numele coloanelor: o tema care n-are MenuColoane (nicio tema de azi) ia ecranul scris in cod
+			# (self.skin, pus mai jos), nu ecranul Menu de o coloana
+			if menuID is not None:
+				self.skinName.append("menu_" + menuID + "_coloane")
+			self.skinName.append("MenuColoane")
+		else:
+			if menuID is not None:
+				self.skinName.append("menu_" + menuID)
+			self.skinName.append("Menu")
 
 		# Sort by Weight
 		if not parent.get("hdsSectiune"):
@@ -676,11 +759,14 @@ class Menu(Screen):
 			if self._alesInitial is not None:
 				# o metoda, nu lambda: GUISkin cheama direct numai metodele (restul trece prin exec)
 				self.onLayoutFinish.append(self._listaAlege)
+			self.onLayoutFinish.append(self._campCautare)
 			self["menu"].onSelectionChanged.append(self._puneDescrierea)
 			self.onLayoutFinish.append(self._puneDescrierea)
 			# Numai capetele listei; sagetile obisnuite raman la lista nativa.
 			self["lista_circulara"] = ActionMap(["HdsMeniuCircularActions"], {
 				"up": self._listaSusCircular, "down": self._listaJosCircular}, -1)
+			if self._modColoane:
+				self._coloanePregateste()
 
 		actions = {
 				"ok": self.okbuttonClick,
@@ -725,6 +811,13 @@ class Menu(Screen):
 			"pageUp": self._mutareInceput, "moveTop": self._mutareInceput,
 			"pageDown": self._mutareSfarsit, "moveEnd": self._mutareSfarsit}, -1)
 		self["mutare"].setEnabled(False)
+		if self._modColoane:
+			# MCL1312A: stanga / dreapta intre niveluri (in araba oglindit), inaintea listei native (care le-ar face pagina
+			# sus / jos); sus / jos raman ale listei
+			self["coloane_sageti"] = ActionMap(["DirectionActions"], {
+				"left": self._coloaneStanga, "right": self._coloaneDreapta,
+				"leftRepeated": self.nothing, "rightRepeated": self.nothing,
+				"leftUp": self.nothing, "rightUp": self.nothing}, -1)
 		self["sortare_culori"] = ActionMap(["ColorActions"], {
 			"red": self._sortareFabrica, "green": self.mutareGata,
 			"yellow": self._sortareAscunde, "blue": self.nothing}, -2)
@@ -879,7 +972,7 @@ class Menu(Screen):
 		return int(bool(self._flatlist and self._flatlist[0][2] == ID_RAND_CAUTARE))
 
 	def _arataCautarea(self):
-		if self.parentNode.get("hdsSectiune") in _ID_CAUTARE_XML:
+		if not _campCautareVizibil(config) or self.parentNode.get("hdsSectiune") in _ID_CAUTARE_XML:
 			return False
 		try:
 			return self._cheieMeniu != "mainmenu" or bool(config.usage.hds_cautare_principal.value)
@@ -891,7 +984,17 @@ class Menu(Screen):
 			return
 		curent = self._intrareCurenta()
 		cheie = HdsMeniuOrdine.cheieTuplu(curent) if curent and curent[2] != ID_RAND_CAUTARE else None
+		if self._modColoane:
+			self._coloaneCache.clear()
+			self._coloaneUrmNod = False
 		self._refaLista(cheie)
+
+	def _cifreAfisate(self):
+		"""Cifrele sunt o alegere de afisare; absenta cheii pastreaza purtarea veche, iar tastele raman active."""
+		try:
+			return bool(config.usage.hds_cifre_meniu.value)
+		except (AttributeError, KeyError):
+			return True
 
 	def _cifreExtinse(self):
 		return HdsDale.cifreExtinse(len(self._flatlist) - self._inceputIntrari())
@@ -902,14 +1005,54 @@ class Menu(Screen):
 
 	def _listaAfisata(self):
 		# In lista cu cel mult noua randuri nu se deseneaza cifre (ca inainte). Cu al zecelea rand cifrele se scriu in
-		# fata numelor, ca sa se vada ca 0 il deschide pe el.
-		if not self._cifreExtinse():
-			return self._flatlist
-		rez = []
-		for i, x in enumerate(self._flatlist):
-			cifra = self._cifraIntrare(i)
-			rez.append((("%s  %s" % (cifra, x[0])) if cifra is not None else x[0],) + x[1:])
+		# fata numelor, ca sa se vada ca 0 il deschide pe el. Setarea Nu ascunde cifrele, nu si scurtaturile.
+		if not self._cifreAfisate() or not self._cifreExtinse():
+			rez = self._flatlist
+		else:
+			rez = []
+			for i, x in enumerate(self._flatlist):
+				cifra = self._cifraIntrare(i)
+				rez.append((("%s  %s" % (cifra, x[0])) if cifra is not None else x[0],) + x[1:])
+		if getattr(self, "_modColoane", False):
+			rez = [self._randColoana(x) for x in rez]
+		if hasattr(self, "_lupa"):
+			# Native template skips None cells. Keep indices 0..8 intact for menu actions.
+			rez = [tuple(x) + (None,) * (9 - len(x)) + ((x[0] + "…", self._lupa, "")
+				if x[2] == ID_RAND_CAUTARE else (None, None, None)) for x in rez]
 		return rez
+
+	def _campCautare(self):
+		"""Draw the search field inside the scrolling row, keeping the native hit target."""
+		if not getattr(self["menu"], "downstream_elements", None):
+			return
+		conv = self._dalaConvertor()
+		if conv is None or not conv.template.get("template") or hasattr(self, "_lupa"):
+			return
+		from enigma import RT_VALIGN_CENTER, RT_HALIGN_LEFT, RT_HALIGN_RIGHT
+		from Components.MultiContent import MultiContentEntryText, MultiContentEntryPixmapAlphaBlend
+		w = conv.content.getItemSize().width()
+		h = conv.template["itemHeight"]
+		if not isinstance(h, int) or w < 4*h:
+			return
+		w -= h // 3
+		gap, icon = max(2, h // 14), h // 2
+		rtl = self._coloaneRtlSigur()
+		self._lupa = _incarca(os.path.join(_dosarSkin(), "meniu", "alb", "cauta.png"), icon, icon)
+		# Cover the ordinary row with a field only where column 9 has a prompt.
+		base = dict(font=0, flags=RT_VALIGN_CENTER | (RT_HALIGN_RIGHT if rtl else RT_HALIGN_LEFT),
+			color=0xE2EDFF, color_sel=0xFFFFFF, backcolor=0x142946, backcolor_sel=0x2353A3)
+		entries = [
+			MultiContentEntryText(pos=(0, gap), size=(w, h - 2*gap), text=11, border_width=max(1, h//30),
+				border_color=0x84BCFA, **base),
+			MultiContentEntryText(pos=(gap if rtl else h, gap*2), size=(w - h - gap*2, h - gap*4), text=9, **base),
+			MultiContentEntryPixmapAlphaBlend(pos=(w - (h+icon)//2 if rtl else (h-icon)//2, (h-icon)//2),
+				size=(icon, icon), png=10)]
+		conv.template["template"] = list(conv.template["template"]) + entries
+		conv._templateApplied = False
+		conv.setTemplate()
+		i = self["menu"].getIndex()
+		self["menu"].list = self._listaAfisata()
+		self["menu"].setIndex(i or 0)
 
 	def _listaVazuta(self):
 		"""Randurile de pe ecran: randul cautarii, apoi intrarile in ordinea omului, fara cele ascunse (sau cu semnul lor,
@@ -923,12 +1066,6 @@ class Menu(Screen):
 		# "Cauta in meniu", primul rand (vezi ID_RAND_CAUTARE)
 		if self._arataCautarea():
 			list.insert(0, intrareMeniu(_("Caută în meniu"), self.cautaSetari, ID_RAND_CAUTARE, 0, glif="cauta"))
-			if self._cheieMeniu == "mainmenu" and grupeazaPrincipal():
-				for nod in self.parentNode:
-					if nod.get("entryID") in _ID_CAUTARE_XML and nod.get("submeniuPrincipal"):
-						list[0] = intrareMeniu(_("Caută în meniu"), boundFunction(self.deschideMeniu, submeniuPrincipal(nod)),
-							ID_RAND_CAUTARE, 0, glif="cauta") + (nod.get("entryID"),)
-						break
 		return list
 
 	def _refaLista(self, cheie=None):
@@ -1063,6 +1200,8 @@ class Menu(Screen):
 		self["actions"].setEnabled(False)
 		if self._modDale:
 			self["dala_sageti"].setEnabled(False)
+		if self._modColoane:
+			self["coloane_sageti"].setEnabled(False)
 		self._mutareTexte()
 		self._mutareArata()
 		return True
@@ -1104,6 +1243,8 @@ class Menu(Screen):
 		self["actions"].setEnabled(False)
 		if self._modDale:
 			self["dala_sageti"].setEnabled(False)
+		if self._modColoane:
+			self["coloane_sageti"].setEnabled(False)
 		self._mutareTexte(x[4] if len(x) > 4 else x[0])
 		self._mutareArata()
 		return True
@@ -1238,6 +1379,8 @@ class Menu(Screen):
 		self["actions"].setEnabled(True)
 		if self._modDale:
 			self["dala_sageti"].setEnabled(True)
+		if self._modColoane:
+			self["coloane_sageti"].setEnabled(True)
 		self._mutareTexte()
 		self._refaLista(m["cheie"])
 
@@ -1284,7 +1427,221 @@ class Menu(Screen):
 		aspect = sens_tasta("menu", "yellow", config=config) == "toggle_layout"
 		self["dala_t_text"].setText("TEXT" if cauta else "MENU")
 		self["dala_text"].setText(_("Caută") if cauta else _("Opțiuni"))
-		self["dala_galben"].setText((_("Listă") if self._modDale else _("Dale")) if aspect else "")
+		self["dala_galben"].setText(_numeAspect(self._aspectUrmator()) if aspect and self._aspectUrmator() != self._aspectAcum()
+			else "")
+
+	def _aspectAcum(self):
+		return "dale" if self._modDale else ("coloane" if getattr(self, "_modColoane", False) else "lista")
+
+	def _aspectUrmator(self):
+		"""Aspectul pe care il da tasta galbena de aici (MCL1312A: lista -> dale -> coloane -> lista)."""
+		return HdsMeniuColoane.urmatorul(self._aspectAcum(), dale=skinulAreDale(), coloane=coloaneIncap())
+
+	# ------------------------------------------------------------ modul coloane (MCL1312A)
+	def _coloanePregateste(self):
+		"""Coloanele: parintii (din ecranul Menu de dedesubt, altfel din menu.xml), previzualizarea submeniului ales si
+		ecranul scris in cod pentru asezarea lor (o tema cu ecranul MenuColoane il are pe al ei)."""
+		self._coloaneRtl = HdsMeniuColoane.esteRtl(HdsMeniuColoane.limbaActuala())
+		self._coloaneCache = {}
+		self._coloaneStramosi = self._stramosiDinEcran()
+		if self._coloaneStramosi is None:
+			self._coloaneStramosi = self._stramosiDinXml()
+		self._coloaneAsezare = HdsMeniuColoane.asezare(len(self._coloaneStramosi), True)
+		self.skin = HdsMeniuColoane.ecran(self._coloaneAsezare, self._coloaneRtl,
+			HdsMeniuColoane.esteAraba(HdsMeniuColoane.limbaActuala()))
+		self._coloaneUrmNod = False
+		nr = 0
+		for fel, k in self._coloaneAsezare:
+			if fel == "p":
+				col = self._coloaneStramosi[k]
+				self["coloana_p%d" % nr] = List(col["randuri"])
+				self["titlu_p%d" % nr] = StaticText(col["titlu"])
+				nr += 1
+		self["coloana_urm"] = List([])
+		self["titlu_urm"] = StaticText("")
+		self["titlu_curent"] = StaticText("")
+		self["ruta"] = StaticText("")
+		self["menu"].onSelectionChanged.append(self._coloanaUrmatoare)
+		self.onLayoutFinish.append(self._coloaneAsaza)
+
+	def _coloaneAsaza(self):
+		"""La asezarea ecranului: randul ales al fiecarui parinte (drumul pana aici), titlul si previzualizarea."""
+		nr = 0
+		for fel, k in self._coloaneAsezare:
+			if fel == "p":
+				try:
+					self["coloana_p%d" % nr].setIndex(self._coloaneStramosi[k]["ales"])
+				except Exception as e:
+					print("[Menu] coloana parintelui: %s" % e)
+				nr += 1
+		self["titlu_curent"].setText(self.menu_title or "")
+		self["ruta"].setText(HdsMeniuColoane.cale([c["titlu"] for c in self._coloaneStramosi] + [self.menu_title]))
+		self._coloaneFaraTaste()
+		self._coloanaUrmatoare()
+
+	def _coloaneFaraTaste(self):
+		"""Coloanele parintilor si previzualizarea sunt numai de privit: listele lor nu iau sus / jos / pagina (UPC1312A, ca la
+		أبو عمر / Abu Omar). Tastele raman la lista de acum si cand o tema cu ecranul ei MenuColoane le scrie in alta ordine."""
+		nume = ["coloana_urm"] + ["coloana_p%d" % i for i in range(sum(1 for fel, _k in self._coloaneAsezare if fel == "p"))]
+		for n in nume:
+			for c in getattr(self[n], "downstream_elements", ()):
+				for r in getattr(c, "downstream_elements", ()):
+					inst = getattr(r, "instance", None)
+					if inst is not None and hasattr(inst, "allowNativeKeys"):
+						inst.allowNativeKeys(False)
+
+	def _nodSubmeniu(self, x):
+		"""Nodul <menu> pe care il deschide intrarea x, sau None (o setare, un ecran, o comanda, cautarea)."""
+		f = x[1] if x and len(x) > 1 else None
+		if not isinstance(f, boundFunction):
+			return None
+		if getattr(f.fnc, "__func__", None) is Menu.deschideMeniu and f.args:
+			return f.args[0]
+		if len(f.args) >= 3 and isinstance(f.args[1], type) and issubclass(f.args[1], Menu):
+			return f.args[2]
+		return None
+
+	def _randColoana(self, x):
+		"""Randul listei de acum: tuplul intrarii cu cheia ei pe 7 (HdsMeniuOrdine.cheieTuplu da aceeasi) si sageata
+		submeniului pe 8."""
+		x = tuple(x)
+		if len(x) < 7:
+			x = x + (None,) * (7 - len(x))
+		if len(x) < 8:
+			x = x + (HdsMeniuOrdine.cheieTuplu(x),)
+		return x[:8] + ((HdsMeniuColoane.sageata(self._coloaneRtlSigur()) if self._nodSubmeniu(x) is not None else ""),) + x[9:]
+
+	def _coloaneRtlSigur(self):
+		rtl = getattr(self, "_coloaneRtl", None)
+		if rtl is None:
+			rtl = self._coloaneRtl = HdsMeniuColoane.esteRtl(HdsMeniuColoane.limbaActuala())
+		return rtl
+
+	def _coloanaProprie(self):
+		"""Coloana acestui meniu, asa cum o vede un submeniu deschis din el: titlul, numele si sagetile, randul ales."""
+		try:
+			ales = self["menu"].getIndex() or 0
+		except Exception:
+			ales = 0
+		randuri = [(x[0], x[8] if len(x) > 8 else "") for x in self["menu"].list]
+		return {"titlu": self.menu_title or "", "randuri": randuri, "ales": ales}
+
+	def _stramosiDinEcran(self):
+		"""Parintii din ecranul Menu (pe coloane) din care s-a deschis acesta, sau None cand nu s-a deschis dintr-unul."""
+		sesiune = self.session
+		candidati = []
+		stiva = getattr(sesiune, "dialog_stack", None) or []
+		if stiva:
+			candidati.append(stiva[-1][0])
+		candidati.append(getattr(sesiune, "current_dialog", None))
+		for p in candidati:
+			if p is None or p is self or not isinstance(p, Menu) or not getattr(p, "_modColoane", False):
+				continue
+			try:
+				if p._nodSubmeniu(p._intrareCurenta()) is self.parentNode:
+					return list(p._coloaneStramosi) + [p._coloanaProprie()]
+			except Exception as e:
+				print("[Menu] coloanele parintelui: %s" % e)
+		return None
+
+	def _stramosiDinXml(self):
+		"""Parintii din menu.xml (meniul deschis din cautare sau dupa tasta galbena): numele din fisier, fara extensii."""
+		rez = []
+		parinti = _parinti()
+		copil = self.parentNode
+		nod = parinti.get(copil)
+		while nod is not None and nod.tag == "menu":
+			randuri, noduri = self._randuriNod(nod)
+			ales = 0
+			for i, n in enumerate(noduri):
+				if n is copil:
+					ales = i
+					break
+			rez.insert(0, {"titlu": _titluNod(nod), "randuri": randuri, "ales": ales})
+			copil, nod = nod, parinti.get(nod)
+		return rez
+
+	def _randuriNod(self, nod):
+		"""(randurile (nume, sageata), nodurile submeniurilor sau None) ale meniului `nod`, din menu.xml, in ordinea si
+		fara intrarile ascunse de om; pentru previzualizare si parintii din fisier. O data pe nod."""
+		cheie = id(nod)
+		if cheie in self._coloaneCache:
+			return self._coloaneCache[cheie]
+		nivel = config.usage.setup_level.index
+		intrari = []
+		for x in nod:
+			if x.tag not in ("item", "menu"):
+				continue
+			req = x.get("requires")
+			if req and (SystemInfo.get(req[1:], False) if req[0] == "!" else not SystemInfo.get(req, False)):
+				continue
+			if x.tag == "item" and int(x.get("level", 0)) > nivel:
+				continue
+			if x.get("entryID") in _ID_CAUTARE_XML and not nod.get("hdsSectiune"):
+				continue
+			copil = None
+			if x.tag == "menu":
+				copil = x
+			elif x.get("meniu"):
+				copil = nodMeniu(x.get("meniu"))
+			text = x.get("text") or ""
+			if not text and x.find("setup") is not None:
+				text = getSetupTitle(x.find("setup").get("id"))
+			intrari.append(intrareMeniu(_(text) if text else "??", copil, x.get("entryID", "undefined"), x.get("weight", 50)))
+		intrari.sort(key=lambda t: int(t[3]))
+		try:
+			intrari, _semne = HdsMeniuOrdine.aplica(HdsMeniuOrdine.cheieMeniu(nod), intrari)
+		except Exception as e:
+			print("[Menu] ordinea coloanei: %s" % e)
+		s = HdsMeniuColoane.sageata(self._coloaneRtlSigur())
+		randuri = [(t[0], s if t[1] is not None else "") for t in intrari]
+		noduri = [t[1] for t in intrari]
+		if _campCautareVizibil(config) and HdsMeniuOrdine.cheieMeniu(nod) != "mainmenu" and nod.get("hdsSectiune") not in _ID_CAUTARE_XML:
+			randuri.insert(0, (_("Caută în meniu"), ""))
+			noduri.insert(0, None)
+		self._coloaneCache[cheie] = (randuri, noduri)
+		return randuri, noduri
+
+	def _coloanaUrmatoare(self):
+		"""Previzualizarea: in coloana libera de langa, submeniul intrarii alese (gol pentru o setare sau un ecran).
+		Lista se schimba numai cand se schimba submeniul, ca sus / jos sa ramana iute."""
+		if not any(fel == "u" for fel, _k in self._coloaneAsezare):
+			return
+		x = self._intrareCurenta() or None
+		nod = self._nodSubmeniu(x) if x is not None else None
+		if nod is self._coloaneUrmNod:
+			return
+		self._coloaneUrmNod = nod
+		if nod is None:
+			self["coloana_urm"].list = []
+			self["titlu_urm"].setText("")
+			return
+		randuri, _noduri = self._randuriNod(nod)
+		self["coloana_urm"].list = randuri
+		self["titlu_urm"].setText(_titluNod(nod))
+
+	def _coloaneInapoi(self):
+		"""Un nivel inapoi (ca EXIT), numai dintr-un submeniu; din meniul principal nu inchide nimic."""
+		if self._coloaneStramosi:
+			self.closeNonRecursive()
+
+	def _coloaneInainte(self):
+		"""Intra in submeniul ales (ca OK); pe o setare sau un ecran nu face nimic: acelea se deschid cu OK."""
+		x = self._intrareCurenta() or None
+		if x is not None and self._nodSubmeniu(x) is not None:
+			self.okbuttonClick()
+
+	def _coloaneStanga(self):
+		if self._coloaneRtl:
+			self._coloaneInainte()
+		else:
+			self._coloaneInapoi()
+
+	def _coloaneDreapta(self):
+		if self._coloaneRtl:
+			self._coloaneInapoi()
+		else:
+			self._coloaneInainte()
 
 	# ------------------------------------------------------------ modul dale
 	def _dalaSurse(self):
@@ -1407,7 +1764,7 @@ class Menu(Screen):
 		randuri, incape = HdsDale.rupeNume(simplu, lambda t: self._dalaLatime(t, g["nume_font"]), maxim)
 		# cifrele numara randurile de sub „Caută în meniu” (randul 0, fara cifra)
 		return {"simplu": simplu, "rupt": "\n".join(randuri), "incape": incape, "stare": stare, "glif": glif,
-			"cifra": self._cifraIntrare(i)}
+			"cifra": self._cifraIntrare(i) if self._cifreAfisate() else None}
 
 	def _dalaPictograma(self, glif, aleasa):
 		g, s = self._dalaGeom, self._dalaScara
@@ -1639,9 +1996,9 @@ class Menu(Screen):
 			self.comutaAspect()
 
 	def comutaAspect(self):
-		"""Lista <-> dale pe loc. Acelasi meniu se deschide din nou cu cealalta forma si cu aceeasi intrare
-		aleasa; cand se inchide, se inchide si acesta cu acelasi rezultat (EXIT inapoi un nivel, MENU tot meniul)."""
-		if not self._modDale and not skinulAreDale():
+		"""Lista -> dale -> coloane -> lista pe loc. Acelasi meniu se deschide din nou cu forma urmatoare si cu aceeasi
+		intrare aleasa; cand se inchide, se inchide si acesta cu acelasi rezultat (EXIT inapoi un nivel, MENU tot meniul)."""
+		if not self._modDale and not skinulAreDale() and not coloaneIncap():
 			return
 		try:
 			from Components import HdsSkinuri
@@ -1663,13 +2020,16 @@ class Menu(Screen):
 	def keyOptiuni(self):
 		"""Actiunile ecranului raman accesibile cu scurtaturile optionale oprite."""
 		from Screens.ChoiceBox import ChoiceBox
-		lista = [(_("Caută în meniu"), self.cautaSetari), (_("Listă sau dale"), self.comutaAspect),
+		lista = [(_("Caută în meniu"), self.cautaSetari), (_("Aspectul meniului") + ": " + _numeAspect(self._aspectUrmator()),
+			self.comutaAspect),
 			(_("Închide meniul"), self.closeRecursive)]
 		# HDSatelit: mutarea si ascunderea intrarii alese, dupa cautare (meniul ramane bun si daca ordinea nu merge)
 		try:
 			lista[1:1] = self._optiuniOrdine()
 		except Exception as e:
 			print("[Menu] optiunile ordinii: %s" % e)
+		if not _campCautareVizibil(config):
+			lista.pop(0)
 		def ales(raspuns):
 			if raspuns is not None:
 				raspuns[1]()
@@ -1690,8 +2050,7 @@ class Menu(Screen):
 			print("[Menu] Cauti ceva: %s" % e)
 
 	def cautaSetari(self):
-		"""„Caută în meniu” (Screens/HdsCautaSetari.py); ecranul se incarca abia la apasare. Inchis cu MENU, inchide si
-		meniul, ca un submeniu."""
+		"""Open the live search directly, including when main menu grouping is enabled."""
 		try:
 			from Screens.HdsCautaSetari import HdsCautaSetari
 		except ImportError as e:
@@ -1748,6 +2107,283 @@ def caleMeniu(nod):
 		cale.insert(0, _titluNod(nod))
 		nod = parinti.get(nod)
 	return cale
+
+
+# ---------------------------------------------------------------- MNU1512A: submeniurile construite o data si refolosite
+# Eduard (15.12.2026 09:13-09:17): „intri in meniul principal si apoi in submeniu si abia se incarca, dureaza secunde
+# intregi”; OpenATV pe acelasi receptor e „instant”. Masurat cu sonda MNU1512A (de la apel pana la ecranul aratat si
+# bucla libera): constructia unui Menu (readSkin + applySkin, cu panoul temei Pro de 56 de elemente si 41 de convertoare
+# si cu pictogramele dalelor) tine 40 ms pe tema clasic si 150 ms pe tema Pro pe Zgemma H8.2H SE, 300-900 ms pe Viper
+# 4K V20, la FIECARE deschidere. Acum ecranul unui submeniu se construieste o singura data si apoi se arata din nou (ca
+# meniul principal pregatit in etapa si lista de canale), cat timp nu s-a schimbat nimic din ce il face (semnSubmeniu).
+# pregatesteSubmeniuri le poate face pe toate inainte, in etapa de pornire.
+_SUBMENIURI = {}		# id(nod) -> [semn, ecran, folosit]; ecranul tine nodul (parentNode), deci id-ul nu se refoloseste
+MAX_SUBMENIURI = 32
+REFOLOSIRE = True
+# sub atata memorie libera nu se mai pastreaza ecrane noi (Zgemma H8.2H Plus are ~80-100 MB liberi in lucru, deci pragul
+# trebuie sa fie sub ei; costul unui ecran tinut e de masurat, vezi STADIU-MNU1512A)
+MEMORIE_MINIMA_KB = 48 * 1024
+_ceasFolosire = [0]
+
+
+def _memorieLiberaKb():
+	try:
+		with open("/proc/meminfo") as f:
+			for rand in f:
+				if rand.startswith("MemAvailable:"):
+					return int(rand.split()[1])
+	except (OSError, ValueError, IndexError):
+		pass
+	return None
+
+
+def refolosirePornita():
+	return REFOLOSIRE
+
+
+def semnSubmeniu(nod):
+	"""Tot ce schimba randurile sau forma unui submeniu: daca difera de cel de la constructie, ecranul se face din nou."""
+	from Components.HdsPluginPolicy import extensionConfig
+	from Plugins.Plugin import PluginDescriptor
+	try:
+		from Tools import HdsCautareTema
+		generatie = HdsCautareTema._generatie
+	except ImportError:
+		generatie = None
+	try:
+		import skin
+		procent = skin.getFontScalePercent()
+		alt = skin.altSkinActiv() if hasattr(skin, "altSkinActiv") else None
+	except Exception:
+		procent, alt = None, None
+	c = HdsMeniuOrdine.setari()
+	extensii = extensionConfig()
+	cerute = []
+	idMeniu = None
+	for x in nod:
+		r = x.get("requires")
+		if r:
+			cerute.append((r, bool(SystemInfo.get(r.lstrip("!"), False))))
+		if x.tag == "id":
+			idMeniu = x.get("val")
+		cheie = x.get("meniu")
+		if cheie:
+			cerute.append(("meniu", cheie, nodMeniu(cheie) is not None))
+	return (generatie, procent, alt, id(mdom.getroot()), config.usage.setup_level.index, getattr(config.skin, "layout_meniu",
+		None) and config.skin.layout_meniu.value, config.osd.language.value, grupeazaPrincipal(),
+		getattr(getattr(config.usage, "hds_meniu_circular", None), "value", None),
+		extensii.ascunse.value if extensii is not None else "",
+		c.ordine.value if c else "", c.ascunse.value if c else "", HdsMeniuOrdine.sortareAZ(), HdsMeniuOrdine._STARE["arata"],
+		tuple(cerute), tuple(id(p) for p in plugins.getPlugins(PluginDescriptor.WHERE_MENU)),
+		repr(menuupdater.getUpdatedMenu(idMeniu)) if idMeniu and menuupdater.updatedMenuAvailable(idMeniu) else "")
+
+
+def _deschis(session, ecran):
+	return ecran is session.current_dialog or any(d[0] is ecran for d in session.dialog_stack)
+
+
+def _potrivitRefolosirii(nod):
+	"""Nu se refolosesc: meniurile cu intrarile pornirii multiple (se recitesc la fiecare deschidere, Menu._pornire*) si
+	aspectul pe coloane (fiecare nivel isi tine vecinii)."""
+	if any(x.get("requires", "").lstrip("!") in ("HdsMultiboot", "HdsKexecInstalabil") for x in nod):
+		return False
+	try:
+		if aspectColoane() and coloaneIncap():
+			return False
+	except Exception:
+		return False
+	return True
+
+
+def _uita(session, cheie):
+	intrare = _SUBMENIURI.pop(cheie, None)
+	if intrare is not None and not _deschis(session, intrare[1]):
+		try:
+			session.deleteDialog(intrare[1])
+		except Exception as e:
+			print("[Menu] submeniul refolosit nu s-a sters: %s" % e)
+
+
+def _construieste(session, nod, cuRezumat=False):
+	"""Ecranul submeniului `nod`, construit si tinut minte (sau None). cuRezumat: si micul ecran din fata, dinainte."""
+	if not refolosirePornita() or not _potrivitRefolosirii(nod):
+		return None
+	cheie = id(nod)
+	semn = semnSubmeniu(nod)
+	intrare = _SUBMENIURI.get(cheie)
+	if intrare is not None:
+		if intrare[0] == semn and not _deschis(session, intrare[1]) and getattr(intrare[1], "instance", None) is not None:
+			return intrare[1]
+		if _deschis(session, intrare[1]):
+			# acelasi meniu e deja deschis mai jos in stiva (meniu= duce la acelasi nod pe alt drum): unul nou, netinut minte
+			return None
+		if intrare[0] != semn:
+			try:
+				parti = [i for i, (a, b) in enumerate(zip(intrare[0], semn)) if a != b]
+				if 14 in parti:
+					parti.append([x for x in semn[14] if x not in intrare[0][14]])
+				print("[Menu] submeniul %s se reface: semnul s-a schimbat la %s" % (nod.get("key") or nod.get("text"), parti))
+			except Exception:
+				pass
+		_uita(session, cheie)
+	libera = _memorieLiberaKb()
+	if libera is not None and libera < MEMORIE_MINIMA_KB:
+		return None
+	while len(_SUBMENIURI) >= MAX_SUBMENIURI:
+		# cel folosit de cel mai mult timp si care nu e deschis acum
+		libere = [(v[2], k) for k, v in _SUBMENIURI.items() if not _deschis(session, v[1])]
+		if not libere:
+			return None
+		_uita(session, min(libere)[1])
+	ecran = session.instantiateDialog(Menu, nod)
+	if ecran is None:
+		return None
+	ecran.hdsRefolosit = True
+	# si micul ecran din fata (MenuSummary) ramane intre deschideri, ca la lista de canale (mytest.hdsPregatesteRezumat);
+	# se inchide odata cu ecranul, cand iese din cele tinute minte
+	ecran.hdsPastreazaRezumat = True
+
+	def inchideRezumat(e=ecran):
+		rezumat = e.__dict__.pop("_hdsRezumat", None)
+		if rezumat is not None:
+			rezumat.doClose()
+	ecran.onClose.append(inchideRezumat)
+	if cuRezumat and hasattr(session, "hdsPregatesteRezumat"):
+		try:
+			session.hdsPregatesteRezumat(ecran)
+		except Exception as e:
+			print("[Menu] rezumatul submeniului: %s" % e)
+	_SUBMENIURI[cheie] = [semn, ecran, 0]
+	return ecran
+
+
+def deschideRefolosit(session, nod, callback):
+	"""Arata submeniul `nod` din ecranul gata construit (il construieste prima data). -> True daca s-a deschis asa; False
+	cand trebuie deschis ca inainte (refolosirea oprita, meniul deja deschis in stiva, memorie putina, o eroare)."""
+	try:
+		ecran = _construieste(session, nod)
+		if ecran is None:
+			return False
+		_ceasFolosire[0] += 1
+		_SUBMENIURI[id(nod)][2] = _ceasFolosire[0]
+		ecran.hdsLaRedeschidere()
+		session.execDialog(ecran)
+		ecran.isTmp = False
+		ecran.callback = callback
+		return True
+	except Exception as e:
+		print("[Menu] submeniul refolosit: %s, se deschide ca inainte" % e)
+		_SUBMENIURI.pop(id(nod), None)
+		return False
+
+
+def submeniuriDin(nod, adancime):
+	"""Nodurile <menu> (si cele numite cu meniu=) de sub `nod`, pana la `adancime` niveluri, fara repetari."""
+	rez, vazute = [], set()
+
+	def coboara(n, nivel):
+		for x in n:
+			tinta = None
+			if x.tag == "menu":
+				tinta = x
+			elif x.tag == "item" and x.get("meniu"):
+				tinta = nodMeniu(x.get("meniu"))
+			if tinta is None or id(tinta) in vazute:
+				continue
+			r = x.get("requires")
+			if r and bool(SystemInfo.get(r.lstrip("!"), False)) == r.startswith("!"):
+				continue
+			vazute.add(id(tinta))
+			rez.append(tinta)
+			if nivel < adancime:
+				coboara(tinta, nivel + 1)
+	coboara(nod, 1)
+	return rez
+
+
+def pregatesteSubmeniuri(session, adancime=2, plafon_s=None):
+	"""MNU1512A: submeniurile meniului principal (pana la `adancime` niveluri) construite dinainte, ca prima deschidere
+	sa fie la fel de rapida ca a doua. Pentru etapa de pornire (inaintea interfetei, cand nu apasa nimeni). ->
+	(construite, deja_gata, secunde)."""
+	from time import monotonic
+	inceput = monotonic()
+	radacina = mdom.getroot()
+	if radacina.tag == "menuxml":
+		gasit = radacina.find(".//menu[@key='mainmenu']")
+		radacina = gasit if gasit is not None else radacina.find("./menu")
+	construite = gata = 0
+	if radacina is None or not refolosirePornita():
+		return 0, 0, 0.0
+	for nod in submeniuriDin(radacina, adancime):
+		if plafon_s is not None and monotonic() - inceput > plafon_s:
+			break
+		inainte = _SUBMENIURI.get(id(nod))
+		try:
+			ecran = _construieste(session, nod, cuRezumat=True)
+		except Exception as e:
+			print("[Menu] pregatirea submeniului %s: %s" % (nod.get("key"), e))
+			continue
+		if ecran is None:
+			continue
+		if inainte is not None and inainte[1] is ecran:
+			gata += 1
+		else:
+			construite += 1
+	durata = monotonic() - inceput
+	print("[Menu] submeniuri pregatite: %d construite, %d gata, %.0f ms" % (construite, gata, durata * 1000))
+	_pornesteReverificarea(session)
+	return construite, gata, durata
+
+
+# MNU1512A: unele capacitati (SystemInfo) se publica dupa etapa (pe .122 HdsAfisaj la 2-3 s dupa ea) si schimba semnul
+# unor submeniuri facute in etapa (Setari > Sistem si dispozitive, Setari > Imagine: 220-284 ms la prima deschidere). In
+# primul minut dupa interfata, o data la REVERIFICARE_PAS_S, cel mult un astfel de submeniu se reface, numai cand omul
+# sta pe bara canalului si n-a apasat nicio tasta de curand; deschiderea lui ramane refolosire.
+REVERIFICARE_PAS_S = 5
+REVERIFICARE_TOTAL_S = 90
+_reverificare = {"ceas": None, "pana": 0.0}
+
+
+def _pornesteReverificarea(session):
+	from time import monotonic
+	try:
+		from enigma import eTimer
+	except ImportError:
+		return
+	_reverificare["pana"] = monotonic() + REVERIFICARE_TOTAL_S
+	ceas = _reverificare["ceas"]
+	if ceas is None:
+		ceas = _reverificare["ceas"] = eTimer()
+		ceas.callback.append(lambda: _pasReverificare(session))
+	ceas.start(REVERIFICARE_PAS_S * 1000, False)
+
+
+def _pasReverificare(session):
+	from time import monotonic
+	ceas = _reverificare["ceas"]
+	if monotonic() > _reverificare["pana"] or not _SUBMENIURI:
+		ceas.stop()
+		return
+	try:
+		from Tools import HdsRaspunsTaste
+		if HdsRaspunsTaste.ramas_s() > 0:
+			return
+		from Screens.InfoBar import InfoBar
+		if InfoBar.instance is None or session.current_dialog is not InfoBar.instance:
+			return
+	except Exception:
+		return
+	for semn, ecran, _f in list(_SUBMENIURI.values()):
+		nod = getattr(ecran, "parentNode", None)
+		if nod is None or _deschis(session, ecran):
+			continue
+		try:
+			if semnSubmeniu(nod) != semn:
+				_construieste(session, nod, cuRezumat=True)
+				return
+		except Exception as e:
+			print("[Menu] reverificarea submeniului: %s" % e)
+			return
 
 
 class MainMenu(Menu):

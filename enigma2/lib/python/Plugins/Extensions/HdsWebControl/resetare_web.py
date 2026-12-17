@@ -29,7 +29,7 @@ CONFIRMARE_RESETARE = "resetare-fabrica"
 CONFIRMARE_CURATENIE = "curatenie"
 DUPA_MS = 1500
 TIMP_FIR_S = 300
-CHEI_RESETARE = ("inteleg", "pas", "cod")
+CHEI_RESETARE = ("inteleg", "pas", "cod", "antena")
 CHEI_CURATENIE = ("categorie", "pas", "cod")
 
 # cate o singura lucrare pe disc odata, in tot procesul (marimile sau golirea)
@@ -103,15 +103,22 @@ def reseteaza(argumente, R=None, A=None, sesiune=None, fabrica_ceas=None, iesire
 		return {"result": True, "message": _t("Nu s-a făcut nimic.")}
 	if argumente.get("inteleg") != "1":
 		return {"result": False, "message": _t("Bifează întâi că înțelegi că se pierd toate setările.")}
+	cheie = 'antena' if argumente.get('antena') == '1' else ''
 	if pas == "intreaba":
-		return MC.raspunsIntrebare(CONFIRMARE_RESETARE, "", _t("Sigur revii la setările din fabrică?"),
-			_t("Da, revino la setările din fabrică"), _detaliiResetare(R, sesiune))
-	if not MC.verifica(CONFIRMARE_RESETARE, "", argumente.get("cod", "")):
+		detalii = _detaliiResetare(R, sesiune)
+		if cheie:
+			detalii.append(_t("Setările antenei și ale tunerelor rămân. Celelalte setări se resetează."))
+		return MC.raspunsIntrebare(CONFIRMARE_RESETARE, cheie, _t("Sigur revii la setările din fabrică?"),
+			_t("Da, revino la setările din fabrică"), detalii)
+	if not MC.verifica(CONFIRMARE_RESETARE, cheie, argumente.get("cod", "")):
 		return MC.codGresit()
 	MC.jurnal("revenirea la setarile din fabrica, ceruta din web")
 
 	def acum():
-		R.reseteaza(iesire=iesire)
+		if argumente.get('antena') == '1':
+			R.reseteaza(iesire=iesire, pastreaza_antena=True)
+		else:
+			R.reseteaza(iesire=iesire)
 
 	_a(A).programeaza(acum, DUPA_MS, fabrica_ceas, nume="resetare")
 	return {"result": True, "reseteaza": True, "message": _t("Revenirea la setările din fabrică a început. Interfața "
@@ -324,6 +331,9 @@ __STIL_PAGINI__
   <p class="nota eroare ascuns" id="faraImplicite">Dosarul cu valorile din fabrică lipsește pe acest receptor: după revenire interfața pornește fără setări și fără liste de canale.</p>
   <p class="nota ascuns" id="cuInregistrari">O înregistrare e în curs: se oprește la revenire.</p>
   <label class="bifa" for="inteleg"><input type="checkbox" id="inteleg"> Înțeleg că se pierd toate setările</label>
+  <label class="bifa" for="antena"><input type="checkbox" id="antena"> Păstrează setările antenei și ale tunerelor</label>
+  <p class="nota">Dacă alegi păstrarea antenei, configurația tunerelor rămâne; lista de canale se caută din nou.</p>
+  <p><a href="/scan/satelit/operator">Caută canale pe sateliții țării</a></p>
   <div class="butoane"><button type="button" class="rosu" id="reseteaza" disabled>Revenire la setările din fabrică</button></div>
 </section>
 <p class="mesaj" id="mesaj"></p>
@@ -356,6 +366,7 @@ $("inteleg").addEventListener("change", function(){ $("reseteaza").disabled = !$
 $("reseteaza").addEventListener("click", function(){
   if(!$("inteleg").checked){ return; }
   var q = new URLSearchParams(); q.set("inteleg", "1");
+  q.set("antena", $("antena").checked ? "1" : "0");
   cuConfirmare("/api/reset-factory-execute", q, function(d){
     if(d.result && d.reseteaza){ $("reseteaza").disabled = true; $("inteleg").disabled = true; asteaptaRevenirea(); }
   });
@@ -461,6 +472,9 @@ def N_(text):
 
 TEXTE_PAGINA = {
 	"html": (
+		N_("Păstrează setările antenei și ale tunerelor"),
+		N_("Caută canale pe sateliții țării"),
+		N_("Dacă alegi păstrarea antenei, configurația tunerelor rămâne; lista de canale se caută din nou."),
 		N_("Curățare automată"),
 		N_("Programările încheiate și jurnalele de cădere se păstrează 14 zile. Copiile automate păstrează "
 			"numărul ales la Copia setărilor. Copiile făcute de mână rămân."),

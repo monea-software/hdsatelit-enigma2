@@ -179,6 +179,8 @@ T_FARA_COPIE = N_("Copia setărilor nu s-a putut face pe stick. Nu s-a instalat 
 T_SIMULARE = N_("Verificarea de dinainte de instalare n-a ieșit bine. Nu s-a instalat nimic.")
 T_OPRIT = N_("Oprit. Nu s-a instalat nimic. Dacă apeși din nou, descărcarea continuă de unde a rămas.")
 T_NESCRIS = N_("Imaginea nouă nu s-a instalat. Receptorul a rămas pe %s.")
+# IMN0512A (06.12.2026): pe o punte meniurile (Despre) arata deja versiunea noua, deci „a rămas pe 0.7.7” singur le contrazice
+T_NESCRIS_PUNTE = N_("Imaginea nouă nu s-a instalat și nu s-a schimbat nimic: imaginea de bază a rămas %(baza)s, iar meniurile tot %(meniu)s.")
 # MIG0312A: fara stick, in locul intern sigur (memoria receptorului, in afara locului scris)
 T_FARA_LOC_INTERN = N_("În memoria receptorului nu e destul loc pentru imaginea nouă: trebuie %d MB liberi. Pune un stick USB "
 	"și apasă din nou.")
@@ -639,7 +641,10 @@ def treapta_fara_meniu(oferta, rad=None):
 			return True
 	except Exception:
 		return False
-	return not citeste_tinta(rad).get("bun")
+	tinta = citeste_tinta(rad)
+	if not tinta.get("bun"):
+		_jurnal("treapta_fara_meniu: %s" % text_loc(tinta))
+	return not tinta.get("bun")
 
 
 def _curat(text, maxim=MAX_NUME_STRAIN):
@@ -774,7 +779,10 @@ def text_loc(tinta=None):
 	"""Textul pentru om cand locul de scriere nu e bun: al garzii pornirii (nucleul unui loc pornit cu sistemul altuia, apoi
 	locul bun), altfel T_LOC_STRAIN, ca pana acum. Fara `tinta` se citeste locul de acum."""
 	t = citeste_tinta() if tinta is None else tinta
-	return " ".join(x for x in (t.get("text"), t.get("ajutor")) if x) or _t(T_LOC_STRAIN)
+	text = " ".join(x for x in (t.get("text"), t.get("ajutor")) if x) or _t(T_LOC_STRAIN)
+	if not t.get("bun") and t.get("motiv"):
+		text += "\n" + _t("Etapa: %s. Motivul: %s.") % (t.get("pas") or "tinta_scriere", _curat(t["motiv"], 320))
+	return text
 
 
 def pe_tinta(tinta, dispozitiv, intern=False):
@@ -1069,13 +1077,15 @@ def citeste_tinta(rad=None, verifica_radacina=True):
 		with open(os.path.join(rad, "proc/cmdline")) as f:
 			cmdline = f.read(8192)
 	except (IOError, OSError, ValueError):
-		return _refuz_loc("/proc/cmdline")
+		return dict(_refuz_loc("/proc/cmdline"), pas="citeste_tinta/citire")
 	tinta = tinta_scriere(cmdline, _paza().citesteReguli(rad), rad=rad)
+	if not tinta.get("bun"):
+		return dict(tinta, pas="citeste_tinta/tinta_scriere")
 	if tinta.get("bun") and verifica_radacina and not radacina_e_aceea(tinta, _STAT):
-		return _refuz_loc("sistemul nu ruleaza de pe dispozitivul din /proc/cmdline")
+		return dict(_refuz_loc("sistemul nu ruleaza de pe dispozitivul din /proc/cmdline"), pas="citeste_tinta/radacina")
 	if tinta.get("bun") and tinta.get("vuplus") and verifica_radacina and not _paza().radacinaVuplusConfirmata(
 			dict(tinta, nucleu=tinta["kernel"]), rad):
-		return _refuz_loc("radacina sau nucleul Vu+ nu sunt dispozitivele confirmate")
+		return dict(_refuz_loc("radacina sau nucleul Vu+ nu sunt dispozitivele confirmate"), pas="citeste_tinta/vuplus")
 	return tinta
 
 
@@ -1107,6 +1117,71 @@ def citeste_tinta_afisare(fabrica=None):
 	return _tinta_afisare["tinta"]
 
 
+PREFIX_MONTARE_PROGRAM = "Found mountpoint for rootfs file:"
+
+
+def montarea_programului(iesire):
+	"""Punctul de montare al pachetului ales de programul de scriere, din iesirea simularii („Found mountpoint for rootfs
+	file: X”, ultimul rand de felul acesta); "" cand nu apare."""
+	montari = [r.strip()[len(PREFIX_MONTARE_PROGRAM):].strip() for r in (iesire or "").splitlines()
+		if r.strip().startswith(PREFIX_MONTARE_PROGRAM)]
+	return posixpath.normpath(montari[-1]) if montari and montari[-1] else ""
+
+
+def _sub(cale, punct):
+	cale, punct = posixpath.normpath(cale), posixpath.normpath(punct)
+	return punct == "/" or cale == punct or cale.startswith(punct + "/")
+
+
+def cale_sub_montarea_programului(iesire, dosar, text_montari=None, stat=os.stat, realpath=os.path.realpath):
+	"""IMN0512A (de0095, Octagon SF8008 Supreme, 05.12.2026): calea pachetului asa cum o vede programul de scriere dupa ce
+	isi muta radacina. Programul ia ca montare a pachetului ULTIMA montare din /proc/mounts a aceluiasi dispozitiv si muta
+	in radacina noua numai /media si montarea aceea. Din 0.7.5 managerul de discuri monteaza stickul de doua ori
+	(/run/media/<eticheta>-sdX1 si un bind pe /media/usb), iar lista mediilor (HdsImportSurse.medii) pastreaza prima
+	montare: cu pachetul dat pe /run/media/..., dupa mutare programul nu-l mai vede, se opreste inainte de stergere
+	(peticul oprire-fara-arhiva) si reporneste receptorul fara sa scrie nimic.
+	Intoarce: `dosar` cand e deja sub montarea gasita de program (sau simularea n-o spune); calea sub montarea aceea cand
+	e acelasi dosar (acelasi dispozitiv si inod; un bind al altui dosar al partitiei nu trece); None cand nu se poate."""
+	punct = montarea_programului(iesire)
+	if not punct:
+		return dosar
+	try:
+		reala = posixpath.normpath(realpath(dosar))
+	except (OSError, ValueError):
+		return None
+	if _sub(reala, punct) and punct != "/":
+		return dosar
+	try:
+		montari = _mediu().citesteMontari(text_montari if text_montari is not None else _montari())
+		montare = _mediu().montareaCaii(reala, montari)
+		if montare is None or posixpath.normpath(montare[1]) == "/":
+			return None
+		rel = reala[len(posixpath.normpath(montare[1])):]
+		nou = posixpath.normpath(punct + rel)
+		a, b = stat(reala), stat(nou)
+		if (a.st_dev, a.st_ino) != (b.st_dev, b.st_ino):
+			return None
+		return nou
+	except (OSError, ValueError, AttributeError):
+		return None
+
+
+def montarile_dispozitivului(dosar, text_montari=None, stat=os.stat):
+	"""Toate punctele de montare ale dispozitivului pe care sta `dosar`, in ordinea din /proc/mounts (pentru jurnal)."""
+	try:
+		dev = stat(dosar).st_dev
+		rez = []
+		for _disp, punct, _tip in _mediu().citesteMontari(text_montari if text_montari is not None else _montari()):
+			try:
+				if posixpath.normpath(punct) != "/" and stat(punct).st_dev == dev:
+					rez.append(punct)
+			except OSError:
+				pass
+		return rez
+	except (OSError, ValueError, AttributeError):
+		return []
+
+
 def simulare_buna(iesire, tinta, dosar, punct_intern=None):
 	"""Verificarea proprie a simularii, din text (programul scrie „Successfully flashed” si cand nu scrie nimic): exact un
 	nucleu si un sistem, cele din `dosar`, numai dispozitivele locului, subdosarul locului, nicio eroare si niciun semn ca ar
@@ -1129,6 +1204,15 @@ def simulare_buna(iesire, tinta, dosar, punct_intern=None):
 			return False
 	if any(x in text for x in ("error", "not found", "missing", "no such file")):
 		return False
+	punct_program = montarea_programului(iesire)
+	if punct_program and not punct_intern:
+		# IMN0512A: altfel, dupa mutarea radacinii, programul nu mai vede pachetul si reporneste fara sa scrie
+		try:
+			reala_dosar = os.path.realpath(dosar)
+		except (OSError, ValueError):
+			reala_dosar = dosar
+		if punct_program == "/" or not _sub(reala_dosar, punct_program):
+			return False
 	nuclee, sisteme, kernele, radacini = [], [], [], []
 	for r in randuri:
 		for inceput, lista in (("Found kernel file: ", nuclee), ("Found rootfs file: ", sisteme),
@@ -1808,7 +1892,8 @@ def fa_copia_verificata(punct, text_setari, rad=None):
 		kw["reface_pachete"] = True
 	rez = C.fa_copia(punct, text_setari, **kw)
 	if not rez.get("ok") or not rez.get("cale"):
-		return None, " ".join(rez.get("mesaje") or []) or "copia"
+		mesaje = " ".join(rez.get("mesaje") or [])
+		return None, MotivCopie(mesaje) if mesaje else "copia"
 	dosar = rez["cale"]
 	completeaza_pluginurile(dosar, rad)
 	for nume in os.listdir(dosar):
@@ -1817,8 +1902,66 @@ def fa_copia_verificata(punct, text_setari, rad=None):
 	verifica = getattr(C, "verifica_punerea", None) or C.verifica_copia
 	motiv = verifica(dosar)
 	if motiv:
+		sterge_copia_cazuta(punct, dosar, motiv)
+		jurnal_dosare_mari(rad)
 		return None, motiv
 	return dosar, None
+
+
+class MotivCopie(str):
+	"""Motivul unei copii cazute care se arata omului (mesajele copiei, deja traduse)."""
+
+
+def text_motiv_copie(motiv):
+	"""Randul de sub T_FARA_COPIE: motivul, cand e un text pentru om (mesajele copiei sau o nota tradusa a verificarii,
+	de pilda „setari.tar.gz e prea mare”); altfel nimic. AS556: Lanus a incercat de 5 ori fara sa stie de ce."""
+	if isinstance(motiv, MotivCopie) or getattr(motiv, "forma", None) is not None:
+		return "\n" + str(motiv)
+	return ""
+
+
+def sterge_copia_cazuta(punct, dosar, motiv):
+	"""Copia facuta, dar refuzata de verificare, nu ramane pe stick (AS556: la Lanus ramasesera 5 copii de 272 MB). Numai un
+	dosar din hdsatelit/copii-setari al mediului ales, niciodata altceva."""
+	try:
+		C = _modul("HdsCopieSetari")
+		copii = os.path.realpath(os.path.join(punct, *getattr(C, "DOSAR_PE_MEDIU", "hdsatelit/copii-setari").split("/")))
+		real = os.path.realpath(dosar)
+		if os.path.dirname(real) != copii or os.path.islink(dosar) or not os.path.isdir(real):
+			_jurnal("copia cazuta ramane (nu e in dosarul copiilor): %s" % dosar)
+			return False
+		shutil.rmtree(real)
+		_jurnal("copia cazuta stearsa de pe mediu: %s (%s)" % (dosar, motiv))
+		return True
+	except Exception as e:
+		_jurnal("copia cazuta nu s-a putut sterge: %s: %s" % (dosar, e))
+		return False
+
+
+def jurnal_dosare_mari(rad=None):
+	"""In jurnal, cele mai mari trei dosare sau fisiere din /etc/enigma2, ca sa se vada ce a umplut copia."""
+	try:
+		e2 = os.path.join(rad or _rad(), "etc", "enigma2")
+		marimi = []
+		for nume in os.listdir(e2):
+			cale = os.path.join(e2, nume)
+			if os.path.islink(cale):
+				continue
+			if os.path.isdir(cale):
+				total = 0
+				for d, _s, fisiere in os.walk(cale):
+					for f in fisiere:
+						try:
+							total += os.lstat(os.path.join(d, f)).st_size
+						except OSError:
+							pass
+			else:
+				total = os.lstat(cale).st_size
+			marimi.append((total, nume))
+		marimi.sort(reverse=True)
+		_jurnal("copia: cele mai mari din /etc/enigma2: %s" % ", ".join("%s %d MB" % (n, t >> 20) for t, n in marimi[:3]))
+	except Exception as e:
+		_jurnal("copia: marimile din /etc/enigma2 nu s-au putut citi: %s" % e)
 
 
 # ---------------------------------------------------------------- scrierea
@@ -1882,7 +2025,15 @@ def scrie_semnul_scrierii(punct, imagine, tinta, din_standby=False, copie=None):
 	cale = os.path.join(dosar_imagine(punct), FIS_SCRIERE)
 	semn = {"versiune": imagine["versiune"], "sha256": imagine.get("sha256", ""), "kernel": tinta["kernel"],
 		"radacina": tinta["radacina"], "subdosar": tinta["subdosar"], "cand": int(time.time()), "din_standby": bool(din_standby),
-		"straina": bool(imagine.get("straina")), "copie": identitate}
+		"straina": bool(imagine.get("straina")), "copie": identitate, "fisier": imagine.get("fisier", "")}
+	try:
+		arhiva = arhiva_locala(imagine, punct)
+		asteptata = os.path.join(dosar_imagine(punct), semn["fisier"])
+		if arhiva and os.path.normpath(arhiva) == os.path.normpath(asteptata):
+			# numele si marimea: ora fisierului se schimba pe stickurile FAT la remontare (pas de 2 s, fusul orar la pornire)
+			semn["arhiva_marime"] = os.stat(arhiva).st_size
+	except (OSError, KeyError, TypeError):
+		pass
 	if not imagine.get("straina"):
 		# MIG0312A: baza scrisa asteptata dupa scriere (marcajul imaginii are version = versiunea din lista, verifica_pachetul)
 		semn["baza"] = imagine["versiune"]
@@ -1909,10 +2060,32 @@ def scrieri_esuate(punct):
 		return []
 
 
+MAX_JURNAL_SCRIERE = 4096
+RX_COD_PROGRAM = re.compile(r"\[hds\] programul s-a intors, cod: (-?[0-9]+)")
+
+
+def jurnalul_scrierii(punct, maxim=MAX_JURNAL_SCRIERE):
+	"""IMN0512A: (codul programului de scriere sau None cand nu s-a intors, coada iesirii lui) din jurnalul de pe stick
+	(<stick>/hds-actualizare-jurnal.txt, scris de comanda scrierii); (None, "") cand fisierul lipseste. Programul isi tine
+	iesirea in memorie cand o scrie intr-un fisier, deci la o repornire ceruta de el coada poate lipsi: atunci raman randurile
+	„[hds]” ale comenzii si cele scrise inainte in hds-imagine-online.log."""
+	try:
+		with open(os.path.join(punct, NUME_JURNAL_STICK), "rb") as f:
+			f.seek(0, 2)
+			marime = f.tell()
+			f.seek(max(0, marime - maxim))
+			text = f.read().decode("utf-8", "replace")
+	except (IOError, OSError):
+		return None, ""
+	coduri = RX_COD_PROGRAM.findall(text)
+	text = "".join(c for c in text if c >= " " or c in "\n\t")
+	return (int(coduri[-1]) if coduri else None), text.strip()
+
+
 def verifica_dupa_scriere(punct, rad=None):
 	"""Dupa pornire: None cand pe stick nu e nicio scriere de verificat; altfel {"bun", "scris", "din_standby", "acum"}.
-	Bun = versiunea e cel putin cea scrisa si receptorul ruleaza din acelasi loc. Semnul se sterge, iar dosarul curat la fel:
-	imaginea descarcata ramane pe stick pana la urmatoarea actualizare."""
+	Bun = versiunea e cel putin cea scrisa si receptorul ruleaza din acelasi loc. Numai arhiva acestei scrieri confirmate
+	se elimina; arhivele altor scrieri si cele necesare unei reluari raman pe mediu."""
 	cale = os.path.join(dosar_imagine(punct), FIS_SCRIERE)
 	try:
 		with open(cale, "r", encoding="utf-8") as f:
@@ -1933,6 +2106,8 @@ def verifica_dupa_scriere(punct, rad=None):
 		aceeasi = True
 	# dupa imaginea altora acest cod nu mai ruleaza: daca ruleaza, n-a scris
 	bun = not d.get("straina") and aceeasi and bool(acum) and compara(acum, u"%s" % d.get("versiune")) >= 0
+	# IMN0512A: ce i se spune omului ca a ramas; pe o punte e baza scrisa (meniurile arata deja versiunea noua)
+	ramas = acum
 	if bun and re.match(r"^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\Z", u"%s" % (d.get("baza") or "")):
 		# MIG0312A: pe o punte enigma2 arata deja versiunea noua, deci numai baza scrisa (version= din /etc/hdsatelit-model)
 		# spune ca imaginea s-a scris; un scriere.json fara camp (imagine mai veche) ramane la regula de mai sus
@@ -1940,7 +2115,16 @@ def verifica_dupa_scriere(punct, rad=None):
 		if baza != u"%s" % d.get("baza"):
 			_jurnal("dupa scriere: baza scrisa %s, asteptata %s" % (baza or "?", d.get("baza")))
 			bun = False
+			ramas = baza or acum
+	cod = None
 	if not bun:
+		cod, coada = jurnalul_scrierii(punct)
+		if coada or cod is not None:
+			_jurnal("dupa scriere: programul de scriere %s; jurnalul de pe stick (coada):\n%s" % (
+				"s-a intors cu codul %d" % cod if cod is not None else "nu s-a intors (receptorul a repornit in timpul lui)",
+				coada))
+		else:
+			_jurnal("dupa scriere: jurnalul programului de scriere lipseste de pe stick")
 		esecuri = scrieri_esuate(punct)
 		cheie = cheia_scrierii(d, d)
 		if cheie not in esecuri:
@@ -1950,12 +2134,23 @@ def verifica_dupa_scriere(punct, rad=None):
 	_jurnal("dupa scriere: scris %s, acum %s, acelasi loc: %s" % (d.get("versiune"), acum, aceeasi))
 	_sterge(cale)
 	shutil.rmtree(os.path.join(punct, FOLDER_CURAT), ignore_errors=True)
+	if bun:
+		nume = d.get("fisier")
+		if isinstance(nume, str) and nume and os.path.basename(nume) == nume and "/" not in nume and "\\" not in nume:
+			arhiva = os.path.join(dosar_imagine(punct), nume)
+			try:
+				marime = d.get("arhiva_marime")
+				if type(marime) is int and os.stat(arhiva).st_size == marime:
+					_sterge(arhiva)
+			except OSError:
+				pass
 	if bun and e_intern(punct):
 		# MIG0312A: in memoria receptorului arhiva nu ramane pana la urmatoarea actualizare (pe stick da); copia setarilor
 		# ramane, e mica
 		curata_imaginile_vechi(punct)
 	copie = d.get("copie") if isinstance(d.get("copie"), dict) else None
-	return {"bun": bun, "scris": d.get("versiune"), "din_standby": bool(d.get("din_standby")), "acum": acum, "copie": copie}
+	return {"bun": bun, "scris": d.get("versiune"), "din_standby": bool(d.get("din_standby")), "acum": acum, "copie": copie,
+		"ramas": ramas, "cod": cod}
 
 
 def copie_gresita_la_pornire(rez, copie):
@@ -2107,12 +2302,48 @@ def _reporneste_cand_e_liber():
 def config_imagine():
 	"""config.hds_imagine_online.standby: ce se pune singur in standby (imaginea completa, pachetele din feed, amandoua sau
 	nimic); implicit amandoua."""
-	from Components.config import config, ConfigSubsection, ConfigSelection
+	from Components.config import config, ConfigSubsection, ConfigSelection, ConfigText
 	if "hds_imagine_online" not in config.content.items:
 		config.hds_imagine_online = ConfigSubsection()
 		config.hds_imagine_online.standby = ConfigSelection(default="amandoua",
 			choices=[(v, _t(t)) for v, t in VALORI_STANDBY])
-	return config.hds_imagine_online
+	s = config.hds_imagine_online
+	if "amanate" not in s.content.items:
+		s.amanate = ConfigText(default="[]", fixed_size=False)
+	return s
+
+
+def oferta_amanata(oferta):
+	"""Numai fereastra automata a imaginii, pe versiunile refuzate explicit."""
+	if not oferta or oferta.get("fel") != "imagine":
+		return False
+	try:
+		versiuni = json.loads(config_imagine().amanate.value)
+		return isinstance(versiuni, list) and oferta.get("versiune") in versiuni
+	except (ValueError, TypeError):
+		return False
+
+
+def amana_oferta(oferta):
+	if not oferta or oferta.get("fel") != "imagine" or not oferta.get("versiune"):
+		return
+	try:
+		s = config_imagine().amanate
+		try:
+			versiuni = json.loads(s.value)
+		except (ValueError, TypeError):
+			versiuni = []
+		if not isinstance(versiuni, list):
+			versiuni = []
+		versiuni = [v for v in versiuni if isinstance(v, str)]
+		if oferta["versiune"] not in versiuni:
+			versiuni.append(oferta["versiune"])
+		s.value = json.dumps(versiuni)
+		s.save()
+		from Components.config import configfile
+		configfile.save()
+	except Exception as e:
+		_jurnal("amanarea ferestrei: %s" % e)
 
 
 def standby_voie(fel):
@@ -2183,6 +2414,8 @@ class ImagineOnline(object):
 		self._opreste = False
 		self._semn = None
 		self._dosar = None
+		# IMN0512A: calea pachetului sub montarea aleasa de programul de scriere (cale_sub_montarea_programului)
+		self._dosar_program = None
 		self._copie = None
 		self._refa_copia = False
 		self._punct = None
@@ -2567,6 +2800,7 @@ class ImagineOnline(object):
 		if self._opreste:
 			return self._gata(_t(T_OPRIT))
 		self._dosar, self._semn = dosar, semn
+		self._dosar_program = None
 		# copia chiar inainte de scriere, cu setarile de acum (config.pickle numai pe firul enigma2)
 		self.pas, self.progres = self._t_loc(P_COPIE, P_COPIE_INTERN), (0, 0)
 		try:
@@ -2595,14 +2829,27 @@ class ImagineOnline(object):
 			dosar_copie, motiv = fa_copia_verificata(punct, text_setari, RADACINA)
 			if motiv:
 				_jurnal("copia: %s" % motiv)
-				return self._t_loc(T_FARA_COPIE, T_FARA_COPIE_INTERN), ""
+				return self._t_loc(T_FARA_COPIE, T_FARA_COPIE_INTERN) + text_motiv_copie(motiv), ""
 			self._copie = dosar_copie
 			self.pas = _t(P_INAINTE)
 			if tinta_scris.get("nucleu_scris"):
 				self.pas = "%s %s" % (self.pas, _t(P_NUCLEU_COMUN))
 			if self._opreste:
 				return _t(T_OPRIT), ""
-			return "", simuleaza(tinta_scris, dosar)
+			iesire = simuleaza(tinta_scris, dosar)
+			if e_intern(punct):
+				return "", iesire
+			program = cale_sub_montarea_programului(iesire, dosar)
+			if program is None:
+				_jurnal("simularea: programul ia pachetul din montarea %s, iar %s nu se gaseste acolo (montarile: %s)" % (
+					montarea_programului(iesire) or "?", dosar, ", ".join(montarile_dispozitivului(dosar)) or "?"))
+				return _t(T_SIMULARE), ""
+			if program != dosar:
+				_jurnal("simularea: programul ia pachetul din montarea %s; ii dau %s in loc de %s (montarile: %s)" % (
+					montarea_programului(iesire), program, dosar, ", ".join(montarile_dispozitivului(dosar)) or "?"))
+				iesire = simuleaza(tinta_scris, program)
+			self._dosar_program = program
+			return "", iesire
 
 		self._lucreaza(copia_si_simularea, self._dupa_copie)
 
@@ -2614,7 +2861,7 @@ class ImagineOnline(object):
 		text, iesire = rez
 		if text:
 			return self._gata(text)
-		if not simulare_buna(iesire, self._tinta_scris or self._tinta, self._dosar,
+		if not simulare_buna(iesire, self._tinta_scris or self._tinta, self._dosar_program or self._dosar,
 				self._punct if e_intern(self._punct) else None):
 			_jurnal("simularea nu e buna:\n%s" % iesire[-2000:])
 			return self._gata(_t(T_SIMULARE))
@@ -2737,7 +2984,10 @@ class ImagineOnline(object):
 			scrie_semnul_scrierii(self._punct, self._imagine, self._tinta, self.din_standby, self._copie)
 			if e_intern(self._punct):
 				_semn_fara_stick(True)
-			comanda = comanda_scriere(self._tinta_scris or self._tinta, self._dosar)
+			dosar_program = self._dosar_program or self._dosar
+			comanda = comanda_scriere(self._tinta_scris or self._tinta, dosar_program)
+			# IMN0512A: radacina nu se sterge cand programul se opreste devreme, deci randul ramane si dupa repornire
+			_jurnal("scrierea: montarile pachetului: %s" % (", ".join(montarile_dispozitivului(dosar_program)) or "?"))
 			_jurnal("scrierea: %s" % comanda)
 			lanseaza(comanda, os.path.join(self._punct, NUME_JURNAL_STICK), env_ofgwrite=env_ofgwrite)
 		except (IOError, OSError) as e:
@@ -2868,8 +3118,8 @@ def _dateFereastraFeed(rad):
 
 class Verificare(object):
 	"""La 5 minute dupa pornire si apoi o data pe zi: lista semnata (si, pe imaginile cu feedul lor, starea feedului). O
-	versiune noua da fereastra pe ecranul obisnuit, o singura data la o pornire („Nu acum” o arata iar la urmatoarea
-	pornire). In standby porneste singura, daca setarea o lasa si conditiile sunt bune. Nu arata nimic cat merge alta
+	versiune noua da fereastra pe ecranul obisnuit; „Nu acum” tine minte versiunea intre porniri.
+	In standby porneste singura, daca setarea o lasa si conditiile sunt bune. Nu arata nimic cat merge alta
 	lucrare."""
 
 	def __init__(self, session, io=None, cu_feed=True):
@@ -3056,6 +3306,8 @@ class Verificare(object):
 			return
 		if in_standby():
 			return self._incearca_standby(o)
+		if oferta_amanata(o):
+			return
 		# 0.8.0 (AUT1): cu Actualizari automate pornite o versiune din feed nu mai intreaba treaz: se instaleaza singura in
 		# standby sau noaptea (HdsActualizari.VerificareZilnica); fereastra pentru o imagine noua ramane
 		if o["fel"] == "feed" and getattr(_modul("HdsActualizari"), "fereastra_feed_ascunsa", lambda: False)():
@@ -3185,13 +3437,22 @@ def _pregateste_dupa_pornire():
 	return pune_standby, r, fel, asteapta
 
 
+def text_nescris(r):
+	"""Mesajul de dupa o scriere cazuta: pe o punte (baza ramasa alta decat versiunea pachetelor) spune si ce arata meniurile,
+	ca sa nu contrazica Despre; altfel textul de pana acum."""
+	ramas, acum = r.get("ramas") or "", r.get("acum") or ""
+	if ramas and acum and ramas != acum:
+		return _t(T_NESCRIS_PUNTE) % {"baza": ramas, "meniu": acum}
+	return _t(T_NESCRIS) % (ramas or acum or "?")
+
+
 def _publica_dupa_pornire(rezultat):
 	pune_standby, r, fel, asteapta = rezultat
 	if r is not None and not r["bun"]:
 		try:
 			from Tools import Notifications
 			from Screens.MessageBox import MessageBox
-			Notifications.AddPopup(_t(T_NESCRIS) % (r["acum"] or "?"), MessageBox.TYPE_INFO, 30, "HdsImagineOnline")
+			Notifications.AddPopup(text_nescris(r), MessageBox.TYPE_INFO, 30, "HdsImagineOnline")
 		except Exception as e:
 			_jurnal("mesajul: %s" % e)
 	if fel:

@@ -36,6 +36,7 @@ LIC_FILES_CHKSUM = "file://netsurf/COPYING;md5=18f143cd9285671a20df639a0cd06c99 
                     file://nsgenbind/COPYING;md5=7d62c723085cb9411630e235813cc40d \
                     file://libutf8proc/LICENSE.md;md5=5c0df124838d8608038c15fb1fb74420"
 PR = "r0.nsf1"
+PR:append = ".dab1212a1"
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/plugin:"
 SRC_URI = "https://download.netsurf-browser.org/netsurf/releases/source-full/netsurf-all-${PV}.tar.gz \
@@ -110,6 +111,6 @@ pkg_postrm:enigma2-plugin-extensions-hdsnavigatormic() {
 case "$1" in
     upgrade) exit 0 ;;
 esac
-rm -rf /usr/lib/enigma2/python/Plugins/Extensions/HdsNavigatorMic
+rm -rf /usr/lib/enigma2/python/Plugins/Extensions/HdsNavigatorMic || :
 exit 0
 }

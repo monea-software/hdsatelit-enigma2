@@ -164,6 +164,13 @@ def _copiiVizibili(nod, nivel):
 	utilizatorului, <menu> mereu, apoi sortarea stabila dupa weight."""
 	copii = []
 	for x in nod:
+		if x.get("copie"):
+			try:
+				from Components.HdsMeniuOrdine import copieAscunsa
+			except ImportError:
+				copieAscunsa = None
+			if copieAscunsa is not None and copieAscunsa(x, _radacinaMeniu()):
+				continue
 		if x.tag == "item":
 			try:
 				nivel_intrare = int(x.get("level", 0))
@@ -579,6 +586,11 @@ def _campuriSatelit(S, fel, v):
 					text = S._nume_valoare(lista, S._int(valoare, valoare))
 				optiuni.insert(0, {"cod": valoare, "text": text})
 			campuri.append(_camp(cheie, eticheta, "lista", optiuni, valoare))
+	if fel in ("satelit", "mai_multi"):
+		camp = _camp("retea_satelit", _t("Căutare în rețea"), "lista", _optiuni(S.DA_NU), str(v.get("retea_satelit", "1")))
+		_valoareInLista(camp)
+		v["retea_satelit"] = camp["valoare"]
+		campuri.append(camp)
 	toti_permis = False
 	bife = None
 	if fel == "mai_multi":
@@ -940,6 +952,11 @@ def _citesteDialog(dlg):
 		st["keep_label"] = _t("Continuă cu DAB+")
 	st["discard_label"] = _t("Discard")
 	st["signal_text"] = cscan.signalText() if hasattr(cscan, "signalText") else ""
+	# SCN1312A: panoul din dreapta al televizorului (semnalul transponderului, numaratoarea pe tipuri), aceleasi texte
+	try:
+		st["panou"] = dlg.hdsTextePanou() if hasattr(dlg, "hdsTextePanou") else None
+	except Exception:
+		st["panou"] = None
 	st["eroare"] = gata and getattr(cscan, "state", None) == getattr(cscan, "Error", 4)
 	if gata:
 		st["retea_gasita"] = _reteaGasita(cscan)
@@ -2037,7 +2054,7 @@ def _calculator(lat=None, lon=None):
 	(Screens/PositionerSetup.py). Locul: cel dat in cerere, altfel locul antenei (Components/HdsLocul.py, acelasi ca
 	pe televizor si ca la motorul USALS). Numai citire: locul din cerere nu se salveaza."""
 	from Screens.PositionerSetup import calculeazaUnghiuri, orbpozToGrade, initConfigPositioner, directieInCuvinte, \
-		puncteCardinale
+		puncteCardinale, satelitiCalculator, satelitCalculator
 	from Components.NimManager import nimmanager
 	from Components.config import config
 	from Screens.ScanerSatelit import text_pozitie
@@ -2062,8 +2079,9 @@ def _calculator(lat=None, lon=None):
 			return rez
 		rez["latitudine"], rez["longitudine"] = loc
 	sateliti = []
-	for x in getattr(nimmanager, "satList", None) or []:
-		pozitie, nume = x[0], x[1]
+	lista = satelitiCalculator((rez["latitudine"], rez["longitudine"]))
+	for grade, nume in lista:
+		pozitie = int(round(grade * 10)) % 3600
 		az, el, skew = calculeazaUnghiuri(rez["latitudine"], rez["longitudine"], orbpozToGrade(pozitie))
 		# unghiurile si ca text, cu separatorul limbii meniului, ca pe televizor (Screens/PositionerSetup.py)
 		sateliti.append({"pozitie": pozitie, "text": text_pozitie(pozitie), "nume": nume, "azimut": round(az, 1),
@@ -2074,6 +2092,7 @@ def _calculator(lat=None, lon=None):
 			"directie_text": directieInCuvinte(az, el, HdsGrade.numar)})
 	sateliti.sort(key=lambda s: orbpozToGrade(s["pozitie"]))
 	rez["sateliti"] = sateliti
+	rez["ales"] = sateliti[satelitCalculator(lista, (rez["latitudine"], rez["longitudine"]))]["pozitie"] if sateliti else None
 	# literele busolei din pagina (N, E, S, V in limba meniului)
 	rez["puncte"] = puncteCardinale()
 	return rez
@@ -2348,6 +2367,17 @@ def rute(baza, resource, NOT_DONE_YET):
 			cerere = argumente(request)
 			return self._raspunde(request, antena(cerere.get("lat"), cerere.get("lon"), cerere.get("doar", "")))
 
+	class CalculatorResource(baza):
+		schimbaCeva = True
+
+		def render_POST(self, request):
+			from Screens.PositionerSetup import memoreazaSatelitCalculator
+			try:
+				ok = memoreazaSatelitCalculator(argumente(request).get("orbital"))
+			except (TypeError, ValueError):
+				ok = False
+			return self._raspunde(request, {"result": ok})
+
 	class TunerLegatResource(baza):
 		"""POST /api/tuner-linked?slot=&fel=terestru|cablu: ce e legat la tunerul combinat DVB-T2/C. Schimba o setare:
 		cu cookie cere POST, aceeasi origine si antetul CSRF."""
@@ -2401,6 +2431,7 @@ def rute(baza, resource, NOT_DONE_YET):
 		b"scan-streams": FluxuriResource(),
 		b"scan-tv": TelevizorResource(),
 		b"antenna": AntenaResource(),
+		b"antenna-calculator": CalculatorResource(),
 		b"tuner-linked": TunerLegatResource(),
 		b"tuner-b-test": TunerBProbaResource(),
 	}
@@ -2470,6 +2501,14 @@ PAGINA = """<!DOCTYPE html>
   .intrebare{margin:12px 0 0;padding:12px;border:1px solid var(--galben);border-radius:8px;line-height:1.45;}
   .intrebare label{display:flex;gap:10px;align-items:center;min-height:38px;cursor:pointer;}
   .bara{height:14px;border-radius:7px;background:#0f1216;border:1px solid var(--bordura);overflow:hidden;margin:4px 0 10px;}
+  #scanColoane.cuPanou{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:18px;}
+  #scanPanou{border-inline-start:1px solid var(--bordura);padding-inline-start:18px;overflow-wrap:anywhere;}
+  #scanPanou .bara{margin:6px 0 15px;}
+  #scanPanou .calitate div{background:#48bb93;}
+  #scanPanou .linie{display:block;}
+  #scanPanou .linie span{display:block;text-align:start;white-space:pre-line;}
+  #scanPanou h3{margin:0 0 16px;}
+  @media(max-width:740px){#scanColoane.cuPanou{display:block;}#scanPanou{border:0;padding:12px 0;}}
   .bara div{height:100%;width:0;background:var(--accent);transition:width .4s;}
   .linie{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--bordura);font-size:.92rem;}
   .linie:last-child{border-bottom:none;}
@@ -2555,7 +2594,10 @@ PAGINA = """<!DOCTYPE html>
 <div class="card ascuns" id="cardStare">
   <h2 id="titluStare">Căutarea de pe televizor</h2>
   <div class="bara"><div id="bara"></div></div>
-  <div id="liniiStare"></div>
+  <div id="scanColoane">
+    <div id="liniiStare"></div>
+    <aside id="scanPanou" class="ascuns"></aside>
+  </div>
   <p class="nota ascuns" id="scanSignal"></p>
   <div class="casete ascuns" id="casete"></div>
   <ul class="rezultat" id="rezultat"></ul>
@@ -3068,13 +3110,17 @@ function deseneazaStarea(d){
   if(!d || (!d.activ && !d.inchisa)){ arata(card, false); return; }
   arata(card, true);
   $("scanSignal").textContent = d.signal_text || "";
-  arata($("scanSignal"), !!d.signal_text);
+  arata($("scanSignal"), !!d.signal_text && !d.panou);
   var titlu = d.titlu ? "Căutarea: " + d.titlu : "Căutarea de pe televizor";
   if(d.activ && d.din_web === false){ titlu += " (pornită din telecomandă)"; }
   $("titluStare").textContent = titlu;
   $("bara").style.width = (d.procent === null || d.procent === undefined ? 0 : d.procent) + "%";
   var linii = $("liniiStare");
   goleste(linii);
+  var panel = $("scanPanou"), p = d.fel_lucru !== "fluxuri" && !d.oprita && d.panou;
+  goleste(panel);
+  arata(panel, !!p);
+  $("scanColoane").classList.toggle("cuPanou", !!p);
   var fel = d.in_curs ? "în curs" : (d.oprita ? "oprită" : (d.eroare ? "terminată cu eroare" : "terminată"));
   var f = d.fel_lucru === "fluxuri" ? (d.fluxuri || {}) : null;
   arata($("bara").parentNode, !f);          // scanarea DAB+ / DVB-T2 nu are procent: pasii sunt in randuri
@@ -3108,6 +3154,22 @@ function deseneazaStarea(d){
     linie(linii, "Transponder", d.in_curs ? d.transponder : "");
     linie(linii, "Trecerea", d.trecere);
     if(d.in_curs && d.ultimele && d.ultimele.length){ linie(linii, "Ultimele canale", d.ultimele.slice(-5).join(", ")); }
+    if(p){
+      panel.appendChild(el("h3", "", p.titlu));
+      function meter(label, value, kind){
+        panel.appendChild(el("div", "", label));
+        var track = el("div", "bara " + kind), fill = el("div");
+        fill.style.width = Math.max(0, Math.min(100, value || 0)) + "%";
+        track.appendChild(fill);
+        panel.appendChild(track);
+      }
+      meter(p.text_nivel, d.in_curs ? p.nivel : p.bara_nivel, "nivel");
+      meter(p.text_calitate, d.in_curs ? p.calitate : p.bara_calitate, "calitate");
+      if(p.stare){ panel.appendChild(el("p", "nota", p.stare)); }
+      linie(panel, "Pe tipuri", [p.tipuri, p.acces, p.nou].filter(function(x){ return x; }).join("\\n"));
+      if(p.video){ linie(panel, "Video (tipul declarat)", p.video); }
+      if(p.date){ linie(panel, "Ascunse", p.date); }
+    }
   }
   var rez = $("rezultat");
   goleste(rez);
@@ -3334,6 +3396,11 @@ function cartelaTunere(c){
       if(t.diseqc){ linie(c, "Comutare", DISEQC[t.diseqc] || t.diseqc); }
       if(t.proba_porturi){ linie(c, "DiSEqC", t.proba_porturi); }
       linie(c, "Motor", t.motor ? "da" : "nu");
+      if(t.motor){
+        var rotire = el("a", "buton", "Rotirea antenei");
+        rotire.href = adresa("/motor");
+        c.appendChild(rotire);
+      }
       if(t.usals){ linie(c, "Locul pentru USALS", t.usals_text); }
       if(t.loc_nestabilit){
         var fara = el("p", "nota eroare", "Motorul USALS are nevoie de locul antenei ca să știe încotro să rotească antena. Alege țara și orașul sau scrie coordonatele.");
@@ -3579,8 +3646,7 @@ function cartelaCalculator(c, satelitAles){
   s.id = "calcSat";
   var peTuner = [];
   tunereSatelit().forEach(function(t){ if(!t.motor){ (t.sateliti || []).forEach(function(x){ peTuner.push(x.pozitie); }); } });
-  var implicit = satelitAles !== null && satelitAles !== undefined ? satelitAles :
-    (peTuner.indexOf(192) !== -1 || !peTuner.length ? 192 : peTuner[0]);
+  var implicit = satelitAles !== null && satelitAles !== undefined ? satelitAles : k.ales;
   var grupaAntenei = null, grupaToti = s;
   if(peTuner.length){
     grupaAntenei = el("optgroup"); grupaAntenei.label = "Pe antena ta"; s.appendChild(grupaAntenei);
@@ -3619,7 +3685,10 @@ function cartelaCalculator(c, satelitAles){
       }
     });
   }
-  s.addEventListener("change", arataUnghiurile);
+  s.addEventListener("change", function(){
+    arataUnghiurile();
+    cerere("/api/antenna-calculator", "POST", new URLSearchParams({orbital:s.value})).catch(function(){});
+  });
   arataUnghiurile();
   if(k.eroare){ c.appendChild(el("p", "nota eroare", k.eroare)); }
   c.appendChild(el("p", "nota", k.sursa === "cerere" ? "Calculat pentru locul scris mai sus. Locul salvat pe receptor nu s-a schimbat." :

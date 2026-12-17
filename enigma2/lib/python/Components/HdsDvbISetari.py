@@ -64,7 +64,7 @@ def listePredefinite(plugin=None):
 
 def implicit():
 	return {"activ": "da", "interval_refresh": INTERVAL_IMPLICIT, "url_uri": [], "predefinite": [], "tara": "",
-		"regiune": "", "liste_oprite": [], "liste_puse": [], "rezerva": "da", "toate_tarile": "da", "liste_proba": "da", "rtl_italia": "nu", "mediaset_locale": "nu", "liste_publice": "nu"}
+		"regiune": "", "liste_oprite": [], "liste_puse": [], "rezerva": "da", "toate_tarile": "nu", "liste_proba": "nu", "rtl_italia": "nu", "mediaset_locale": "nu", "liste_publice": "nu"}
 
 
 def taraReceptorului():

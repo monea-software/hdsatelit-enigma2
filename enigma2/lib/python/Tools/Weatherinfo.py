@@ -791,7 +791,36 @@ class Weatherinfo:
 		# cityID: primit si lasat deoparte, ca in Weatherinfo-ul OE-Alliance ("left only for compatibility"); versiunile mai
 		# vechi ale pluginului OAWeather il trimit, iar fara el fiecare improspatare cadea cu TypeError si vremea nu venea.
 		with self._lock:
-			return self._start(geodata, units, scheme, reduced, callback)
+			if callback is not None:
+				return self._start(geodata, units, scheme, reduced, callback)
+			self.stop()
+			generatie, mode = self._generation, self.mode
+			self.callback = None
+			self.info, self.error = {}, None
+		# Apelantul fara callback cere rezultatul pe loc. Nu tinem zavorul
+		# peste retea: stop() sau o cerere noua pot anula publicarea veche.
+		try:
+			rezultat, eroare = self._dateCerute(mode, geodata, units), None
+		except Exception as esec:
+			rezultat, eroare = None, type(esec).__name__
+			_scrieEroarea(esec)
+		with self._lock:
+			if generatie != self._generation:
+				return None
+			self.error = eroare
+			self.info = {} if eroare else rezultat[0]
+			self._ready = not eroare and _detalii_ready(self.info, mode)
+			return None if eroare else rezultat[1 if reduced else 0]
+
+	def _dateCerute(self, mode, geodata, units):
+		if mode not in ("msn", "omw", "owm"):
+			raise ValueError("mod meteo necunoscut")
+		if not isinstance(geodata, (tuple, list)) or len(geodata) != 3:
+			raise ValueError("localitate invalida")
+		if units not in ("metric", "imperial"):
+			raise ValueError("unitati invalide")
+		date = self._weather(geodata[2], geodata[1], units)
+		return _full_info(date, mode, geodata, units), _redus(date, geodata, units)
 
 	def _start(self, geodata, units, scheme, reduced, callback):
 		self.stop()
@@ -801,15 +830,8 @@ class Weatherinfo:
 		mode = self.mode
 
 		def lucru():
-			if mode not in ("msn", "omw", "owm"):
-				raise ValueError("mod meteo necunoscut")
-			if not isinstance(geodata, (tuple, list)) or len(geodata) != 3:
-				raise ValueError("localitate invalida")
-			if units not in ("metric", "imperial"):
-				raise ValueError("unitati invalide")
 			# Selectia pluginului pastreaza ordinea nume, longitudine, latitudine.
-			date = self._weather(geodata[2], geodata[1], units)
-			return _full_info(date, mode, geodata, units), _redus(date, geodata, units)
+			return self._dateCerute(mode, geodata, units)
 
 		def incheie(rezultat, eroare):
 			self.error = eroare

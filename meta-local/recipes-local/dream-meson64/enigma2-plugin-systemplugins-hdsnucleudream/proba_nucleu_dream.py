@@ -195,6 +195,8 @@ class ProbeNucleu(unittest.TestCase):
 		# PC/QEMU (poarta smoke): /proc/version al PC-ului, fara /sys/class/block/mmcblk0p7: nimic, fara mesaj
 		r = self.rec(cmdline=CMDLINE_BUN, model='')
 		shutil.rmtree(os.path.join(r.r, 'sys/class/block/mmcblk0p7'))
+		# DRK1412A: si /proc/partitions ca in QEMU (fara mmcblk0p7); cu mmcblk0p7 acolo ar fi sysfs-ul Dream dupa eticheta
+		r.scrie('proc/partitions', 'major minor  #blocks  name\n\n 254        0    1048576 vda\n')
 		self.assertEqual(N.stare(r.r, dev=('0:31', 256))['verdict'], 'nu_se_aplica')
 
 	def test_p6_cu_alt_nucleu_decat_cel_care_ruleaza(self):
@@ -400,6 +402,142 @@ class ProbePlugin(unittest.TestCase):
 		self.P._dupaStare({'verdict': 'incercat', 'placa': 'one'})
 		self.assertEqual(self.mesaje, [self.T['ecran_nepotrivit']['ro'] % {'placa': 'one'},
 			self.T['ecran_incercat']['ro'] % {'placa': 'one'}])
+
+	def test_drf1412a_intern_strain_fara_tuner_spune_ecran_nepotrivit_fara_scriere(self):
+		self.N.scrieNucleu = lambda *a, **k: self.fail('nu se scrie nucleul')
+		self.tuner[0] = False
+		self.P._dupaStare({'verdict': 'intern_strain', 'placa': 'two'})
+		self.assertEqual(self.mesaje, [self.text('ecran_nepotrivit')])
+		self.assertEqual((self.callbackuri, self.iesiri), ([], []))
+
+	def test_drf1412a_intern_strain_cu_tuner_fara_dreamaudio0_spune(self):
+		# DREAMAUDIO din setUp nu exista: nucleul strain fara partea de sunet
+		self.P._dupaStare({'verdict': 'intern_strain', 'placa': 'two'})
+		self.assertEqual(self.mesaje, [self.text('ecran_nepotrivit')])
+
+	def test_drf1412a_intern_strain_cu_tuner_si_dreamaudio0_tace(self):
+		# alt build al nucleului cu aceleasi simboluri (ca 0.8.0 fata de 0.8.1): totul merge, numai jurnal
+		with open(self.P.DREAMAUDIO, 'w') as f:
+			f.write('')
+		self.P._dupaStare({'verdict': 'intern_strain', 'placa': 'two'})
+		self.assertEqual((self.mesaje, self.callbackuri, self.iesiri), ([], [], []))
+
+
+def sysfs_dupa_eticheta(r):
+	# ca la Dreambox Two al lui juandon (AS1102, 14.12, asistenta 49c53895, capturile 21/22): in /sys/class/block partitiile
+	# eMMC au numele etichetei (boot, dreambox-rootfs, ...), fara mmcblk0pN; /proc/partitions le spune tot mmcblk0pN
+	for p in ('mmcblk0p6', 'mmcblk0p7'):
+		shutil.rmtree(os.path.join(r.r, 'sys/class/block', p), ignore_errors=True)
+	r.scrie('sys/class/block/mmcblk0/dev', '179:0\n')
+	r.scrie('sys/class/block/bootloader/dev', '179:1\n')
+	# p6 are 32768 KiB in /proc/partitions; eticheta lui nu e dovedita din capturi, „boot” e presupusa
+	r.scrie('sys/class/block/boot/dev', '179:6\n')
+	r.scrie('sys/class/block/boot/size', '65536\n')
+	r.scrie('sys/class/block/dreambox-rootfs/dev', '179:7\n')
+	r.scrie('sys/class/block/sdb1/dev', '8:17\n')
+
+
+class ProbeSysfsDupaEticheta(unittest.TestCase):
+	"""DRK1412A: Dreambox One/Two sub MOH Boot fara tunere, pentru ca stare() cauta /sys/class/block/mmcblk0p7"""
+
+	def setUp(self):
+		self.receptoare = []
+		self.mm_dev = N._majorMinorDev
+
+	def tearDown(self):
+		N._majorMinorDev = self.mm_dev
+		for r in self.receptoare:
+			r.gata()
+
+	def rec(self, **k):
+		r = Receptor(**k)
+		self.receptoare.append(r)
+		sysfs_dupa_eticheta(r)
+		return r
+
+	def test_as1102_moh_oaspete_cu_modulele_gazdei(self):
+		# captura 25: / pe 8:1, inode 793322, moh_image= in cmdline; inainte iesea nu_se_aplica si tunerele lipseau
+		r = self.rec()
+		s = N.stare(r.r, dev=('8:1', 793322))
+		self.assertEqual(s['verdict'], 'oaspete', s)
+		self.assertEqual(s['dev_rootfs_part'], '179:7')
+		self.assertEqual(s['module_gazda'], os.path.join(r.r, 'oldroot/lib/modules/4.9'))
+		comenzi = []
+		bun, nota = N.pornire(r.r, executa=lambda c: comenzi.append(c) or 0,
+			verifica=lambda g, t: any(c[:2] == ['mount', '--bind'] for c in comenzi), dev=('8:1', 793322))
+		self.assertTrue(bun, nota)
+		self.assertEqual(comenzi[0][:2], ['mount', '--bind'])
+		self.assertEqual(r.citeste('dev/mmcblk0p6'), r.p6_initial)
+
+	def test_partitia_gasita_dupa_major_minor(self):
+		r = self.rec()
+		d, mm = N.partitie(r.r, 'mmcblk0p7')
+		self.assertEqual((os.path.basename(d), mm), ('dreambox-rootfs', '179:7'))
+		self.assertEqual(os.path.basename(N.partitie(r.r, 'mmcblk0p6')[0]), 'boot')
+		self.assertEqual(N.partitie(r.r, 'mmcblk0p9'), ('', ''))
+
+	def test_numai_din_dev_cand_proc_partitions_lipseste(self):
+		r = self.rec()
+		os.remove(os.path.join(r.r, 'proc/partitions'))
+		r.scrie('dev/mmcblk0p7', b'')
+		N._majorMinorDev = lambda c: '179:7' if c.replace('\\', '/').endswith('dev/mmcblk0p7') else ''
+		self.assertEqual(os.path.basename(N.partitie(r.r, 'mmcblk0p7')[0]), 'dreambox-rootfs')
+		self.assertEqual(N.stare(r.r, dev=('8:1', 793322))['verdict'], 'oaspete')
+
+	def test_pornit_din_memoria_interna_nu_scrie_nucleul(self):
+		# din memoria interna, pe sysfs-ul dupa eticheta, cu nucleul imaginii de dinainte: numai mesaj (DRF1412A), nimic scris
+		r = self.rec(cmdline=CMDLINE_BUN)
+		s = N.stare(r.r, dev=('179:7', 2))
+		self.assertEqual(s['verdict'], 'intern_strain', s)
+		self.assertEqual(s['dev_rootfs_part'], '179:7')
+		self.assertFalse(N.scrieNucleu(r.r, s)[0])
+		self.assertEqual(r.citeste('dev/mmcblk0p6'), r.p6_initial)
+		self.assertFalse(os.path.exists(os.path.join(r.r, N.SEMN_INCERCARE)))
+		self.assertTrue(N.pornire(r.r, executa=lambda c: self.fail(c), dev=('179:7', 2))[0])
+
+	def test_pc_fara_emmc_tot_nu_se_aplica(self):
+		# PC/QEMU: nici mmcblk0p7 in /proc/partitions, nici /dev/mmcblk0p7, nici intrarea in sysfs
+		r = self.rec(cmdline=CMDLINE_BUN, model='')
+		r.scrie('proc/partitions', 'major minor  #blocks  name\n\n   8        0   2097152 sda\n')
+		self.assertEqual(N.stare(r.r, dev=('8:0', 2))['verdict'], 'nu_se_aplica')
+
+	def test_major_minor_fara_intrare_in_sysfs(self):
+		# partitia e in /proc/partitions, dar intrarea ei din sysfs nu se gaseste: MOH tot oaspete, interna nimic
+		r = self.rec()
+		shutil.rmtree(os.path.join(r.r, 'sys/class/block/dreambox-rootfs'))
+		self.assertEqual(N.partitie(r.r, 'mmcblk0p7'), ('', '179:7'))
+		self.assertEqual(N.stare(r.r, dev=('8:1', 793322))['verdict'], 'oaspete')
+		r.scrie('proc/cmdline', CMDLINE_BUN)
+		self.assertEqual(N.stare(r.r, dev=('179:7', 2))['verdict'], 'intern_strain')
+		self.assertEqual(r.citeste('dev/mmcblk0p6'), r.p6_initial)
+
+	def test_drf1412a_intern_cu_nucleul_nostru_pe_p6_asteapta_repornirea(self):
+		# nucleul din /boot e deja pe partitia nucleului (de pilda dupa o actualizare urmata numai de repornirea interfetei)
+		r = self.rec(cmdline=CMDLINE_BUN)
+		r.scrie('dev/mmcblk0p6', N.faImagineBoot(r.nucleu, r.dtb, 'two', N.CMDLINE % 'mmcblk0p7') + b'\xff' * 4096)
+		self.assertEqual(N.stare(r.r, dev=('179:7', 2))['verdict'], 'scris_asteapta')
+
+	def test_drf1412a_nodul_nucleului_dupa_eticheta(self):
+		# fara /dev/mmcblk0p6, numai /dev/<eticheta> (nucleul Dream): tot se citeste; nodul lipsa -> intern_strain
+		r = self.rec(cmdline=CMDLINE_BUN)
+		os.remove(os.path.join(r.r, 'dev/mmcblk0p6'))
+		self.assertEqual(N.caleNucleuPartitie(r.r, 'mmcblk0p6'), '')
+		self.assertEqual(N.stare(r.r, dev=('179:7', 2))['verdict'], 'intern_strain')
+		r.scrie('dev/boot', N.faImagineBoot(r.nucleu, r.dtb, 'two', N.CMDLINE % 'mmcblk0p7'))
+		self.assertEqual(N.caleNucleuPartitie(r.r, 'mmcblk0p6'), os.path.join(r.r, 'dev/boot'))
+		self.assertEqual(N.stare(r.r, dev=('179:7', 2))['verdict'], 'scris_asteapta')
+
+	def test_drf1412a_intern_cu_nucleul_nostru_potrivit(self):
+		# b4422448 (14.12): in memoria interna cu nucleul imaginii, tunere si sunet bune -> potrivit, nimic
+		r = self.rec(cmdline=CMDLINE_BUN, proc_version=AL_NOSTRU_PROC)
+		self.assertEqual(N.stare(r.r, dev=('179:7', 2))['verdict'], 'potrivit')
+
+	def test_mmcblk0pN_neschimbat(self):
+		r = Receptor(cmdline=CMDLINE_BUN)
+		self.receptoare.append(r)
+		d, mm = N.partitie(r.r, 'mmcblk0p7')
+		self.assertEqual((os.path.basename(d), mm), ('mmcblk0p7', '179:7'))
+		self.assertEqual(N.stare(r.r, dev=('179:7', 2))['verdict'], 'de_scris')
 
 
 class ProbeTexte(unittest.TestCase):

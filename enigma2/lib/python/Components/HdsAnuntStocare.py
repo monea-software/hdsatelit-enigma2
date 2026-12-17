@@ -249,10 +249,45 @@ def atinsLimitaFat(fel, octeti_fisier):
 	return fel in FS_FAT and (octeti_fisier or 0) >= LIMITA_FAT - MARGINE_LIMITA
 
 
-def mesajEroareScriere(cale_fisier, fel=None, octeti=None, liber=None):
-	"""Textul erorii de scriere a unei inregistrari, cu cauza adevarata cand se poate afla: limita de 4 GB a FAT32 (fisierul a
-	ajuns la ea), discul plin (sub 64 MB liberi) sau, altfel, textul vechi. `fel`, `octeti`, `liber`: date de probe."""
+def discDisparut(cale_fisier, cale_mounts="/proc/mounts", cale_partitii="/proc/partitions", realpath=None):
+	"""RPA0612A (AS560, JAKITAKI, H9S SE, 05.12.2026 20:47:25Z): stickul a disparut in timpul inregistrarii (in aceeasi
+	secunda cu caderea legaturii eth0: curent sau cablu), iar fereastra spunea "Disc plin?". True cand discul pe care se
+	scria nu mai e: dosarul inregistrarii nu mai exista, sau montarea care il tine e a unui dispozitiv /dev/sdXN (sau al
+	cardului) care nu mai e in /proc/partitions (nucleul il scoate pe loc, montarea ramane pana o desface Hotplug), sau
+	inregistrarea a ajuns pe / (montarea a fost desfacuta)."""
 	dosar = os.path.dirname(cale_fisier) or "/"
+	try:
+		from Components import HdsStocare
+		rand = HdsStocare.montarePentru(dosar, HdsStocare._montari(cale_mounts), realpath)
+	except Exception:
+		rand = None
+	exterior = dosar.startswith(("/media/", "/hdd/", "/mnt/", "/autofs/"))
+	if rand is None:
+		return exterior and not os.path.isdir(dosar)
+	punct, _fel, dispozitiv = rand
+	nume = os.path.basename(dispozitiv or "")
+	if (dispozitiv or "").startswith("/dev/") and (nume.startswith("sd") or nume.startswith("mmcblk1")):
+		try:
+			with open(cale_partitii, "r") as f:
+				partitii = set(rand_.split()[-1] for rand_ in f.read().splitlines()[2:] if rand_.split())
+		except (OSError, IOError, IndexError):
+			return False
+		return nume not in partitii
+	# un dosar de pe stick sau disc care a ajuns pe /: montarea a fost desfacuta
+	return exterior and punct == "/"
+
+
+def mesajEroareScriere(cale_fisier, fel=None, octeti=None, liber=None, disparut=None):
+	"""Textul erorii de scriere a unei inregistrari, cu cauza adevarata cand se poate afla: discul a disparut (scos sau fara
+	curent, RPA0612A), limita de 4 GB a FAT32 (fisierul a ajuns la ea), discul plin (sub 64 MB liberi) sau, altfel, textul
+	vechi. `fel`, `octeti`, `liber`, `disparut`: date de probe."""
+	dosar = os.path.dirname(cale_fisier) or "/"
+	if disparut is None:
+		# cu datele unei probe (fel, octeti, liber) discul e cel dat de proba, deci nu se mai cauta pe PC
+		disparut = fel is None and octeti is None and liber is None and discDisparut(cale_fisier)
+	if disparut:
+		return _t("Înregistrarea s-a oprit: stickul sau discul pe care se înregistra nu mai este în receptor (a fost scos sau "
+			"a rămas fără curent). Discul nu este plin. Pune-l la loc și pornește din nou înregistrarea.")
 	if fel is None:
 		fel = felSistem(dosar)
 	if octeti is None:

@@ -114,6 +114,7 @@ eDVBServicePMTHandler::eDVBServicePMTHandler()
 	m_pmt_pid = -1;
 	m_hds_pmt_devreme = -1;
 	m_hds_pmt_rezerva = -1;
+	m_hds_alocare = 0;
 	eDVBResourceManager::getInstance(m_resourceManager);
 	CONNECT(m_PMT.tableReady, eDVBServicePMTHandler::PMTready);
 	CONNECT(m_PMT.tableReady, eDVBServicePMTHandler::hdsPmtSosit);  /* PMT0412A, dupa PMTready */
@@ -1460,6 +1461,7 @@ int eDVBServicePMTHandler::tuneExt(eServiceReferenceDVB &ref, int use_decode_dem
 	m_ca_prin_ci = false;
 	m_hds_pmt_devreme = -1;
 	m_hds_pmt_rezerva = -1;
+	m_hds_alocare = 0;
 	m_reference = ref;
 	m_use_decode_demux = use_decode_demux;
 	m_no_pat_entry_delay->stop();
@@ -1539,7 +1541,10 @@ int eDVBServicePMTHandler::tuneExt(eServiceReferenceDVB &ref, int use_decode_dem
 			if (res == eDVBResourceManager::errAllSourcesBusy)
 				serviceEvent(eventNoResources);
 			else /* errChidNotFound, errNoChannelList, errChannelNotInList, errNoSourceFound */
+			{
+				m_hds_alocare = res;
 				serviceEvent(eventMisconfiguration);
+			}
 			return res;
 		}
 

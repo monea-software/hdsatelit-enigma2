@@ -227,6 +227,155 @@ def _pachete():
 	return HdsPachete
 
 
+# NCM0712A (07.12.2026, AS644): pe receptor /tmp e o legatura (-> /var/volatile/tmp). Unele pachete straine (NCam-ul lui RAED:
+# V15.8, V16.0) au chiar /tmp in lista lor de fisiere; la actualizarea sau stergerea lor opkg 0.10 socoteste legatura un fisier
+# al pachetului si o sterge, cand niciun alt pachet nu o mai are in lista (Vu+ Duo 4K SE al robiului, 07.12 20:45: „Removing
+# obsolete file /tmp.”). Atunci dosarul temporar al lui opkg (/tmp/opkg-*) nu se mai gaseste, opkg iese cu 255 si lasa pachetul
+# „unpacked”, iar interfata ramane fara /tmp pana la repornire. De aceea: opkg primeste --tmp-dir pe dosarul adevarat din
+# spatele legaturii (care nu dispare), iar dupa opkg legatura se pune la loc daca lipseste.
+_TMP = '/tmp'
+# unde duce legatura pe receptoarele noastre (/var/volatile e tmpfs); o folosim cand /tmp nu e legatura inainte de opkg: lipsa
+# de tot sau facut dosar pe memoria interna de cine a scris in /tmp dupa ce o actualizare veche a pierdut legatura (proba
+# NCM0712A pe .122: legatura scoasa, apoi descarcarea listelor a facut singura dosarul /tmp/hds-liste-semnate; fara reparatie
+# dosarul ar fi ramas pe memoria interna si dupa repornire)
+_TMP_IMPLICIT = '/var/volatile/tmp'
+_montat = os.path.ismount
+# tabelul montarilor (si legarile --bind, pe care ismount nu le vede pe acelasi sistem de fisiere)
+_MONTARI = '/proc/self/mountinfo'
+
+
+def _montariSub(cai):
+	"""True cand in tabelul montarilor e un punct de montare la sau sub una din cai; True si cand tabelul nu se poate citi
+	(atunci nu se muta nimic). Imaginea monteaza uneori sub /tmp: partitia de pornire (HdsPornireMultipla, rw), radacina
+	legata (HdsCopieImagine), sursele de import; o mutare peste sisteme de fisiere ar copia si apoi ar STERGE continutul lor."""
+	try:
+		with open(_MONTARI, 'rb') as f:
+			randuri = f.read().decode('utf-8', 'surrogateescape').splitlines()
+	except Exception:
+		return True
+	cai = [c.rstrip('/') or '/' for c in cai if c]
+	for r in randuri:
+		parti = r.split(' ')
+		if len(parti) < 5:
+			continue
+		# caile din tabel au spatiile si semnele speciale scrise in octal (\040 ...)
+		punct = re.sub(r'\\([0-7]{3})', lambda m: chr(int(m.group(1), 8)), parti[4])
+		for c in cai:
+			if punct == c or punct.startswith(c + '/') or punct.startswith(c + os.sep):
+				return True
+	return False
+
+
+def _potMuta(dosar, tinta):
+	"""None cand ce e in dosar se poate muta in tinta, altfel motivul: un nod de dispozitiv (nu se sterge si nu se muta
+	niciodata), un socket sau o teava (nu se pot copia pe alt sistem de fisiere, iar fara ele programul lor ramane fara
+	legatura: enigma2 face /tmp/.listen.camd.socket o singura data, la pornire) sau loc prea putin in tinta (tmpfs plin: s-ar
+	muta pe jumatate)."""
+	import stat
+	total = 0
+	for rad, dosare, fisiere in os.walk(dosar):
+		for n in dosare + fisiere:
+			mod = os.lstat(os.path.join(rad, n)).st_mode
+			if stat.S_ISCHR(mod) or stat.S_ISBLK(mod):
+				return "a device node (%s)" % os.path.join(rad, n)
+			if stat.S_ISSOCK(mod) or stat.S_ISFIFO(mod):
+				return "a socket or pipe in use (%s)" % os.path.join(rad, n)
+			if stat.S_ISREG(mod):
+				total += os.lstat(os.path.join(rad, n)).st_size
+	try:
+		v = os.statvfs(tinta)
+		liber = v.f_bavail * v.f_frsize
+	except (AttributeError, OSError):
+		liber = None
+	if liber is not None and liber < total + (1 << 20):
+		return "not enough room in %s (%d bytes needed, %d free)" % (tinta, total, liber)
+	return None
+
+
+def _muta(sursa, dest):
+	"""muta sursa in dest, cea noua castiga (ce a scris cineva in dosarul /tmp dupa ce s-a pierdut legatura e mai nou decat ce
+	era in dosarul legaturii); dosarele se unesc. Se cheama numai dupa _montariSub si _potMuta (nimic montat, niciun nod de
+	dispozitiv, socket sau teava, loc). O montare facuta intre timp (de pilda de HdsPornireMultipla pe alt fir) opreste mutarea."""
+	import shutil
+	if os.path.ismount(sursa):
+		raise OSError("mounted meanwhile: %s" % sursa)
+	if os.path.isdir(sursa) and not os.path.islink(sursa) and os.path.isdir(dest) and not os.path.islink(dest):
+		for n in os.listdir(sursa):
+			_muta(os.path.join(sursa, n), os.path.join(dest, n))
+		os.rmdir(sursa)
+		return
+	if os.path.lexists(dest):
+		if os.path.isdir(dest) and not os.path.islink(dest):
+			shutil.rmtree(dest)
+		else:
+			os.remove(dest)
+	shutil.move(sursa, dest)
+
+
+def _faLegatura(tinta, cand):
+	"""/tmp lipsa sau dosar adevarat (nu punct de montare) -> legatura spre tinta; ce era in dosar trece in dosarul legaturii
+	(_muta: cel nou castiga, dosarele se unesc). True cand a pus legatura."""
+	if os.path.islink(_TMP):
+		return False
+	if os.path.isdir(_TMP):
+		if _montat(_TMP):
+			return False
+		real = tinta if os.path.isabs(tinta) else os.path.join(os.path.dirname(_TMP) or '/', tinta)
+		if not os.path.isdir(real):
+			print("[Ipkg] /tmp is a directory %s and %s is missing; left as it is" % (cand, real))
+			return False
+		if _montariSub([_TMP, os.path.realpath(_TMP), real, os.path.realpath(real)]):
+			print("[Ipkg] /tmp is a directory %s, but something is mounted under it or under %s; left as it is" % (cand, real))
+			return False
+		motiv = _potMuta(_TMP, real)
+		if motiv:
+			print("[Ipkg] /tmp is a directory %s, left as it is: %s" % (cand, motiv))
+			return False
+		n = 0
+		for nume in os.listdir(_TMP):
+			_muta(os.path.join(_TMP, nume), os.path.join(real, nume))
+			n += 1
+		os.rmdir(_TMP)
+		print("[Ipkg] /tmp was a directory %s; %d entries moved to %s" % (cand, n, real))
+	elif os.path.lexists(_TMP):
+		return False
+	os.symlink(tinta, _TMP)
+	print("[Ipkg] the /tmp link was gone %s; put back ->" % cand, tinta)
+	return True
+
+
+def _legaturaTmp():
+	"""(tinta legaturii /tmp asa cum e scrisa, dosarul adevarat) sau (None, None) cand /tmp nu e o legatura spre un dosar.
+	Cand /tmp nu e legatura (lipsa, sau dosar pe memoria interna) si _TMP_IMPLICIT e dosarul de pe tmpfs-ul /var/volatile,
+	legatura se pune intai la loc."""
+	try:
+		if not os.path.islink(_TMP) and os.path.isdir(_TMP_IMPLICIT) and not os.path.islink(_TMP_IMPLICIT) and (
+				not os.path.lexists(_TMP) or _montat(os.path.dirname(_TMP_IMPLICIT))):
+			_faLegatura(_TMP_IMPLICIT, "before opkg")
+		if os.path.islink(_TMP):
+			tinta = os.readlink(_TMP)
+			real = os.path.realpath(_TMP)
+			if tinta and real != _TMP and os.path.isdir(real) and not os.path.islink(real):
+				return tinta, real
+	except Exception as e:
+		# orice eroare: /tmp ramane cum e, opkg porneste ca inainte
+		print("[Ipkg] /tmp check:", e)
+	return None, None
+
+
+def _punTmpLaLoc(tinta):
+	"""pune la loc legatura /tmp pierduta in timpul lui opkg (si cand intre timp cineva a facut din /tmp un dosar); True cand
+	a pus-o"""
+	if not tinta:
+		return False
+	try:
+		return _faLegatura(tinta, "after opkg (removed by a package or its script)")
+	except Exception as e:
+		# orice eroare: /tmp ramane cum e, iar cmdFinished merge mai departe (EVENT_DONE)
+		print("[Ipkg] the /tmp link could not be put back:", e)
+		return False
+
+
 def _revalideazaStergerea(arguments):
 	"""LMB1: o stergere se verifica din nou chiar inaintea lui opkg (limba aleasa, engleza si romana raman). UNI0212B: cand
 	verificarea nu scoate nimic, comanda ramane exact in ordinea data (VOD0112A: pachetul, apoi --autoremove); altfel
@@ -284,8 +433,14 @@ class IpkgComponent:
 		self._argumenteCmd = None
 		self._networkRetries = 0
 		self._networkFailure = False
+		self._hdsNetworkFailure = False
+		self._rezervaRetry = False
+		self._hdsHttpProba = None
+		self._hdsHttpVerificat = False
+		self._hdsPeRezerva = False
 		self._prefixCmd = []
 		self._program = None
+		self._tmpLegatura = None	# NCM0712A: tinta legaturii /tmp cand a pornit opkg
 		self.setCurrentCommand()
 
 	def setCurrentCommand(self, command = None):
@@ -302,6 +457,8 @@ class IpkgComponent:
 		self._lockCaught = False
 		self._networkRetries = 0
 		self._networkFailure = False
+		self._hdsNetworkFailure = False
+		self._rezervaRetry = False
 		program = opkgProgram()
 		if isinstance(arguments, (list, tuple)) and arguments and arguments[0] == 'remove':
 			# Revalidare dupa confirmare si asteptarea altei operatii: limba poate fi schimbata din web.
@@ -318,8 +475,15 @@ class IpkgComponent:
 		# opkg. Otherwise (our sources only, lock free) opkg starts right here, as before.
 		try:
 			S = _surse()
+			if arguments[0] == 'update':
+				# RPA0612A (AS562): a /etc/opkg/*.conf with CRLF hides all its sources from opkg; small files, read
+				# here, rewritten only when they have \r (pregateste_update does the same on the probe thread)
+				S.normalizeaza_capete()
 			if arguments[0] == 'update' and S.de_probat():
 				self._startProbe(program, list(arguments))
+				return
+			if arguments[0] in ('install', 'upgrade') and S.rezerva_activa():
+				self._startProbe(program, list(arguments), numai_rezerva=True)
 				return
 			if arguments[0] in _LOCKING and S.zavor_ocupat():
 				self._startWait(program, list(arguments), [])
@@ -345,6 +509,13 @@ class IpkgComponent:
 		self._asteptare = stare
 		def citeste():
 			try:
+				if arguments[0] in ('install', 'upgrade') and not any(
+						x in arguments for x in ('--download-only', '--noaction')):
+					try:
+						from Components import HdsSwap
+						print('[Ipkg] memoria inainte de instalare:', HdsSwap.pregatesteInstalarea())
+					except Exception as eroare:
+						print('[Ipkg] memoria:', type(eroare).__name__)
 				_pastreazaComune(arguments)
 				rezultat['pyc'] = _pycInainte(arguments)
 				if not any(o in arguments for o in ('--noaction', '--download-only')) and self._componenteTema is None:
@@ -380,16 +551,26 @@ class IpkgComponent:
 		self._pregatesteInventar = arguments[0] in ('install', 'remove', 'upgrade') and not any(
 			optiune in arguments for optiune in ('--download-only', '--noaction'))
 		print("[Ipkg] executing", program, list(prefix) + list(arguments))
+		if arguments[0] in ('update', 'install', 'upgrade'):
+			prefix, self._hdsPeRezerva = _surse().revalideaza_prefix(prefix)
+		else:
+			self._hdsPeRezerva = False
 		self._lockCaught = False
 		self._networkFailure = False
+		self._hdsNetworkFailure = False
+		self._hdsHttpProba = None
+		self._hdsHttpVerificat = False
 		self._program = program
 		self._argumenteCmd = list(arguments)
 		self._prefixCmd = list(prefix)
 		self._pycRamase = pyc
 		self._decoder = codecs.getincrementaldecoder('utf-8')('replace')
+		# NCM0712A: dosarul temporar al lui opkg pe dosarul adevarat din spatele legaturii /tmp (numai pe linia de comanda)
+		self._tmpLegatura, real = _legaturaTmp()
+		tmp = ['--tmp-dir', real] if real and arguments[0] in _LOCKING else []
 		self.cmd.appClosed.append(self.cmdFinished)
 		self.cmd.dataAvail.append(self.cmdData)
-		if self.cmd.execute(program, 'opkg', *(list(prefix) + list(arguments))):
+		if self.cmd.execute(program, 'opkg', *(list(prefix) + tmp + list(arguments))):
 			self.cmdFinished(-1)
 
 	# ---------------------------------------------------------------- OPK1: probe and lock wait
@@ -400,12 +581,13 @@ class IpkgComponent:
 		self.callCallbacks(self.EVENT_LINE, text)
 		return token == self._inventarToken
 
-	def _startProbe(self, program, arguments):
+	def _startProbe(self, program, arguments, numai_rezerva=False):
 		rezultat = {}
 
 		def probe():
 			try:
-				rezultat['p'] = _surse().pregateste_update()
+				S = _surse()
+				rezultat['p'] = S.Pregatire(S.prefix_rezerva()) if numai_rezerva else S.pregateste_update()
 			except Exception as e:
 				print("[Ipkg] source probe:", e)
 				rezultat['p'] = None
@@ -426,9 +608,37 @@ class IpkgComponent:
 			'ceas': ceas, 'fir': None, 'rezultat': None, 'inceput': time.time(), 'anuntat': False}
 		self._waitTick()
 
+	def _startHttpProbe(self, retval):
+		rezultat = {}
+		url = self._hdsHttpProba
+		def probe():
+			try:
+				rezultat['cod'] = _surse().status_http_hds(url)
+			except Exception:
+				rezultat['cod'] = None
+		fir = threading.Thread(target=probe, name='hds-opkg-http')
+		fir.daemon = True
+		ceas = _timer()
+		ceas.callback.append(self._waitTick)
+		self._asteptare = {'etapa': 'http', 'fir': fir, 'ceas': ceas, 'rezultat': rezultat, 'retval': retval}
+		fir.start()
+		ceas.start(100, True)
+
 	def _waitTick(self):
 		a = self._asteptare
 		if a is None:
+			return
+		if a['etapa'] == 'http':
+			if 'cod' not in a['rezultat']:
+				a['ceas'].start(100, True)
+				return
+			from Components import HdsTransportRezerva as R
+			cod = a['rezultat']['cod']
+			self._cancelWait()
+			self._hdsHttpVerificat = True
+			if cod is not None and R.cod_cazut(cod):
+				self._networkFailure = self._hdsNetworkFailure = True
+			self.cmdFinished(a['retval'])
 			return
 		if a['etapa'] == 'pyc':
 			if not a['rezultat']['gata']:
@@ -511,6 +721,9 @@ class IpkgComponent:
 			self.cmd.dataAvail.remove(self.cmdData)
 		except ValueError:
 			pass
+		# NCM0712A: legatura /tmp inapoi, inainte ca cineva sa scrie in /tmp dupa opkg
+		tinta, self._tmpLegatura = self._tmpLegatura, None
+		_punTmpLaLoc(tinta)
 		if self._decoder is not None:
 			rest = self._decoder.decode(b'', True)
 			self._decoder = None
@@ -532,6 +745,31 @@ class IpkgComponent:
 			return
 		self._lockCaught = False
 		argumente = self._argumenteCmd or []
+		if (retval != 0 and not oprit and self._hdsHttpProba and not self._hdsHttpVerificat and argumente and
+				(argumente[0] == 'update' or '--download-only' in argumente)):
+			self._startHttpProbe(retval)
+			return
+		if retval == 0 and argumente and (argumente[0] == 'update' or '--download-only' in argumente):
+			from Components import HdsTransportRezerva as R
+			adresa_feed = 'https://stb.hdsatelit.com/feed/public/'
+			if self._hdsPeRezerva is False:
+				R.reusit(adresa_feed)
+		if (retval != 0 and not oprit and self._hdsNetworkFailure and argumente and
+				(argumente[0] == 'update' or '--download-only' in argumente)):
+			from Components import HdsTransportRezerva as R
+			adresa_feed = 'https://stb.hdsatelit.com/feed/public/'
+			# O sursa straina cazuta nu numara ca esec al serviciului propriu.
+			if self._hdsPeRezerva is False:
+				R.ratat(adresa_feed)
+			elif self._hdsPeRezerva is True:
+				R._rezervaCazuta(adresa_feed)
+			if self._hdsPeRezerva is False and R.adresa(adresa_feed) != adresa_feed and not self._rezervaRetry:
+				self._rezervaRetry = True
+				if argumente[0] == 'update':
+					self._startProbe(self._program, list(argumente))
+				else:
+					self._startProbe(self._program, list(argumente), numai_rezerva=True)
+				return
 		if (retval != 0 and not oprit and self._networkFailure and self._networkRetries < 1 and argumente and
 				(argumente[0] == 'update' or '--download-only' in argumente)):
 			# Numai descarcarile se reiau. Scripturile unei instalari nu se executa a doua oara.
@@ -741,8 +979,14 @@ class IpkgComponent:
 
 	def parseLine(self, data):
 		token = self._inventarToken
-		if re.search(r'\bwget returned 4\b', data.lower()):
+		from Components import HdsTransportRezerva as R
+		urluri_hds = [u.rstrip('.,;') for u in re.findall(r'https://[^\s\"\'<>]+', data)
+			if R.serviciu(R.canonica(u.rstrip('.,;')))]
+		if re.search(r'\bwget returned (4|5|7)\b', data.lower()):
 			self._networkFailure = True
+			self._hdsNetworkFailure = self._hdsNetworkFailure or bool(urluri_hds)
+		if re.search(r'\bwget returned 8\b', data.lower()) and urluri_hds:
+			self._hdsHttpProba = urluri_hds[-1]
 		if self._argumenteCmd and self._argumenteCmd[0] in _LOCKING and ('lock' in data):
 			try:
 				S = _surse()

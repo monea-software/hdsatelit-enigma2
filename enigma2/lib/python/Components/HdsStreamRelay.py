@@ -33,7 +33,9 @@
 #
 # ZAP (cost zero fara lista si fara trecerea singura): legatura la Navigation.playServiceExtensions se pune numai cat lista
 # are canale sau trecerea singura (mai jos) e pornita (la pornire: mytest.py, numai daca fisierul exista sau setarea e
-# pornita; la schimbarea setarii: notificatorul din Components/UsageConfig.py). Pentru un canal din lista:
+# pornita; la schimbarea setarii: notificatorul din Components/UsageConfig.py). NVC0812A: si cand binarul stie SoftCSA
+# (mytest.py, legaZap), pentru trecerea fara SoftCSA de mai jos; cu SoftCSA gata zap-ul costa atunci doua citiri ale
+# starii din nucleu si un stat al listei, nimic altceva (lamedb nu). Pentru un canal din lista:
 #  - daca nimic nu asculta la adresa releului (releul oprit), canalul porneste direct, ca fara Stream Relay, iar pe
 #    televizor apare de ce (motivReleu, mai jos);
 #  - altfel playerul primeste referinta releului (aceeasi, cu spatiul de nume + 1, ca serverul de flux, la care releul
@@ -68,6 +70,22 @@
 # simulcrypt, la care omul fara releu nu trebuie deranjat). Meniul listei si butonul SR din web: aceleasi doua texte;
 # "Scoate din Stream Relay" pe un canal automat il pune la exceptii, "Adaugă la Stream Relay" il scoate de acolo.
 # Setarea oprita: totul ca inainte de 0.7.4 (lista singura; fisierul automat si lamedb nu se citesc).
+# SOFTCSA NEGATA (NVC0812A, 08.12.2026, AS586 / AS645, cererea lui Eduard din 08.12 07:49): cu setarea oprita, trecerea
+# singura merge totusi cat SoftCSA e in binar, dar nu e gata acum (starea din nucleu: „receptor” 1, „gata” 0), adica
+# modulul pornit nu da cheile CSA-ALT receptorului (nu e legat pe /tmp/.listen.camd.socket cu protocolul 3 si cuvintele
+# extinse: modulele care asculta pe /tmp/camd.socket, ca programul adus de activarea unui plugin de abonament). Atunci
+# un canal ICAM pus direct ar ramane negru, iar releul modulului (daca raspunde pe portul din setari) il descifreaza:
+# canalul trece singur prin releu, fara niciun pas pentru om. Cu SoftCSA gata (modulele de acces ale imaginii)
+# nimic nu se schimba: trecerea singura ramane oprita cum a ales omul. Releul care nu raspunde: canalul porneste direct,
+# ca inainte, fara mesaj. Numai dupa stare, fara niciun nume de modul in cod. Legatura la zap se pune de aceea la
+# pornire si cand binarul stie SoftCSA (mytest.py), iar ascultatorul PMT-ului numai pe zap, cat trecerea e pornita.
+# Intrarile releului facute de altii (buchete cu http://127.0.0.1:17999/...) nu sunt canale DVB: raman neatinse.
+# In negare (setarea oprita): trec numai canalele invatate la redare (PMT-ul cu sistemele alese), lamedb nu se citeste;
+# dupa pornirea prin releu, daca un modul se leaga cu cheile CSA-ALT in TRECERE_TARZIE_S (repornirea modulului imaginii
+# cu releul lui pornit), canalul porneste o data direct. Un canal numai cu 098C/098D care s-ar vedea direct (modul CI
+# plus un modul de acces cu releu, fara cheile CSA-ALT) se muta ca la setarea pornita: semnalul imaginii nu e probat pe
+# receptor (ca SIMULCRYPT_FARA_IMAGINE), iar omul il scoate cu „Scoate din Stream Relay”. Ecranul setarilor si web-ul arata trecerea singura numai dupa setare; canalele invatate in
+# negare apar cu randul lor. Exceptiile omului (Scoate din Stream Relay) raman si aici.
 #
 # SOFTCSA (0.7.4, Components/HdsSoftCsa.py): cand nucleul poate descifra singur CSA-ALT (libdvbcsa si modulul de acces
 # legat cu protocolul 3, „pmt_mode = 6” si „extended_cw_api = 1”), canalele CSA-ALT pornesc direct, nu prin releu: cele
@@ -626,8 +644,11 @@ def stare(r=None, H=None, cu_diagnostic=True):
 	r = r or releu()
 	H = H or getattr(r, "_module", None)
 	chei = r.chei()
-	pornit, alese = r.automat()
-	automate = r.numarAutomate() if pornit else 0
+	# NVC0812A: „automat” si randul lui numai din setare (alegerea omului); in negarea SoftCSA canalele invatate apar
+	# numai cu randul lor (TEXT_AUTOMAT_CANALE)
+	# (un model fara _setareaAutomat, ca in probele vechi, da numai automat())
+	pornit, alese = getattr(r, "_setareaAutomat", r.automat)()
+	automate = r.numarAutomate() if r.automat()[0] else 0
 	gazda, port, _intarziere = r.configurare()
 	gazda = "127.0.0.1" if gazda == "localhost" else gazda
 	rez = {"canale": len(chei), "numai_citire": r.numaiCitire, "automat": pornit, "automate": automate, "gazda": gazda,
@@ -639,8 +660,8 @@ def stare(r=None, H=None, cu_diagnostic=True):
 		linii.append(_t(TEXT_LISTA) % (ngettext("%d canal", "%d canale", len(chei)) % len(chei)))
 	if pornit:
 		linii.append(_t(TEXT_AUTOMAT) % textCaid(alese))
-		if automate:
-			linii.append(_t(TEXT_AUTOMAT_CANALE) % (ngettext("%d canal", "%d canale", automate) % automate))
+	if automate:
+		linii.append(_t(TEXT_AUTOMAT_CANALE) % (ngettext("%d canal", "%d canale", automate) % automate))
 	if not chei and not automate and not pornit:
 		linii.append(_t(TEXT_LISTA_GOALA))
 	# One-shot settings consumers keep the existing complete status. The new
@@ -655,11 +676,15 @@ def stare(r=None, H=None, cu_diagnostic=True):
 		rez["linii"] = linii
 		return rez
 	diagnostic = diagnosticReleu(gazda, port, H)
-	rez.update(cauza=diagnostic["cauza"], pornire=diagnostic["pornire"])
+	# CAM0612A (AS543, Vu+ Solo2): cu lista goala si fara trecerea singura releul nu e folosit, deci starea portului lui nu
+	# se mai arata (randul „rulează, dar nu ascultă pe portul Stream Relay” speria degeaba); ramane randul listei goale
+	folosit = bool(chei or automate or pornit)
+	rez.update(cauza=diagnostic["cauza"], pornire=diagnostic["pornire"] if folosit else None)
 	if chei or automate:
 		rez["asculta"] = diagnostic["asculta"]
-	rez["motiv"] = "" if diagnostic["asculta"] else diagnostic["text"]
-	linii.append(diagnostic["text"])
+	rez["motiv"] = "" if diagnostic["asculta"] or not folosit else diagnostic["text"]
+	if folosit:
+		linii.append(diagnostic["text"])
 	linii.append(_t(TEXT_DE_UNDE))
 	rez["linii"] = linii
 	return rez
@@ -752,7 +777,7 @@ class Releu(object):
 		self._prinReleu = False         # serviciul pornit de ultimul zap a mers prin releu
 		self._refReleu = None           # ... si cheia canalului lui (sesiunea 8001 a releului e pe transponderul lui)
 		self._ceas = None
-		self._asteapta = None           # (nav, playref, text releu, cheia releului vechi): pornirea dupa intarziere
+		self._asteapta = None           # (nav, playref, text releu, cheia releului vechi, fel): pornirea dupa intarziere
 		self._eliberare = None          # (nav, playref, cheia releului vechi, ora limita): pornire directa amanata
 		self._ceasEliberare = None
 
@@ -858,8 +883,9 @@ class Releu(object):
 		self.actualizeazaLegatura(gol)
 
 	# ---- trecerea singura (0.7.4)
-	def automat(self):
-		"""(pornita, multimea CAID) din setari; (False, multime goala) fara ele (probele de pe PC, pornirea)."""
+	def _setareaAutomat(self):
+		"""(pornita, multimea CAID) numai din setare (alegerea omului); (False, multime goala) fara setari (probele de pe
+		PC, pornirea)."""
 		if self._automatConf is not None:
 			return self._automatConf
 		try:
@@ -868,6 +894,31 @@ class Releu(object):
 			return bool(m.hds_streamrelay_icam.value), caidDinText(m.hds_streamrelay_icam_caid.value)
 		except Exception:
 			return False, frozenset()
+
+	def automat(self):
+		"""(pornita, multimea CAID): din setare; pornita si cu setarea oprita cat SoftCSA e negata (_faraSoftCsa,
+		NVC0812A), cu sistemele din setare (gol = cele din fabrica). In negare trec numai canalele invatate la redare
+		(_cuLamedb: lamedb nu se citeste in calea zap-ului)."""
+		pornit, alese = self._setareaAutomat()
+		if not pornit and self._faraSoftCsa():
+			return True, alese or caidDinText(CAID_FABRICA)
+		return pornit, alese
+
+	def _numaiNegare(self):
+		"""Trecerea singura vine numai din negarea SoftCSA (setarea oprita): fara lamedb, cu intoarcerea pe direct cand SoftCSA
+		devine gata."""
+		return not self._setareaAutomat()[0] and self._faraSoftCsa()
+
+	def _softCsaInBinar(self):
+		"""Nucleul stie SoftCSA pe acest receptor (starea are „receptor” 1). Fara stare (binar vechi, probele de pe PC fara
+		stare data): False, deci totul ca inainte."""
+		return bool(self._softCsaStare().get("receptor"))
+
+	def _faraSoftCsa(self):
+		"""NVC0812A: SoftCSA e in binar, dar nu e gata acum (niciun modul nu da cheile CSA-ALT prin soclu): canalele ICAM
+		trec singure prin releul modulului, ca sa nu ramana negre."""
+		s = self._softCsaStare()
+		return bool(s.get("receptor")) and not s.get("gata")
 
 	def _amprentaDe(self, cale):
 		try:
@@ -991,13 +1042,23 @@ class Releu(object):
 		self._amprentaAutomat = self._amprentaDe(self.fisierAutomat)
 		return True
 
+	def _trecSingure(self, alese):
+		"""Cheile scurte care trec singure acum, fara cele scoase de om. Sub lacat. NVC0812A: cand trecerea vine numai din
+		negarea SoftCSA (setarea oprita), numai canalele invatate la redare: lamedb nu se citeste in calea zap-ului (zap-ul
+		de pornire, cand modulul nu s-a legat inca, si receptoarele fara modul)."""
+		if self._numaiNegare():
+			self._citesteAutomat()
+			return self._invatate - self._exceptii
+		self._improspateazaAutomat(alese)
+		return (self._invatate | self._dinLamedb) - self._exceptii
+
 	def _automatFaraLacat(self, k, alese):
-		"""Canalul (cheia de lista) trece singur: tinut minte sau stiut din lamedb, si nescos de om. Sub lacat."""
+		"""Canalul (cheia de lista) trece singur: tinut minte sau stiut din lamedb (in negare numai tinut minte), si
+		nescos de om. Sub lacat."""
 		ks = cheieScurta(k)
 		if not ks:
 			return False
-		self._improspateazaAutomat(alese)
-		return ks not in self._exceptii and (ks in self._invatate or ks in self._dinLamedb)
+		return ks in self._trecSingure(alese)
 
 	def numarAutomate(self):
 		"""Cate canale trec singure acum (tinute minte sau din lamedb, fara cele scoase de om)."""
@@ -1005,8 +1066,7 @@ class Releu(object):
 		if not pornit:
 			return 0
 		with self._lacat:
-			self._improspateazaAutomat(alese)
-			return len((self._invatate | self._dinLamedb) - self._exceptii)
+			return len(self._trecSingure(alese))
 
 	def instantaneu(self):
 		"""Multimea canalelor care trec prin releu acum (lista + trecerea singura), pentru multe intrebari la rand (web:
@@ -1015,8 +1075,7 @@ class Releu(object):
 			self._citeste()
 			pornit, alese = self.automat()
 			if pornit:
-				self._improspateazaAutomat(alese)
-				return _Instantaneu(self._chei, (self._invatate | self._dinLamedb) - self._exceptii)
+				return _Instantaneu(self._chei, self._trecSingure(alese))
 			return _Instantaneu(self._chei, ())
 
 	def _invata(self, ks):
@@ -1025,7 +1084,7 @@ class Releu(object):
 			pornit, alese = self.automat()
 			if not pornit:
 				return False
-			self._improspateazaAutomat(alese)
+			self._trecSingure(alese)     # fisierul automat la zi (si lamedb, numai cu setarea pornita)
 			if ks in self._exceptii:
 				return False
 			if ks in self._invatate:
@@ -1166,9 +1225,11 @@ class Releu(object):
 		return getattr(Navigation, "grupFaraTuner", None)
 
 	def actualizeazaLegatura(self, gol=None):
-		"""Legatura la zap numai cat lista are canale sau trecerea singura e pornita; ascultatorul PMT-ului numai cu
-		trecerea singura pornita. Se cheama si de notificatorul setarii (Components/UsageConfig.py). Odata cu laZap se
-		pune si se scoate laGrup (Navigation.grupFaraTuner, la inceputul listei)."""
+		"""Legatura la zap numai cat lista are canale, trecerea singura e pornita sau binarul stie SoftCSA (NVC0812A: cat
+		SoftCSA e negata, trecerea singura porneste fara setare, iar starea se schimba fara nicio chemare de aici, cand se
+		leaga sau pleaca modulul); ascultatorul PMT-ului numai cu trecerea singura pornita. Se cheama si de notificatorul
+		setarii (Components/UsageConfig.py). Odata cu laZap se pune si se scoate laGrup (Navigation.grupFaraTuner, la
+		inceputul listei)."""
 		lista = self._lista()
 		if not isinstance(lista, list):
 			return
@@ -1176,7 +1237,7 @@ class Releu(object):
 		if gol is None:
 			gol = not self.chei()
 		pornit = self.automat()[0]
-		if gol and not pornit:
+		if gol and not pornit and not self._softCsaInBinar():
 			while laZap in lista:
 				lista.remove(laZap)
 			while isinstance(grup, list) and laGrup in grup:
@@ -1230,11 +1291,12 @@ class Releu(object):
 				self._mesajReleuOprit("127.0.0.1" if gazda == "localhost" else gazda, port)
 			return self._direct(nav, playref, vechi, vechiRef)
 		if vechi and intarziere > 0:
-			self._asteapta = (nav, playref, text, vechiRef)
+			self._asteapta = (nav, playref, text, vechiRef, fel)
 			self._pornesteCeas(intarziere)
 			return playref, True
 		if self._reda(nav, text):
 			self._prinReleu, self._refReleu = True, k
+			self._urmaresteIntoarcerea(nav, playref, k, fel)
 			return playref, True
 		return self._direct(nav, playref, vechi, vechiRef)
 
@@ -1381,6 +1443,7 @@ class Releu(object):
 			return
 		if self._reda(nav, text):
 			self._prinReleu, self._refReleu = True, cheie(playref)
+			self._urmaresteIntoarcerea(nav, playref, cheie(playref), a[4] if len(a) > 4 else None)
 		else:
 			_pornesteDirect(nav, playref)
 
@@ -1651,6 +1714,16 @@ class Releu(object):
 		_jurnal("SoftCSA: canalul %s (%s) asteapta legarea modulului de acces, cel mult %d s, inainte de releu" % (
 			cheieScurta(k) or k, fel, ASTEPTARE_MODUL_S))
 		return True
+
+	def _urmaresteIntoarcerea(self, nav, playref, k, fel):
+		"""NVC0812A: canalul a pornit prin releu numai din negarea SoftCSA (setarea oprita, nu din lista). Daca un modul se
+		leaga cu cheile CSA-ALT in TRECERE_TARZIE_S (repornirea modulului imaginii, cu releul lui deja pornit), canalul
+		porneste o data direct, ca la trecerea tarzie de la pornire (_pasModul, pe releu)."""
+		if fel != "automat" or self._asteptareModul is not None or not self._numaiNegare():
+			return
+		acum = self._monoton()
+		self._asteptareModul = [nav, playref, k, fel, acum, acum + TRECERE_TARZIE_S, True]
+		self._pornesteCeasModul(PAS_TRECERE_MS)
 
 	def _pornesteCeasModul(self, ms):
 		if self._ceasModul is None:
@@ -2228,6 +2301,16 @@ def porneste():
 	SoftCSA (ascultatorul ei pe nav.event, pentru zap-urile de oriunde)."""
 	releu().actualizeazaLegatura()
 	pornestePaza()
+
+
+def legaZap():
+	"""NVC0812A, din mytest.py cand binarul stie SoftCSA, fara lista si cu setarea oprita: numai legatura la zap (pentru
+	trecerea fara SoftCSA, Releu._faraSoftCsa), fara paza buclei (care ramane cum o hotaraste mytest.py). Nicio eroare
+	nu opreste pornirea."""
+	try:
+		releu().actualizeazaLegatura()
+	except Exception as e:
+		_jurnal("legatura la zap: %r" % (e,))
 
 
 def pornestePaza(nav=None):

@@ -44,6 +44,7 @@
 
 		/* for subtitles */
 #include <lib/gui/esubtitle.h>
+#include <lib/gui/evideo.h>
 
 #include <sys/vfs.h>
 #include <sys/stat.h>
@@ -1136,6 +1137,7 @@ eDVBServicePlay::eDVBServicePlay(const eServiceReference &ref, eDVBService *serv
 	CONNECT(m_subtitle_sync_timer->timeout, eDVBServicePlay::checkSubtitleTiming);
 	m_subtitle_liniste_pana_ms = 0;
 	m_subtitle_fara_pts_de_la_ms = 0;
+	m_native_subtitle_delay_ms = 0;
 
 	m_external_active = -1;
 	m_subtitle_delay_ms = 0;
@@ -1223,7 +1225,8 @@ void eDVBServicePlay::serviceEvent(int event)
 			m_hds_zap.acordare(static_cast<eDVBFrontend*>(fe.operator->())->hdsTimpiZap());
 	}
 	m_hds_zap.eveniment(event, event == eDVBServicePMTHandler::eventTuned ?
-		getFrontendInfo(iDVBFrontend_ENUMS::frontendNumber) : -1);
+		getFrontendInfo(iDVBFrontend_ENUMS::frontendNumber) :
+		event == eDVBServicePMTHandler::eventMisconfiguration ? m_service_handler.hdsAlocare() : -1);
 
 	switch (event)
 	{
@@ -1264,9 +1267,14 @@ void eDVBServicePlay::serviceEvent(int event)
 	case eDVBServicePMTHandler::eventMisconfiguration:
 	{
 		eDebug("DVB service failed to tune - error %d", event);
+		/* On boards with an integrated player two consecutive tune failures
+		   can deadlock the driver on the second still picture. Leave video0
+		   alone and let the OSD handle the failure, including before a scan. */
 #if HAVE_HISILICON
+#ifndef HDS_TUNE_FAILURE_OSD
 		m_hds_negru_incercari = 0;
 		hdsEcranNegru();
+#endif
 #endif
 		m_event((iPlayableService*)this, evTuneFailed);
 		break;
@@ -1680,6 +1688,16 @@ void eDVBServicePlay::playbackPaused(bool paused)
 		pvr_channel->setPlaybackPaused(paused);
 }
 
+void eDVBServicePlay::playbackTrick(bool trick)
+{
+	/* same playbacks as playbackPaused: winding (fast forward, rewind) or normal play, for the end of a growing file */
+	if (!m_timeshift_active && !(m_is_pvr && !m_is_stream))
+		return;
+	ePtr<iDVBPVRChannel> pvr_channel;
+	if (!(m_timeshift_active ? m_service_handler_timeshift : m_service_handler).getPVRChannel(pvr_channel) && pvr_channel)
+		pvr_channel->setPlaybackTrick(trick);
+}
+
 RESULT eDVBServicePlay::setFastForward_internal(int ratio, bool final_seek)
 {
 	int skipmode, ffratio, ret = 0;
@@ -1720,6 +1738,8 @@ RESULT eDVBServicePlay::setFastForward_internal(int ratio, bool final_seek)
 	}
 
 	m_fastforward = ffratio;
+	/* winding: skip mode (above 8x, rewind) or the fast forward of the decoder (2x to 8x) */
+	playbackTrick(skipmode != 0 || ffratio > 1);
 
 	if (!m_decoder)
 		return -1;
@@ -2261,6 +2281,13 @@ template <typename T> static int hdsSpeechAdapter(T *, long) { return -1; }
 
 PyObject *eDVBServicePlay::getInfoObject(int w)
 {
+	if (w == sHdsHttpReception)
+	{
+		if (!m_hds_http) Py_RETURN_NONE;
+		eHdsFluxHttp::Reception r = m_hds_http->reception();
+		return Py_BuildValue("(kKKi)", r.epoch, (unsigned long long)r.received,
+			(unsigned long long)r.served, r.queued);
+	}
 	if (w == sHdsServiceAudioOff || w == sHdsServiceAudioOn)
 	{
 		hdsCedeazaSunetul(w == sHdsServiceAudioOff);
@@ -2575,6 +2602,14 @@ int eDVBServicePlay::selectAudioStream(int i)
 		eDebug("set audio pid failed");
 		return -4;
 	}
+	/* Ceasul redarii fara sunet trebuie pastrat si dupa schimbarea pistei,
+	   nu numai dupa urmatorul PMT. Bucla live isi pastreaza politica PCR. */
+#if HAVE_HISILICON
+	if (m_is_primary && ((m_is_pvr && !m_is_stream) || m_timeshift_active))
+	{
+		m_decoder->setSyncPCR((m_hds_sunet_cedat || hds_apid < 0) ? program.pcrPid : -1);
+	}
+#endif
 
 	if (position != -1)
 		eDebug("seekTo ret %d", seekTo(position));
@@ -3507,6 +3542,18 @@ int eDVBServicePlay::recorderBitrate(iDVBDemux *demux, const eDVBServicePMTHandl
  * the SoftCSA recorder written again for this tree. */
 int eDVBServicePlay::getLiveBitrate(bool audio)
 {
+	/* HTTP transport streams already pass through the source. Count only the
+	 * selected program PIDs there, including a local relay, without recording
+	 * the playback demux a second time. */
+	if (m_is_stream && !m_timeshift_active && m_hds_http)
+	{
+		eDVBServicePMTHandler::program program;
+		if (m_service_handler.getProgramInfo(program))
+			return -1;
+		const int pid = audio ? m_current_audio_pid :
+			(program.videoStreams.empty() ? -1 : program.videoStreams[0].pid);
+		return m_hds_http->bitrate(audio, pid);
+	}
 	ePtr<iDVBDemux> demux;
 	if (m_is_pvr || m_is_stream || m_timeshift_active || m_service_handler.getDataDemux(demux) || !demux)
 	{
@@ -3769,7 +3816,11 @@ void eDVBServicePlay::updateDecoder(bool sendSeekableStateChanged)
 						    comp_page = PyLong_AsLong(PyTuple_GET_ITEM(subs, 2)), // ttx page
 						    anc_page = PyLong_AsLong(PyTuple_GET_ITEM(subs, 3)); // ttx magazine
 						if (type == 0) // dvb
+						{
 							m_subtitle_parser->start(pid, comp_page, anc_page);
+							if (m_subtitle_widget)
+								m_subtitle_widget->setDvbSubtitleSource(m_subtitle_parser->getObservationGeneration(), pid, comp_page, anc_page);
+						}
 						else if (type == 1) // ttx
 							m_teletext_parser->setPageAndMagazine(comp_page, anc_page);
 					}
@@ -3826,7 +3877,11 @@ void eDVBServicePlay::updateDecoder(bool sendSeekableStateChanged)
 		selectAudioStream();
 
 		/* the loop of SoftCSA is a playback for the decoder: an explicit PCR PID breaks the picture on HiSilicon */
-		if (!(m_is_pvr || m_timeshift_active || !m_is_primary || m_soft_active))
+		if (
+#if HAVE_HISILICON
+			((m_hds_sunet_cedat || m_current_audio_pid < 0) && m_is_primary && ((m_is_pvr && !m_is_stream) || m_timeshift_active)) ||
+#endif
+			!(m_is_pvr || m_timeshift_active || !m_is_primary || m_soft_active))
 			m_decoder->setSyncPCR(pcrpid);
 		else
 			m_decoder->setSyncPCR(-1);
@@ -3988,6 +4043,17 @@ void eDVBServicePlay::softCsaProgram()
 		eDVBCIInterfaces *ci = eDVBCIInterfaces::getInstance();
 		p.ci = ci && ci->isHandlerAssigned(&m_service_handler);
 	}
+	/* SCS0612A (06.12.2026, AS559, Vu+ Solo2): pornirea devreme numai pe HiSilicon; pe Broadcom driverul Vu+ cadea la
+	   fiecare trezire din standby pe un canal stiut CSA-ALT (Oops in NEXUS_Playpump_ClosePidChannel la 0,27 s dupa
+	   pornirea decodorului, dedusa ca pornire devreme), iar drumul obisnuit merge (lib/service/hdssoftcsapornire.h) */
+#if HAVE_HISILICON
+	p.placa = true;
+#else
+	p.placa = false;
+#endif
+	if (hdssoftcsa::opritaDePlaca(p))
+		eDebug("[eDVBServicePlay] SoftCSA: %s known as CSA-ALT, no early start on this receiver (Broadcom): the decoder "
+			"starts on the live demux first", m_reference.toString().c_str());
 	if (hdssoftcsa::pornesteDevreme(p) && newSession())
 	{
 		/* the decode demux the decoder on the live demux would take: the CA PMT from memory goes out right after this
@@ -4078,6 +4144,18 @@ void eDVBServicePlay::softCsaSwitch(bool soft)
 		return;
 	if (soft)
 	{
+#if !HAVE_HISILICON
+		/* SCS0612A (06.12.2026, AS559, Vu+ Solo2): in afara HiSilicon decodorul buclei nu e niciodata primul decodor al
+		   serviciului. Activarea din memorie (eDVBCSASession::startECMMonitor, canal stiut CSA-ALT cand PMT-ul vine inaintea
+		   decodorului) ajunge aici sincron, inaintea lui updateDecoder: fara asta decodorul s-ar face direct pe bucla, ca la
+		   pornirea devreme oprita in softCsaProgram (hdssoftcsapornire.h). Intai decodorul pe demuxul viu, oprit apoi cu
+		   VIDEO_STOP si AUDIO_STOP de softCsaReleaseDecoder (destructorul lui), ca pe drumul care merge pe Vu+. */
+		if (!m_decoder)
+		{
+			eDebug("[eDVBServicePlay] SoftCSA: no decoder yet, the decoder starts on the live demux before the loop");
+			updateDecoder();
+		}
+#endif
 		if (!m_soft_decoder)
 			m_soft_decoder = new eDVBSoftDecoder(m_service_handler);
 		m_soft_decoder->setDescrambler(m_csa_session ? ePtr<iServiceScrambled>((iServiceScrambled*)m_csa_session) : ePtr<iServiceScrambled>());
@@ -4401,6 +4479,7 @@ RESULT eDVBServicePlay::enableSubtitles(eWidget *parent, ePyObject tuple)
 		m_subtitle_widget = new eSubtitleWidget(parent);
 		m_subtitle_widget->resize(parent->size()); /* full size */
 		m_subtitle_parser->start(pid, composition_page_id, ancillary_page_id);
+		m_subtitle_widget->setDvbSubtitleSource(m_subtitle_parser->getObservationGeneration(), pid, composition_page_id, ancillary_page_id);
 		if (m_dvb_service)
 			m_dvb_service->setCacheEntry(eDVBService::cSUBTITLE, ((pid&0xFFFF)<<16)|((composition_page_id&0xFF)<<8)|(ancillary_page_id&0xFF));
 	}
@@ -4574,6 +4653,8 @@ static bool hdsJurnalSubtitrariDetaliat()
 	return activ;
 }
 
+static int64_t hdsPereteMs();
+
 void eDVBServicePlay::newSubtitlePage(const eDVBTeletextSubtitlePage &page)
 {
 	if (m_subtitle_widget)
@@ -4585,8 +4666,8 @@ void eDVBServicePlay::newSubtitlePage(const eDVBTeletextSubtitlePage &page)
 			eDebug("got new subtitle page %lld %lld %d", (long long)pos, (long long)page.m_pts, page.m_have_pts);
 		/* translation: the text goes to Components/HdsTraducereSubtitrari.py now, before its PTS, so that the translation
 		   can be ready when the page is shown */
-		m_subtitle_widget->prefetchText(page, (page.m_have_pts && pos) ? (int)((page.m_pts - pos) / 90) : 0);
-		m_subtitle_pages.push_back(page);
+		m_subtitle_widget->prefetchText(page, ((page.m_have_pts && pos) ? (int)((page.m_pts - pos) / 90) : 0) + m_native_subtitle_delay_ms);
+		m_subtitle_pages.push_back(NativePage<eDVBTeletextSubtitlePage>(page, hdsPereteMs()));
 		checkSubtitleTiming();
 	}
 }
@@ -4618,15 +4699,18 @@ void eDVBServicePlay::checkSubtitleTiming()
 		eDVBTeletextSubtitlePage page;
 		eDVBSubtitlePage dvb_page;
 		pts_t show_time;
+		int64_t arrival_ms;
 		if (!m_subtitle_pages.empty())
 		{
 			page = m_subtitle_pages.front();
+			arrival_ms = m_subtitle_pages.front().arrival_ms;
 			type = TELETEXT;
 			show_time = page.m_pts;
 		}
 		else if (!m_dvb_subtitle_pages.empty())
 		{
 			dvb_page = m_dvb_subtitle_pages.front();
+			arrival_ms = m_dvb_subtitle_pages.front().arrival_ms;
 			type = DVB;
 			show_time = dvb_page.m_show_time;
 		}
@@ -4645,7 +4729,8 @@ void eDVBServicePlay::checkSubtitleTiming()
 		pts_t pos = 0;
 		stare.are_pts = !stare.pauza && m_decoder && m_decoder->getPTS(0, pos) == 0 && pos != 0;
 		stare.pos = pos;
-		hdssub::Hotarare h = hdssub::hotarare(stare, type != TELETEXT || page.m_have_pts, show_time);
+		hdssub::Hotarare h = hdssub::hotarare(stare, type != TELETEXT || page.m_have_pts, show_time,
+			m_native_subtitle_delay_ms, arrival_ms);
 		m_subtitle_fara_pts_de_la_ms = stare.fara_pts_de_la_ms;
 
 		if (hdsJurnalSubtitrariDetaliat() ||
@@ -4692,8 +4777,8 @@ void eDVBServicePlay::newDVBSubtitlePage(const eDVBSubtitlePage &p)
 		if (hdsJurnalSubtitrariDetaliat())
 			eDebug("got new subtitle page %lld %lld", (long long)pos, (long long)p.m_show_time);
 		/* OCR: the page goes to recognition now, before its PTS, so that its text can be ready when it is shown */
-		m_subtitle_widget->prefetchPage(p, pos ? (int)((p.m_show_time - pos) / 90) : 0);
-		m_dvb_subtitle_pages.push_back(p);
+		m_subtitle_widget->prefetchPage(p, (pos ? (int)((p.m_show_time - pos) / 90) : 0) + m_native_subtitle_delay_ms);
+		m_dvb_subtitle_pages.push_back(NativePage<eDVBSubtitlePage>(p, hdsPereteMs()));
 		checkSubtitleTiming();
 	}
 }
@@ -4992,6 +5077,26 @@ void eDVBServicePlay::showExternalCues(const std::vector<int> &cues, int64_t now
 	m_subtitle_widget->show();
 }
 
+RESULT eDVBServicePlay::setNativeSubtitleDelay(int ms)
+{
+	if (ms < -10000 || ms > 10000)
+		return -1;
+	m_native_subtitle_delay_ms = ms;
+	/* Re-evaluate the original PTS of queued pages; never accumulate the offset in the pages. */
+	if (m_external_active < 0)
+	{
+		m_subtitle_sync_timer->stop();
+		checkSubtitleTiming();
+	}
+	eDebug("[eDVBServicePlay] native subtitle delay %d ms", ms);
+	return 0;
+}
+
+int eDVBServicePlay::getNativeSubtitleDelay()
+{
+	return m_native_subtitle_delay_ms;
+}
+
 RESULT eDVBServicePlay::setSubtitleDelay(int ms)
 {
 	if (ms > HDS_MAX_INTARZIERE_MS)
@@ -5146,6 +5251,9 @@ void eDVBServicePlay::video_event(struct iTSMPEGDecoder::videoEvent event)
 	/* pasiv: marimea vine numai din eveniment (nicio cerere in plus la decodor cat porneste imaginea) */
 	m_hds_zap.imagine(event.type == iTSMPEGDecoder::videoEvent::eventSizeChanged ? event.width : -1,
 		event.type == iTSMPEGDecoder::videoEvent::eventSizeChanged ? event.height : -1);
+	/* RPA0612A (AS568): pe DM900/DM920 placa pune la loc fereastra mica la primul cadru; ecranul intreg din nou */
+	if (m_is_primary && event.type != iTSMPEGDecoder::videoEvent::eventGammaChanged)
+		eVideoWidget::hdsDupaCadru(0);
 	switch(event.type) {
 		case iTSMPEGDecoder::videoEvent::eventSizeChanged:
 			m_event((iPlayableService*)this, evVideoSizeChanged);

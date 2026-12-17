@@ -82,7 +82,7 @@ to generate HTML."""
 	@cached
 	def getIndex(self):
 		if self.master is not None:
-			return self.master.index
+			return getattr(self.master, "index", None)
 		else:
 			return None
 

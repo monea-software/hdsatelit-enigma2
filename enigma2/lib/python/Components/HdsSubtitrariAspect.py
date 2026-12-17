@@ -686,3 +686,66 @@ def implicite():
 	with oSinguraAplicare():
 		for cheie in CHEI:
 			element(cheie, s).value = IMPLICITE[cheie]
+
+
+def _myTranslatorElement():
+	try:
+		from Components.config import config
+		return config.plugins.MyTranslator.text_size
+	except (AttributeError, KeyError):
+		return None
+
+
+def myTranslatorStare():
+	"""Numai configuratia incarcata de plugin; nu importa si nu modifica pluginul binar."""
+	e = _myTranslatorElement()
+	valoare = str(e.value) if e is not None else ""
+	try:
+		marime = int(valoare.removeprefix("v"))
+	except ValueError:
+		marime = 0
+	alegeri = list(getattr(e, "choices", [])) if e is not None else []
+	return {"propune": marime > 50 and "v46" in alegeri, "valoare": valoare,
+		"mesaj": _("Textul lung din MyTranslator se poate tăia la această mărime. Alegi mărimea 46?")}
+
+
+def myTranslatorAplica(asteptata):
+	"""Aceeasi schimbare explicita din TV/web; o alegere intervenita intre timp castiga."""
+	s = myTranslatorStare()
+	if not s["propune"] or s["valoare"] != asteptata:
+		return False
+	e = _myTranslatorElement()
+	if e is None:
+		return False
+	e.value = "v46"
+	e.save()
+	from Components.config import configfile
+	configfile.save()
+	return True
+
+
+def myTranslatorPropune(ecran):
+	"""O propunere la prima deschidere, cu raspuns explicit si fara schimbare la anulare."""
+	s = myTranslatorStare()
+	if not s["propune"]:
+		return
+	from Components.config import config, ConfigYesNo, configfile
+	if not hasattr(config.misc, "hds_mytranslator_propusa"):
+		config.misc.hds_mytranslator_propusa = ConfigYesNo(default=False)
+	semn = config.misc.hds_mytranslator_propusa
+	if semn.value:
+		return
+	from Screens.MessageBox import MessageBox
+	import weakref
+	ref = weakref.ref(ecran)
+
+	def raspuns(da):
+		viu = ref()
+		if viu is None or getattr(viu, "closing", True):
+			return
+		if da:
+			myTranslatorAplica(s["valoare"])
+		semn.value = True
+		semn.save()
+		configfile.save()
+	ecran.session.openWithCallback(raspuns, MessageBox, s["mesaj"], type=MessageBox.TYPE_YESNO, default=False)

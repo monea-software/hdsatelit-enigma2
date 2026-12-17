@@ -643,9 +643,19 @@ def _octeti_text(text):
     return compat.text_nativ(text) if compat.PY2 else text.encode('utf-8', 'surrogateescape')
 
 
+def _ref_din_linie(linie):
+    """Referinta dintr-un rand „#SERVICE <ref>” sau „#SERVICE: <ref>” (forma veche a unor editoare de pe PC, citita de
+    enigma2 la fel: lib/dvb/db.cpp)."""
+    if linie.startswith('#SERVICE: '):
+        return linie[len('#SERVICE: '):].strip()
+    if linie.startswith('#SERVICE '):
+        return linie[len('#SERVICE '):].strip()
+    return linie.strip()
+
+
 def _cheie(linie_service):
     """Cheia unei intrari: referinta fara nume. Pentru URL-uri, pana la sfarsitul URL-ului."""
-    ref = linie_service[len('#SERVICE '):].strip()
+    ref = _ref_din_linie(linie_service)
     parti = ref.split(':')
     if len(parti) > 11:
         return ':'.join(parti[:11])
@@ -653,21 +663,59 @@ def _cheie(linie_service):
 
 
 def _nume_din(linie_service):
-    ref = linie_service[len('#SERVICE '):].strip()
+    """Numele scris in randul SERVICE (dupa al 11-lea camp); la o adresa decodata o data in plus de un editor, numele
+    de dupa adresa (repara_cale_decodata), nu bucata de adresa."""
+    ref = _ref_din_linie(linie_service)
+    ref = repara_cale_decodata(ref) or ref
     parti = ref.split(':')
     return ':'.join(parti[11:]) if len(parti) > 11 else ''
 
 
+def _text_descriere(descriere):
+    """Textul unui rand „#DESCRIPTION <text>” (sau „#DESCRIPTION: <text>”); None fara rand."""
+    if descriere is None:
+        return None
+    if descriere.startswith('#DESCRIPTION: '):
+        return descriere[len('#DESCRIPTION: '):]
+    return descriere[len('#DESCRIPTION '):]
+
+
+def _decodeaza_nume(text):
+    """Numele din randul SERVICE asa cum il arata enigma2: scris de ea (eServiceReference::encode, „:” ca %3a, „%” ca
+    %25) sau in clar de un editor de pe PC."""
+    return _text(text or '').replace('%3A', ':').replace('%3a', ':').replace('%25', '%')
+
+
+def _cheie_normala(profil, linie):
+    """BEP0612A (07.12.2026): cheia unui rand de buchet in forma in care o scrie imaginea, oricum l-a scris un editor de
+    pe PC sau enigma2: „#SERVICE: ”, hex mic sau cu zerouri in fata, %3A, adresa decodata o data in plus
+    (repara_cale_decodata), port vechi sau alta forma a sunetului DAB (_cheie_curenta). Altfel un rand al nostru rescris
+    de editor nu se mai potrivea: iesea din buchet si intra iar la coada feed-ului, fara ordinea si numele date de om."""
+    ref = _ref_din_linie(linie)
+    ref = repara_cale_decodata(ref) or ref
+    parti = ref.split(':')
+    if len(parti) < 11:
+        return ref
+    for i in range(10):
+        try:
+            parti[i] = '%d' % int(parti[i], 10) if i < 2 else '%X' % int(parti[i], 16)
+        except ValueError:
+            pass
+    parti[10] = parti[10].replace('%3A', '%3a')
+    return _cheie_curenta(profil, ':'.join(parti[:11]))
+
+
 def _intrari(text):
-    """Textul unui userbouquet -> (nume, [[linie_service, linie_description_sau_None], ...])."""
+    """Textul unui userbouquet -> (nume, [[linie_service, linie_description_sau_None], ...]). Si randurile
+    „#SERVICE: ” / „#DESCRIPTION: ” ale editoarelor vechi, pe care enigma2 le citeste la fel."""
     nume, intrari = None, []
     for linie in (text or '').splitlines():
         linie = linie.rstrip('\r')
         if linie.startswith('#NAME ') and nume is None:
             nume = linie[6:]
-        elif linie.startswith('#SERVICE '):
+        elif linie.startswith(('#SERVICE ', '#SERVICE: ')):
             intrari.append([linie, None])
-        elif linie.startswith('#DESCRIPTION ') and intrari and intrari[-1][1] is None:
+        elif linie.startswith(('#DESCRIPTION ', '#DESCRIPTION: ')) and intrari and intrari[-1][1] is None:
             intrari[-1][1] = linie
     return nume, intrari
 
@@ -757,39 +805,134 @@ def intrari_noi(profil, lista, memorate, stb=None, prinse=None, abertis=None):
     return rez
 
 
-def compune(profil, text_vechi, noi, nume_buchet=None):
-    """Textul nou al buchetului. Pastreaza ordinea si intrarile utilizatorului."""
+def _e_marcaj(cheie):
+    """Orice marcaj (steagul isMarker in al doilea camp), al nostru sau pus de om ori de un editor."""
+    parti = cheie.split(':')
+    try:
+        return len(parti) > 2 and int(parti[1]) & 64 == 64
+    except ValueError:
+        return False
+
+
+def _nume_omului(linie, descriere, nume, scris, revendicat=False):
+    """BEP0612A: numele dat de om (din meniu sau dintr-un editor de pe PC) unei intrari a noastre, sau None cand ramane
+    numele imaginii. enigma2 arata #DESCRIPTION daca exista, altfel numele din randul SERVICE; un editor poate scrie
+    numele nou in amandoua. scris = numele pus de imagine data trecuta (buchete-scrise.json): un nume diferit si de el,
+    si de cel de acum, e al omului; asa trece si schimbarea limbii (numele vechi al imaginii se inlocuieste). Fara stare
+    (prima refacere dupa actualizare) ramane regula de dinainte: #DESCRIPTION diferit de numele din randul SERVICE si de
+    numele imaginii. Un marcaj recuperat (renumerotat de editor) cu alt nume decat al imaginii e redenumit de om."""
+    din_rand = _decodeaza_nume(_nume_din(linie)).strip()
+    din_desc = _text_descriere(descriere)
+    din_desc = None if din_desc is None else _text(din_desc)
+    ales = din_desc.strip() if din_desc is not None and din_desc.strip() else din_rand
+    if not ales or ales == nume:
+        return None
+    if scris is not None:
+        return None if ales == scris else ales
+    if revendicat:
+        return ales
+    if din_desc is not None and din_desc not in (_text(_nume_din(linie)), nume):
+        return din_desc
+    return None
+
+
+def _revendica_marcaje(profil, vechi, chei_vechi, noi, dupa_cheie, scrise):
+    """BEP0612A: marcajele noastre renumerotate de un editor de pe PC (1:64:1, 1:64:2, ... cu numele in clar, ca in
+    buchetul lui willi21) -> {indicele randului vechi: cheia marcajului nostru}. Un marcaj strain e al nostru cand
+    marcajul feed-ului lipseste din buchet si (a) are numele lui (cel de acum sau cel scris data trecuta) sau (b) sta chiar
+    inaintea unui serviciu al feed-ului. Altfel refacerea il lasa ca rand al omului si mai punea o data marcajul nostru,
+    dupa serviciile feed-ului (dublura)."""
+    lipsa = {}           # cheia marcajului nostru lipsa din buchet -> feed
+    dupa_nume = {}
+    for fid, cheie, _linie, nume in noi:
+        if _e_marcaj_nostru(cheie) and cheie not in chei_vechi:
+            lipsa[cheie] = fid
+            dupa_nume.setdefault(nume, cheie)
+            if scrise and scrise.get(cheie):
+                dupa_nume.setdefault(scrise[cheie], cheie)
+    if not lipsa:
+        return {}
+    marcaj_feed = dict((fid, cheie) for cheie, fid in lipsa.items())
+    rez, luate = {}, set()
+    for i, (linie, descriere) in enumerate(vechi):
+        cheie = _cheie_normala(profil, linie)
+        if not _e_marcaj(cheie) or _e_marcaj_nostru(cheie):
+            continue
+        din_desc = _text_descriere(descriere)
+        nume = _text(din_desc).strip() if din_desc is not None and din_desc.strip() else \
+            _decodeaza_nume(_nume_din(linie)).strip()
+        al = dupa_nume.get(nume)
+        if al is None and i + 1 < len(vechi):
+            urm = dupa_cheie.get(_cheie_normala(profil, vechi[i + 1][0]))
+            if urm is not None:
+                al = marcaj_feed.get(urm[0])
+        if al is not None and al not in luate:
+            rez[i] = al
+            luate.add(al)
+    return rez
+
+
+def compune(profil, text_vechi, noi, nume_buchet=None, scrise=None, stare=None):
+    """Textul nou al buchetului. Pastreaza ordinea si intrarile utilizatorului.
+
+    BEP0612A (07.12.2026, AS568, willi21): scrise = {cheie: numele imaginii} cu intrarile scrise de refacerile de
+    dinainte (citeste_scrise), sau None (fara stare: tot ce lipseste se pune, ca pana acum). O intrare a noastra scrisa o
+    data si lipsa acum din buchet a fost scoasa de om (din meniu, din editorul imaginii, din DreamboxEdit sau
+    E-Channelizer): nu se mai pune; intrarile noi ale feed-urilor se pun ca inainte. stare (dict) primeste ce trebuie
+    tinut minte dupa refacere: intrarile din buchet si cele scoase de om, cu numele imaginii; o intrare care nu mai e in
+    feed iese si din stare (daca revine in feed, se pune iar). Randurile rescrise de un editor se recunosc dupa cheia
+    normalizata (_cheie_normala), marcajele renumerotate dupa nume sau loc (_revendica_marcaje), iar numele dat de om
+    (scris de editor in randul SERVICE si/sau in #DESCRIPTION) ramane in #DESCRIPTION (_nume_omului)."""
     _, vechi = _intrari(text_vechi)
     dupa_cheie = dict((cheie, (fid, linie, nume)) for fid, cheie, linie, nume in noi)
+    if scrise is not None:
+        scrise = dict((_cheie_curenta(profil, k.replace('%3A', '%3a')), v) for k, v in scrise.items())
+    if stare is None:
+        stare = {}
+    chei_vechi = [_cheie_normala(profil, linie) for linie, _d in vechi]
+    revendicate = _revendica_marcaje(profil, vechi, set(chei_vechi), noi, dupa_cheie, scrise)
     folosite = set()
     rez = []          # [(feed_id sau None, linie, descriere)]
-    for linie, descriere in vechi:
-        cheie = _cheie(linie)
-        nostru = al_nostru(profil, cheie) or _e_marcaj_nostru(cheie)
+    for i, (linie, descriere) in enumerate(vechi):
+        cheie = revendicate.get(i, chei_vechi[i])  # port vechi, alta forma DAB, forma unui editor: locul si numele raman
+        nostru = i in revendicate or al_nostru(profil, cheie) or _e_marcaj_nostru(cheie)
         if not nostru:
             rez.append((None, linie, descriere))
             continue
-        cheie = _cheie_curenta(profil, cheie)      # port vechi sau alta forma DAB: locul si numele raman
         if cheie not in dupa_cheie or cheie in folosite:
             continue   # feed-ul sau postul nu mai exista
         fid, linie_noua, nume = dupa_cheie[cheie]
         folosite.add(cheie)
-        nume_vechi = _nume_din(linie)
-        if descriere is not None and descriere[len('#DESCRIPTION '):] not in (nume_vechi, nume):
-            desc = descriere                      # redenumit de utilizator: ramane
+        stare[cheie] = nume
+        al_omului = _nume_omului(linie, descriere, nume, scrise.get(cheie) if scrise else None, i in revendicate)
+        if al_omului:
+            # redenumit de om: ramane in #DESCRIPTION (enigma2 il arata pe el); randul SERVICE ramane in forma imaginii
+            desc = '#DESCRIPTION %s' % al_omului
         else:
             desc = '#DESCRIPTION %s' % nume
         rez.append((fid, linie_noua, desc))
     for fid, cheie, linie, nume in noi:
         if cheie in folosite:
             continue
+        if scrise is not None and cheie in scrise:
+            stare[cheie] = scrise[cheie]          # scos de om: nu revine, dar se tine minte
+            continue
         folosite.add(cheie)
+        stare[cheie] = nume
         loc = len(rez)
         for i in range(len(rez) - 1, -1, -1):
             if rez[i][0] == fid:
                 loc = i + 1
                 break
         rez.insert(loc, (fid, linie, '#DESCRIPTION %s' % nume))
+    if scrise:
+        # scoase de om si lipsa o vreme si din feed (transponder neprins la o scanare, lista fara posturile publicate): raman
+        # tinute minte, altfel la refacerea urmatoare cu feed-ul intreg ar reveni. Ce era in buchet si a iesit din feed
+        # (l-a scos imaginea, nu omul) se uita, deci revine cand reapare.
+        in_buchet = set(chei_vechi) | set(revendicate.values())
+        for cheie, nume_scris in scrise.items():
+            if cheie not in stare and cheie not in in_buchet:
+                stare[cheie] = nume_scris
     # numele buchetului in limba receptorului (la schimbarea limbii buchetul se reface: imagine.py, SEMN_LIMBA)
     linii = ['#NAME %s' % (nume_buchet or _tr(profil.nume_buchet))]
     for _, linie, desc in rez:
@@ -835,9 +978,85 @@ def scoate_din_index(profil, director, fisier):
     return True
 
 
-def reface(profil, lista, director=None, director_date=None, reincarca=True, index=True):
+# RPA0612A (AS568, willi21, DM920, 06.12.2026): semnul (in dosarul de date al profilului) ca buchetul a fost pus o data
+# in lista de canale; acelasi nume ca imagine.SEMN_BUCHET pentru buchetul principal, „buchet-pus.<fisier>" pentru
+# celelalte (Abertis)
+SEMN_PUS = 'buchet-pus'
+
+
+def _semn_pus(profil, fisier, director_date=None):
+    return os.path.join(director_date or profil.director,
+                        SEMN_PUS if fisier == profil.buchet else SEMN_PUS + '.' + fisier)
+
+
+def scos_de_om(profil, director, fisier, director_date=None):
+    """True cand buchetul a fost pus o data in lista de canale (semnul) si acum lipseste din bouquets.tv / bouquets.radio:
+    omul l-a scos (din meniu, din editorul de canale al imaginii sau din DreamboxEdit / E-Channelizer). Atunci nici
+    scanarea (si cea a tuturor satelitilor), nici descarcarea zilnica a listei, nici pornirea nu-l mai scriu si nu-l mai
+    pun inapoi; il readuce numai omul, cu ALBASTRU „Refa buchetele" din ecranul DAB+ / DVB-T2 din satelit."""
+    if not os.path.exists(_semn_pus(profil, fisier, director_date)):
+        return False
+    text = _citeste_text(os.path.join(director, profil.index_buchete))
+    if isinstance(text, bytes):
+        text = text.decode('utf-8', 'replace')
+    return not (text and ('"%s"' % fisier) in text)
+
+
+def _pune_semn(profil, fisier, director_date=None):
+    cale = _semn_pus(profil, fisier, director_date)
+    if os.path.exists(cale):
+        return
+    try:
+        if not os.path.isdir(os.path.dirname(cale)):
+            os.makedirs(os.path.dirname(cale))
+        scrie_atomic(cale, b'')
+    except OSError:
+        jurnal.eroare(profil.eticheta, 'semnul buchetului %s' % fisier)
+
+
+# BEP0612A (07.12.2026): intrarile (canale si marcaje) scrise de imagine in fiecare buchet al profilului, cu numele pus
+# de imagine: {fisier: {cheie: nume}}, in dosarul de date al profilului. O intrare scrisa o data si scoasa de om nu mai
+# revine la refacere (compune); ALBASTRU „Refa buchetele" (readuce=True) incepe din nou.
+FISIER_SCRISE = 'buchete-scrise.json'
+
+
+def cale_scrise(profil, director_date=None):
+    return os.path.join(director_date or profil.director, FISIER_SCRISE)
+
+
+def _citeste_toate_scrise(profil, director_date=None):
+    try:
+        with open(cale_scrise(profil, director_date), 'rb') as f:
+            date = json.loads(f.read(4 * 1024 * 1024).decode('utf-8'))
+        return date if isinstance(date, dict) else {}
+    except Exception:
+        return {}
+
+
+def citeste_scrise(profil, fisier, director_date=None):
+    """{cheie: nume} scrise de imagine in `fisier` la refacerile de dinainte, sau None daca nu se stie (fisier de stare
+    lipsa sau stricat, buchet niciodata scris cu aceasta versiune)."""
+    d = _citeste_toate_scrise(profil, director_date).get(fisier)
+    return d if isinstance(d, dict) else None
+
+
+def salveaza_scrise(profil, fisier, stare, director_date=None):
+    """Tine minte ce s-a scris in `fisier` (stare de la compune). -> True daca fisierul de stare s-a schimbat."""
+    toate = _citeste_toate_scrise(profil, director_date)
+    if toate.get(fisier) == stare:
+        return False
+    toate[fisier] = stare
+    scrie_atomic(cale_scrise(profil, director_date),
+                 (json.dumps(toate, ensure_ascii=False, indent=0, sort_keys=True) + '\n').encode('utf-8'))
+    return True
+
+
+def reface(profil, lista, director=None, director_date=None, reincarca=True, index=True, readuce=False):
     """Scrie buchetul si indexul. -> {'schimbat': bool, 'intrari': n, 'feeduri': n}. Nu arunca. index=False: numai
-    buchetele, fara randuri noi in bouquets.tv / bouquets.radio (un buchet scos de om din lista nu revine)."""
+    buchetele, fara randuri noi in bouquets.tv / bouquets.radio. Un buchet scos de om din lista (scos_de_om) nu se mai
+    scrie si nu revine in index (RPA0612A); readuce=True (ALBASTRU „Refa buchetele", cerut de om) il pune iar.
+    BEP0612A: un canal sau marcaj scos de om dintr-un buchet ramas in lista nu se mai pune (buchete-scrise.json);
+    readuce=True le pune iar pe toate."""
     rez = {'schimbat': False, 'intrari': 0, 'feeduri': 0}
     director = director or DIRECTOR_ENIGMA2
     try:
@@ -860,14 +1079,27 @@ def reface(profil, lista, director=None, director_date=None, reincarca=True, ind
         elif scoate_din_index(profil, director, BUCHET_ABERTIS):
             schimbat = True
         for fisier, nume_b, intrari in de_scris:
+            if not readuce and scos_de_om(profil, director, fisier, director_date):
+                # scos de om: fisierul nu se mai scrie (altfel ar ramane pe dinafara, cu intrari noi) si nu revine
+                rez.setdefault('scoase', []).append(fisier)
+                continue
             cale = os.path.join(director, fisier)
             vechi = _citeste_text(cale)
-            nou = compune(profil, vechi or '', intrari, nume_b)
+            # fara fisier (sau cerut de om) buchetul se face intreg, ca pana acum
+            scrise = None if (readuce or vechi is None) else citeste_scrise(profil, fisier, director_date)
+            stare = {}
+            nou = compune(profil, vechi or '', intrari, nume_b, scrise=scrise, stare=stare)
             if nou != vechi:
                 scrie_atomic(cale, _octeti_text(nou))
                 schimbat = True
-            if index and asigura_index(profil, director, fisier):
+            try:
+                salveaza_scrise(profil, fisier, stare, director_date)
+            except (IOError, OSError):
+                jurnal.eroare(profil.eticheta, 'starea buchetului %s' % fisier)
+            if (index or readuce) and asigura_index(profil, director, fisier):
                 schimbat = True
+            if index or readuce:
+                _pune_semn(profil, fisier, director_date)
         rez['schimbat'] = schimbat
         if schimbat:
             jurnal.noteaza(profil.eticheta, 'buchet refacut: %d intrari din %d feed-uri'

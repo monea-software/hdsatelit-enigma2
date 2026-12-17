@@ -56,7 +56,7 @@
     },
     {
      "path": "recipes-local/firmware-mn8847x/firmware-mn8847x.bbappend",
-     "sha256": "23bab86b0820d4a4c2348f9aa470f161520fdaf89a514f70dbc51557cc5d98dc"
+     "sha256": "f30c7fdad8d931f09f01ba9b0c6473306f4e2b70e947bc4772c2d57645600927"
     }
    ],
    "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"

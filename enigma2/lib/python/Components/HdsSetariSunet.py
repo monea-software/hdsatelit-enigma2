@@ -119,6 +119,16 @@ def _jurnal(text):
 	print("[HdsSetariSunet] %s" % text)
 
 
+def notaVolum(si=None):
+	"""Aceeasi explicatie la prima pornire, in setari si in pagina web."""
+	if si is None:
+		from Components.SystemInfo import SystemInfo
+		si = SystemInfo
+	if si.get("HdsSunetAvc") or si.get("HdsSunetAvl"):
+		return ""
+	return _t("Receptorul nu are egalizare automată a volumului. Poți activa «Volumul ținut minte pe canal» în Volum și întârziere și regla fiecare canal o dată.")
+
+
 # ---------------------------------------------------------------- randurile (televizor si web, aceleasi texte)
 
 # (cheia web, atributul din config.hds_setari_sunet, eticheta, ajutorul scurt, cheia SystemInfo ceruta sau None)
@@ -146,6 +156,9 @@ RANDURI = (
 	("egal", "volum_egal", N_("Volum egal între canale"),
 		N_("Receptorul apropie singur volumul: canalele și reclamele tari se aud mai încet, cele încete mai tare. Alege pe unde asculți: HDMI, optic sau analogic. Nu lucrează când sunetul pleacă neschimbat spre televizor."),
 		"HdsSunetAvl"),
+	("egal_software", "volum_software", N_("Volum egal măsurat din sunet"),
+		N_("Receptorul măsoară nivelul mediu al fiecărui canal și potrivește volumul automat. AC3 și DTS trebuie decodate pe receptor (PCM), nu trimise direct spre televizor."),
+		"HdsSunetSoftware"),
 	("hdmi", "intarziere_hdmi", N_("Întârzierea sunetului pe HDMI"),
 		N_("Când buzele se mișcă după sunet, întârzie sunetul spre televizor. Sunetul se poate numai întârzia, nu grăbi."),
 		"HdsSunetIntarziere"),
@@ -616,6 +629,7 @@ def initConfig():
 		c.loc_volum = ConfigSelection(choices=list(LOC_VOLUM), default=LOC_VOLUM_IMPLICIT)
 		c.numar_volum = ConfigYesNo(default=False)
 		c.volum_pe_canal = ConfigYesNo(default=False)
+		c.volum_software = ConfigYesNo(default=False)
 		c.volum_egal = ConfigSelection(choices=alegeriVolumEgal(iesiri), default="oprit")
 		c.intarziere_hdmi = ConfigSelection(choices=alegeriIntarziere(), default="0")
 		c.intarziere_optic = ConfigSelection(choices=alegeriIntarziere(), default="0")
@@ -624,6 +638,25 @@ def initConfig():
 	SystemInfo["HdsIntarziereGenerala"] = bool(SystemInfo.get("CanAC3Delay")) and not SystemInfo["HdsSunetIntarziere"]
 	SystemInfo["HdsSunetAvc"] = areAvc()
 	SystemInfo["HdsSunetAvl"] = bool(iesiri)
+	SystemInfo["HdsSunetSoftware"] = _softwareDisponibil()
+
+
+def _softwareDisponibil():
+	from Components.SystemInfo import SystemInfo
+	return not (SystemInfo.get("HdsSunetAvc") or SystemInfo.get("HdsSunetAvl"))
+
+
+def _laSoftware(el=None):
+	from Components import HdsVolumMasurat
+	HdsVolumMasurat.actualizeaza()
+
+
+def _opresteSoftware():
+	# Nu incarca modulul la fiecare schimbare de canal cu setarea din fabrica.
+	import sys
+	m = sys.modules.get("Components.HdsVolumMasurat")
+	if m is not None:
+		m.opreste()
 
 
 def _c():
@@ -1104,6 +1137,7 @@ def _laEveniment(ev):
 	except Exception:
 		return
 	if ev == iPlayableService.evStart:
+		_opresteSoftware()
 		try:
 			from Components import HdsJurnalZapAudio
 			HdsJurnalZapAudio.incepe(_STARE["nav"])
@@ -1118,9 +1152,13 @@ def _laEveniment(ev):
 		_STARE["placa_de_verificat"] = True
 		programeaza(VERIFICARI_START)
 		_sincronRadio()
+		if _valoare("volum_software", False):
+			_laSoftware()
 	elif ev == getattr(iPlayableService, "evUpdatedInfo", -1):
 		programeaza(VERIFICARI_PISTA)
 		_sincronRadio()
+	elif ev == getattr(iPlayableService, "evEnd", -2):
+		_opresteSoftware()
 
 
 def _reverificaPlaca():
@@ -1135,6 +1173,8 @@ def _reverificaPlaca():
 		_jurnal("placa de sunet gasita dupa pornire: intarzierea pe iesiri se poate regla")
 	if not SystemInfo.get("HdsSunetAvc") and areAvc():
 		SystemInfo["HdsSunetAvc"] = True
+		SystemInfo["HdsSunetSoftware"] = False
+		_opresteSoftware()
 		aplicaAvc()
 
 
@@ -1152,6 +1192,7 @@ def _laSchimbareaIesirii(el):
 
 
 def _laStandby(el):
+	_opresteSoftware()
 	_STARE["radio_cerut"] = False
 	try:
 		from Components import HdsJurnalZapAudio
@@ -1173,6 +1214,8 @@ def _laStandby(el):
 
 
 def _dupaStandby():
+	if _valoare("volum_software", False):
+		_laSoftware()
 	try:
 		aplicaAvc(fortat=True)
 	except Exception as e:
@@ -1190,6 +1233,8 @@ def _legaNavigarea():
 		try:
 			if nav.getCurrentlyPlayingServiceReference() is not None:
 				_aplicaVolum()
+				if _valoare("volum_software", False):
+					_laSoftware()
 		except Exception as e:
 			_jurnal("volumul canalului de pornire: %s" % e)
 		return
@@ -1210,6 +1255,8 @@ def porneste():
 	c.intarziere_hdmi.addNotifier(_laSchimbareaIntarzierii, initial_call=False)
 	c.intarziere_optic.addNotifier(_laSchimbareaIntarzierii, initial_call=False)
 	c.volum_egal.addNotifier(_laSchimbareaAvc, initial_call=True)
+	if hasattr(c, "volum_software"):
+		c.volum_software.addNotifier(_laSoftware, initial_call=False)
 	from Components.config import config
 	try:
 		av = config.av.content.items     # o subsectiune lipsa da KeyError (ConfigSubsection.__getattr__)

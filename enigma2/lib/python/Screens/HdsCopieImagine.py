@@ -166,6 +166,8 @@ class HdsCopieImagineScreen(Screen):
 		else:
 			unde, culoare = _("niciun stick sau disc USB"), self._culoare_nota
 		rows = [fa, (_("Locul copiei"), "mediu", unde, culoare)]
+		if not self.suport and C.setariLaRefuz(self.motiv) and not C.ocupat():
+			rows.insert(0, (_("Copia setărilor"), "copie-setari", "", self._culoare))
 		if m is not None and not C.ocupat() and C.copiiExistente(m["id"]):
 			rows.append((_("Copii făcute aici"), "copii", _("șterge"), self._culoare))
 		sources = self._surse()
@@ -180,7 +182,7 @@ class HdsCopieImagineScreen(Screen):
 	def _textPreview(self):
 		if not self.suport:
 			m = self.mediu()
-			return C.textSuport(self.motiv) + "\n" + (m["nume"] if m else self._text_medii)
+			return C.textSuport(self.motiv) + "\n" + (m["nume"] + "\n" if m else "") + self._text_medii
 		st = C.stare()
 		if st["lucreaza"]:
 			if st["oprit"]:
@@ -189,17 +191,20 @@ class HdsCopieImagineScreen(Screen):
 				"continuă, iar la sfârșit apare un mesaj.")
 		if self._mesaj:
 			return self._mesaj
-		despre = C.textDespre() + "\n" + C.textParole() + "\n"
 		surse = self._surse()
 		sursa = (_("Imaginea sursă: %s") % self._numeSursa(surse) + ". ") if surse.get('enabled') else ""
+		if self.mediu() is None:
+			return sursa + self._text_medii
+		if self._text_medii:
+			return (self._text_medii + "\n" + C.textParole() + "\n" + sursa
+				+ _("Copia merge pe %s.") % self.mediu()["nume"])
+		despre = C.textDespre() + "\n" + C.textParole() + "\n"
 		partitii = getattr(C, "textPartitii", lambda: "")()
 		if partitii:
 			despre += partitii + "\n"
 		punere = C.textPunere()
 		if punere:
 			despre += punere + "\n"
-		if self.mediu() is None:
-			return despre + sursa + self._text_medii
 		copii = C.textCopii(self.mediu()["id"])
 		return despre + (copii + "\n" if copii else "") + sursa + _("Copia merge pe %s.") % self.mediu()["nume"]
 
@@ -207,6 +212,8 @@ class HdsCopieImagineScreen(Screen):
 		if C.ocupat():
 			return _("GALBEN: oprește copia. EXIT: ieși, copia continuă.")
 		cheie = self._cheie()
+		if cheie == "copie-setari":
+			return _("OK: deschide copia setărilor.")
 		if cheie == "fa":
 			return _("OK sau VERDE: copia se face acum pe locul ales la „Locul copiei”.")
 		if cheie in ("sursa", "backup"):
@@ -270,7 +277,11 @@ class HdsCopieImagineScreen(Screen):
 
 	def ok(self):
 		cheie = self._cheie()
-		if cheie == "fa":
+		if cheie == "copie-setari":
+			if not self.suport and C.setariLaRefuz(self.motiv) and not C.ocupat():
+				from Screens.HdsCopieSetari import HdsCopieSetariScreen
+				self.session.open(HdsCopieSetariScreen)
+		elif cheie == "fa":
 			self.faCopia()
 		elif cheie == "sursa":
 			self._schimba(1)

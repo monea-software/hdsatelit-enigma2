@@ -293,6 +293,11 @@ eDBoxLCD *eDBoxLCD::getInstance()
 
 int eDBoxLCD::writeHdsDuo2(int first, int second, int third, int fourth)
 {
+	return writeHdsDuo2(first, second, third, fourth, false);
+}
+
+int eDBoxLCD::writeHdsDuo2(int first, int second, int third, int fourth, bool clock)
+{
 	if (!hds_duo2 || lcdfd < 0 || locked)
 		return -1;
 	// The segment engine owns this output. Do not modify the summary buffer.
@@ -308,9 +313,18 @@ int eDBoxLCD::writeHdsDuo2(int first, int second, int third, int fourth)
 	for (int digit = 0; digit < 4; ++digit)
 		for (int bit = 0; bit < 8; ++bit)
 			if (masks[digit] & (1 << bit))
-				for (int y = rects[bit][1]; y < rects[bit][3]; ++y)
+			{
+				// Ceas de 18 px, centrat; numele canalului pastreaza cei 22 px.
+				int top = rects[bit][1], bottom = rects[bit][3];
+				if (clock)
+				{
+					top = 7 + (top - 5) * 18 / 22;
+					bottom = 7 + (bottom - 5) * 18 / 22;
+				}
+				for (int y = top; y < bottom; ++y)
 					for (int x = rects[bit][0]; x < rects[bit][2]; ++x)
 						pixels[y * 140 + digit * 35 + x] = 255;
+			}
 	// One nonblocking attempt. A short/refused frame is retried by the engine.
 	return write(lcdfd, pixels, sizeof(pixels));
 }

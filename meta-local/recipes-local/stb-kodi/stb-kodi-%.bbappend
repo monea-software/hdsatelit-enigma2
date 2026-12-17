@@ -12,9 +12,11 @@
 #   - textele engleze (resource.language.en_gb) cu „Media Center” in loc de „Kodi”; limbile descarcate din depozitul
 #     oficial raman cum sunt (RAMAS in STADIU-KOD);
 #   - politica de confidentialitate a noastra (privacy-policy.txt).
-# Fara depozitele de addonuri ale altora si fara vizualizarile grele pe GL (opkg instaleaza singur ce e in Recommends):
-# politica de distributie Kodi nu da voie la depozite straine puse dinainte, iar pe flash conteaza fiecare MB. Raman
-# inputstream.adaptive (fluxurile DASH/HLS cu Widevine, drumul spre serviciile cu cont) si inputstream.rtmp.
+# Fara depozitele de addonuri ale altora (opkg instaleaza singur ce e in Recommends): politica de distributie Kodi nu da voie
+# la depozite straine puse dinainte. Vizualizarile muzicii (fishbmc, pictureit, matrix, shadertoy) raman, ca in reteta OE-A
+# (FLT0512A, 05.12.2026; Eduard 05.12 01:09: nimic scos fara lipsa de loc masurata; Media Center se instaleaza din feed, numai
+# unde incape), in afara de h8, al carui Kodi e construit fara OpenGL (stb-kodi-h8_22.bb), deci nu le-ar putea desena.
+# Raman inputstream.adaptive (fluxurile DASH/HLS cu Widevine, drumul spre serviciile cu cont) si inputstream.rtmp.
 # Fara LTO la prima constructie: legarea Kodi cu LTO cere multa memorie, iar WSL a cazut din lipsa de memorie (12.11).
 # 4K: interfata Kodi ramane 1080p (HIFB/Mali fix, peticele 0020/0033); video-ul merge pe decodorul receptorului la
 # rezolutia lui, iesirea HDMI e cea pusa la pornirea Kodi (pluginul o trece pe 2160p cand televizorul o prefera).
@@ -31,6 +33,8 @@ PACKAGECONFIG:remove = "lto"
 RRECOMMENDS:${PN}:remove = " \
     kodi-addon-repository-kodinerds \
     kodi-addon-repository-kus-allinone \
+"
+RRECOMMENDS:${PN}:remove:h8 = " \
     kodi-addon-visualization-fishbmc \
     kodi-addon-visualization-pictureit \
     kodi-addon-visualization-matrix \

@@ -19,6 +19,7 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/ioctl.h>
 #include <lib/base/eerror.h>
 #include <lib/service/hdsfluxhttp.h>
 
@@ -302,6 +303,7 @@ eHdsFluxHttp::eHdsFluxHttp()
 
 eHdsFluxHttp::~eHdsFluxHttp()
 {
+	monitorSocket(-1);
 	if (m_fd >= 0)
 		::close(m_fd);
 	if (m_nume)
@@ -320,6 +322,7 @@ bool eHdsFluxHttp::accepts(const std::string &url)
 
 int eHdsFluxHttp::open(const std::string &url)
 {
+	m_pid_debit.reset();
 	Tinta t;
 	std::string agent;
 	m_headers.clear();
@@ -356,6 +359,39 @@ void eHdsFluxHttp::setStartReserve(int ms)
 	m_reserving = m_reserve_ms > 0;
 }
 
+void eHdsFluxHttp::monitorSocket(int fd)
+{
+	pthread_mutex_lock(&m_reader_lock);
+	if (m_diag_fd >= 0)
+		::close(m_diag_fd);
+	m_diag_fd = fd >= 0 ? ::fcntl(fd, F_DUPFD_CLOEXEC, 0) : -1;
+	++m_diag_epoch;
+	pthread_mutex_unlock(&m_reader_lock);
+}
+
+void eHdsFluxHttp::monitorBytes(size_t n, bool served)
+{
+	pthread_mutex_lock(&m_reader_lock);
+	(served ? m_diag_served : m_diag_received) += n;
+	pthread_mutex_unlock(&m_reader_lock);
+}
+
+eHdsFluxHttp::Reception eHdsFluxHttp::reception()
+{
+	pthread_mutex_lock(&m_reader_lock);
+	Reception r = {m_diag_epoch, m_diag_received, m_diag_served, -1};
+	int fd = m_diag_fd >= 0 ? ::fcntl(m_diag_fd, F_DUPFD_CLOEXEC, 0) : -1;
+	pthread_mutex_unlock(&m_reader_lock);
+	if (fd >= 0)
+	{
+		int queued = 0;
+		if (::ioctl(fd, FIONREAD, &queued) == 0)
+			r.queued = queued;
+		::close(fd);
+	}
+	return r;
+}
+
 int64_t eHdsFluxHttp::nowMs()
 {
 	struct timespec t;
@@ -380,6 +416,8 @@ bool eHdsFluxHttp::ownedByCaller()
 
 void eHdsFluxHttp::disconnect(int retry_ms, const char *why, int status)
 {
+	m_pid_debit.reset();
+	monitorSocket(-1);
 	__atomic_store_n(&m_status, status, __ATOMIC_RELAXED);
 	if (m_fd >= 0)
 		::close(m_fd);
@@ -416,6 +454,8 @@ void eHdsFluxHttp::endOfStream(int retry_ms, const char *why)
    can ban a receiver that does. The channel started again (zap) makes a new source. */
 void eHdsFluxHttp::refuse(const char *why)
 {
+	m_pid_debit.reset();
+	monitorSocket(-1);
 	if (m_fd >= 0)
 		::close(m_fd);
 	m_fd = -1;
@@ -557,6 +597,7 @@ int eHdsFluxHttp::connectNow()
 	else
 		((struct sockaddr_in *)&m_addr)->sin_port = htons((uint16_t)m_target.port);
 	m_fd = fd;
+	monitorSocket(fd);
 	if (::connect(fd, (struct sockaddr *)&m_addr, m_addr_len) == 0)
 		return sendRequest();
 	if (errno != EINPROGRESS)
@@ -761,6 +802,7 @@ int eHdsFluxHttp::parseHeader()
 			}
 		}
 		std::string from = m_label;
+		monitorSocket(-1);
 		::close(m_fd);
 		m_fd = -1;
 		m_connecting = false;
@@ -869,6 +911,7 @@ int eHdsFluxHttp::receive(int timeout_ms)
 	}
 	m_have += (size_t)n;
 	m_received += (uint64_t)n;
+	monitorBytes((size_t)n, false);
 	m_last_data = nowMs();
 	if (!m_header_done)
 	{
@@ -954,6 +997,8 @@ ssize_t eHdsFluxHttp::serveReserve(void *buf, size_t count)
 		m_reserve_pos = 0;
 	}
 	m_position += n;
+	m_pid_debit.feed(static_cast<const unsigned char *>(buf), n, nowMs());
+	monitorBytes(n, true);
 	return (ssize_t)n;
 }
 
@@ -1007,6 +1052,7 @@ ssize_t eHdsFluxHttp::read(off_t offset, void *buf, size_t count)
 			memmove(m_buf, m_buf + n, m_have - n);
 			m_have -= n;
 			m_position += n;
+			monitorBytes(n, true);
 		}
 		if (m_have < (size_t)PACKET)
 		{
@@ -1014,7 +1060,10 @@ ssize_t eHdsFluxHttp::read(off_t offset, void *buf, size_t count)
 			m_draining = false;
 		}
 		if (n)
+		{
+			m_pid_debit.feed(static_cast<const unsigned char *>(buf), n, nowMs());
 			return (ssize_t)n;
+		}
 	}
 	if (m_fd < 0)
 	{
@@ -1111,6 +1160,8 @@ ssize_t eHdsFluxHttp::read(off_t offset, void *buf, size_t count)
 	memmove(m_buf, m_buf + n, m_have - n);
 	m_have -= n;
 	m_position += n;
+	m_pid_debit.feed(static_cast<const unsigned char *>(buf), n, nowMs());
+	monitorBytes(n, true);
 	return (ssize_t)n;
 }
 

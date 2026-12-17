@@ -11,12 +11,30 @@ def N_(text):
 
 
 # HDSatelit: timpul ramas si rezumatul de la sfarsitul cautarii.
-# Tipurile de serviciu DVB (EN 300 468, service_type) pentru rezumat: TV, din care HD si 4K (UHD), si radio.
-# 0x1f (HEVC) e numarat la 4K: pe satelit e folosit aproape numai de canalele UHD.
+# Tipurile de serviciu DVB (EN 300 468, service_type) pentru rezumat: TV, pe codecul DECLARAT (MPEG-2, H.264, HEVC,
+# din care 4K numai HEVC declarat UHD 0x20; 0x01 = fara codec declarat), si radio. Nimic numit HD fara dovada: tipul
+# declarat nu spune rezolutia (SCN1312A). Felurile: Components/HdsCautareTv.felul.
 SERVICE_TYPES_TV = (0x01, 0x11, 0x16, 0x19, 0x1c, 0x1f, 0x20, 0x86, 0xc3)
-SERVICE_TYPES_HD = (0x11, 0x19, 0x1c)
-SERVICE_TYPES_UHD = (0x1f, 0x20)
 SERVICE_TYPES_RADIO = (0x02, 0x0a)
+TYPE_KEYS = ("tv", "mpeg2", "h264", "hevc", "uhd", "nedeclarat", "radio", "other")
+
+
+def hdsFelul(service_type, name=""):
+	"""Components/HdsCautareTv.felul, cu rezerva dupa tip cand modulul lipseste (probele vechi de pe PC)."""
+	try:
+		from Components.HdsCautareTv import felul
+	except ImportError:
+		try:
+			from HdsCautareTv import felul
+		except ImportError:
+			felul = None
+	if felul is not None:
+		return felul(service_type, name)
+	if service_type in SERVICE_TYPES_RADIO:
+		return "radio"
+	if service_type not in SERVICE_TYPES_TV:
+		return "date"
+	return {0x11: "mpeg2", 0x16: "h264", 0x19: "h264", 0x1c: "h264", 0x1f: "hevc", 0x20: "uhd"}.get(service_type, "tv")
 
 
 def confirmScanResults():
@@ -177,6 +195,8 @@ class ServiceScan:
 				self.network.setText(network)
 				self.transponder.setText(tp_text)
 				self.noteProgress(transponder)
+				self.hdsNumarInAsteptare = True
+				self.hdsReimprospateaza()
 
 		if self.state == self.Done or self.state == self.Error:
 			# HDSatelit: numaratorii trecerii se aduna o singura data, la sfarsitul ei
@@ -193,6 +213,8 @@ class ServiceScan:
 			else:
 				self.hdsOcupat(False)
 				self.showResult()
+				if getattr(self, "hdsInFundal", False):
+					self.hdsGataInFundal()
 
 	def __init__(self, progressbar, text, servicelist, passNumber, scanList, network, transponder, frontendInfo, lcd_summary, eta=None, transponders=None, result=None, networkCard=None):
 		self.foundServices = 0
@@ -219,7 +241,7 @@ class ServiceScan:
 		self.tpUnavailableBase = 0
 		self.unavailableKnown = True
 		self.newServices = 0         # None = nu se stie (binar fara getNewServices)
-		self.typeCounts = {"tv": 0, "hd": 0, "uhd": 0, "radio": 0, "other": 0}
+		self.typeCounts = dict.fromkeys(TYPE_KEYS, 0)
 		self.typesKnown = True
 		self.passErrors = []
 		self.passFinished = False
@@ -250,6 +272,111 @@ class ServiceScan:
 		self.firstResult = None
 		self.hdsOperatorStare = None
 		self.hdsOperatorMesaj = ""
+		# SCN1312A: lista din ecran fara serviciile de date, cu felul si dublurile stranse (HdsCautareTv.ListaGasite), si
+		# numaratoarea pe tipuri a panoului din dreapta si a paginii web (liber/codat/nou din getFoundServices, pe transponder)
+		try:
+			from Components.HdsCautareTv import ListaGasite
+			self.hdsLista = ListaGasite(getattr(servicelist, "len", 10))
+		except Exception as e:
+			print("[ServiceScan] lista canalelor gasite: %r" % (e,))
+			self.hdsLista = None
+		self.hdsNumarBaza = None
+		self.hdsNumarTrecere = None
+		self.hdsCitireLa = 0.0
+		self.hdsNumarInAsteptare = False
+
+	HDS_CITIRE_S = 3.0   # cel mult o citire a serviciilor gasite (getFoundServices) la atatea secunde
+
+	def hdsPuneRanduri(self):
+		texte = self.hdsLista.texte()
+		try:
+			self.servicelist.list = texte
+			self.servicelist.l.setList(texte)
+		except AttributeError:
+			pass
+
+	def hdsReimprospateaza(self, acum=False, servicii=None):
+		"""Liber / codat / nou si semnul „codat” din lista: din serviciile gasite pana acum in trecerea de acum."""
+		if self.hdsLista is None or not hasattr(getattr(self, "scan", None), "getFoundServices"):
+			return
+		t = time.monotonic()
+		if not acum and t - self.hdsCitireLa < self.HDS_CITIRE_S:
+			return
+		self.hdsCitireLa = t
+		self.hdsNumarInAsteptare = False
+		try:
+			if servicii is None:
+				if not self.scan.getNumServices():
+					return          # nimic gasit inca: fara citire
+				servicii = self.scan.getFoundServices()
+			from Components.HdsCautareTv import numara_trecerea
+			inst = getattr(self, "hdsInstantaneu", None)
+			vechi = getattr(inst, "date", None) if inst else None
+			if getattr(self, "hdsCacheTrecere", None) is None or self.hdsCacheTrecere[0] != (self.run, vechi is not None):
+				self.hdsCacheTrecere = ((self.run, vechi is not None), {})
+			# Keep the nine-field result API intact for existing clients.
+			marcate = self.scan.getScrambledServiceKeys() if hasattr(self.scan, "getScrambledServiceKeys") else ()
+			n, codate = numara_trecerea(servicii, vechi, self.hdsCacheTrecere[1], marcate)
+		except Exception as e:
+			print("[ServiceScan] numaratoarea pe tipuri: %r" % (e,))
+			return
+		self.hdsNumarTrecere = n
+		if self.hdsLista.marcheaza_codate(codate):
+			self.hdsPuneRanduri()
+
+	# ---- SCN1312A: cautarea in fundal (config.usage.hds_scan_fundal; Screens/ServiceScan.hdsTreceInFundal) ----
+
+	def hdsMutaInFundal(self):
+		"""Ecranul se inchide, cautarea merge mai departe: etichetele ecranului (golite la inchiderea lui) se inlocuiesc cu
+		unele care nu arata nimic, iar obiectul ramane tinut in Components/HdsCautareTv.FUNDAL pana la sfarsit."""
+		from Components.HdsCautareTv import Gol, FUNDAL
+		gol = Gol()
+		self.progressbar = self.text = self.servicelist = self.passNumber = gol
+		self.network = self.transponder = self.frontendInfo = self.lcd_summary = gol
+		self.etaLabel = self.transpondersLabel = self.resultLabel = None
+		self.networkCard = {}
+		self.hdsInFundal = True
+		if self not in FUNDAL:
+			FUNDAL.append(self)
+
+	def hdsGataInFundal(self):
+		"""Sfarsitul unei cautari lasate in fundal: mesajul scurt cu rezumatul, apoi obiectul se elibereaza."""
+		from Components.HdsCautareTv import FUNDAL
+		try:
+			randuri = self.resultLines()[:4]
+		except Exception as e:
+			print("[ServiceScan] rezumatul cautarii din fundal: %r" % (e,))
+			randuri = [_("Canale găsite: %d") % self.foundServices]
+		print("[ServiceScan] cautarea din fundal s-a terminat: %d canale, mesajul pe ecran" % self.foundServices)
+		try:
+			from Tools import Notifications
+			from Screens.MessageBox import MessageBox
+			Notifications.AddPopup(text="\n".join([_("Căutarea de canale din fundal s-a terminat.")] + randuri),
+				type=MessageBox.TYPE_INFO, timeout=15, id="HdsCautareFundal")
+		except Exception as e:
+			print("[ServiceScan] mesajul de la sfarsitul cautarii din fundal: %r" % (e,))
+		try:
+			self.execEnd()
+		except Exception as e:
+			print("[ServiceScan] eliberarea cautarii din fundal: %r" % (e,))
+		self.hdsInFundal = False
+		if self in FUNDAL:
+			FUNDAL.remove(self)
+
+	def hdsNumarare(self):
+		"""All panel counts must describe the same services, including between reads."""
+		if not getattr(self, "typesKnown", False):
+			return None
+		# A long tune may have no progress events after the last group of services.
+		if not self.passFinished and getattr(self, "scan", None) is not None and self.hdsNumarInAsteptare:
+			self.hdsReimprospateaza()
+		from Components.HdsCautareTv import aduna
+		if self.hdsNumarTrecere is not None:
+			return aduna(self.hdsNumarBaza, self.hdsNumarTrecere)
+		if self.hdsNumarBaza is not None and self.passFinished:
+			# Match the final summary, which uses the native count after insertion.
+			return dict(self.hdsNumarBaza, nou=self.newServices)
+		return self.hdsNumarBaza
 
 	def doRun(self):
 		self.scan = eComponentScan()
@@ -277,7 +404,10 @@ class ServiceScan:
 		if not hasattr(self.scan, "getLastServiceType"):
 			self.typesKnown = False
 		self.passFinished = False
-		self.passTypeCounts = {"tv": 0, "hd": 0, "uhd": 0, "radio": 0, "other": 0}
+		self.hdsCitireLa = time.monotonic()
+		self.hdsCacheTrecere = self.hdsNumarTrecere = self._hdsTinta = None
+		self._hdsSemnalLa = self._scanSignalAt = -100
+		self.passTypeCounts = dict.fromkeys(TYPE_KEYS, 0)
 		self.passStart = time.monotonic()
 		if self.startTime is None:
 			self.startTime = self.passStart
@@ -330,6 +460,14 @@ class ServiceScan:
 
 	def execBegin(self):
 		self.hdsOcupat(True)
+		if getattr(self, "hdsInstantaneu", None) is None:
+			# SCN1312A: lista de dinainte, pentru „dispărute” in rezumat (citita pe un fir)
+			try:
+				from Components.HdsCautareTv import Instantaneu
+				self.hdsInstantaneu = Instantaneu()
+			except Exception as e:
+				print("[ServiceScan] lista de dinainte: %r" % (e,))
+				self.hdsInstantaneu = False
 		self.doRun()
 		self.hdsUltimaIncepe()
 		self.updatePass()
@@ -351,6 +489,18 @@ class ServiceScan:
 				self.hdsOperatorMesaj = _("Căutare incompletă: selecția operatorului nu a putut porni. Lista existentă a fost păstrată.")
 		else:
 			err = self.scan.start(self.feid, self.flags)
+			elibereaza = getattr(self, "hdsElibereaza", None)
+			if err and elibereaza is not None and elibereaza():
+				# SCN1312A: canalul lasat pornit tinea tunerul; eComponentScan nu porneste de doua ori, deci trecerea
+				# se face din nou, cu un obiect nou, dupa oprirea canalului
+				self.scan.statusChanged.get().remove(self.scanStatusChanged)
+				self.scan.newService.get().remove(self.newService)
+				self.doRun()
+				self.scan.statusChanged.get().append(self.scanStatusChanged)
+				self.scan.newService.get().append(self.newService)
+				self.state = self.Running
+				self.hdsElibereazaTunerul()
+				err = self.scan.start(self.feid, self.flags)
 		self.frontendInfo.updateFrontendData()
 		self.hdsMotivTuner = None
 		if err:
@@ -479,11 +629,19 @@ class ServiceScan:
 	def newService(self):
 		if getattr(self, "hdsOperatorCriteriu", None) is not None:
 			return  # numararea se face din rezultatul filtrat, la sfarsit
+		self.hdsNumarInAsteptare = True
 		newServiceName = self.scan.getLastServiceName()
-		self.servicelist.addItem(newServiceName)
-		self.lcd_summary.updateService(newServiceName)
 		if self.typesKnown:
-			self.countServiceType(self.scan.getLastServiceType())
+			tip = self.scan.getLastServiceType()
+			if self.hdsLista is not None:
+				if self.hdsLista.adauga(newServiceName, tip):
+					self.hdsPuneRanduri()
+			else:
+				self.servicelist.addItem(newServiceName)
+			self.countServiceType(tip, newServiceName)
+		else:
+			self.servicelist.addItem(newServiceName)
+		self.lcd_summary.updateService(newServiceName)
 
 	def destroy(self):
 		pass
@@ -524,6 +682,10 @@ class ServiceScan:
 				self.fallbackKey = key
 			done = max(0, self.fallbackSeen - 1)
 			total = max(len(self.scanList[self.run]["transponders"]), self.fallbackSeen)
+		# Never reuse a previous lock (or failure) on a new tuning attempt.
+		if (done, key) != getattr(self, "_hdsTinta", None):
+			self._hdsTinta = (done, key)
+			self._hdsSemnalLa = self._scanSignalAt = -100
 		if done > self.passDone:
 			finished = done - self.passDone
 			# primul transponder al trecerii si primul de pe alt satelit nu intra in medie: in timpul lor
@@ -721,18 +883,22 @@ class ServiceScan:
 
 	# ---- HDSatelit: rezumatul de la sfarsit ----
 
-	def countServiceType(self, service_type):
+	def countServiceType(self, service_type, name=""):
+		# SCN1312A: TV pe codecul declarat (Components/HdsCautareTv.felul), nimic numit HD fara dovada
 		counts = self.passTypeCounts
-		if service_type in SERVICE_TYPES_TV:
-			counts["tv"] += 1
-			if service_type in SERVICE_TYPES_HD:
-				counts["hd"] += 1
-			elif service_type in SERVICE_TYPES_UHD:
-				counts["uhd"] += 1
-		elif service_type in SERVICE_TYPES_RADIO:
-			counts["radio"] += 1
+		kind = hdsFelul(service_type, name)
+		if kind == "radio":
+			counts["radio"] = counts.get("radio", 0) + 1
+		elif kind == "date":
+			counts["other"] = counts.get("other", 0) + 1
 		else:
-			counts["other"] += 1
+			counts["tv"] = counts.get("tv", 0) + 1
+			if kind == "uhd":
+				counts["uhd"] = counts.get("uhd", 0) + 1
+				kind = "hevc"
+			if kind not in ("mpeg2", "h264", "hevc"):
+				kind = "nedeclarat"
+			counts[kind] = counts.get(kind, 0) + 1
 
 	def finishPass(self):
 		if getattr(self, "hdsOperatorCriteriu", None) is not None:
@@ -744,7 +910,7 @@ class ServiceScan:
 					self.state, self.errorcode = self.Error, 1
 				self.passTypeCounts = dict.fromkeys(self.passTypeCounts, 0)
 				for item in self.scan.getFoundServices():
-					self.countServiceType(item[4])
+					self.countServiceType(item[4], item[5])
 			if self.state == self.Error or not stare.get("complet"):
 				self.hdsOperatorMesaj = _("Căutare incompletă: lipsesc date de apartenență sau transpondere. Se păstrează numai canalele confirmate; lista existentă nu a fost golită.")
 		if self.confirmResults and self.state == self.Done and self.scan not in self.pendingResults:
@@ -760,7 +926,7 @@ class ServiceScan:
 		if self.state == self.Done:
 			self.foundServices += self.scan.getNumServices()
 			for kind, count in self.passTypeCounts.items():
-				self.typeCounts[kind] += count
+				self.typeCounts[kind] = self.typeCounts.get(kind, 0) + count
 		if self.hasCounters:
 			done = self.scan.getTranspondersDone()
 		elif self.state == self.Done:
@@ -785,6 +951,14 @@ class ServiceScan:
 			self.passErrors.append((self.run + 1, self.scanList[self.run]["feid"], self.errorText(self.errorcode)))
 		# rezultatul trecerii, inainte ca pagina sa vada "gata" in /api/scan-state (acelasi apel)
 		self.hdsUltimaTrecere("terminata" if self.run == len(self.scanList) - 1 else None)
+		# SCN1312A: numaratoarea finala a trecerii din lista citita chiar acum pentru /api/scan-latest (fara alta citire)
+		if self.state == self.Done and getattr(self, "hdsLista", None) is not None:
+			from Components.HdsCautareTv import aduna
+			ultima = getattr(self.hdsUltima, "treceri", {}).get(self.run) if self.hdsUltima is not None else None
+			self.hdsReimprospateaza(acum=True, servicii=ultima[1] if ultima is not None else None)
+			if self.hdsNumarTrecere is not None:
+				self.hdsNumarBaza = aduna(self.hdsNumarBaza, self.hdsNumarTrecere)
+		self.hdsNumarTrecere = None
 
 	# ---- HDSatelit: rezultatul ultimei scanari (Components/HdsScanareUltima.py, /api/scan-latest) ----
 
@@ -799,6 +973,8 @@ class ServiceScan:
 					return
 				from Components import HdsScanareUltima
 				self.hdsUltima = HdsScanareUltima.incepe(self.scanList)
+				from Components import HdsCanaleMutate
+				self.hdsMutareGeneratie = HdsCanaleMutate.incepe()
 				return
 			schimbat = False
 			if self.hdsUltima.stare != "in_curs":
@@ -859,6 +1035,18 @@ class ServiceScan:
 
 		if stare in ("terminata", "oprita"):
 			self.hdsSatbase(corp)
+			if stare == "terminata" and not getattr(self, "confirmResults", False):
+				getattr(self, "hdsCanaleMutate", lambda corp: None)(corp)
+
+	def hdsCanaleMutate(self, corp):
+		# AS595: numai daca s-a vazut un canal lipsa din PAT; o eroare de aici nu strica sfarsitul cautarii
+		try:
+			from Components import HdsCanaleMutate
+			generatie = getattr(self, "hdsMutareGeneratie", None)
+			if generatie is not None and HdsCanaleMutate.areNotate():
+				HdsCanaleMutate.dupaScanare(corp, generatie)
+		except Exception as e:
+			print("[ServiceScan] buchetele cu referinte mutate: %r" % (e,))
 
 	def hdsSatbase(self, corp):
 		try:
@@ -892,6 +1080,38 @@ class ServiceScan:
 			print("[ServiceScan] signal: %s" % error)
 		return self._scanSignalText
 
+	def hdsSemnal(self):
+		"""One sample per second per multiplex. Return None while tuning or
+		without a reliable reading. Only an explicit failure returns False."""
+		try:
+			if self.isDone():
+				return None
+		except AttributeError:
+			return None            # inainte de CScan.doRun (starea se pune la pornirea cautarii)
+		now = time.monotonic()
+		if now - getattr(self, "_hdsSemnalLa", -100) < 1:
+			return getattr(self, "_hdsSemnal", None)
+		self._hdsSemnalLa, self._hdsSemnal = now, None
+		try:
+			frontend = self.scan.getFrontend()
+			if frontend is not None:
+				status = {}
+				frontend.getFrontendStatus(status)
+				state = status.get("tuner_state")
+				if state == "FAILED":
+					self._hdsSemnal = (0, 0, False)
+					return self._hdsSemnal
+				if state not in (None, "LOCKED") or not status.get("tuner_locked"):
+					return None
+
+				def procent(cheie):
+					v = status.get(cheie)
+					return max(0, min(100, int(v * 100 // 65536))) if isinstance(v, (int, float)) else 0
+				self._hdsSemnal = (procent("tuner_signal_power"), procent("tuner_signal_quality"), True)
+		except Exception as e:
+			print("[ServiceScan] semnalul pentru panou: %r" % (e,))
+		return self._hdsSemnal
+
 	def keepResults(self):
 		if not self.isDone() or self.confirmResolved:
 			return False
@@ -904,6 +1124,7 @@ class ServiceScan:
 		if getattr(self, "hdsUltima", None) is not None:
 			corp = self.hdsUltima.publica("incompleta" if getattr(self, "hdsOperatorMesaj", "") else "terminata")
 			self.hdsSatbase(corp)
+			getattr(self, "hdsCanaleMutate", lambda corp: None)(corp)
 		self.confirmResolved = True
 		self.resultsKept = True
 		self.pendingResults = []
@@ -1050,6 +1271,52 @@ class ServiceScan:
 			parti.append(_("%s (cu semnal, dar fără canale)") % ", ".join(fara_canale))
 		return _("Fără canale TV: %s") % "; ".join(parti)
 
+	def hdsDiagnosticSemnal(self):
+		"""Portul din configurare, numai dupa o trecere terminata fara niciun lock pe pozitia respectiva."""
+		if self.state != self.Done or self.passErrors or self.hdsUltima is None:
+			return []
+		from Components import HdsLnb, HdsIstoricSemnal
+		randuri, fara, pe_pozitie = [], set(), {}
+		for numar, (tps, _servicii, eroare, _retele) in self.hdsUltima.treceri.items():
+			if eroare or not 0 <= numar < len(self.scanList):
+				continue
+			slot = self.scanList[numar]["feid"]
+			for tp in tps:
+				if len(tp) >= 10 and tp[0] == 0 and isinstance(tp[1], int) and 0 <= tp[1] < 3600:
+					pe_pozitie.setdefault((slot, tp[1]), []).append(bool(tp[5]))
+		for (slot, poz), prinse in pe_pozitie.items():
+				if any(prinse):
+					continue
+				vazute = set()
+				while slot not in vazute:
+					vazute.add(slot)
+					model = HdsLnb.citeste(slot)
+					if model["mod"] not in ("equal", "loopthrough", "satposdepends"):
+						break
+					cfg = HdsLnb._nimmanager().getNimConfig(slot)
+					slot = int(HdsLnb._valoare(cfg, "connectedTo", -1))
+				else:
+					continue
+				lnb = HdsLnb.lnbPentruSatelit(slot, poz, model=model)
+				# Numarul LNB-ului avansat nu este numarul portului comutatorului.
+				if not lnb or lnb["diseqc"] != "1_0" or lnb["comanda"] not in ("AA", "AB", "BA", "BB"):
+					continue
+				port = ("AA", "AB", "BA", "BB").index(lnb["comanda"]) + 1
+				cheie = (slot, poz, port)
+				if cheie in fara:
+					continue
+				fara.add(cheie)
+				randuri.append(_("Nu vine semnal pe portul DiSEqC %(port)d (satelitul %(satelit)s): verifică antena, LNB-ul, cablul și setările portului.") % {
+					"port": port, "satelit": satelliteName(poz)})
+		if randuri:
+			istoric = HdsIstoricSemnal.istoric().rezumat()
+			pozitii_fara = {p for _s, p, _port in fara}
+			alte = sorted((x for x in istoric if x["pozitie"] not in pozitii_fara), key=lambda x: -x["ultima"])
+			if alte:
+				randuri.append(_("Poți încerca un satelit pe care receptorul a avut semnal: %s.") %
+					", ".join(satelliteName(x["pozitie"]) for x in alte[:4]))
+		return randuri
+
 	def hdsSecunde(self):
 		"""Durata cautarii, oprita la sfarsit (showResult): pagina web citeste rezumatul si dupa, iar durata nu mai creste."""
 		gata = getattr(self, "hdsDurataFinala", None)
@@ -1066,7 +1333,8 @@ class ServiceScan:
 		return ""
 
 	def hdsCifre(self):
-		"""Cifrele rezumatului, pentru casetele ecranului si pagina web: canalele (noi), TV (HD, 4K), radio, alte servicii,
+		"""Cifrele rezumatului, pentru casetele ecranului si pagina web: canalele (noi), TV (pe codecul declarat), radio,
+		alte servicii,
 		transponderele (fara semnal), durata si locul cautat. None cand cautarea n-a gasit niciun canal: atunci ramane
 		numai fraza care spune de ce (resultLines). Valorile necunoscute sunt None (nucleul vechi nu le da)."""
 		services = self.foundServices
@@ -1077,9 +1345,13 @@ class ServiceScan:
 		return {
 			"canale": services,
 			"noi": self.newServices,
+			"disparute": self.hdsNumarDisparute(),
 			"tv": c["tv"] if c else None,
-			"hd": c["hd"] if c else None,
-			"uhd": c["uhd"] if c else None,
+			"mpeg2": c.get("mpeg2", 0) if c else None,
+			"h264": c.get("h264", 0) if c else None,
+			"hevc": c.get("hevc", 0) if c else None,
+			"uhd": c.get("uhd", 0) if c else None,
+			"nedeclarat": c.get("nedeclarat", 0) if c else None,
 			"radio": c["radio"] if c else None,
 			"alte": c["other"] if c else None,
 			"transpondere": self.tpDoneBase,
@@ -1088,6 +1360,44 @@ class ServiceScan:
 			"durata": durationText(secunde) if secunde is not None else "",
 			"loc": self.hdsLocAfisat(),
 		}
+
+	def hdsDisparute(self):
+		"""SCN1312A: canalele TV/radio din lista de dinainte, de pe transponderele care au dat tabele acum, negasite;
+		[(nume, tip)] sau None (lista de dinainte necitita inca, nucleu fara listele scanarii). O data, la sfarsit."""
+		if getattr(self, "hdsDisparuteCalc", False):
+			return self.hdsDisparuteLista
+		inst = getattr(self, "hdsInstantaneu", None)
+		vechi = getattr(inst, "date", None) if inst else None
+		if vechi is None or getattr(self, "hdsUltima", None) is None or self.state != self.Done:
+			return None
+		try:
+			from Components.HdsCautareTv import disparute
+			tps, svs = [], []
+			for numar in sorted(self.hdsUltima.treceri):
+				tps.extend(self.hdsUltima.treceri[numar][0])
+				svs.extend(self.hdsUltima.treceri[numar][1])
+			self.hdsDisparuteLista = disparute(vechi, tps, svs)
+		except Exception as e:
+			print("[ServiceScan] disparute: %r" % (e,))
+			self.hdsDisparuteLista = None
+		self.hdsDisparuteCalc = True
+		return self.hdsDisparuteLista
+
+	def hdsNumarDisparute(self):
+		lista = self.hdsDisparute()
+		return len(lista) if lista is not None else None
+
+	def hdsTextCodecuri(self, scurt=False):
+		"""„Video, după tipul declarat: MPEG-4 (H.264): 120 · HEVC (H.265): 9 (4K: 2) · tip nedeclarat: 300” sau "".
+		scurt: „Video: H.264 120 · HEVC 9 (4K 2) · nedeclarat 300” (ecranul, cand forma lunga nu are loc)."""
+		try:
+			from Components.HdsCautareTv import text_codecuri
+		except ImportError:
+			return ""
+		t = text_codecuri(self.typeCounts, scurt=scurt)
+		if not t:
+			return ""
+		return _("Video") + u": " + t if scurt else _("Video, după tipul declarat: %s") % t
 
 	def resultLines(self, faraCifre=False):
 		"""Randurile rezumatului de la sfarsit. faraCifre: numai ce nu se vede in casetele cifrelor (hdsCifre), pentru
@@ -1127,13 +1437,21 @@ class ServiceScan:
 			line = _("Channels found: %d") % services
 			if self.newServices is not None:
 				line += ", " + _("new: %d") % self.newServices
+			gone = self.hdsNumarDisparute()
+			if gone:
+				line += ", " + _("dispărute: %d") % gone
 			lines.append(line)
 			if self.typesKnown:
 				c = self.typeCounts
-				line = _("TV: %d") % c["tv"] + " (" + _("HD: %d") % c["hd"] + ", " + _("4K: %d") % c["uhd"] + "), " + _("radio: %d") % c["radio"]
+				line = _("TV: %d") % c["tv"] + ", " + _("radio: %d") % c["radio"]
 				if c["other"]:
 					line += ", " + _("other services: %d") % c["other"]
 				lines.append(line)
+		if services and self.typesKnown and self.state == self.Done:
+			# SCN1312A: codecul DECLARAT al canalelor TV, rand intreg (si sub casete: nu incape in caseta TV)
+			video = self.hdsTextCodecuri()
+			if video:
+				lines.append(video)
 		if (done or self.state == self.Done) and not faraCifre:
 			line = _("Transponders scanned: %d") % done
 			if unavailable is not None:
@@ -1142,6 +1460,10 @@ class ServiceScan:
 		fara_tv = self.hdsRandFaraTv()
 		if fara_tv:
 			lines.append(fara_tv)
+		try:
+			lines.extend(self.hdsDiagnosticSemnal())
+		except (AttributeError, KeyError, TypeError, ValueError, ImportError) as e:
+			print("[ServiceScan] diagnosticul portului: %s" % e)
 		# la cablu si terestru caseta retelei spune mai mult decat "Recepție: Cablu" (si lasa loc la textul marit)
 		places = self.hdsLocAfisat()
 		if places and not faraCifre:

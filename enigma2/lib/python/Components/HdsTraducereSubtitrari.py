@@ -36,8 +36,8 @@
 # verificate. La o cale care nu gaseste nimic sau un raspuns care nu e JSON, mesajul (televizor, web) arata inceputul
 # corpului raspunsului (fara cheie); jurnalul nu-l scrie niciodata.
 #
-# ADRESELE (sectiunea „adresele”): adresa receptorului insusi (127.0.0.0/8, localhost, 0.0.0.0, ::1, 169.254.x,
-# IP-urile lui, si numele care se rezolva in ele) nu poate fi server de traducere: refuzata la scriere (clasaAdresa,
+# ADRESELE (sectiunea „adresele”): serverul configurat pe loopback (127.0.0.1, localhost, ::1) este local.
+# Celelalte adrese proprii, de legatura si de grup sunt refuzate la scriere (clasaAdresa,
 # fara DNS) si la conectare (verificaConexiunea, pe socketul legat, inainte de cerere; eroarea E_ADRESA). Tot la
 # conectare, http:// numai spre reteaua de acasa; fara redirectionari si fara proxy-uri din mediu.
 #
@@ -274,7 +274,7 @@ MAX_CHEIE = 512
 # ordinea din liste (televizor, web) si din instructiuni: Azure (recomandat pentru subtitrari zilnice), Gemini, serverul
 # din casa (LibreTranslate, compatibil OpenAI), DeepL, Groq, Cloudflare Workers, Google Cloud, adresa proprie; primul e
 # cel din fabrica
-SERVICII = ("azure", "gemini", "libre", "openai", "deepl", "groq", "cloudflare", "google", "propriu")
+SERVICII = ("azure", "gemini", "libre", "openai", "deepl", "groq", "cloudflare", "google", "propriu", "microsoft")
 SERVICIU_IMPLICIT = SERVICII[0]
 # SUB0512A (05.12.2026): „Pe receptor” = traducerea fara internet (Components/HdsTraducereLocala, procesul hds-traducator,
 # modelele OPUS-MT din feed), la coada listei (nimic nu se muta) si NUMAI pe receptoarele unde tine pasul (ARM cu NEON,
@@ -291,6 +291,7 @@ REZERVE_IMPLICITE = "gemini,libre,openai"
 # ce cere fiecare serviciu: campurile obligatorii (cheie, regiune, adresa, model); la propriu ceLipseste spune si
 # calea (raspuns JSON), locul {text} si adresa http din afara casei
 CERE = {
+	"microsoft": (),
 	"azure": ("cheie",),
 	"google": ("cheie",),
 	"deepl": ("cheie",),
@@ -648,6 +649,7 @@ def numeServiciu(serviciu, traducere=True, adresa=None):
 		except ValueError:
 			pass
 	nume = {
+		"microsoft": "Microsoft Translator",
 		"azure": "Azure Translator",
 		"google": "Google Cloud Translation",
 		"deepl": "DeepL API",
@@ -752,15 +754,21 @@ def limbaTinta(s=None):
 	return limbaMeniului() if v == "meniu" else v
 
 
+# Rezerva "HD Satelit fara cheie" (Components/HdsTraducereFaraCheie.py): serverul ei e oprit si raspunde 503.
+# Lantul n-o mai cheama, randul ei e ascuns pe ecran si in web, iar setarea hds_fara_cheie a omului ramane salvata,
+# doar ignorata (cu True aici totul revine cum era).
+SERVER_FARA_CHEIE = False
+
+
 def lantul(s=None, cheile=None, legaturi=None):
 	"""configuratiile serviciilor in ordinea incercarii: cel principal, apoi rezervele (si cele cu campuri lipsa: cine
-	foloseste lantul le sare)"""
+	foloseste lantul le sare); rezerva fara cheie numai cu SERVER_FARA_CHEIE"""
 	s = s or initConfig()
 	cheile = cheile if cheile is not None else chei().citeste()
 	legaturi = legaturi if legaturi is not None else chei().legaturi()
 	rez = [configuratia(s, cheile, legaturi=legaturi)] + [configuratia(s, cheile, serviciu=c, legaturi=legaturi)
 		for c in rezerve(s)]
-	if _valoareSetare(s, "hds_fara_cheie", False):
+	if SERVER_FARA_CHEIE and _valoareSetare(s, "hds_fara_cheie", False):
 		from Components.HdsTraducereFaraCheie import configuratie
 		rez.append(configuratie(limbaTinta(s)))
 	return rez
@@ -1010,6 +1018,8 @@ def ipuriProprii(fib="/proc/net/fib_trie", inet6="/proc/net/if_inet6"):
 
 def clasaIp(octeti, proprii=None):
 	"""RECEPTOR (receptorul insusi, adresele de legatura si de grup), CASA (reteaua de acasa) sau INTERNET"""
+	if octeti in (b"\x7f\x00\x00\x01", b"\x00" * 15 + b"\x01"):
+		return CASA
 	if octeti in (ipuriProprii() if proprii is None else proprii):
 		return RECEPTOR
 	b = bytearray(octeti)
@@ -1041,8 +1051,8 @@ def numeleReceptorului():
 
 
 def clasaGazda(gazda, port=None):
-	"""clasa gazdei unei adrese, fara DNS: IP-ul (orice forma) dupa clasaIp; un nume al receptorului (localhost,
-	*.localhost, hostname) RECEPTOR; un nume fara punct sau cu sufix de casa (.local, .lan...) CASA; altfel INTERNET"""
+	"""Clasa gazdei fara DNS: loopback/localhost CASA; celelalte IP-uri dupa clasaIp; hostname RECEPTOR;
+	un nume fara punct sau cu sufix de casa (.local, .lan...) CASA; altfel INTERNET."""
 	b = octetiIp(gazda)
 	if b is not None:
 		if port is not None and (textIp(b), port) in PERMISE_PROBE:
@@ -1051,7 +1061,9 @@ def clasaGazda(gazda, port=None):
 	g = (gazda or "").strip().lower().rstrip(".")
 	if not g or ":" in g:
 		return INTERNET
-	if g in _NUME_RECEPTOR or g.endswith(".localhost") or g in numeleReceptorului():
+	if g in _NUME_RECEPTOR or g.endswith(".localhost"):
+		return CASA
+	if g in numeleReceptorului():
 		return RECEPTOR
 	if "." not in g or g.endswith(_SUFIXE_CASA):
 		return CASA
@@ -1095,7 +1107,8 @@ class AdresaOprita(OSError):
 
 
 def verificaConexiunea(sock, criptat):
-	"""socketul tocmai legat (dupa DNS, inainte de cerere): refuzat daca celalalt capat e receptorul insusi (si cand
+	"""Socketul tocmai legat: loopback permite serverul local configurat. Celelalte adrese sunt refuzate daca
+	celalalt capat e receptorul insusi (si cand
 	adresa lui e adresa locala a socketului) sau o adresa de legatura sau de grup; fara criptare (http) si daca nu e in
 	reteaua de acasa. Ridica AdresaOprita."""
 	try:
@@ -1107,6 +1120,8 @@ def verificaConexiunea(sock, criptat):
 		raise AdresaOprita(RECEPTOR)
 	ip = textIp(b)
 	if (ip, pereche[1]) in PERMISE_PROBE:
+		return
+	if b in (b"\x7f\x00\x00\x01", b"\x00" * 15 + b"\x01"):
 		return
 	clasa = RECEPTOR if b == octetiIp(local[0]) else clasaIp(b)
 	if clasa == RECEPTOR:
@@ -1120,8 +1135,8 @@ def textAdresaOprita(motiv, gazda=u""):
 	if motiv == INTERNET:
 		return _t("Adresa %s e pe internet, iar receptorul trimite pe http:// (necriptat) numai în rețeaua de acasă. "
 			"Scrie adresa cu https://.") % (gazda or u"?")
-	return _t("Adresa %s duce chiar la receptor. Receptorul nu are server de traducere: scrie adresa calculatorului din "
-		"casă sau a serverului din internet (127.0.0.1, localhost, 0.0.0.0, 169.254.x și IP-ul receptorului nu merg).") % (
+	return _t("Adresa %s nu este o adresă de server de traducere. Pentru un server instalat pe receptor folosește "
+		"127.0.0.1 sau localhost și portul lui; pentru alt server, scrie adresa calculatorului din casă sau din internet.") % (
 		gazda or u"?")
 
 
@@ -1132,8 +1147,7 @@ _TEXT_CAMP = {
 	"cont": N_("ID-ul contului Cloudflare"),
 	"cont_gresit": N_("un ID de cont Cloudflare bun (32 de litere și cifre, de la Account ID)"),
 	"adresa_gresita": N_("o adresă bună (începe cu http:// sau https://)"),
-	"adresa_receptor": N_("adresa altui aparat, nu a receptorului (127.0.0.1, localhost, 0.0.0.0, 169.254.x și IP-ul "
-		"receptorului nu merg)"),
+	"adresa_receptor": N_("adresa serverului de traducere (127.0.0.1 sau localhost pentru un server instalat pe receptor)"),
 	"propriu_text": N_("locul {text} în adresă (sau, la POST, în corp)"),
 	"propriu_http": N_("o adresă https:// (http:// merge numai pentru un server din rețeaua de acasă)"),
 	"propriu_corp": N_("un corp JSON bun (pune locurile între ghilimele, de exemplu \"q\": \"{text}\")"),
@@ -3406,6 +3420,16 @@ def traduceAcum(cfg, texte, sursa, tinta, context=(), termen_s=8.0, trimite_=Non
 		raise EroareTraducere(E_LIPSA, textCeLipseste(cfg))
 	if cfg["serviciu"] == SERVICIU_LOCAL:
 		return _traduceLocal(cfg, texte, sursa, tinta, termen_s, fel)
+	if cfg["serviciu"] == "microsoft":
+		from Components import HdsMicrosoftTraducere as M
+		try:
+			return M.traduce(texte, sursa, tinta, termen_s)
+		except M.Eroare as e:
+			fel_ = {"termen": E_TERMEN, "retea": E_RETEA, "raspuns": E_RASPUNS}.get(e.fel,
+				E_COTA if e.cod == 429 else E_RETEA)
+			eroare = EroareTraducere(fel_, _t("Microsoft nu a tradus pagina (%s).") % e.fel, cod=e.cod)
+			eroare.pregatire_microsoft = e.prima and fel_ == E_TERMEN
+			raise eroare from None
 	if cfg["serviciu"] == "hds":
 		from Components import HdsTraducereFaraCheie as H
 		try:
@@ -4105,6 +4129,9 @@ class Traducator(object):
 					lot.cfg = cfg_curent
 					return (lot, rez, None, int((self._acum() - inceput) * 1000), info)
 				info["erori"].append((cfg_curent, eroare))
+				if serv == "microsoft" and getattr(eroare, "pregatire_microsoft", False):
+					# Prima pagina nu schimba serviciul cat se pregateste sesiunea.
+					return (lot, None, eroare, int((self._acum() - inceput) * 1000), info)
 				if cfg_curent.get("integral"):
 					self.eroare_integrala = {"serviciu": serv, "fel": eroare.fel, "http": eroare.cod}
 				with self.lacat:
@@ -4727,6 +4754,11 @@ _PAS_PARAVAN = N_("Prima dată, Windows poate întreba dacă lași programul să
 	"through firewall”, „Change settings” și bifează programul (Ollama, LM Studio sau Docker) la „Private”. Rețeaua de "
 	"acasă trebuie să fie „Private network” (Settings, Network & internet, rețeaua ta, „Network profile type”).")
 INSTRUCTIUNI = {
+	"microsoft": {
+		"pasi": (N_("Alege Microsoft Translator și limba traducerii. Nu ai nevoie de server local sau de cheie."),),
+		"cota": N_("Textul se trimite serviciului Microsoft. Disponibilitatea și limitele depind de serviciu."),
+		"sursa": "https://www.bing.com/translator",
+	},
 	# SUB0512A: traducerea pe receptor, fara cheie si fara internet (Components/HdsTraducereLocala)
 	"receptor": {
 		"pasi": (
@@ -4985,6 +5017,7 @@ def instructiuni(serviciu):
 	return {
 		"serviciu": serviciu,
 		"titlu": {"libre": _t("Cum folosești LibreTranslate"),
+			"microsoft": _t("Cum folosești Microsoft Translator"),
 			"openai": _t("Cum pornești un server compatibil OpenAI"),
 			"propriu": _t("Cum folosești o adresă proprie"),
 			"receptor": _t("Cum folosești traducerea pe receptor")}.get(serviciu) or
@@ -5707,6 +5740,9 @@ def puneLegatura(widget=None):
 			t = instanta()
 			HdsVorbire = sys.modules.get("Components.HdsVorbire")
 			if s.pornit.value or (HdsVorbire is not None and HdsVorbire.initConfig().pornit.value):
+				if s.serviciu.value == "microsoft":
+					from Components import HdsMicrosoftTraducere
+					HdsMicrosoftTraducere.pregateste()
 				t.widget = w
 				w.setTranslationMode(1 if s.afisare.value == "sub" else 0)
 				w.setTranslationWait(t.asteptareMs())
@@ -5723,6 +5759,7 @@ def puneLegatura(widget=None):
 			else:
 				t.widget = None
 				pune(None)
+				_jurnal("oprit")
 	except Exception as e:
 		_jurnal("legatura cu nucleul: %s" % e)
 	try:

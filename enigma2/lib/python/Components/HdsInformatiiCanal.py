@@ -27,6 +27,23 @@ TYPE_VALUE_DEC = 2
 TYPE_VALUE_HEX_DEC = 3
 
 
+def randuriFlux(service, ref):
+	"""Aceleași măsurători IP ca în bare, pe ecranul canalului și în web."""
+	from types import SimpleNamespace
+	from Components.Converter import HdsCommon as C
+	r = C.Reader(SimpleNamespace(service=service, serviceref=ref), None)
+	f = C.iptv_flux(r)
+	if f is None:
+		return []
+	from Components.HdsIptvRedare import textViteza, textTampon
+	buffer = textTampon(f.get("tampon_s"))
+	if not buffer and "buffer_pct" in f:
+		buffer = "%d%%" % f["buffer_pct"]
+	values = ((_("Sursă"), r.ref()["host"]), (_("Viteză"), textViteza(f.get("viteza"))),
+		(_("Tampon"), buffer))
+	return [(label, value, TYPE_TEXT) for label, value in values if value]
+
+
 def to_unsigned(x):
 	return x & 0xFFFFFFFF
 
@@ -120,6 +137,27 @@ def numeSiReferinta(ref, ServiceReference):
 	return _("Not available"), _("Not available")
 
 
+def rezolutie(info, I, width, height):
+	"""„1920x1080”, ca pana acum; cu „Rezoluția întreagă în bara canalului” (config.usage.hds_rezolutie_intreaga, OPT1412A,
+	forum 531 #8859) si felul (i/p) si cadrele, ca in bara (Converter/HdsInfo._scan / _resolution): „1920x1080i 50”, deci
+	la fel pe ecranul Informatii canal si pe pagina web /channel-information. 720 si 2160 mereu p; altfel ce spune placa."""
+	text = "%dx%d" % (width, height)
+	try:
+		from Components.config import config
+		el = getattr(config.usage, "hds_rezolutie_intreaga", None)
+		if el is None or not el.value:
+			return text
+		prog = info.getInfo(I.sProgressive) if hasattr(I, "sProgressive") else -1
+		scan = "p" if (height >= 2000 or 700 <= height <= 740) else {0: "i", 1: "p"}.get(prog, "")
+		from Components.Converter.HdsInfo import cadre_miimi
+		fps = cadre_miimi(info.getInfo(I.sFrameRate)) if hasattr(I, "sFrameRate") else 0
+		if scan == "i" and 0 < fps < 48000:
+			fps *= 2   # placa da cadre; la intretesut se scriu campurile: 1080i 50
+		return text + scan + ((" %d" % ((fps + 500) // 1000)) if fps > 0 else "")
+	except Exception:
+		return text
+
+
 def randuriServiciu(info, I, nume, refstr):
 	"""Rosu (Serviciu)."""
 	aspect = valoare(info, I.sAspect)
@@ -135,7 +173,7 @@ def randuriServiciu(info, I, nume, refstr):
 		Labels = ((_("Name"), nume, TYPE_TEXT),
 			(_("Provider"), furnizor(info, I), TYPE_TEXT)) + retea + (
 			(_("Aspect ratio"), aspect, TYPE_TEXT),
-			(_("Resolution"), "%dx%d" % (width, height), TYPE_TEXT))
+			(_("Resolution"), rezolutie(info, I, width, height), TYPE_TEXT))
 		hdr = textHdr(info, I)
 		if hdr:
 			Labels += ((_("HDR"), hdr, TYPE_TEXT),)

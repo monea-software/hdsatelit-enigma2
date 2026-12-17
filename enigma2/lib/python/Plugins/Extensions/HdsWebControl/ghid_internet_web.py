@@ -33,6 +33,8 @@ def date(s):
 	"""starea pentru pagina, fara nimic din afara ei"""
 	return {"result": True, "tara": s["tara"], "nume": s["nume"], "sigur": s["sigur"], "are_sursa": s["are_sursa"],
 		"multiple": s.get("multiple", False), "countries": s.get("countries", []),
+		"diagnostic_import": s.get("diagnostic_import", ""),
+		"vpn_import": s.get("vpn_import", False), "diagnostic_vpn": s.get("diagnostic_vpn", ""),
 		"candidati": s["candidati"], "tari": s["tari"], "instalat": s["instalat"],
 		"surse": [" ".join(d.split()) for d in s["surse_tarii"]], "bifate": len(s["bifate"]),
 		"pe_satelit": s.get("pe_satelit", False), "sateliti": s.get("sateliti", []),
@@ -84,7 +86,24 @@ def rute(baza, resource):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return {b"guide-internet": DateResource(), b"guide-internet-start": PornesteResource()}, PaginaResource()
+	class VpnResource(baza):
+		schimbaCeva = True
+
+		def render_GET(self, request):
+			return self._eroare(request, _t("Se trimite cu POST."), 405)
+
+		def render_POST(self, request):
+			valoare = _arg(request, b"pornit")
+			if valoare not in ("0", "1"):
+				return self._eroare(request, _t("Alege Da sau Nu."), 400)
+			_G().seteazaVpnImport(valoare == "1")
+			if _arg(request, b"porneste") == "1":
+				from Components import HdsVpn
+				HdsVpn.pornesteVpn()
+			return self._raspunde(request, {"result": True})
+
+	return {b"guide-internet": DateResource(), b"guide-internet-start": PornesteResource(),
+		b"guide-internet-vpn": VpnResource()}, PaginaResource()
 
 
 def pagina(request):
@@ -107,7 +126,7 @@ PAGINA = """<!DOCTYPE html>
 #ghid *{box-sizing:border-box;min-width:0;}
 h1{font-size:1.6rem;margin:0 0 6px;}
 .intro{color:var(--text-slab);margin:0 0 14px;line-height:1.5;}
-.panou{background:var(--panou);border:1px solid var(--bordura);border-radius:10px;padding:14px 16px;margin:0 0 14px;line-height:1.6;}
+.panou{background:var(--panou);border:1px solid var(--bordura);border-radius:10px;padding:14px 16px;margin:0 0 14px;line-height:1.6;overflow-wrap:anywhere;}
 .bara{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 14px;}
 button,select{font:inherit;color:var(--text);background:var(--panou);border:1px solid var(--bordura);border-radius:8px;
  padding:10px 16px;min-height:44px;}
@@ -133,11 +152,14 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--accent);outlin
  <button type="button" id="download">Download now</button>
 </div>
 <div class="panou"><label><input type="checkbox" id="multiple">TV guide from multiple countries</label><div id="countries"></div></div>
+<div class="panou"><label><input type="checkbox" id="vpn_import">VPN înaintea importului</label>
+ <button type="button" id="vpn_salveaza">Salvează</button>
+ <button type="button" id="vpn_porneste">Pornește VPN-ul</button><div id="vpn_diagnostic" role="status"></div></div>
 <div class="stare" id="stare" role="status" aria-live="polite" hidden></div>
 </main>
 <script>
 var CFG=__CONFIG__;
-var S=null, ALES="";
+var S=null, ALES="", VPN_SCHIMBAT=false;
 function adresa(cale){return CFG.jeton?cale+(cale.indexOf("?")<0?"?":"&")+"token="+encodeURIComponent(CFG.jeton):cale;}
 function el(id){return document.getElementById(id);}
 function mesaj(t,rau){var s=el("stare");s.hidden=!t;s.textContent=t||"";s.className="stare"+(rau?" rau":"");}
@@ -153,6 +175,8 @@ function eroare(e){return e&&e.message&&e.name!=="TypeError"?e.message:"Receptor
 function rand(p,t,slab){var d=document.createElement("div");if(slab){d.className="slab";}d.textContent=t;p.appendChild(d);}
 function deseneaza(){
  var i=el("info");i.textContent="";
+ if(!VPN_SCHIMBAT){el("vpn_import").checked=!!S.vpn_import;}
+ el("vpn_diagnostic").textContent=S.diagnostic_vpn||"";
  if(S.tara){rand(i,"Țara: "+S.nume);if(!S.are_sursa){rand(i,"Pentru această țară nu avem încă o sursă liberă de ghid din internet. Poți alege altă țară.",true);}}
  else if(S.candidati.length>1){rand(i,"Alege țara ghidului: "+S.candidati[0].nume+" sau "+S.candidati[1].nume+".");}
  else{rand(i,"Nu știu încă în ce țară ești. Alege țara ta.");}
@@ -163,7 +187,8 @@ function deseneaza(){
  if(S.programat&&S.bifate){rand(i,"Importul se face zilnic la "+S.ora+".",true);}
  if(S.ultimul){rand(i,"Ultimul import: "+S.ultimul,true);}
  if(S.plin){rand(i,S.plin,true);}
- Object.keys(S.regionale||{}).sort().forEach(function(name){var n=S.regionale[name];rand(i,name+(n?": "+n+" emisiuni din grila oficială.":": nu am putut citi acum ore complete pentru import. Ghidul existent se păstrează."),true);});
+ if(S.diagnostic_import){rand(i,S.diagnostic_import,true);}
+ Object.keys(S.regionale||{}).sort().forEach(function(name){var n=S.regionale[name];rand(i,name+(n?": "+n+" emisiuni din grila publicată.":": nu am putut citi acum ore complete pentru import. Ghidul existent se păstrează."),true);});
  var sel=el("tara");
  if(!sel.options.length){
   var primele=S.candidati.filter(function(c){return c.are;}).map(function(c){return c.cod;});
@@ -191,6 +216,13 @@ el("porneste").addEventListener("click",async function(){
  citeste();
 });
 el("multiple").addEventListener("change",function(){el("countries").hidden=!this.checked;});
+async function vpnImport(porneste){
+ try{await cere("/api/guide-internet-vpn?pornit="+(porneste||el("vpn_import").checked?"1":"0")+(porneste?"&porneste=1":""),true);VPN_SCHIMBAT=false;}
+ catch(e){mesaj(eroare(e),true);}citeste();
+}
+el("vpn_salveaza").addEventListener("click",function(){vpnImport(false);});
+el("vpn_porneste").addEventListener("click",function(){vpnImport(true);});
+el("vpn_import").addEventListener("change",function(){VPN_SCHIMBAT=true;});
 el("download").addEventListener("click",async function(){
  this.disabled=true;
  try{await cere("/api/guide-internet-start?tara="+encodeURIComponent(el("tara").value)+"&download=1",true);}catch(e){mesaj(eroare(e),true);}
@@ -212,6 +244,7 @@ TEXTE_PAGINA = {"html": (
 	N_("Ghidul TV din internet"),
 	N_("Programul canalelor din internet, pentru țara ta, cu un singur buton: EPG Import se instalează dacă lipsește, se bifează sursele țării, iar importul pornește acum și apoi zilnic."),
 	N_("Țara"), N_("Pornește"), N_("Download now"), N_("TV guide from multiple countries"),
+	N_("VPN înaintea importului"), N_("Salvează"), N_("Pornește VPN-ul"),
 	), "js": (
 	N_("Receptorul a răspuns neașteptat."), N_("Nu am putut termina. Încearcă din nou."),
 	N_("Receptorul nu răspunde. Verifică legătura și încearcă din nou."),
@@ -221,6 +254,7 @@ TEXTE_PAGINA = {"html": (
 	N_("Pe sateliții de la tunerele tale nu avem încă surse de ghid din internet pentru această țară."),
 	N_("EPG Import este instalat."), N_("EPG Import se instalează la pornire."), N_("Importul se face zilnic la "),
 	N_("Ultimul import: "), N_("Pornește"), N_("Pornește din nou"), N_("Alege țara ta."), N_("Se pornește..."),
+	N_(" emisiuni din grila publicată."),
 )}
 
 

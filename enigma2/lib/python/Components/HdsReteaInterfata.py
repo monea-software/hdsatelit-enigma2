@@ -31,6 +31,8 @@ _dnsCache = {}
 MAX_DNS = 8
 MAX_CACHE_DNS = 32
 VALABIL_DNS_S = 30.0
+_dnsErori = {}
+EROARE_DNS_S = 10.0            # RCZ1412A: o rezolvare esuata ceruta de pe interfata raspunde la fel, pe loc, atat timp
 
 
 def _extensie(module=None):
@@ -90,8 +92,49 @@ def _seteazaTermen(self, valoare):
 	return _termenOriginal(self, valoare)
 
 
+def _numeric(args, kwargs):
+	"""Adresa e deja numerica (sau lipseste): getaddrinfo nu intreaba serverul DNS, raspunde pe loc."""
+	gazda = args[0] if args else kwargs.get('host')
+	flags = args[5] if len(args) > 5 else kwargs.get('flags', 0)
+	if gazda is None or (isinstance(flags, int) and flags & getattr(socket, 'AI_NUMERICHOST', 0)):
+		return True
+	if isinstance(gazda, bytes):
+		try:
+			gazda = gazda.decode('ascii')
+		except UnicodeError:
+			return False
+	if not isinstance(gazda, str):
+		return False
+	for familie in (socket.AF_INET, getattr(socket, 'AF_INET6', None)):
+		if familie is None:
+			continue
+		try:
+			socket.inet_pton(familie, gazda.split('%', 1)[0])
+			return True
+		except (OSError, ValueError, AttributeError):
+			pass
+	return False
+
+
+def _eroareRecenta(cheie, acum):
+	"""RCZ1412A: rezolvarea ceruta de pe firul interfetei a esuat acum cel mult EROARE_DNS_S secunde: aceeasi eroare, pe loc."""
+	veche = _dnsErori.get(cheie)
+	if veche is None:
+		return None
+	if 0 <= acum - veche[0] < EROARE_DNS_S:
+		return veche[1]
+	_dnsErori.pop(cheie, None)
+	return None
+
+
 def _dnsCuTermen(*args, **kwargs):
-	if not ((threading.get_ident() == _principal and _extensie(_MODULE_LENTE)) or _lucratorParalelExtern()):
+	# RCZ1412A (14.12.2026, rapoartele receptoarelor 0.8.0: firul principal ocupat 6-10 s in socket.getaddrinfo <-
+	# _dnsCuTermen, 14 receptoare, fir principal in poll, procesor 8%): pe firul interfetei termenul era numai pentru
+	# pluginurile din _MODULE_LENTE; restul (codul imaginii, urllib/requests chemate din ecrane si actiuni) astepta
+	# rezolvatorul sistemului pana la 10 s cand DNS-ul nu raspunde. Acum orice nume cerut de pe firul interfetei se
+	# rezolva pe un fir, cu termen; raspunsul intarziat ramane tinut minte, deci a doua incercare il gaseste.
+	interfata = threading.get_ident() == _principal
+	if not ((interfata and not _numeric(args, kwargs)) or _lucratorParalelExtern()):
 		return _dnsOriginal(*args, **kwargs)
 	try:
 		cheie = (args, tuple(sorted(kwargs.items())))
@@ -99,10 +142,21 @@ def _dnsCuTermen(*args, **kwargs):
 	except (TypeError, ValueError):
 		return _dnsOriginal(*args, **kwargs)
 	with _dnsLacat:
+		acum = time.monotonic()
 		vechi = _dnsCache.get(cheie)
-		if vechi is not None and 0 <= time.monotonic() - vechi[0] < VALABIL_DNS_S:
+		if vechi is not None and 0 <= acum - vechi[0] < VALABIL_DNS_S:
 			return list(vechi[1])
+		if interfata:
+			eroare = _eroareRecenta(cheie, acum)
+			if eroare is not None:
+				raise eroare
 		cerere = _dnsCereri.get(cheie)
+		if cerere is not None and interfata and cerere.get("depasit"):
+			# aceeasi rezolvare a depasit deja o data termenul si inca asteapta serverul: interfata nu mai asteapta inca o data;
+			# raspunsul de data trecuta, daca exista (un DNS lent nu face dintr-un nume care mergea unul care nu merge)
+			if vechi is not None:
+				return list(vechi[1])
+			raise socket.gaierror(socket.EAI_AGAIN, 'Rezolvarea numelui a depasit termenul')
 		if cerere is None:
 			if len(_dnsCereri) >= MAX_DNS:
 				raise socket.gaierror(socket.EAI_AGAIN, 'Rezolvarea numelui este ocupata')
@@ -119,6 +173,11 @@ def _dnsCuTermen(*args, **kwargs):
 							if len(_dnsCache) >= MAX_CACHE_DNS:
 								_dnsCache.pop(next(iter(_dnsCache)))
 							_dnsCache[cheie] = (time.monotonic(), tuple(cerere["rezultat"]))
+							_dnsErori.pop(cheie, None)
+						elif isinstance(cerere.get("eroare"), socket.gaierror):
+							if len(_dnsErori) >= MAX_CACHE_DNS:
+								_dnsErori.pop(next(iter(_dnsErori)))
+							_dnsErori[cheie] = (time.monotonic(), cerere["eroare"])
 						_dnsCereri.pop(cheie, None)
 					cerere["gata"].set()
 			try:
@@ -128,6 +187,10 @@ def _dnsCuTermen(*args, **kwargs):
 				_dnsCereri.pop(cheie, None)
 				raise socket.gaierror(socket.EAI_AGAIN, 'Rezolvarea numelui nu a pornit')
 	if not cerere["gata"].wait(TERMEN_S):
+		if interfata:
+			cerere["depasit"] = True
+			if vechi is not None:
+				return list(vechi[1])
 		raise socket.gaierror(socket.EAI_AGAIN, 'Rezolvarea numelui a depasit termenul')
 	if "eroare" in cerere:
 		raise cerere["eroare"]

@@ -2833,6 +2833,10 @@ def _pregateste_index_proces(cerere, diagnostic=None):
 			b._asigura()
 			raw = b._c
 		masurari, piste, sem_date = _date_fotografie_index(raw, P)
+		# Do not retain both the JSON snapshot and the decoded channel index.
+		del raw
+		if not q.get('fotografie'):
+			del b
 		sem_gata = (sem_baza, sem_date, q['limba'], q.get('locale'))
 		if _incearca_index_disc(gata_cache, sem_gata, diagnostic) is not None:
 			verifica()
@@ -2847,15 +2851,37 @@ def _pregateste_index_proces(cerere, diagnostic=None):
 		else:
 			_s, index = baza
 		index.aplica_masurari(masurari)
+		del masurari
 		index.aplica_piste(piste, limba_receptor=q['limba'], nume_limba=P.nume_limba)
+		del piste
 		index._disc_piste = index.canale_cu_piste()
 		verifica()
 		_scrie_index_disc(gata_cache, sem_gata, index, verifica, q.get('temporar'))
 		return sem_gata
 
 
+def _urmareste_parinte(pid):
+	# Linux ties the signal to the spawning thread, which waits for this
+	# child throughout the request. Recheck after registration to close
+	# the race with a GUI exit during interpreter startup.
+	import sys
+	if sys.platform.startswith("linux"):
+		try:
+			import ctypes
+			import signal
+			if ctypes.CDLL(None).prctl(1, signal.SIGTERM, 0, 0, 0) != 0:
+				_jurnal_masuratori("PR_SET_PDEATHSIG unavailable")
+		except (ImportError, OSError, AttributeError):
+			_jurnal_masuratori("PR_SET_PDEATHSIG unavailable")
+	if os.getppid() != pid:
+		raise SystemExit(0)
+
+
 def _executa_index_proces(cerere):
 	"""Raspuns mic legat de cerere; un cache expirat nu produce traceback in copil."""
+	parent = os.environ.get('HDS_INDEX_PARENT')
+	if parent:
+		_urmareste_parinte(int(parent))
 	diagnostic = []
 	try:
 		sem = _pregateste_index_proces(cerere, diagnostic)
@@ -2875,6 +2901,11 @@ def index_din_proces(director, pozitii, limba, fotografie=None, locale=None):
 	import subprocess
 	import shutil
 	import tempfile
+	from Tools import HdsRam
+	if HdsRam.mic():
+		# A cold search can need tens of MiB before the next monitor tick.
+		HdsRam.retrage(time.monotonic())
+		HdsRam.trim()
 	cache = os.path.join(director, '.hds-index-canale')
 	generatie = _GENERATIE_INDEX
 	def cedeaza():
@@ -2898,7 +2929,7 @@ def index_din_proces(director, pozitii, limba, fotografie=None, locale=None):
 		with open(cerere, 'w', encoding='utf-8') as f:
 			json.dump(q, f)
 		cod = 'from Components import HdsIndexCanale as X; import sys; X._executa_index_proces(sys.argv[1])'
-		env = dict(os.environ)
+		env = dict(os.environ, HDS_INDEX_PARENT=str(os.getpid()))
 		env['PYTHONPATH'] = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 		for incercare in range(_DISC_RELUARI):
 			cedeaza()
@@ -2908,6 +2939,8 @@ def index_din_proces(director, pozitii, limba, fotografie=None, locale=None):
 				try:
 					termen = time.monotonic() + 1800
 					while proces.poll() is None:
+						# Do not wake the parent 500 times per second during a long scan.
+						time.sleep(.05)
 						cedeaza()
 						if time.monotonic() >= termen:
 							raise RuntimeError('pregatirea separata a indexului a expirat')
@@ -2944,22 +2977,42 @@ def index_din_proces(director, pozitii, limba, fotografie=None, locale=None):
 				os.unlink(cale)
 
 
+_ultima_utilizare = 0
+_cache_lock = threading.Lock()
+
+
+def elibereaza_inactiv(acum):
+	# Drop only the cache reference. Active views own their index, and
+	# an ongoing rebuild must keep its generation and disk cache.
+	with _cache_lock:
+		if acum - _ultima_utilizare >= 180:
+			old = _memorie['index']  # Release large objects outside the lock.
+			_memorie['index'] = None
+			_memorie['semnatura'] = None
+
+
 def din_memorie(sem=None):
-	"""Indexul din memorie (pentru semnatura data, daca e data), sau None."""
-	if _memorie['index'] is None or (sem is not None and _memorie['semnatura'] != sem):
-		return None
-	return _memorie['index']
+	"""Return a cached index matching the optional signature."""
+	global _ultima_utilizare
+	with _cache_lock:
+		if sem is not None and _memorie['semnatura'] != sem:
+			return None
+		_ultima_utilizare = time.monotonic()
+		return _memorie['index']
 
 
 def pune_in_memorie(sem, index):
-	global _GENERATIE_INDEX
-	if getattr(index, '_disc_generatie', _GENERATIE_INDEX) != _GENERATIE_INDEX:
-		return False
-	_GENERATIE_INDEX += 1
-	if hasattr(index, '_disc_generatie'):
-		index._disc_generatie = _GENERATIE_INDEX
-	_memorie['index'] = index
-	_memorie['semnatura'] = sem
+	global _GENERATIE_INDEX, _ultima_utilizare
+	with _cache_lock:
+		if getattr(index, '_disc_generatie', _GENERATIE_INDEX) != _GENERATIE_INDEX:
+			return False
+		_GENERATIE_INDEX += 1
+		if hasattr(index, '_disc_generatie'):
+			index._disc_generatie = _GENERATIE_INDEX
+		_ultima_utilizare = time.monotonic()
+		old = _memorie['index']
+		_memorie['index'] = index
+		_memorie['semnatura'] = sem
 	return True
 
 
@@ -2969,9 +3022,10 @@ def incarca(director=DIRECTOR, pozitii_feed=None, masurari=None, fortat=False, p
 	marimea). pozitii_feed: {('dab'|'t2', feed): pozitie} din listele HdsDab / HdsT2mi (optional).
 	piste: {cheie: trasaturi} din HdsPisteCanale (Baza.trasaturi()), cu versiunea bazei (optional)."""
 	sem = semnatura(director, pozitii_feed)
-	if fortat or _memorie['semnatura'] != sem or _memorie['index'] is None:
-		pune_in_memorie(*construieste(director, pozitii_feed))
-	index = _memorie['index']
+	index = None if fortat else din_memorie(sem)
+	if index is None:
+		sem, index = construieste(director, pozitii_feed)
+		pune_in_memorie(sem, index)
 	index.aplica_masurari(masurari)
 	if piste is not None:
 		index.aplica_piste(piste, versiune_piste, limba_receptor, nume_limba)
@@ -2980,9 +3034,11 @@ def incarca(director=DIRECTOR, pozitii_feed=None, masurari=None, fortat=False, p
 
 def uita():
 	global _GENERATIE_INDEX
-	_GENERATIE_INDEX += 1
-	_memorie['semnatura'] = None
-	_memorie['index'] = None
+	with _cache_lock:
+		_GENERATIE_INDEX += 1
+		old = _memorie['index']
+		_memorie['semnatura'] = None
+		_memorie['index'] = None
 
 
 # ---------------------------------------------------------------- masuratorile

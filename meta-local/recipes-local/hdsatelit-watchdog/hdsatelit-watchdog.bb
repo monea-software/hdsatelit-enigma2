@@ -126,7 +126,27 @@ PR:append = ".jrk1012a1"
 # Fara importuri noi.
 # r31.teh1.tdn1 (02.12.2026, UNI0212B, unirea rundei 6): r31 TEH0212B peste r30.tdn0212f.prf1 (TDN0212F, PRF0212A, TDN1811,
 # AVH0112A), toate schimbarile impreuna; PR peste r31.teh1 si peste r30.tdn0212f.prf1.
-PR = "r31.teh1.tdn1.spf1"
+# r32 (04.12.2026, RBT0412A, AS436 SF8008 Italia: top arata paznicul la 73% intr-o clipa; media masurata 2,1-3,2 %, un pas
+# ~0,3-0,5 s de procesor la 15 s): firele nucleului (parintele 2) nu se mai citesc la fiecare verificare in _tabel_proc,
+# in cautarea instalarii si in cautarile dupa nume: tinute minte dupa (pid, inode-ul dosarului din /proc, din readdir);
+# un pid refolosit are alt inode si se citeste din nou; procesele obisnuite se citesc ca inainte. Aceleasi hotarari.
+# Fara importuri noi. r32 sorteaza peste r31.teh1.tdn1.
+# r32 (15.12.2026, USB1512A, gobi2000 forum 948, Viper 4K V10): la pornire paznicul pune kernel.panic=10 cand nucleul il
+# are 0 (CONFIG_PANIC_TIMEOUT=0 pe viper4k si u57), ca o panica (fir agatat, softlockup, hung task) sa reporneasca singura
+# placa in 10 s, nu s-o lase oprita pana la ceasul de garda sau pana la priza. Probat pe .122: sysrq c -> inapoi in ~17 s.
+# Si: cand paznicul porneste din nou fara repornirea placii (actualizarea pachetului, schimbarea nivelului init), timeout-ul
+# lasat de oprirea curata (3600 s cerut, 358 s pe sp805) se pune inapoi la cel de dinainte, tinut minte la oprire in
+# /var/run/hds-paznic.timeout-placa; fara fisier numai 358 s -> 60 s (pe .122 ramanea 358 s pana la pornire).
+# Si: un fir al paznicului scrie in /home/root/logs/hds-nucleu.log (cu fsync, cel mult 256 KB + .1) randurile nucleului
+# care spun ceva la o blocare (erori, USB/xhci, lockup, hung task, Oops, stiva de dupa o eroare), fiindca nucleele nu au
+# pstore si syslog nu face fsync (gobi2000: nicio blocare n-a lasat vreun rand al nucleului); fara dubluri cand paznicul
+# porneste din nou (secventa in /var/run/hds-paznic.nucleu-secv). Pe .122 ca paznic adevarat: ~0,9% dintr-un nucleu,
+# zgomotul dvb lasat afara. Fara importuri noi.
+# r33 (15.12.2026, NEU1212A): unirea pentru 0.8.1 a celor doua r32 de mai sus (RBT0412A spf1 + USB1512A), ambele miscari pastrate.
+# r33 (NEU1212A grup E): si sufixul .bts1212i1 al paznicului bts1212i (bts1212i-strat) unit peste r33.
+# PZR1212A: pornire adaptata RAM-ului, fereastra activa si limita persistenta de recuperari GUI.
+# r33 (NEU1212A, 15.12): si sufixul .pzr1 al PZR1212A (pornirea adaptata RAM-ului) unit peste r33.
+PR = "r33.usb1512a.spf1.bts1212i1.pzr1"
 
 SRC_URI = "file://hds-watchdog.py file://hds-servicii-pregateste file://hds-oprire-paza"
 S = "${UNPACKDIR}"

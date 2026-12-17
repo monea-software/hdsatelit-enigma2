@@ -1355,12 +1355,34 @@ def _grupeFaraSurse(surse):
 	return rez
 
 
+def _grupeScoase(surse):
+	# A group removed in the bouquet editor stays hidden on the next provider update.
+	# A single group may live inside the root itself and never had its own file.
+	if not any(len(s.get("grupe_lista") or ()) > 1 for s in surse) and len(surse) < 2:
+		return
+	try:
+		with open(os.path.join(DIRECTOR, BUCHET_RADACINA), encoding="utf-8", errors="replace") as f:
+			linked = {line.split('FROM BOUQUET "', 1)[1].split('"', 1)[0] for line in f
+				if line.startswith("#SERVICE") and 'FROM BOUQUET "' in line}
+		files = set(os.listdir(DIRECTOR))
+	except OSError:
+		return
+	for s in surse:
+		groups = s.get("grupe_lista") or ()
+		if len(groups) == 1 and not linked:
+			continue
+		removed = {g[1] for g in groups if len(g) >= 3 and (g[0] not in linked or g[0] not in files)}
+		if removed:
+			s["ascunse"] = sorted(removed.union(s.get("ascunse") or ()))
+
+
 def scrieBuchete():
 	"""Radacina si grupele, din canalele tuturor surselor. Scrie numai ce s-a schimbat si sterge grupele care nu mai sunt.
 	Nu leaga si nu reincarca nimic: asta o face firul enigma2 (leagaIndex, HdsIptvLucru). -> True daca s-a schimbat ceva. Pune in
 	fiecare sursa grupele ei (fisier, nume, canale), citite de lista de canale."""
 	with _LACAT:
 		surse = citesteSurse()
+		_grupeScoase(surse)
 		orfane = _grupeFaraSurse(surse)
 		schimbat = False
 		pastrate = set(orfane)
@@ -1484,8 +1506,50 @@ def leagaIndex():
 	return True
 
 
+def curataDescriereaIndexului():
+	"""EDC1312A-3 (13.12.2026, .133): un #DESCRIPTION chiar dupa randul radacinii IPTV in bouquets.tv nu e al imaginii (ea
+	scrie randul fara nume). Ramane acolo cand alt program scoate randul lui cu `grep -v` si lasa numele de dupa el (asa
+	a ramas „Legal Online TV Channels” sub IPTV dupa reinstalarea pachetului Legal Online TV): enigma2 il ia drept numele
+	dosarului IPTV, iar E-Channelizer il scrie ca #NAME al radacinii. Se scoate. Pe firul enigma2, din paza de un minut.
+	-> True daca s-a schimbat (atunci buchetele se reincarca)."""
+	cale = os.path.join(DIRECTOR, "bouquets.tv")
+	semn = 'FROM BOUQUET "%s"' % BUCHET_RADACINA
+	try:
+		with open(cale, encoding="utf-8", errors="surrogateescape", newline="") as f:
+			text = f.read()
+	except (IOError, OSError):
+		return False
+	if semn not in text:
+		return False
+	randuri = text.splitlines(True)
+	rez = []
+	scos = False
+	for i, r in enumerate(randuri):
+		if r.startswith("#DESCRIPTION") and i and semn in randuri[i - 1]:
+			scos = True
+			continue
+		rez.append(r)
+	if not scos:
+		return False
+	_scrie(cale, "".join(rez).encode("utf-8", "surrogateescape"), 0o644)
+	return True
+
+
+def radacinaInLista():
+	if not os.path.isfile(os.path.join(DIRECTOR, BUCHET_RADACINA)):
+		return False
+	try:
+		with open(os.path.join(DIRECTOR, "bouquets.tv"), "rb") as f:
+			key = ('FROM BOUQUET "%s"' % BUCHET_RADACINA).encode()
+			return any(line.startswith(b"#SERVICE") and key in line for line in f)
+	except OSError:
+		return False
+
+
 def numarCanale(surse=None):
-	"""Cate canale are 'IPTV', pentru antetul din lista pe sateliti."""
+	"""Count only linked services in the satellite list header."""
+	if surse is None and not radacinaInLista():
+		return 0
 	return sum(int(s.get("canale") or 0) for s in (surse if surse is not None else citesteSurse()))
 
 
@@ -1499,6 +1563,9 @@ def numarDupaFisier(surse=None):
 			except (IndexError, TypeError, ValueError):
 				pass
 	return rez
+
+
+inLista = radacinaInLista
 
 
 def grupeLista(surse=None):
@@ -1522,7 +1589,9 @@ def semnaturaRadacina():
 	"""Se schimba cand se schimba 'IPTV': lista pe sateliti se reface atunci."""
 	try:
 		st = os.stat(os.path.join(DIRECTOR, BUCHET_RADACINA))
-		return (st.st_mtime, st.st_size)
+		# Removing the link may leave the original bouquet file untouched.
+		index = os.stat(os.path.join(DIRECTOR, "bouquets.tv"))
+		return (st.st_mtime_ns, st.st_size, index.st_mtime_ns, index.st_size, index.st_ino)
 	except OSError:
 		return None
 

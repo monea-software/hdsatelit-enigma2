@@ -98,8 +98,9 @@ def _hdmiStare():
 def _continutStare():
 	from Components import HdsHdmi4kStabil
 	from Components import HdsModJoc
+	from Components import HdsVideoContinut
 	return [{"cheie":key, "eticheta":_t(label), "valoare":"1" if el.value else "0",
-		"descriere": _t(HdsHdmi4kStabil.DESCRIPTION) if key == HdsHdmi4kStabil.KEY else _t(HdsModJoc.DESCRIPTION) if key == HdsModJoc.KEY else "",
+		"descriere": _t(HdsHdmi4kStabil.DESCRIPTION) if key == HdsHdmi4kStabil.KEY else _t(HdsModJoc.DESCRIPTION) if key == HdsModJoc.KEY else _t(HdsVideoContinut.DESCRIPTION) if key in ("auto_resolution", "deinterlace") else "",
 		"alegeri":[["0",_t("No")],["1",_t("Yes")]]} for key,label,el in _continutElements()]
 
 
@@ -252,6 +253,9 @@ def stare(V=None, S=None, sesiune=None, acum=None, reciteste=True):
 		primeste = hdmi.tvAccepts() if hdmi is not None else None
 		culori_hdmi = {"eticheta": _t("Culorile pe HDMI"), "valoare": str(el.value), "alegeri": _alegeri(el),
 			"descriere": V.colorDescription(primeste)}
+	incercare = _stareIncercare(S, acum)
+	if getattr(iesire, "startupModeError", "") and not incercare.get("ultimul"):
+		incercare["ultimul"] = {"mesaj": iesire.startupModeError, "reusit": False}
 	return {
 		"result": True,
 		"simulare": bool(iesire.simulation),
@@ -274,7 +278,7 @@ def stare(V=None, S=None, sesiune=None, acum=None, reciteste=True):
 		"video_content": _continutStare(),
 		"hdmi_bandwidth": _hdmiStare(),
 		"avertisment": S.rateWarning(),
-		"incercare": _stareIncercare(S, acum),
+		"incercare": incercare,
 		"numaratoare": _numaratoare(S, acum),
 		"ocupat": refuz,
 	}
@@ -361,6 +365,8 @@ def seteaza(argumente, V=None, S=None, sesiune=None, configfile=None, acum=None,
 		if lipit is None:
 			return _cuMesaj(baza, False, _t("Alegerea „%s” nu există pentru „%s”.") % (frecventa[:MAX_VALOARE], _t("Frecvență")))
 		noi["hds_videomode"], noi[V.VideoOutput.RATE_ATTR] = lipit
+		if V.configElement(V.VideoOutput.LOW_RATE_ATTR) is not None:
+			noi[V.VideoOutput.LOW_RATE_ATTR] = frecventa == V.AUTO_RATE_2530
 	for nume, text in CULORI:
 		if nume in argumente:
 			el = V.configElement("hds_" + nume)

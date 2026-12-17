@@ -95,6 +95,20 @@ TOLERANTA_S = 0.005          # un pas venit cu atat mai devreme (rotunjirea ceas
 # Luminozitatea FD650: valoarea hex se imparte la 37. Prima treapta este 37 (25 hex), deci ramane aprinsa.
 # Treptele salvate 2-7 isi pastreaza valorile; stingerea are acum o alegere separata.
 TREPTE_LUMINA = ("25", "4a", "6f", "de", "103", "128", "21e")
+# Qviart DUAL 4K (masina dagsmv200, MACHINEBUILD dual; FD650 prin hi_keyled.ko, scris de hi_drv_intf.ko din
+# dags-dvb-modules 20230818). Nu are /dev/dbox/oled0. Citit in driver: /dev/dbox/lcd0 primeste NUMAI scrieri de exact
+# 5 octeti „HH:MM” (H 0-23, M 0-59) si atunci arata ora; orice alt text e ignorat fara eroare. Ora scrisa ultima data
+# (g_LcdTimeH/M) e cea pe care driverul o da microcontrolerului pentru oprirea completa, dar numai la ioctl-ul 0x123456
+# pe lcd0, pe care nu-l trimite nici enigma2 al nostru, nici alte imagini: efectul asupra „00:00” de dupa oprire e neprobat.
+# /proc/progress (procentul
+# pornirii, Tools/Profile.py) deseneaza „Ld”+procent pana la prima ora scrisa: „Ld99” ramas pe afisaj. Deci pe acest
+# model afisajul arata numai ora (ca alte imagini, cu tema afisajului de 7 segmente), scrisa iar la DAGS_REIMPROSPATARE_S.
+MASINI_DAGS = ("dual", "dagsmv200")
+DISPOZITIV_DAGS = "/dev/dbox/lcd0"
+DAGS_REIMPROSPATARE_S = 10.0
+# /proc/stb/lcd/oled_brightness pe dagsmv200: valoare hex; driverul cunoaste numai aceste sapte valori (treptele FD650
+# 1-7), „0” stinge; orice alta valoare e ignorata (din TREPTE_LUMINA numai 25 si 21e ar fi mers). Neprobat pe aparat.
+TREPTE_LUMINA_DAGS = ("25", "51", "76", "102", "127", "153", "178")
 # V10: nodul din fp citeste un numar zecimal ("level=%d" in hi-dvb.ko), 0-255 ca la lib/gdi/lcd.cpp; treptele
 # luminii pe V10 se probeaza pe aparat
 TREPTE_LUMINA_FP = ("1", "42", "84", "127", "169", "212", "255")
@@ -189,6 +203,21 @@ def _(text):
 
 def _jurnal(text):
 	print("[HdsAfisaj] %s" % text)
+
+
+def satfinderScena(masurare=None):
+	"""Sursa Satfinder a panoului color, din masurarea deja pornita pe TV sau web."""
+	if masurare is None:
+		GS = sys.modules.get("Components.HdsGasireSemnal")
+		if GS is None:
+			return None
+		masurare = GS._masurare
+	if masurare is None or masurare.faza not in ("acord", "motor", "prins", "fara_semnal", "pierdut"):
+		return None
+	st = masurare.stare()
+	return dict(pagina="satfinder", titlu=_("Găsire semnal"),
+		calitate=st.get("calitate_la_suta"), nivel=st.get("nivel_la_suta"),
+		blocat=bool(st.get("blocat")), detaliu=st.get("tp_text", ""))
 
 
 # ---------------------------------------------------------------- lista de rotire
@@ -353,6 +382,13 @@ def _masina():
 def familieLedPutere():
 	"""True pe masinile la care ledul arata numai /proc/stb/fp/ledpowercolor (MASINI_LED_PUTERE)."""
 	return _masina() in MASINI_LED_PUTERE
+
+
+def tineCipAprins():
+	"""Panoul acestei familii poate ramane blocat dupa oprirea alimentarii lui.
+	In standby golim textul; cipul ramane alimentat pana la trezire.
+	"""
+	return _masina() in ("novaler4kpro", "multiboxpro")
 
 
 def ledImplicit(cheie):
@@ -754,6 +790,8 @@ def caleLumina():
 	"""(nodul luminozitatii, treptele lui): lcd/oled_brightness cand exista (Viper 4K V20, V30, V40, ca inainte),
 	altfel fp/oled_brightness (primul Viper 4K, V10), altfel (None, None)"""
 	if os.path.exists(LUMINOZITATE):
+		if profilOra():
+			return LUMINOZITATE, TREPTE_LUMINA_DAGS
 		return LUMINOZITATE, TREPTE_LUMINA_COLOR if _lcdDuo2() is not None else TREPTE_LUMINA
 	if os.path.exists(LUMINOZITATE_FP):
 		return LUMINOZITATE_FP, TREPTE_LUMINA_FP
@@ -783,7 +821,39 @@ def disponibil(cale=None):
 		if functieImagine is not None and functieImagine("afisaj"):
 			# Un singur controler scrie afisajul: cel al producatorului.
 			return False
-	return os.path.exists(cale or DISPOZITIV) or (cale is None and esteColor())
+	if cale is None and _dagsKeyled():
+		HdsAfisajDags = _modulDags()
+		if HdsAfisajDags is not None and HdsAfisajDags.disponibil(_masina()):
+			return True
+	return os.path.exists(cale or caleDispozitiv()) or (cale is None and esteColor())
+
+
+def profilOra():
+	"""Qviart DUAL 4K (dagsmv200): afisajul se scrie prin /dev/dbox/lcd0 si arata numai ora „HH:MM”."""
+	return _masina() in MASINI_DAGS and not os.path.exists("/dev/dbox/oled0")
+
+
+def caleDispozitiv():
+	"""Dispozitivul celor 4 cifre: /dev/dbox/lcd0 pe dagsmv200 (fara HDS_AFISAJ_DISPOZITIV), altfel DISPOZITIV."""
+	if not os.environ.get("HDS_AFISAJ_DISPOZITIV") and profilOra():
+		return DISPOZITIV_DAGS
+	return DISPOZITIV
+
+
+def _dagsKeyled():
+	"""NEU1212A (unirea 0.8.1): Qviart DUAL 4K are doua cai, ambele neprobate pe aparat. KDS0912A: /dev/dbox/lcd0 cu
+	„HH:MM” (calea driverului producatorului, ca in alte imagini) cand exista; ASR1212Q: mastile de segmente
+	prin /dev/hi_keyled (HdsAfisajDags) numai cand lcd0 lipseste. Alegerea finala dupa proba pe receptor."""
+	return (_masina() in MASINI_DAGS and not os.environ.get("HDS_AFISAJ_DISPOZITIV")
+		and not (profilOra() and os.path.exists(DISPOZITIV_DAGS)))
+
+
+def _modulDags():
+	try:
+		from Components import HdsAfisajDags
+	except ImportError:
+		return None
+	return HdsAfisajDags
 
 
 def _lcdDuo2():
@@ -854,9 +924,7 @@ def _actualizeazaInfoColor():
 	c = getattr(config, "hds_afisaj", None)
 	info = getattr(sys.modules.get("Components.SystemInfo"), "SystemInfo", None)
 	if c is not None and info is not None:
-		info["HdsAfisajColor"] = esteColor()
-		info["HdsAfisajSimplu"] = info.get("Display", False) and not esteColor()
-		info["HdsAfisaj"] = afisajConfigurabil(c)
+		_puneSemnale(info, c)
 
 
 def _cereColor():
@@ -944,7 +1012,7 @@ def alegeriColorPicon():
 AFISAJ_HDS = "HDSatelit/display/skin_display.xml"
 # Temele cu picon (picon_*) iau piconul canalului fara alta setare; cele cu emisiunea de acum au si bara ei de progres,
 # dupa „Bara de progres colorată” (Components/HdsAfisajScena.TEME_CU_PICON, TEME_CU_BARA).
-TEME_COLOR = ("orbita", "picon_mare", "text_mare", "ora_urmatoarea", "picon_ora", "picon_emisiune", "picon_ora_emisiune")
+TEME_COLOR = ("orbita", "picon_mare", "text_mare", "ora_urmatoarea", "picon_ora", "picon_emisiune", "picon_ora_emisiune", "canal_progres_ora")
 TEMA_COLOR_IMPLICITA = "orbita"
 
 
@@ -953,7 +1021,8 @@ def alegeriColorTema():
 		("text_mare", _("Ora și numele canalului, foarte mari")),
 		("ora_urmatoarea", _("Ora mare și emisiunea următoare")),
 		("picon_ora", _("Picon și ora")), ("picon_emisiune", _("Picon și emisiunea de acum")),
-		("picon_ora_emisiune", _("Picon, ora și emisiunea de acum"))]
+		("picon_ora_emisiune", _("Picon, ora și emisiunea de acum")),
+		("canal_progres_ora", _("Canalul sus, progres, ora și tunerul"))]
 
 
 def valoareTema(fisier, tema):
@@ -1115,6 +1184,9 @@ def initConfig():
 	_cereColor()
 	from Components.config import config
 	if "hds_afisaj" in config.content.items:
+		# LCD0612A: o prima initializare cazuta la mijloc (config.hds_afisaj facut, semnalele nu) nu mai lasa meniul
+		# fara Front Panel Display pana la repornire: urmatorul apel (porneste din mytest) le pune.
+		_semnaleLipsa(config.hds_afisaj)
 		return
 	from Components.config import ConfigSubsection, ConfigSelection, ConfigText
 	c = ConfigSubsection()
@@ -1164,13 +1236,56 @@ def initConfig():
 		_jurnal("setarea veche: %r" % (e,))
 	try:
 		from Components.SystemInfo import SystemInfo
-		SystemInfo["HdsAfisaj"] = afisajConfigurabil(c)
-		# Pe LCD color, compatibilitatea cedeaza separat lumina si desenul.
-		SystemInfo["HdsAfisajColor"] = esteColor()
-		SystemInfo["HdsAfisajSimplu"] = (
-			SystemInfo.get("Display", False) and not esteColor())
 	except Exception as e:
 		_jurnal("SystemInfo: %r" % (e,))
+	else:
+		_puneSemnale(SystemInfo, c)
+
+
+def _configurabilSigur(c):
+	try:
+		return afisajConfigurabil(c)
+	except Exception as e:
+		_jurnal("afisajConfigurabil: %r; intrarea ramane dupa dispozitiv si leduri" % (e,))
+		return disponibil() or any(os.path.exists(LED_NODURI[k]) for k in LED_CONTROALE)
+
+
+def _tftExtern():
+	"""LCD0612A: TFT-ul color separat al Vu+ Duo2 (/dev/lcd2), pe care il deseneaza numai LCD4linux (tipul 9), cu
+	extensia pusa. Pe Duo2 HdsAfisajColor ramane fals (eDBoxLCD e VFD-ul 140x32, motorul color nu are voie pe el)."""
+	if _lcdDuo2() is None or esteColor():
+		return False
+	# extensia incarcata, nu numai fisierele ei: o extensie care nu s-a incarcat nu are ce deschide
+	from Components.HdsAfisajStapan import MODUL
+	return sys.modules.get(MODUL) is not None
+
+
+def _semnaleLipsa(c):
+	try:
+		from Components.SystemInfo import SystemInfo
+	except Exception:
+		return
+	if any(k not in SystemInfo for k in ("HdsAfisaj", "HdsAfisajColor", "HdsAfisajSimplu")):
+		_puneSemnale(SystemInfo, c)
+
+
+def _puneSemnale(info, c):
+	"""Semnalele afisajului pentru meniu si /menu in web, fiecare separat. LCD0612A (forum 792 #6341 si #6377, adam59,
+	Vu+ Duo2 0.8.0 A5): pana acum toate stateau intr-un singur try, cu afisajConfigurabil (nou in A5) primul; o eroare
+	acolo lasa nepuse si HdsAfisajColor/HdsAfisajSimplu, iar intrarile Front Panel Display (afisajul mic si cel color)
+	disparea; config.hds_afisaj era deja facut, deci nici un initConfig ulterior nu le mai punea."""
+	def pune(cheie, calcul):
+		try:
+			info[cheie] = bool(calcul())
+		except Exception as e:
+			_jurnal("semnalul %s: %r" % (cheie, e))
+	# Pe LCD color, compatibilitatea cedeaza separat lumina si desenul.
+	pune("HdsAfisajColor", esteColor)
+	pune("HdsAfisajSimplu", lambda: info.get("Display", False) and not esteColor())
+	pune("HdsAfisajTftExtern", _tftExtern)
+	pune("HdsAfisaj", lambda: _configurabilSigur(c))
+	_jurnal("semnale: " + " ".join("%s=%s" % (k, info.get(k, "-")) for k in
+		("Display", "HdsAfisaj", "HdsAfisajColor", "HdsAfisajSimplu", "HdsAfisajTftExtern")))
 
 
 def _cfg():
@@ -1571,10 +1686,21 @@ def cuEticheta(d, desen):
 class Afisaj(object):
 	"""Tine afisajul la zi: rotirea, derularea, mesajele scurte, asteptarea si luminozitatea."""
 
-	def __init__(self, session, cale=None, ceas=None):
+	def __init__(self, session, cale=None, ceas=None, doarOra=None):
 		self.session = session
-		self.cale = cale or DISPOZITIV
+		self.cale = cale or caleDispozitiv()
+		self._dags = None
+		if cale is None and _dagsKeyled():
+			HdsAfisajDags = _modulDags()
+			if HdsAfisajDags is not None and HdsAfisajDags.disponibil(_masina()):
+				self._dags = HdsAfisajDags.Panou()
+				self.cale = HdsAfisajDags.DISPOZITIV
+				doarOra = False
 		self.ceas = ceas or time.time
+		# dagsmv200 (profilOra): driverul primeste numai „HH:MM”; ce deseneaza motorul nu ajunge pe panou
+		self.doarOra = profilOra() if doarOra is None else doarOra
+		self.oraScrisa = None       # ultimul „HH:MM” scris cu succes
+		self.oraScrisaLa = 0.0      # time.monotonic() la acea scriere
 		self.ctx = D.Context(session, self.ceas)
 		self.ultim = None           # ultimul sir scris cu succes (octetii, ca text latin-1)
 		self.eroare = None          # ultima eroare de scriere (o singura data in jurnal)
@@ -1663,7 +1789,16 @@ class Afisaj(object):
 		self._legaVolumul(False)
 		self._legaUsb(False)
 		if not self.pastreazaLaOprire:
-			self.scrie(GOL)
+			if getattr(self, "doarOra", False):
+				# dagsmv200: ultima ora la zi in driver (g_LcdTimeH/M), pentru oprirea completa (neprobat ca ajunge acolo)
+				self.scrieOra(forteaza=True)
+			else:
+				self.scrie(GOL)
+		if getattr(self, "_dags", None) is not None:
+			try:
+				self._dags.opreste()
+			except OSError as e:
+				_jurnal("inchiderea panoului: %s" % e)
 
 	# ---- scrierea ----
 
@@ -1673,12 +1808,24 @@ class Afisaj(object):
 		if not permite("text", color=False):
 			return False
 		sir = (sir + GOL)[:LATIME]
+		if getattr(self, "doarOra", False):
+			if not self.scrieOra():
+				return False
+			self.ultim = sir
+			return True
 		try:
 			inainte = _inainteIO(self.cale)
 			lcd = _lcdDuo2()
 			if lcd is not None:
-				if lcd.writeHdsDuo2(*mastiDinSir(sir)) != 140 * 32:
+				masti = mastiDinSir(sir)
+				if getattr(self, "_duoCompact", False):
+					scris = lcd.writeHdsDuo2(*masti, True)
+				else:
+					scris = lcd.writeHdsDuo2(*masti)
+				if scris != 140 * 32:
 					raise OSError(errno.EIO, _("Scriere VFD incompletă."))
+			elif getattr(self, "_dags", None) is not None:
+				self._dags.scrie(mastiDinSir(sir))
 			else:
 				fd = os.open(self.cale, _DESCHIDERE)
 				try:
@@ -1697,8 +1844,44 @@ class Afisaj(object):
 		self.ultim = sir
 		return True
 
+	def scrieOra(self, forteaza=False):
+		"""dagsmv200: scrie ora locala „HH:MM” (exact 5 octeti, fara linie noua) in /dev/dbox/lcd0. Fara `forteaza`,
+		numai cand s-a schimbat minutul sau au trecut DAGS_REIMPROSPATARE_S (o scriere tarzie in /proc/progress pune
+		„Ld..” peste ora)."""
+		from Components.HdsAfisajCompat import permite
+		if not permite("text", color=False):
+			return False
+		text = time.strftime("%H:%M", time.localtime(self.ceas()))
+		acum = time.monotonic()
+		if (not forteaza and self.eroare is None and text == self.oraScrisa
+				and acum - self.oraScrisaLa < DAGS_REIMPROSPATARE_S):
+			return True
+		try:
+			inainte = _inainteIO(self.cale)
+			try:
+				fd = os.open(self.cale, _DESCHIDERE)
+				try:
+					os.write(fd, text.encode("ascii"))
+				finally:
+					os.close(fd)
+			finally:
+				_dupaIO(self.cale, inainte)
+		except OSError as e:
+			if self.eroare != getattr(e, "errno", -1):
+				_jurnal("nu pot scrie ora in %s: %s" % (self.cale, e))
+			self.eroare = getattr(e, "errno", -1)
+			return False
+		self.eroare = None
+		self.oraScrisa = text
+		self.oraScrisaLa = acum
+		return True
+
 	def masti(self):
 		"""Mastile de pe afisaj acum (dupa ultimul sir scris)."""
+		if getattr(self, "doarOra", False):
+			if self.oraScrisa is None:
+				return mastiDinSir(None)
+			return mastiDinSir(L.octetiText(self.oraScrisa.replace(":", "")).decode("latin-1"))
 		return mastiDinSir(self.ultim)
 
 	# ---- pasul ----
@@ -1713,6 +1896,12 @@ class Afisaj(object):
 		except Exception as e:
 			_jurnal("pasul afisajului: %r" % (e,))
 			ms = int(DORMI_MAXIM_S * 1000)
+		if getattr(self, "doarOra", False) and not self.oprit:
+			# dagsmv200: ora se tine pe panou si cand pasul motorului cade
+			try:
+				self.scrieOra()
+			except Exception as e:
+				_jurnal("ora pe afisaj: %r" % (e,))
 		# Vedem repede pornirea sau oprirea unui plugin de afisaj.
 		self.timer.start(min(ms, 1000), True)
 
@@ -1770,8 +1959,10 @@ class Afisaj(object):
 			a = self._rotire(acum)
 		self._avanseaza(a, acum)
 		sir = L.octeti(a.masti()).decode("latin-1")
+		compact = a.intrare.d.id in ("ceas.ora", "asteptare.ora", "asteptare.ora_data")
 		# dupa o scriere cazuta se incearca din nou, chiar daca sirul e acelasi cu ultimul scris
-		if sir != self.ultim or self.eroare is not None:
+		if sir != self.ultim or self.eroare is not None or compact != getattr(self, "_duoCompact", False):
+			self._duoCompact = compact
 			if self.scrie(sir):
 				self.scrisLa = acum
 		self._lumineaza(acum)
@@ -2275,7 +2466,7 @@ class Afisaj(object):
 			self.lumina = None
 			return
 		cale, trepte = caleLumina()
-		if self.stinsInAsteptare():
+		if self.stinsInAsteptare() and not tineCipAprins():
 			treapta = 0
 			self.stinsDeAsteptare = True
 		else:
@@ -2286,6 +2477,8 @@ class Afisaj(object):
 				self.stinsDeAsteptare = False
 				if treapta is None:
 					treapta = len(trepte) if trepte else None
+		if self.stinsInAsteptare() and tineCipAprins() and treapta == 0:
+			treapta = 1
 		if treapta is None or treapta == self.lumina:
 			return
 		if cale is None:

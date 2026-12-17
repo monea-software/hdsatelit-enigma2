@@ -55,6 +55,7 @@
 
 import os
 import time
+import math
 from collections import deque
 from urllib.parse import unquote, urlsplit
 
@@ -86,8 +87,16 @@ def N_(text):
 	return text
 
 
+def _(text):
+	# Traducerea activa poate fi schimbata fara reincarcarea monitorului.
+	import builtins
+	traducere = getattr(builtins, "_", None)
+	return traducere(text) if traducere is not None else text
+
+
 T_NEDESCHIS = N_("Canalul nu a putut fi deschis.")
 T_OPRIT = N_("Canalul s-a oprit singur.")
+T_DEBIT_MIC = N_("Înainte de prima imagine au ajuns doar %s Mb/s de la serverul canalului.")
 
 # constantele iPlayableService; None = luate din enigma la primul eveniment (probele le pun singure; "video" si "info" pot
 # lipsi din dictionarul probelor vechi)
@@ -307,6 +316,94 @@ def coadaMaxima(text):
 	return maxim
 
 
+class Continuitate(object):
+	"""Numai masuratori ale playerului. Coada TCP si procesul viu nu sunt probe de redare."""
+
+	def __init__(self):
+		self.ultima = None
+		self.revizie = None
+		self.pozitie = None
+		self.ferestre = {}
+		self.total = {"subalimentare": 0.0, "fara avans": 0.0}
+		self.numar = {"subalimentare": 0, "fara avans": 0}
+		self.cadre = None
+		self.cadre_ultime = None
+		self.opriri_scurte = 0
+
+	def _interval(self, fel, acum, prezent, rez, avans=False, detaliu=None):
+		nume = _("subalimentare") if fel == "subalimentare" else _("fără avans")
+		f = self.ferestre.get(fel)
+		if not prezent:
+			if f and f["confirmat"]:
+				d = f["ultim"] - f["inceput"]
+				self.total[fel] += d
+				rez.append(("INFO", _("%s: interval încheiat, %.1f s observate") % (nume, d)))
+			self.ferestre.pop(fel, None)
+			return
+		if f is None:
+			f = self.ferestre[fel] = {"inceput": acum, "ultim": acum, "confirmat": False, "scurta": False,
+				"nemiscat": None}
+		f["ultim"] = acum
+		d = acum - f["inceput"]
+		if d >= PRAG_OPRIRE_S and not f["confirmat"]:
+			f["confirmat"] = True
+			self.numar[fel] += 1
+			detaliu = detaliu or _("intrare sub consum și tampon redus, conform playerului")
+			rez.append(("AVERT", _("%s: %.1f s observate; %s") % (nume, d, detaliu)))
+		f["nemiscat"] = None if avans else (acum if f["nemiscat"] is None else f["nemiscat"])
+		if (fel == "subalimentare" and f["confirmat"] and f["nemiscat"] is not None
+				and acum - f["nemiscat"] >= PRAG_OPRIRE_S and not f["scurta"]):
+			f["scurta"] = True
+			self.opriri_scurte += 1
+			rez.append(("AVERT", _("oprire scurtă: subalimentare și poziție fără avans confirmate pe mai multe probe")))
+
+	def pas(self, acum, date):
+		rez = []
+		poz, pauza = date.get("pozitie") or (None, False)
+		pauza = pauza or not date.get("activ", True)
+		dt = None if self.ultima is None else acum - self.ultima
+		continuu = dt is not None and 0 < dt <= 2.5 and not pauza
+		avans = poz is not None and self.pozitie is not None and poz != self.pozitie
+		stationar = continuu and poz is not None and self.pozitie == poz
+		if not continuu:
+			for fel in tuple(self.ferestre):
+				self._interval(fel, acum, False, rez)
+		valori = date.get("tampon")
+		revizie = date.get("revizie", -1)
+		proaspat = type(revizie) is int and revizie >= 0 and revizie != self.revizie
+		self.revizie = revizie
+		valid = (proaspat and not pauza and isinstance(valori, (list, tuple)) and len(valori) == 5
+			and all(type(v) is int for v in valori) and 0 <= valori[0] <= 100
+			and valori[1] >= 0 and valori[2] > 0 and valori[4] > 0)
+		slab = valid and valori[0] <= 10 and valori[1] < valori[2] * 0.8
+		self._interval("subalimentare", acum, slab, rez, avans=not stationar)
+		alimentat = valid and valori[0] >= 50 and valori[1] >= valori[2] * 0.8
+		detaliu = (_("tampon alimentat; blocaj al playerului posibil, cauza neconfirmată") if alimentat else
+			_("tampon redus, conform playerului") if slab else
+			_("tampon necunoscut sau fără actualizare; cauza neconfirmată"))
+		self._interval("fara avans", acum, stationar, rez, detaliu=detaliu)
+		cadre = date.get("cadre", -1)
+		if type(cadre) is int and cadre >= 0:
+			vechi = self.cadre_ultime
+			self.cadre_ultime = cadre
+			delta = cadre if vechi is None or cadre < vechi else cadre - vechi
+			if not pauza:
+				self.cadre = (self.cadre or 0) + delta
+		self.ultima, self.pozitie = acum, poz
+		return rez
+
+	def rezumat(self):
+		parti = []
+		for fel in ("subalimentare", "fara avans"):
+			nume = _("subalimentare") if fel == "subalimentare" else _("fără avans")
+			f = self.ferestre.get(fel)
+			d = self.total[fel] + (f["ultim"] - f["inceput"] if f and f["confirmat"] else 0)
+			parti.append(_("%s %d (%.1f s observate)") % (nume, self.numar[fel], d))
+		parti.append(_("opriri scurte %d") % self.opriri_scurte)
+		parti.append(_("cadre sărite necunoscute") if self.cadre is None else _("cadre sărite %d") % self.cadre)
+		return " | ".join(parti)
+
+
 class Esantionare(object):
 	"""Debitul si opririle unui flux, din citirile /proc date de `citeste` (cale -> text) si procesele date de `procese`
 	(-> lista de pid). observa: pozitia memorata de player sau None. Nimic din enigma2: probele dau citirile si ceasul."""
@@ -318,6 +415,8 @@ class Esantionare(object):
 		self.prag_oprire = prag_oprire
 		self.observa = observa
 		self.pozitie = None
+		self.continuitate = Continuitate()
+		self._cadre_raportate = None
 		self.a_avansat = False
 		self.t0 = ceas()
 		self.prev = None
@@ -388,6 +487,9 @@ class Esantionare(object):
 		if self.observa is not None or observatie is not _FARA_OBSERVATIE:
 			try:
 				pozitie = self.observa() if observatie is _FARA_OBSERVATIE else observatie
+				if isinstance(pozitie, dict):
+					rez.extend(self.continuitate.pas(pozitie.get("la", acum), pozitie))
+					pozitie = pozitie.get("pozitie")
 				if isinstance(pozitie, tuple):
 					pozitie, pauza = pozitie
 				avans = pozitie is not None and self.pozitie is not None and pozitie != self.pozitie
@@ -464,15 +566,21 @@ class Esantionare(object):
 		if acum - m["t"] >= MINUT_S and m["n"]:
 			self.minute += 1
 			medie = m["suma"] / m["n"]
-			if m["opriri"] or m["min"] < medie / 2 or self.minute % MINUTE_RAND == 0:
+			interval_activ = any(f["confirmat"] for f in self.continuitate.ferestre.values())
+			cadre_noi = self.continuitate.cadre != self._cadre_raportate
+			if m["opriri"] or interval_activ or cadre_noi or m["min"] < medie / 2 or self.minute % MINUTE_RAND == 0:
 				rez.append(("INFO", "debit 1 min: %s-%s Mb/s (medie %s) | coada pana la %s | opriri %d" % (_mb(m["min"]),
-					_mb(m["max"]), _mb(medie), _octeti(m["coada"]), m["opriri"])))
+					_mb(m["max"]), _mb(medie), _octeti(m["coada"]), m["opriri"]) +
+					(" | " + self.continuitate.rezumat() if self.continuitate.ultima is not None else "")))
+			self._cadre_raportate = self.continuitate.cadre
 			self.minut = self._minutNou(acum)
 		return rez
 
 	def rezumat(self):
 		"""Partea adaugata la randul "flux oprit" (gol cand nu s-a masurat nimic)."""
 		parti = []
+		if self.continuitate.ultima is not None:
+			parti.append(self.continuitate.rezumat())
 		if self.player:
 			parti.append("player %s" % self.player)
 		if self.n:
@@ -499,6 +607,77 @@ def deAnuntat(pornit, standby=False, refuz=False, film=False, reconectare=False,
 	return T_OPRIT
 
 
+def debitMicLaPornire(flux, pornit, cod, inceput, acum):
+	"""Numai octetii releului acestei porniri, dupa raspuns, pe un flux continuu."""
+	if pornit or cod != 16 or not flux or flux.get("hls") or flux.get("eroare_sursa"):
+		return None
+	try:
+		t0, raspuns, octeti = (float(flux[k]) for k in ("inceput", "raspuns_ms", "octeti"))
+		if not all(math.isfinite(v) for v in (t0, raspuns, octeti, inceput, acum)):
+			return None
+		durata = acum - t0 - raspuns / 1000.
+		if t0 < inceput or raspuns < 0 or octeti < 0 or durata < 2.:
+			return None
+		bps = octeti * 8. / durata
+		return bps if bps < 1000000 else None
+	except (KeyError, TypeError, ValueError, OverflowError):
+		return None
+
+
+def _mesajDebit(nav, curent, cod, acum):
+	if cod != 16 or curent.get("redare_ms") is not None:
+		return ""
+	if hasattr(nav, "hdsGeneratieEveniment") and nav.hdsGeneratieEveniment() != nav.hdsGeneratieZap:
+		return ""
+	# Un refuz precis al playerului ramane mai util decat o masuratoare mica.
+	motiv = motivPlayer(nav, cod)
+	if any(x in motiv for x in ("HTTP ", "DNS ", "motiv=negociere", "motiv=componenta", "motiv=lipsa", "motiv=video", "motiv=sunet")):
+		return ""
+	from Components import HdsIptvSurse as I, HdsIptvAdrese as A
+	ref = nav.getCurrentlyPlayingServiceReference()
+	if ref is None or ref.toString() != curent.get("referinta"):
+		return ""
+	sid, cheie = I.desparteCale(ref.getPath())
+	if sid is None:
+		return ""
+	bps = debitMicLaPornire(A.stareFlux(sid, cheie), False, cod, curent["t0"], acum)
+	return (_(T_DEBIT_MIC) % _mb(bps)) if bps is not None else ""
+
+
+def mesajCurent(nav):
+	"""Acelasi diagnostic pentru popup si panoul web; dispare la zap, stop sau prima imagine."""
+	c = _urmaritor.curent
+	if c is None or c.get("redare_ms") is not None or nav is None:
+		return ""
+	ref = nav.getCurrentlyPlayingServiceReference()
+	return c.get("mesaj_debit", "") if ref is not None and ref.toString() == c.get("referinta") else ""
+
+
+class CoadaDecodor:
+	"""Datele socketului sursei, fara atribuirea traficului global canalului."""
+	def __init__(self):
+		self.ultima = None
+		self.de_la = None
+		self.anuntat = False
+
+	def pas(self, date, acum, pauza=False):
+		if not isinstance(date, (tuple, list)) or len(date) != 4:
+			self.ultima, self.de_la, self.anuntat = None, None, False
+			return None
+		epoch, primiti, cititi, coada = date
+		semn = (epoch, cititi)
+		if pauza or coada < COADA_PLINA or cititi <= 0:
+			self.de_la, self.anuntat = None, False
+		elif semn != self.ultima or self.de_la is None or acum < self.de_la:
+			self.de_la, self.anuntat = acum, False
+		elif not self.anuntat and acum - self.de_la >= 10.0:
+			self.anuntat = True
+			return "oprit de decodor: playerul nu mai citeste | primiti %d octeti | cititi %d octeti | coada %s" % (
+				primiti, cititi, _octeti(coada))
+		self.ultima = semn
+		return None
+
+
 class Urmaritor(object):
 	"""scrie(nivel, mesaj) si ceas: probele. citeste/procese (Esantionare), temporizator (start/stop, la PAS_MS chema pas()),
 	anunta(nav, pornit, cod) si curata() (sterge mesajul la pornirea unui serviciu): pe receptor; fara ele (probele vechi)
@@ -516,6 +695,7 @@ class Urmaritor(object):
 		self._curata = curata
 		self.fundal = fundal
 		self._lectura = None
+		self._generatie = None
 
 	def _rand(self, nivel, mesaj, modul="flux"):
 		acum = self.ceas()
@@ -542,8 +722,18 @@ class Urmaritor(object):
 				es.au_venit = True
 
 	def eveniment(self, nav, ev):
+		generatie = getattr(nav, "hdsGeneratieEveniment", None)
+		generatie = generatie() if generatie is not None else None
+		# BTS1212P: evenimentul vechi nu inchide serviciul nou; o cerere de canal fara efect nu ascunde evenimentele
+		# serviciului propriu. IPM1212A: fara evStart vazut, reperul e generatia zap-ului de la pornirea urmaririi.
+		reper = self._generatie
+		if reper is None and self.curent is not None:
+			reper = self.curent.get("generatie")
+		if generatie is not None and reper is not None and generatie < reper:
+			return
 		E = _evenimente()
 		if ev == E["start"]:
+			self._generatie = generatie
 			if self.curent is not None:
 				self._inchide("oprit (alt canal)")
 			if self._curata is not None:
@@ -577,6 +767,12 @@ class Urmaritor(object):
 		elif ev - E["user"] in ERORI:
 			if not self.curent.get("motiv"):
 				self.curent["motiv"] = motivPlayer(nav, ev - E["user"])
+				try:
+					self.curent["mesaj_debit"] = _mesajDebit(nav, self.curent, ev - E["user"], self.ceas())
+				except (ImportError, AttributeError, TypeError, ValueError):
+					self.curent["mesaj_debit"] = ""
+				if self.curent["mesaj_debit"]:
+					self.curent["motiv"] += "; " + self.curent["mesaj_debit"]
 			self._oprireSingura(nav, ev - E["user"])
 
 	def _oprireSingura(self, nav, cod):
@@ -592,11 +788,34 @@ class Urmaritor(object):
 
 	def pas(self):
 		"""La PAS_MS cat merge un flux: debitul si opririle in jurnal."""
+		c = self.curent
+		if c is not None and c.get("nav") is not None:
+			nav = c["nav"]
+			if getattr(nav, "hdsGeneratieZap", None) != c.get("generatie"):
+				self._inchide(_("oprit (altă cerere de canal)"))
+				return
+			if _standby():
+				# Anulam intai proprietatea; evEnd si raspunsul vechi sunt apoi inerte.
+				self._inchide("oprit (stand-by sau oprire)")
+				nav.stopService()
+				return
+		if c is not None and c.get("coada") is not None:
+			try:
+				from enigma import iServiceInformation
+				service = c["nav"].getCurrentService()
+				info = service.info() if service is not None else None
+				date = info.getInfoObject(iServiceInformation.sHdsHttpReception) if info is not None else None
+				poz = pozitieRedare(c["nav"])
+				mesaj = c["coada"].pas(date, self.ceas(), pauza=bool(poz and poz[1]))
+				if mesaj:
+					self._rand("AVERT", mesaj)
+			except Exception:
+				c["coada"].pas(None, self.ceas())
 		if self.fundal:
 			self._culegeLecture()
 		es = self._esantionare()
 		if es is None:
-			if self.temporizator is not None:
+			if self.temporizator is not None and not (c is not None and c.get("coada") is not None):
 				self.temporizator.stop()
 			return
 		if self.fundal:
@@ -605,7 +824,7 @@ class Urmaritor(object):
 		for nivel, mesaj in es.pas():
 			self._rand(nivel, mesaj, "redare")
 
-	def _culegeLecture(self, curent=None):
+	def _culegeLecture(self, curent=None, publica=True):
 		lectura = self._lectura
 		if lectura is None or not lectura.get("gata"):
 			return
@@ -615,8 +834,9 @@ class Urmaritor(object):
 			return
 		c["rezumat_proc"] = lectura.get("rezumat", "")
 		c["avans_proc"] = lectura.get("avans", False)
-		for nivel, mesaj in lectura.get("randuri", ()):
-			self._rand(nivel, mesaj, "redare")
+		if publica:
+			for nivel, mesaj in lectura.get("randuri", ()):
+				self._rand(nivel, mesaj, "redare")
 
 	def _cereLecture(self, es):
 		# Un singur lucrator, inclusiv cand o citire veche inca asteapta in nucleu.
@@ -624,6 +844,8 @@ class Urmaritor(object):
 			return
 		try:
 			observatie = es.observa() if es.observa is not None else None
+			if isinstance(observatie, dict):
+				observatie["la"] = self.ceas()
 		except Exception:
 			observatie = None
 		lectura = self._lectura = {"es": es}
@@ -654,12 +876,17 @@ class Urmaritor(object):
 		if "//" in nume or "@" in nume or "%3a" in nume.lower():
 			# o referinta cu ":" necodat in adresa: bucata de dupa ar fi tot adresa (cu cont), nu numele
 			nume = "?"
-		self.curent = {"t0": self.ceas(), "nume": nume, "redare_ms": None, "motiv": "", "tip": tip}
+		self.curent = {"t0": self.ceas(), "nume": nume, "redare_ms": None, "motiv": "", "tip": tip, "referinta": text,
+			"nav": nav, "generatie": getattr(nav, "hdsGeneratieZap", None)}
+		if tip == "1":
+			self.curent.update(coada=CoadaDecodor(), nav=nav)
+			if self.temporizator is not None:
+				self.temporizator.start()
 		self._rand("INFO", "flux pornit: %s | %s | %s" % (nume, tip, gp))
 		din_tuner = gp.startswith("local:") and gp[6:].isdigit() and int(gp[6:]) in porturiDinTuner()
 		if self._citeste is not None and not din_tuner:
 			self.curent["es"] = Esantionare(self.ceas, self._citeste, self._procese, pragOprire(adresa),
-				lambda: pozitieRedare(nav))
+				lambda: observatieRedare(nav, self.curent is not None and self.curent.get("redare_ms") is not None))
 			if self.temporizator is not None:
 				self.temporizator.start()
 
@@ -668,7 +895,7 @@ class Urmaritor(object):
 		if c is None:
 			return
 		if self.fundal:
-			self._culegeLecture(c)
+			self._culegeLecture(c, publica=False)
 		if self.temporizator is not None:
 			self.temporizator.stop()
 		motiv_singur = c.get("motiv")
@@ -739,7 +966,6 @@ def pozitieRedare(nav):
 			d = leg.decizie
 			if d.ceas() - d.ultima_miscare <= 3 * R.VERIFICA_MS / 1000.0:
 				return d.pozitie, pauza
-			return None
 		ref = nav.getCurrentlyPlayingServiceReference()
 		cale = ref.getPath() if ref is not None else ""
 		p = urlsplit(unquote(cale))
@@ -753,6 +979,24 @@ def pozitieRedare(nav):
 	except Exception:
 		pass
 	return None
+
+
+def observatieRedare(nav, activ=True):
+	"""Instantaneu numeric pe firul UI; lucratorul /proc nu atinge obiecte enigma2."""
+	date = {"pozitie": pozitieRedare(nav), "activ": activ}
+	try:
+		service = nav.getCurrentService()
+		info = service and service.info()
+		from enigma import iServiceInformation as I
+		if info:
+			date["cadre"] = info.getInfo(I.sUser + 18)
+			date["revizie"] = info.getInfo(I.sUser + 19)
+		streamed = service and service.streamed()
+		if streamed:
+			date["tampon"] = streamed.getBufferCharge()
+	except Exception:
+		pass
+	return date
 
 
 def _citesteFisier(cale):
@@ -836,10 +1080,12 @@ def _pornire(cod):
 
 def _anuntaPeEcran(nav, pornit, cod):
 	ref = nav.getCurrentlyPlayingServiceReference()
-	text = deAnuntat(pornit, standby=_standby(), refuz=_refuzServicemp3(nav, ref), film=pornit and _film(nav),
+	debit = mesajCurent(nav)
+	text = deAnuntat(pornit, standby=_standby(), refuz=not debit and _refuzServicemp3(nav, ref), film=pornit and _film(nav),
 		reconectare=pornit and _reconectare(ref), pornire=not pornit and _pornire(cod))
 	if text is None:
 		return
+	text = debit or text
 	from Screens.MessageBox import MessageBox
 	from Tools import Notifications
 	Notifications.RemovePopup(id="HdsFlux")
@@ -864,6 +1110,15 @@ def _pas():
 
 _urmaritor = Urmaritor(citeste=_citesteFisier, procese=_procese, temporizator=_Temporizator(_pas), anunta=_anuntaPeEcran,
 	curata=_curataEcranul, fundal=True)
+
+
+def opreste(nav):
+	"""Navigation.stopService anuleaza urmarirea si fara evEnd al backendului."""
+	try:
+		if _urmaritor.curent is not None and _urmaritor.curent.get("nav") is nav:
+			_urmaritor._inchide(_("oprit (cerere explicită)"))
+	except Exception as e:
+		print("[HdsJurnalZapFlux] oprirea: %s" % type(e).__name__)
 
 
 def eveniment(nav, ev):

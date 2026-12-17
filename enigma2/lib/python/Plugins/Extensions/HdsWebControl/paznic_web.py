@@ -9,7 +9,8 @@
 # setari (repornirea interfetei cand nu mai raspunde, asteptarea), aceeasi stare si ultimele randuri din jurnalul
 # paznicului, din aceeasi logica (Components/HdsPaznic.py). Deasupra starii, cat paznicul o spune, informatia despre
 # memoria pozelor si a filmelor (stare.avertisment, cand lipseste); sub stare, memoria decodorului masurata
-# (stare.memorie_driver, Components/HdsMemorieDriver.py). Numai informatie, fara alarma. Perechea setarii
+# (stare.memorie_driver, Components/HdsMemorieDriver.py), apoi ultima blocare de la un plugin extern (stare.plugin_tinut,
+# PZI0612A: acelasi text ca mesajul de pe televizor). Numai informatie, fara alarma. Perechea setarii
 # "Elibereaza memoria decodorului in standby" (config.hds_paznic.repornire_noapte). AVH0112A: si "Reporneste fortat cand
 # oprirea se agata" (config.hds_paznic.repornire_fortata, implicit Da; /etc/init.d/hds-oprire-paza din hdsatelit-watchdog).
 #
@@ -286,6 +287,7 @@ if(curenta.searchParams.has("token")){
     <p class="acum info ascuns" id="avertisment"></p>
     <p class="acum" id="stare"></p>
     <p class="nota" id="memorie"></p>
+    <p class="nota ascuns" id="pluginTinut"></p>
     <p class="nota" id="reporniri"></p>
   </section>
   <section class="card">
@@ -348,6 +350,8 @@ function arata(d){
   $("avertisment").classList.toggle("ascuns", !st.avertisment);
   $("stare").textContent = st.text || "";
   $("memorie").textContent = (st.memorie_driver || {}).text || "";
+  $("pluginTinut").textContent = st.plugin_tinut || "";
+  $("pluginTinut").classList.toggle("ascuns", !st.plugin_tinut);
   var r = [];
   if(st.reporniri){ r.push("Reporniri ale interfeței de la pornirea receptorului: " + st.reporniri + "."); }
   if(st.ultima_actiune_ora){ r.push("Ultima: " + new Date(st.ultima_actiune_ora * 1000).toLocaleString("ro-RO") + "."); }

@@ -38,6 +38,7 @@ except ImportError:  # Python 2
 
 from Components import HdsIptvSurse as I
 from Components.HdsIptvSurse import N_
+from Components.HdsListeText import decode_internet as _text, repair_label
 from Components import HdsAdresa as A   # ADR0512A: adresa scrisa gresit de om se corecteaza singura
 
 MAX_LISTA = 64 * 1024 * 1024         # un playlist sau un raspuns de server
@@ -263,15 +264,6 @@ def descarca(adresa, antete=None, maxim=MAX_LISTA, termen=TERMEN_S, total=TERMEN
 		raise _eroareRetea(e)
 
 
-def _text(octeti):
-	if octeti[:3] == b"\xef\xbb\xbf":
-		octeti = octeti[3:]
-	try:
-		return octeti.decode("utf-8")
-	except UnicodeDecodeError:
-		return octeti.decode("latin-1")
-
-
 def _json(octeti, eroare):
 	try:
 		return json.loads(_text(octeti))
@@ -483,7 +475,7 @@ def canaleDinLineup(octeti, filtru=None):
 		for field, key in (("VideoCodec", "hdhr_video"), ("AudioCodec", "hdhr_audio")):
 			if isinstance(c.get(field), str) and re.fullmatch(r"[A-Za-z0-9 ._+-]{1,32}", c[field]):
 				meta[key] = c[field]
-		rez.append([cheie, nume, "Tuner de rețea", url, meta])
+		rez.append([cheie, repair_label(nume), "Tuner de rețea", url, meta])
 		protejate += int(drm)
 	if not rez and not filtru.grupe:
 		raise EroareIptv(E_FARA_CANALE)
@@ -491,6 +483,13 @@ def canaleDinLineup(octeti, filtru=None):
 		(len(rez), protejate, sarite))
 	return rez, {"taiate": filtru.taiate, "sarite": sarite, "vii": len(rez), "filme": 0,
 		"taiate_filme": 0, "epg_url": "", "hdhr_protejate": protejate}
+
+
+def _playlist_labels(c, vazute):
+	# Keep the original key for existing favourites, including duplicate numbering.
+	nume = I.numeCurat(c["nume"]) or I.numeCurat(c["adresa"].rsplit("/", 1)[-1]) or I.gazdaAdresei(c["adresa"])
+	cheie = I.cheieDinNume(c["tvg_id"], nume, vazute)
+	return cheie, repair_label(nume), repair_label(I.numeCurat(c["grupa"]))
 
 
 def canaleDinM3U(octeti, filtru=None, filme=None):
@@ -521,10 +520,7 @@ def canaleDinM3U(octeti, filtru=None, filme=None):
 		if not bun:
 			sarite += 1
 			continue
-		nume = I.numeCurat(c["nume"]) or I.numeCurat(c["adresa"].rsplit("/", 1)[-1]) or I.gazdaAdresei(c["adresa"])
-		# cheia, inaintea filtrului: numara duplicatele in ordinea listei, deci canalul o pastreaza orice s-ar ascunde
-		cheie = I.cheieDinNume(c["tvg_id"], nume, vazute)
-		grupa = I.numeCurat(c["grupa"])
+		cheie, nume, grupa = _playlist_labels(c, vazute)
 		if _eFilm(c["adresa"]):
 			# grupele ascunse de om (Grupele) raman ascunse si la filme; grupa lor sta in catalog, ca sa se poata arata iar
 			if filtru.primeste(grupa, cheie, False, film=True):
@@ -551,10 +547,7 @@ def _playlistFlux(flux, filtru=None, filme=None, canale_gata=None):
 		if not I.adresaDirecta(c["adresa"])[1]:
 			sarite += 1
 			continue
-		nume = I.numeCurat(c["nume"]) or I.numeCurat(c["adresa"].rsplit("/", 1)[-1]) or I.gazdaAdresei(c["adresa"])
-		# cheia, inaintea filtrului: numara duplicatele in ordinea listei, deci canalul o pastreaza orice s-ar ascunde
-		cheie = I.cheieDinNume(c["tvg_id"], nume, vazute)
-		grupa = I.numeCurat(c["grupa"])
+		cheie, nume, grupa = _playlist_labels(c, vazute)
 		meta = {"tvg_id": c["tvg_id"][:256], "logo": c["logo"][:I.MAX_ADRESA], "antete": c["antete"]}
 		if c.get("epg_ref"):
 			meta["epg_ref"] = c["epg_ref"]
@@ -895,7 +888,7 @@ def _categorii(date):
 	rez = {}
 	for c in date:
 		if isinstance(c, dict):
-			rez[str(c.get("category_id"))] = I.numeCurat(c.get("category_name"))
+			rez[str(c.get("category_id"))] = repair_label(I.numeCurat(c.get("category_name")))
 		if len(rez) >= I.MAX_GRUPE:
 			break
 	return rez
@@ -939,7 +932,7 @@ def aduceXtream(s):
 		if not isinstance(f, dict):
 			continue
 		sid = _idNumeric(f.get("stream_id"))
-		nume = I.numeCurat(f.get("name"))
+		nume = repair_label(I.numeCurat(f.get("name")))
 		if sid is None or not nume:
 			sarite += 1
 			continue
@@ -1094,7 +1087,7 @@ def _text64(v):
 	except (ValueError, TypeError, UnicodeDecodeError):
 		pass
 	v = "".join(c if ord(c) >= 32 and ord(c) != 127 else " " for c in v)
-	return " ".join(v.split())[:600]
+	return " ".join(repair_label(v).split())[:600]
 
 
 def _ts(v):
@@ -1263,7 +1256,7 @@ def aduceStalker(s):
 	if isinstance(js, list):
 		for g in js:
 			if isinstance(g, dict):
-				grupe[str(g.get("id"))] = I.numeCurat(g.get("title"))
+				grupe[str(g.get("id"))] = repair_label(I.numeCurat(g.get("title")))
 	js = _cerePortal(s, api, baza, {"type": "itv", "action": "get_all_channels"}, jeton)
 	lista = js.get("data") if isinstance(js, dict) else js
 	if not isinstance(lista, list):
@@ -1275,7 +1268,7 @@ def aduceStalker(s):
 		if not isinstance(c, dict):
 			continue
 		cid = _idNumeric(c.get("id"))
-		nume = I.numeCurat(c.get("name"))
+		nume = repair_label(I.numeCurat(c.get("name")))
 		comanda = c.get("cmd")
 		if cid is None or not nume or not isinstance(comanda, str) or not comanda or len(comanda) > I.MAX_ADRESA:
 			sarite += 1
@@ -1412,6 +1405,14 @@ def stalkerAdresa(s, comanda, activa=None):
 # ------------------------------------------------------------------ ce a scris omul
 
 def verificaDate(fel, date, sursa_id=None):
+	publica = fel == "publica"
+	if publica:
+		tara = (date.get("tara") or "").strip().lower()
+		if not re.fullmatch(r"[a-z]{2}", tara):
+			return None, N_("Scrie codul țării din două litere, de exemplu ro sau dz.")
+		date = dict(date, adresa="https://iptv-org.github.io/iptv/countries/%s.m3u" % tara,
+			nume=date.get("nume") or "IPTV " + tara.upper())
+		fel = "m3u"
 	s, eroare = _verificaDate(fel, date)
 	if eroare:
 		return s, eroare
@@ -1426,6 +1427,8 @@ def verificaDate(fel, date, sursa_id=None):
 				s["id"] = v["id"]
 				break
 	veche = I.sursa(s["id"]) or {}
+	if publica and veche:
+		return dict(veche), None
 	optiuni, eroare = verificaOptiuni(date, veche)
 	if eroare:
 		return None, eroare

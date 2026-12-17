@@ -38,8 +38,17 @@ def stare(V=None):
 	for cheie in ("temperatura", "azi_min", "azi_max", "maine_min", "maine_max"):
 		valoare = date.get(cheie)
 		texte[cheie] = V.textTemperatura(valoare, unitate) if valoare is not None else ""
+	from datetime import datetime
+	date_prognoza = []
+	for zi in date.get("zile") or []:
+		try:
+			moment = datetime.fromisoformat(zi.get("data") or "")
+		except (ValueError, TypeError, AttributeError):
+			continue
+		date_prognoza.append({"zi": _t(moment.strftime("%a")),
+			"data": "%d. %s" % (moment.day, _t(moment.strftime("%b")))})
 	return {"result": True, "setari": setari, "date": date, "texte": texte,
-		"bara_orizontala": V.baraOrizontala(date, unitate)}
+		"bara_orizontala": V.baraOrizontala(date, unitate), "date_prognoza": date_prognoza}
 
 
 def seteaza(argumente, V=None):
@@ -176,6 +185,8 @@ PAGINA = """<!DOCTYPE html>
   .rand select{width:100%;min-width:0;}
   .rand{min-width:0;}
   #orasAcum{font:inherit;text-align:left;}
+  #datePrognoza{display:flex;flex-wrap:wrap;gap:8px 24px;}
+  .ziDataMeteo{display:inline-flex;gap:0.4em;}
 </style>
 </head>
 <body>
@@ -257,6 +268,7 @@ PAGINA = """<!DOCTYPE html>
 </form>
 <p class="nota"><button type="button" id="orasAcum" class="ascuns" aria-controls="nume"
   title="Caută un oraș după nume"></button> <span id="acum"></span></p>
+<p id="datePrognoza" class="nota"></p>
 <nav class="legaturi">
   <a id="temaLegatura" href="/theme-tv">Tema interfeței</a>
   <a id="afisajLegatura" href="/display">Afișajul din față</a>
@@ -293,6 +305,14 @@ function arata(d){
   $("orasAcum").classList.remove("ascuns");
   $("acum").textContent = t.temperatura ?
     [t.temperatura, v.stare].filter(Boolean).join(", ") : "";
+  $("datePrognoza").textContent = "";
+  (d.date_prognoza || []).forEach(function(zi){
+    var grup = document.createElement("span"); grup.className = "ziDataMeteo";
+    [zi.zi, zi.data].forEach(function(text){
+      var parte = document.createElement("span"); parte.textContent = text; grup.appendChild(parte);
+    });
+    $("datePrognoza").appendChild(grup);
+  });
   $("setari").classList.remove("ascuns");
 }
 $("orasAcum").addEventListener("click", function(){

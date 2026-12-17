@@ -201,8 +201,12 @@ def pregateste(fel, valori, nimmanager=None, clasa=None, cale_xml=None, cale_rom
                         nm = None
                 if nm is not None and _are_atsc(nm):
                     return _prin_atsc('manual', valori, nm)
-            return {'eroare': _('%s: tunerul terestru al acestui receptor e DVB-T/T2, nu are demodulator pentru '
-                                'acest standard.') % {3: 'ISDB-T', 4: 'DTMB', 8: 'ATSC 1.0', 9: 'ATSC 3.0'}[sis]}
+            eroare = _('%s: tunerul terestru al acestui receptor e DVB-T/T2, nu are demodulator pentru '
+                       'acest standard.') % {3: 'ISDB-T', 4: 'DTMB', 8: 'ATSC 1.0', 9: 'ATSC 3.0'}[sis]
+            if sis == 8:
+                eroare += ' ' + _('ATSC 1.0 funcționează cu un stick ATSC. După instalarea driverului stickului, '
+                                  'caută din Scanare > ATSC.')
+            return {'eroare': eroare}
     if nimmanager is None:
         from Components.NimManager import nimmanager
     slot, eroare = liste.tuner_pentru(nimmanager, 'DVB-T')
@@ -304,7 +308,11 @@ def pregateste(fel, valori, nimmanager=None, clasa=None, cale_xml=None, cale_rom
     minute = liste.minute_maxime(len(tps))
     if minute > MINUTE_CU_DURATA and fel != 'banda':
         note.append(_('Căutarea are %d încercări și poate dura până la %d minute.') % (len(tps), minute))
-    note.append(_('Canalul se întrerupe pe durata căutării.'))
+    try:  # SCN1312A: canalul de pe alt tuner merge mai departe (Components/HdsCautareTv.py)
+        from Components.HdsCautareTv import nota_intrerupere
+        note.append(nota_intrerupere(slot, nimmanager))
+    except ImportError:
+        note.append(_('Canalul se întrerupe pe durata căutării.'))
     intrebare = ''
     if intrebari:
         intrebare = ' '.join(intrebari) + ' ' + _('Cauți totuși?')

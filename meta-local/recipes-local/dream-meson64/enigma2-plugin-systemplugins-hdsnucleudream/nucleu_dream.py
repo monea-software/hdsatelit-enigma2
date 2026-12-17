@@ -31,6 +31,13 @@
 #                     librecovery), ANDROID! pe partitia nucleului, nicio incercare pentru acest nucleu: se scrie pe partitia
 #                     nucleului imaginea Android facuta din /boot (aceeasi ca kernel.bin din arhiva _mmc.zip, verificata octet
 #                     cu octet pe PC), se citeste inapoi si se reporneste o data;
+#   intern_strain     (DRF1412A, 14.12) imaginea ruleaza chiar din memoria interna, pe nucleul Dream real (partitiile in sysfs
+#                     dupa eticheta), dar nucleul care ruleaza nu e cel din /boot: de pilda o instalare in memoria interna care
+#                     a scris numai radacina si a lasat nucleul imaginii de dinainte. Atunci modulele tunerului nu se incarca
+#                     (disagrees about version), lipseste dreamaudio0 (dreamaudiod cade, sunetul se opreste) si interfata cade
+#                     (ca la oaspetele cu modulele amestecate, AS857/AS1102). NU se scrie nimic: numai mesajul ecran_nepotrivit
+#                     (instalarea din Rescue Mode scrie si nucleul). Daca partitia nucleului are deja nucleul din /boot:
+#                     scris_asteapta, ca mai sus;
 #   nu_se_aplica / necunoscut   alt receptor, fara reguli, fara partitia rootfs_part in /sys (PC, QEMU, poarta smoke) sau ceva
 #                     necitit: nimic (numai in jurnal).
 # Nucleul se compara dupa constructor si data („(HDSatelit@hdsatelit.com) (gcc ...) #1 SMP PREEMPT <data>”), nu dupa versiune:
@@ -257,6 +264,52 @@ def devRadacina():
 	return '%d:%d' % (os.major(s.st_dev), os.minor(s.st_dev)), s.st_ino
 
 
+def _majorMinorProc(radacina, nume):
+	"""„major:minor” al partitiei `nume` din /proc/partitions ('' daca nu e acolo); nucleul Dreambox o numeste aici
+	mmcblk0pN chiar cand in /sys/class/block are numele etichetei (dreambox-rootfs)"""
+	for rand in (_text(_cale(radacina, 'proc/partitions')) or '').splitlines():
+		c = rand.split()
+		if len(c) == 4 and c[3] == nume and c[0].isdigit() and c[1].isdigit():
+			return '%s:%s' % (c[0], c[1])
+	return ''
+
+
+def _majorMinorDev(cale):
+	"""„major:minor” al dispozitivului bloc de la `cale` ('' daca nu e un dispozitiv bloc)"""
+	import stat as _st
+	try:
+		s = os.stat(cale)
+	except (IOError, OSError):
+		return ''
+	if not _st.S_ISBLK(s.st_mode):
+		return ''
+	return '%d:%d' % (os.major(s.st_rdev), os.minor(s.st_rdev))
+
+
+def partitie(radacina, nume):
+	"""(dosarul din /sys/class/block, „major:minor”) al partitiei `nume` (mmcblk0pN); ('', '') daca nu exista;
+	('', „major:minor”) cand partitia exista, dar intrarea ei din sysfs nu s-a gasit.
+	Nucleul Dreambox One/Two (AS1102, 14.12) numeste partitiile eMMC in sysfs dupa eticheta (boot, dreambox-rootfs, ...),
+	nu mmcblk0pN; atunci intrarea se cauta dupa major:minor (din /proc/partitions sau din /dev/<nume>), nu dupa nume."""
+	baza = _cale(radacina, 'sys/class/block')
+	d = os.path.join(baza, nume)
+	if os.path.isdir(d):
+		return d, (_text(os.path.join(d, 'dev'), 64) or '').strip()
+	mm = _majorMinorProc(radacina, nume) or _majorMinorDev(_cale(radacina, 'dev/%s' % nume))
+	if not mm:
+		return '', ''
+	try:
+		intrari = sorted(os.listdir(baza))
+	except (IOError, OSError):
+		intrari = []
+	for n in intrari:
+		d = os.path.join(baza, n)
+		if (_text(os.path.join(d, 'dev'), 64) or '').strip() == mm:
+			return d, mm
+	# partitia exista (nucleul o arata in /proc/partitions sau e nod in /dev), dar nu i-am gasit intrarea in sysfs
+	return '', mm
+
+
 def esteGpt(radacina='/'):
 	"""ca is_gpt din librecovery: mmcblk0p1 de 114688 blocuri; None cand /proc/partitions nu se citeste"""
 	t = _text(_cale(radacina, 'proc/partitions'))
@@ -300,6 +353,20 @@ def nucleulDinPartitie(cale_dispozitiv):
 			return f.read(a[0])
 	except (IOError, OSError):
 		return b''
+
+
+def caleNucleuPartitie(radacina, p_nucleu):
+	"""nodul din /dev al partitiei nucleului: /dev/mmcblk0pN sau, pe nucleul Dream, /dev/<eticheta> (numele intrarii din
+	/sys/class/block gasite dupa major:minor); '' daca niciunul nu exista. Numai pentru citire."""
+	disp = _cale(radacina, 'dev/%s' % p_nucleu)
+	if os.path.exists(disp):
+		return disp
+	d = partitie(radacina, p_nucleu)[0]
+	if d:
+		disp = _cale(radacina, 'dev/%s' % os.path.basename(d))
+		if os.path.exists(disp):
+			return disp
+	return ''
 
 
 def _sha(b):
@@ -350,9 +417,14 @@ def stare(radacina='/', dev=None):
 		s['nota'] = 'kernel_part/rootfs_part lipsa in reguli'
 		return s
 	s.update(kernel_part=p_nucleu, rootfs_part=p_radacina)
-	if not os.path.isdir(_cale(radacina, 'sys/class/block/%s' % p_radacina)):
+	sys_radacina, dev_p = partitie(radacina, p_radacina)
+	if not sys_radacina and not dev_p:
 		s['nota'] = 'fara /sys/class/block/%s: nu e un Dreambox cu eMMC (PC, QEMU)' % p_radacina
 		return s
+	# DRK1412A: pe nucleul Dream partitia nu are numele mmcblk0pN in sysfs; atunci se repara numai verdictul oaspete (MOH Boot,
+	# modulele gazdei). Pornit din memoria interna ramane nu_se_aplica, ca in 0.8.0: scrierea nucleului (de_scris) nu s-a
+	# facut niciodata pe un receptor adevarat si nu se deschide fara o proba pe aparat.
+	dupa_nume = bool(sys_radacina) and os.path.basename(sys_radacina) == p_radacina
 	cale = caleNucleu(radacina)
 	ruleaza = identitateRuleaza(radacina)
 	imagine = identitateImagine(cale) if cale else ''
@@ -369,7 +441,6 @@ def stare(radacina='/', dev=None):
 		dev_rad, inode = dev if dev is not None else devRadacina()
 	except (OSError, ValueError, TypeError):
 		dev_rad, inode = '', 0
-	dev_p = (_text(_cale(radacina, 'sys/class/block/%s/dev' % p_radacina), 64) or '').strip()
 	semne = semneMultiboot(radacina)
 	s.update(dev_radacina=dev_rad, inode_radacina=inode, dev_rootfs_part=dev_p, semne_multiboot=semne)
 	if not dev_p or dev_rad != dev_p or inode != INODE_RADACINA_EXT4 or semne:
@@ -378,6 +449,15 @@ def stare(radacina='/', dev=None):
 		tinta = tintaModule(radacina)
 		s.update(module_gazda=gazda, module_tinta=tinta, module_nota=nota,
 			module_legate=bool(gazda and tinta and suntLegate(gazda, tinta)))
+		return s
+	if not dupa_nume:
+		# DRF1412A: pornit din memoria interna pe nucleul Dream (sysfs dupa eticheta), cu alt nucleu decat cel din /boot. Nu se
+		# scrie nimic (ca in 277d27b38e); daca partitia nucleului are deja nucleul din /boot, asteapta repornirea, altfel mesaj.
+		s['verdict'] = 'intern_strain'
+		s['nota'] = '%s (%s) pornit din memoria interna cu alt nucleu decat /boot; nucleul nu se scrie' % (p_radacina, dev_p)
+		nucleu_boot = _citeste(cale, 64 << 20) or b''
+		if nucleu_boot and nucleu_boot == nucleulDinPartitie(caleNucleuPartitie(radacina, p_nucleu)):
+			s['verdict'] = 'scris_asteapta'
 		return s
 	gpt = esteGpt(radacina)
 	if gpt is None or gpt:
@@ -418,7 +498,8 @@ def scrieNucleu(radacina='/', s=None):
 	if not nucleu or not dtb:
 		return False, 'nucleul sau dtb-ul din /boot nu se citesc'
 	img = faImagineBoot(nucleu, dtb, s['placa'], CMDLINE % s['rootfs_part'])
-	blocuri = (_text(_cale(radacina, 'sys/class/block/%s/size' % s['kernel_part']), 64) or '').strip()
+	sys_nucleu = partitie(radacina, s['kernel_part'])[0]
+	blocuri = (_text(os.path.join(sys_nucleu, 'size'), 64) or '').strip() if sys_nucleu else ''
 	if not blocuri.isdigit() or int(blocuri) * 512 < len(img):
 		return False, 'partitia %s e mai mica decat nucleul (%s blocuri, %d octeti)' % (s['kernel_part'], blocuri, len(img))
 	semn = _cale(radacina, SEMN_INCERCARE)

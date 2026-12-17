@@ -450,7 +450,16 @@ class Network:
 
 	def getInstalledAdapters(self):
 		adapters = []
-		for x in listdir('/sys/class/net'):
+		try:
+			interfete = listdir('/sys/class/net')
+		except OSError as eroare:
+			print("[Network.py] sysfs indisponibil, citesc interfetele din nucleu: %s" % eroare)
+			try:
+				interfete = [nume for _, nume in if_nameindex()]
+			except OSError as exceptie:
+				print("[Network.py] enumerarea interfetelor a esuat: %s" % exceptie)
+				interfete = []
+		for x in interfete:
 			if self.isBlacklisted(x):
 				continue
 			if not validIfaceName(x):

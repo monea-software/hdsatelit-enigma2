@@ -159,15 +159,25 @@ class WlanScanScreen(Screen):
 		if security in (WlanTools.SECURITY_OPEN, WlanTools.SECURITY_OWE):
 			self.startConnect(ssid, security, "", hidden)
 			return
-		# hdsSecret: cu asistenta pornita, prima tasta din parola cere oprirea ei (titlul tradus nu se mai cauta)
-		self.session.openWithCallback(boundFunction(self.passwordEntered, ssid, security, hidden), VirtualKeyBoard,
-			title=_("Password for %s") % WlanTools.ssidName(ssid), text=WlanTools.savedPasswords().get(ssid, ""), hdsSecret=True)
+		self._parolaGeneratie = getattr(self, "_parolaGeneratie", 0) + 1
+		generatie = self._parolaGeneratie
+		salvata = bool(WlanTools.savedPasswords().get(ssid, ""))
+		titlu = _("Password for %s") % WlanTools.ssidName(ssid)
+		prompt = _("Parolă salvată. OK fără text o păstrează.") if salvata else titlu
+		self.session.openWithCallback(lambda parola: self.passwordEntered(ssid, security, hidden, parola,
+			generatie=generatie, salvata=salvata), VirtualKeyBoard, title=prompt, windowTitle=titlu, text="", hdsSecret=True)
 
-	def passwordEntered(self, ssid, security, hidden, password):
+	def passwordEntered(self, ssid, security, hidden, password, generatie=None, salvata=False):
 		if self.inchis:
 			return
+		if generatie is not None:
+			if generatie != self._parolaGeneratie:
+				return
+			self._parolaGeneratie += 1
 		if password is None:
 			return
+		if password == "" and salvata:
+			password = WlanTools.savedPasswords().get(ssid, "")
 		reason = WlanTools.checkPassword(security, password)
 		if reason:
 			self.session.open(MessageBox, reasonText(reason), MessageBox.TYPE_ERROR, timeout=10)

@@ -1,306 +1,274 @@
 {
  "format": 1,
- "ready": false,
+ "ready": true,
  "model": "gtcombo",
- "generated_by": "pregateste-vendor-gtmedia.py: inventar de pregatire, fara aprobare vendor",
- "bootstrap": {
-  "rootfs_read": false,
-  "manifest_read": false,
-  "pkgdata_read": false,
-  "coverage_required": "fa-catalog-vendor.py --model gtcombo --acoperire CATALOG --constructie BUILD --manifest MANIFEST"
- },
+ "generated_by": "receptor/imagine-hdsatelit/oe-build/fa-catalog-vendor.py (PRT0212A); sumele din arhivele DL_DIR si din stratul OE-Alliance, schimbarile refacute pe ele; radacina imaginii nu e citita; versiunile din .ipk-urile constructiei pachetelor GTX1312A (builds/hds070/gtcombo, strat 0ec58c2b90..49ba84aa87, OE-A 4594621), fara imagine construita (GTC1312A)",
  "layers": {
-  "meta-oe-alliance": "4594621feb72df904b72ebd3ca40eb773a0e21c6"
+  "meta-oe-alliance": "4594621fe",
+  "openembedded-core": "ae5caface"
  },
- "excluded": [],
+ "excluded": [
+  {
+   "package": "gtx-venc",
+   "reason": "construit de OE din sursa (git khadas/libencoder bfee62dad4f7ebb6d1705df8522da871dcad861e, ramura yocto-kirkstone-202406-smarthome): do_compile din gtx-venc_1.0.bb compileaza h264/bjunion_enc (*.c, *.cpp, pred_neon_asm.s) in libvpcodec.so si h265/EncoderAPI-HEVC/hevc_enc/*.cpp in libgtxhevc.so.1; in acele dosare nu exista biblioteci sau obiecte gata facute (verificat GTC1312A), deci fisierele sunt iesirea compilatorului nostru, nu fisiere ale producatorului",
+   "files": [
+    "/usr/lib/gtx-venc/libgtxhevc.so.1",
+    "/usr/lib/gtx-venc/libvpcodec.so"
+   ]
+  }
+ ],
  "sources": [
   {
    "package": "gtx-mali-fbdev",
    "kind": "dl",
    "name": "opengl-meson-8bfb8ebe38f615907852ada7ff375a04f53f3e81.tar.gz",
    "sha256": "9468dad254ef7b2486f738f594c5a78fbb1926a6661923ae10054d9960978ec7",
-   "recipe": "meta-brands/meta-amlogic/recipes-graphics/gtx-mali-fbdev/gtx-mali-fbdev_37.0.bb",
-   "url": "https://source.mynonpublic.com/amlogic/opengl-meson-8bfb8ebe38f615907852ada7ff375a04f53f3e81.tar.gz"
+   "recipe": "meta-oe-alliance/meta-brands/meta-amlogic/recipes-graphics/gtx-mali-fbdev/gtx-mali-fbdev_37.0.bb"
   },
   {
    "package": "gtx-sat-firmware",
    "kind": "dl",
    "name": "dvb-demod-m88rs6060.fw",
    "sha256": "848d7974ee768fed096016abed58414c8ca3c041eb7d6af09883760ff906f080",
-   "recipe": "meta-oe/recipes-kernel/linux-firmwares/gtx-sat-firmware_1.0.bb",
-   "url": "https://source.mynonpublic.com/amlogic/dvb-demod-m88rs6060.fw"
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/gtx-sat-firmware_1.0.bb"
   },
   {
    "package": "firmware-uwe5621",
    "kind": "layer",
-   "name": "uwe5621.zip",
+   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/uwe5621.zip",
    "sha256": "076a4801e7b2e4943c028de89b07ea1610e82e47293e5fe0ddc11ddea203eda0",
-   "recipe": "meta-oe/recipes-kernel/linux-firmwares/firmware-uwe5621.bb",
-   "layer_file": "meta-oe/recipes-kernel/linux-firmwares/files/uwe5621.zip"
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-uwe5621.bb"
   },
   {
    "package": "gtx-media-modules-video-firmware",
    "kind": "git",
-   "recipe": "meta-brands/meta-amlogic/recipes-kernel/media/gtx-media-modules_1.0.bb",
-   "repository": "https://github.com/oe-alliance-kernels/gtx-media-modules.git",
-   "branch": "5.15.196-gtcombo",
-   "required_members": [
-    [
-     "firmware/video_ucode.bin",
-     "/lib/firmware/video/video_ucode.bin"
-    ]
-   ],
-   "revision": "f538aabc1adcff199b85dfadece6d174dea717a9"
-  },
-  {
-   "package": "gtx-venc",
-   "kind": "git",
-   "recipe": "meta-brands/meta-amlogic/recipes-multimedia/gtx-venc/gtx-venc_1.0.bb",
-   "repository": "https://github.com/khadas/libencoder.git",
-   "revision": "bfee62dad4f7ebb6d1705df8522da871dcad861e",
-   "compiled_pending": [
-    "/usr/lib/gtx-venc/libvpcodec.so",
-    "/usr/lib/gtx-venc/libgtxhevc.so.1"
-   ]
+   "name": "github.com.oe-alliance-kernels.gtx-media-modules.git@f538aabc1adcff199b85dfadece6d174dea717a9",
+   "sha256": "2b386e853accc0b32b613f581421a767122996d1f2c8b963fec9ce768444cb0b",
+   "recipe": "meta-oe-alliance/meta-brands/meta-amlogic/recipes-kernel/media/gtx-media-modules_1.0.bb",
+   "srcrev": "SRCREV = ${AUTOREV} in reteta; revizia din versiunea pachetului din manifest (git20+f538aab0+f538aabc1a-r1); catalogul se invecheste la o comitere noua din amonte (versiunea se schimba si poarta opreste)"
   },
   {
    "package": "gtx-dvb-frontends-m88tc6800-firmware",
    "kind": "git",
-   "recipe": "meta-brands/meta-amlogic/recipes-kernel/media/gtx-dvb-frontends_1.0.bb",
-   "repository": "https://github.com/oe-alliance-kernels/gtx-dvb-frontends.git",
-   "branch": "5.15.196-gtcombo",
-   "required_members": [
-    [
-     "firmware/dvb-tuner-m88tc6800.fw",
-     "/lib/firmware/dvb-tuner-m88tc6800.fw"
-    ]
-   ],
-   "revision": "e3e19fb8f6c68394683a26c4f251b77bd063da78"
+   "name": "github.com.oe-alliance-kernels.gtx-dvb-frontends.git@e3e19fb8f6c68394683a26c4f251b77bd063da78",
+   "sha256": "5723bc63acac4a86e39c60c5654ba2f98c4a2c2aeeee0e382049d64edc3a759f",
+   "recipe": "meta-oe-alliance/meta-brands/meta-amlogic/recipes-kernel/media/gtx-dvb-frontends_1.0.bb",
+   "srcrev": "SRCREV = ${AUTOREV} in reteta; revizia din versiunea pachetului din manifest (git11+e3e19fb0+e3e19fb8f6-r5); catalogul se invecheste la o comitere noua din amonte (versiunea se schimba si poarta opreste)"
   }
  ],
  "packages": {
-  "gtx-mali-fbdev": {
-   "license": "LicenseRef-Proprietary",
-   "recipe": "meta-brands/meta-amlogic/recipes-graphics/gtx-mali-fbdev/gtx-mali-fbdev_37.0.bb",
-   "version_inputs": [
-    {
-     "path": "meta-brands/meta-amlogic/recipes-graphics/gtx-mali-fbdev/gtx-mali-fbdev_37.0.bb",
-     "sha256": "571c2388482797ce7bec14c1d9485f1b098f570ca37016cc19eb04f322c29c4a",
-     "git_blob": "49dfd227e574b9a71e6fa1158f1bb5f2287a0b82"
-    }
-   ],
-   "candidate_version": "37.0-r0"
-  },
-  "gtx-sat-firmware": {
-   "license": "LicenseRef-Proprietary",
-   "recipe": "meta-oe/recipes-kernel/linux-firmwares/gtx-sat-firmware_1.0.bb",
-   "version_inputs": [
-    {
-     "path": "meta-oe/recipes-kernel/linux-firmwares/gtx-sat-firmware_1.0.bb",
-     "sha256": "8ad7804d3891cc12454d774251757c0715654ae5bd1ed283631601bbf24a5c3c",
-     "git_blob": "d8f362ef74e7b169a8006e77ad51379b0471c0e1"
-    }
-   ],
-   "candidate_version": "1.0-r0"
-  },
   "firmware-uwe5621": {
-   "license": "LicenseRef-Proprietary",
-   "recipe": "meta-oe/recipes-kernel/linux-firmwares/firmware-uwe5621.bb",
-   "version_inputs": [
-    {
-     "path": "meta-oe/recipes-kernel/linux-firmwares/firmware-uwe5621.bb",
-     "sha256": "2aa173560d67fbb78838e54dfeacff81a9d94080b15137c05c5d0e5f4d697b57",
-     "git_blob": "aa89f0e73289415c6a9b31456f87add33f3b0c9d"
-    }
-   ]
-  },
-  "gtx-media-modules-video-firmware": {
-   "license": "LicenseRef-Proprietary",
-   "recipe": "meta-brands/meta-amlogic/recipes-kernel/media/gtx-media-modules_1.0.bb",
-   "version_inputs": [
-    {
-     "path": "meta-brands/meta-amlogic/recipes-kernel/media/gtx-media-modules_1.0.bb",
-     "sha256": "e5bcda5ba82ad50cf26d8c0d152de0de066b66a4a0beacd5c69d8bc822278d70",
-     "git_blob": "830ab2945535042cadcd29a6a55348230f5404e0"
-    }
-   ]
-  },
-  "gtx-venc": {
-   "license": "LicenseRef-Proprietary",
-   "recipe": "meta-brands/meta-amlogic/recipes-multimedia/gtx-venc/gtx-venc_1.0.bb",
-   "version_inputs": [
-    {
-     "path": "meta-brands/meta-amlogic/recipes-multimedia/gtx-venc/gtx-venc_1.0.bb",
-     "sha256": "40527f29b3c08131314f004b01c848ea0116e10b0091d66e7365e155c8f3d787",
-     "git_blob": "ef24b46e2cf006190f54b49478cd0de266a9cdc7"
-    }
-   ]
+   "source_sha256": "076a4801e7b2e4943c028de89b07ea1610e82e47293e5fe0ddc11ddea203eda0",
+   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/uwe5621.zip",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-uwe5621.bb",
+   "version": "1.0-r0",
+   "version_source": "Version: din .ipk-ul constructiei pachetelor GTX1312A; de verificat cu manifestul primei imagini"
   },
   "gtx-dvb-frontends-m88tc6800-firmware": {
-   "license": "LicenseRef-Proprietary",
-   "recipe": "meta-brands/meta-amlogic/recipes-kernel/media/gtx-dvb-frontends_1.0.bb",
-   "version_inputs": [
-    {
-     "path": "meta-brands/meta-amlogic/recipes-kernel/media/gtx-dvb-frontends_1.0.bb",
-     "sha256": "489f8c249d1764431d36758b17f7ccb75df594e95778fddaee602d76f843bf92",
-     "git_blob": "b7b952af96d5ccf00a1c176741770bce703225b3"
-    }
-   ]
+   "source_sha256": "5723bc63acac4a86e39c60c5654ba2f98c4a2c2aeeee0e382049d64edc3a759f",
+   "source": "github.com.oe-alliance-kernels.gtx-dvb-frontends.git@e3e19fb8f6c68394683a26c4f251b77bd063da78",
+   "recipe": "meta-oe-alliance/meta-brands/meta-amlogic/recipes-kernel/media/gtx-dvb-frontends_1.0.bb",
+   "version": "git11+e3e19fb0+e3e19fb8f6-r5",
+   "version_source": "Version: din .ipk-ul constructiei pachetelor GTX1312A; de verificat cu manifestul primei imagini"
+  },
+  "gtx-mali-fbdev": {
+   "source_sha256": "9468dad254ef7b2486f738f594c5a78fbb1926a6661923ae10054d9960978ec7",
+   "source": "opengl-meson-8bfb8ebe38f615907852ada7ff375a04f53f3e81.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-amlogic/recipes-graphics/gtx-mali-fbdev/gtx-mali-fbdev_37.0.bb",
+   "version": "37.0-r0",
+   "version_source": "Version: din .ipk-ul constructiei pachetelor GTX1312A; de verificat cu manifestul primei imagini"
+  },
+  "gtx-media-modules-video-firmware": {
+   "source_sha256": "2b386e853accc0b32b613f581421a767122996d1f2c8b963fec9ce768444cb0b",
+   "source": "github.com.oe-alliance-kernels.gtx-media-modules.git@f538aabc1adcff199b85dfadece6d174dea717a9",
+   "recipe": "meta-oe-alliance/meta-brands/meta-amlogic/recipes-kernel/media/gtx-media-modules_1.0.bb",
+   "version": "git20+f538aab0+f538aabc1a-r1",
+   "version_source": "Version: din .ipk-ul constructiei pachetelor GTX1312A; de verificat cu manifestul primei imagini"
+  },
+  "gtx-sat-firmware": {
+   "source_sha256": "848d7974ee768fed096016abed58414c8ca3c041eb7d6af09883760ff906f080",
+   "source": "dvb-demod-m88rs6060.fw",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/gtx-sat-firmware_1.0.bb",
+   "version": "1.0-r0",
+   "version_source": "Version: din .ipk-ul constructiei pachetelor GTX1312A; de verificat cu manifestul primei imagini"
   }
  },
  "files": [
   {
-   "package": "firmware-uwe5621",
    "path": "/etc/bluetooth/uwe5621/bt_configure_pskey.ini",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:bt_configure_pskey.ini",
    "algorithm": "sha256",
    "hash": "a0d7642fdb1353cee81390ce7bf7f23b683d8c324e0d65c69df522e890eab65c"
   },
   {
-   "package": "firmware-uwe5621",
    "path": "/etc/bluetooth/uwe5621/bt_configure_rf_marlin.ini",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:bt_configure_rf_marlin.ini",
    "algorithm": "sha256",
    "hash": "6c06971ff678123da24bf4ca74eab83a967e4da251e454dd109314c52b6146ab"
   },
   {
-   "package": "firmware-uwe5621",
    "path": "/etc/bluetooth/uwe5621/bt_configure_rf_marlin3_2.ini",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:bt_configure_rf_marlin3_2.ini",
    "algorithm": "sha256",
    "hash": "e69f2c9412c75c6702ea73d8aecd5fe617282ba9adf7bfa61131155707809da8"
   },
   {
-   "package": "firmware-uwe5621",
    "path": "/etc/bluetooth/uwe5621/bt_configure_rf_marlin3_3.ini",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:bt_configure_rf_marlin3_3.ini",
    "algorithm": "sha256",
    "hash": "498a917288505a6aac9f0e043b8f90a828a09feeb7f961c2ed3fa52c9ff7bd36"
   },
   {
-   "package": "firmware-uwe5621",
    "path": "/etc/bluetooth/uwe5621/bt_configure_rf_marlin3e_2.ini",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:bt_configure_rf_marlin3e_2.ini",
    "algorithm": "sha256",
    "hash": "46ceb2ceb8095d396f9e5e24cf517616e4c907e68b8fc950956dc5fa4bf6acda"
   },
   {
-   "package": "firmware-uwe5621",
    "path": "/etc/bluetooth/uwe5621/bt_configure_rf_marlin3e_3.ini",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:bt_configure_rf_marlin3e_3.ini",
    "algorithm": "sha256",
    "hash": "224ff7f94a493b0c15cb1c24d6f721f25d7bb6225819558dea6cbc988ed48d76"
   },
   {
-   "package": "firmware-uwe5621",
    "path": "/lib/firmware/uwewifi/wifi_23550001_2ant.ini",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:wifi_23550001_2ant.ini",
    "algorithm": "sha256",
    "hash": "2d5b75efc6a06abb939e2a8c3472006d672837e34a9adb2fc6ba765bfaa915e6"
   },
   {
-   "package": "firmware-uwe5621",
    "path": "/lib/firmware/uwewifi/wifi_23550001_3ant.ini",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:wifi_23550001_3ant.ini",
    "algorithm": "sha256",
    "hash": "98707ae74f7e733a765800756634b829a3fab8b9f8aef8272f4f60d541b8c442"
   },
   {
-   "package": "firmware-uwe5621",
    "path": "/lib/firmware/uwewifi/wifi_23550002_2ant.ini",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:wifi_23550002_2ant.ini",
    "algorithm": "sha256",
    "hash": "8436af15d8955284f25c6ca423fb16429e4b47b33083f489810a22768f941713"
   },
   {
-   "package": "firmware-uwe5621",
    "path": "/lib/firmware/uwewifi/wifi_23550002_3ant.ini",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:wifi_23550002_3ant.ini",
    "algorithm": "sha256",
    "hash": "99427d8307ac0c1ad2a0cd8a5db1662cf36509facd0d4ff407b8a439cb76e0b7"
   },
   {
-   "package": "firmware-uwe5621",
    "path": "/lib/firmware/uwewifi/wifi_23550003_2ant.ini",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:wifi_23550003_2ant.ini",
    "algorithm": "sha256",
    "hash": "c287f2d5ce1b3bc22f867f48cd92b046c9f5ca45203fb37d661e728a74c65685"
   },
   {
-   "package": "firmware-uwe5621",
    "path": "/lib/firmware/uwewifi/wifi_23550003_3ant.ini",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:wifi_23550003_3ant.ini",
    "algorithm": "sha256",
    "hash": "e2d7bbdacd32e5bac35f29932ec389c05af006a2541058be90ccec76c7be47b4"
   },
   {
-   "package": "firmware-uwe5621",
    "path": "/lib/firmware/uwewifi/wifi_56630000_2ant.ini",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:wifi_56630000_2ant.ini",
    "algorithm": "sha256",
    "hash": "e80f6825d8d5d5338e7e0cf4f3fb01abd78e518623722df7a64aa120baa4c6b0"
   },
   {
-   "package": "firmware-uwe5621",
    "path": "/lib/firmware/uwewifi/wifi_56630000_3ant.ini",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:wifi_56630000_3ant.ini",
    "algorithm": "sha256",
    "hash": "581f0eaf5c32bc6e0d8a2cfd49e96eea85269fa0659dd396ecfab4259af0a3b1"
   },
   {
-   "package": "firmware-uwe5621",
    "path": "/lib/firmware/uwewifi/wifi_56630001_2ant.ini",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:wifi_56630001_2ant.ini",
    "algorithm": "sha256",
    "hash": "e80f6825d8d5d5338e7e0cf4f3fb01abd78e518623722df7a64aa120baa4c6b0"
   },
   {
-   "package": "firmware-uwe5621",
    "path": "/lib/firmware/uwewifi/wifi_56630001_3ant.ini",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:wifi_56630001_3ant.ini",
    "algorithm": "sha256",
    "hash": "f12a6cd5c3f89467dc60bb9cd695ee64877853063986fd593dcd7be0f523a00e"
   },
   {
-   "package": "firmware-uwe5621",
    "path": "/lib/firmware/wcnmodem.bin",
+   "package": "firmware-uwe5621",
    "source": "uwe5621.zip:wcnmodem.bin",
    "algorithm": "sha256",
    "hash": "d84724b2e442a79d3999c630e5a13a418ef3f1b0a5ecafcf1ce031b3ede758cb"
-  }
- ],
- "missing": [
-  "fisier sursa gtx-dvb-frontends-m88tc6800-firmware: firmware/dvb-tuner-m88tc6800.fw",
-  "fisier sursa gtx-media-modules-video-firmware: firmware/video_ucode.bin",
-  "inventar complet al pachetelor LicenseRef-Proprietary din manifest/pkgdata; inclusiv firmware USB adaugat de imagine",
-  "lista surselor compilate verificate la revizia bfee62dad4f7ebb6d1705df8522da871dcad861e: gtx-venc",
-  "obiect commit si istoric gitpkgv de verificat: https://github.com/oe-alliance-kernels/gtx-dvb-frontends.git@e3e19fb8f6c68394683a26c4f251b77bd063da78",
-  "obiect commit si istoric gitpkgv de verificat: https://github.com/oe-alliance-kernels/gtx-media-modules.git@f538aabc1adcff199b85dfadece6d174dea717a9",
-  "sursa gtx-mali-fbdev: opengl-meson-8bfb8ebe38f615907852ada7ff375a04f53f3e81.tar.gz",
-  "sursa gtx-sat-firmware: dvb-demod-m88rs6060.fw",
-  "versiune IPK si FILES_INFO de verificat: firmware-uwe5621",
-  "versiune IPK si FILES_INFO de verificat: gtx-dvb-frontends-m88tc6800-firmware",
-  "versiune IPK si FILES_INFO de verificat: gtx-mali-fbdev",
-  "versiune IPK si FILES_INFO de verificat: gtx-media-modules-video-firmware",
-  "versiune IPK si FILES_INFO de verificat: gtx-sat-firmware",
-  "versiune IPK si FILES_INFO de verificat: gtx-venc"
- ],
- "conditional_packages": [
-  {
-   "name": "enigma2-plugin-extensions-chromium2",
-   "license": "LicenseRef-Proprietary",
-   "recipe": "meta-brands/meta-amlogic/recipes-browser/chromium2/enigma2-plugin-extensions-chromium2_1.0+20261112.bb",
-   "archive": "chromium2-fb-dream.tar.gz",
-   "sha256": "d1dd15e4ac58835232efdcf97efe794ef5f6a6dca69f36898b233aa696493b21",
-   "reason": "Daca este instalat, toate fisierele runtime/plugin si legatura netflix cer catalog propriu."
   },
   {
-   "name": "enigma2-plugin-extensions-chromium2-hbbtv",
-   "license": "LicenseRef-Proprietary",
-   "recipe": "meta-brands/meta-amlogic/recipes-browser/chromium2/enigma2-plugin-extensions-chromium2-hbbtv_1.0+20261112.bb",
-   "archive": "chromium2-hbbtv-fb-dream.tar.gz",
-   "sha256": "364979117fbcf615111469c003963d0935178683c915b5b650cce4357a22e0f2",
-   "reason": "Daca este instalat, runtime-ul, modulele si scriptul de jurnal cer catalog propriu."
+   "path": "/lib/firmware/dvb-tuner-m88tc6800.fw",
+   "package": "gtx-dvb-frontends-m88tc6800-firmware",
+   "source": "github.com.oe-alliance-kernels.gtx-dvb-frontends.git@e3e19fb8f6c68394683a26c4f251b77bd063da78:firmware/dvb-tuner-m88tc6800.fw",
+   "algorithm": "sha256",
+   "hash": "2ce9403e74a1e2679932effb47899bd640fd57d37248f77fad0311afc042fb8c"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1",
+   "package": "gtx-mali-fbdev",
+   "source": "meta-oe-alliance/meta-brands/meta-amlogic/recipes-graphics/gtx-mali-fbdev/gtx-mali-fbdev_37.0.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1",
+   "package": "gtx-mali-fbdev",
+   "source": "meta-oe-alliance/meta-brands/meta-amlogic/recipes-graphics/gtx-mali-fbdev/gtx-mali-fbdev_37.0.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2",
+   "package": "gtx-mali-fbdev",
+   "source": "meta-oe-alliance/meta-brands/meta-amlogic/recipes-graphics/gtx-mali-fbdev/gtx-mali-fbdev_37.0.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libMali.so",
+   "package": "gtx-mali-fbdev",
+   "source": "opengl-meson-8bfb8ebe38f615907852ada7ff375a04f53f3e81.tar.gz:opengl-meson-8bfb8ebe38f615907852ada7ff375a04f53f3e81/lib/arm64/dvalin/r37p0/fbdev/libMali.so",
+   "algorithm": "sha256",
+   "hash": "ac29a2d9f22588c278e4b235f8382a9e8a439bbec5a216ce1d0ecdece624bb84"
+  },
+  {
+   "path": "/lib/firmware/video/video_ucode.bin",
+   "package": "gtx-media-modules-video-firmware",
+   "source": "github.com.oe-alliance-kernels.gtx-media-modules.git@f538aabc1adcff199b85dfadece6d174dea717a9:firmware/video_ucode.bin",
+   "algorithm": "sha256",
+   "hash": "5fdfd6aa735bba1e526004e0d0f92db31ebc1d72ed8fa20ab29296f22dc57c0b"
+  },
+  {
+   "path": "/lib/firmware/gtmedia/gtxcombo/dvb-demod-m88rs6060.fw",
+   "package": "gtx-sat-firmware",
+   "source": "dvb-demod-m88rs6060.fw:dvb-demod-m88rs6060.fw",
+   "algorithm": "sha256",
+   "hash": "848d7974ee768fed096016abed58414c8ca3c041eb7d6af09883760ff906f080"
   }
- ]
+ ],
+ "bootstrap": {
+  "rootfs_read": false,
+  "manifest_read": false,
+  "pkgdata_read": true,
+  "ipk_control_read": true,
+  "version_manifest": "lucru-sesiune/paralel-1111b/runda-0013/GTC1312A/manifest-din-ipk-gtcombo.txt",
+  "coverage_required": "fa-catalog-vendor.py --model gtcombo --acoperire pe prima constructie reala (fa-imagine-070-model.sh o face dupa bitbake)"
+ }
 }

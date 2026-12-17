@@ -1634,7 +1634,7 @@ class _Furnizor(object):
 		enigma2 (setarile, modulul cu textele timpului); functia intoarsa ruleaza pe firul pentru fisiere."""
 		from . import filme_web
 		F = filme_web._f()
-		filme_web.dosarFilme()        # ca pagina panoului: importa Screens.MovieSelection, care face config.movielist
+		filme_web.dosarFilme()        # aceeasi configurare ca lista filmelor, fara ecran
 		alfabetic = filme_web._alfabetic()
 		return lambda dosar: filme_web.citesteLista(dosar, alfabetic, F)
 

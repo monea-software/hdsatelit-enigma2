@@ -239,7 +239,8 @@ bool eventData::load(FILE *f)
 		return false;
 	while(size)
 	{
-		if (!readExact(f, &id, sizeof(__u32)) || !readExact(f, &p.first, sizeof(int)) || !readExact(f, header, 2))
+		if (!readExact(f, &id, sizeof(__u32)) || !readExact(f, &p.first, sizeof(int)) || !readExact(f, header, 2) ||
+			p.first <= 0 || descriptors.find(id) != descriptors.end())
 			return false;
 		int bytes = header[1]+2;
 		p.second = new __u8[bytes];
@@ -788,7 +789,9 @@ static bool hdsEpgTextExtern(ePyObject value, std::string &text, size_t limit)
 static bool hdsEpgKeyExtern(const std::string &text, uniqueEPGKey &key)
 {
 	eServiceReference ref(text);
-	if (ref.type != eServiceReference::idDVB && ref.type != 4097)
+	/* UNF1312A (13.12.2026, AS1039): si canalele IPTV pe ServiceApp/exteplayer3 (5001, 5002) si pe 8193 au ghid din
+	   importul extern, cu aceeasi cheie sid/tsid/onid; inainte erau aruncate fara urma. */
+	if (ref.type != eServiceReference::idDVB && ref.type != 4097 && ref.type != 5001 && ref.type != 5002 && ref.type != 8193)
 		return false;
 	if (ref.flags & (eServiceReference::isDirectory | eServiceReference::isMarker | eServiceReference::isGroup))
 		return false;
@@ -1936,18 +1939,20 @@ void eEPGCache::load()
 		eventMap evMap;
 		timeMap tmMap;
 		int count=0;
-		ok = readExact(f, &key, sizeof(uniqueEPGKey)) && readExact(f, &count, sizeof(int)) && count >= 0;
+		ok = readExact(f, &key, sizeof(uniqueEPGKey)) && readExact(f, &count, sizeof(int)) && count >= 0 &&
+			eventDB.find(key) == eventDB.end();
 		while (ok && count--)
 		{
 			__u8 len=0;
 			__u8 type=0;
 			/* the code reads the first 10 bytes of every event: a shorter one is broken */
-			ok = readExact(f, &type, sizeof(__u8)) && readExact(f, &len, sizeof(__u8)) && len >= 10;
+			ok = readExact(f, &type, sizeof(__u8)) && readExact(f, &len, sizeof(__u8)) && len >= 10 && (len - 10) % 4 == 0;
 			if (!ok)
 				break;
 			eventData *event = new eventData(0, len, type);
 			event->EITdata = new __u8[len];
-			if (!readExact(f, event->EITdata, len))
+			if (!readExact(f, event->EITdata, len) || evMap.find(event->getEventID()) != evMap.end() ||
+				tmMap.find(event->getStartTime()) != tmMap.end())
 			{
 				delete [] event->EITdata;
 				event->ByteSize = 0;
@@ -1968,6 +1973,37 @@ void eEPGCache::load()
 		eventDB[key]=std::pair<eventMap,timeMap>(evMap,tmMap);
 	}
 	ok = ok && eventData::load(f);
+	// Fisierul contine mai intai evenimentele, apoi descriptorii. Legaturile trebuie verificate inainte de get()/flush.
+	if (ok)
+	{
+		std::map<__u32, int> references;
+		for (eventCache::iterator service = eventDB.begin(); ok && service != eventDB.end(); ++service)
+			for (eventMap::iterator item = service->second.first.begin(); ok && item != service->second.first.end(); ++item)
+			{
+				eventData *event = item->second;
+				int bytes = 12;
+				for (int pos = 10; pos + 3 < event->ByteSize; pos += 4)
+				{
+					__u32 crc;
+					memcpy(&crc, event->EITdata + pos, sizeof(crc));
+					descriptorMap::iterator descriptor = eventData::descriptors.find(crc);
+					if (descriptor == eventData::descriptors.end())
+					{
+						ok = false;
+						break;
+					}
+					bytes += descriptor->second.second[1] + 2;
+					if (bytes > (int)sizeof(eventData::data))
+					{
+						ok = false;
+						break;
+					}
+					++references[crc];
+				}
+			}
+		for (descriptorMap::iterator descriptor = eventData::descriptors.begin(); ok && descriptor != eventData::descriptors.end(); ++descriptor)
+			ok = references[descriptor->first] == descriptor->second.first;
+	}
 #ifdef ENABLE_PRIVATE_EPG
 	if (ok)
 	{

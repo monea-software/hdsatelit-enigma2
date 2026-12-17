@@ -1,0 +1,17 @@
+#!/bin/sh
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+# PCX1112A: enigma2 cauta sloturile CI in /dev/ci0, /dev/ci1 ... (lib/dvb_ci/dvbci.cpp, ca la OE-Alliance), iar pe PC nucleul
+# (dvb_ca_en50221) le pune in /dev/dvb/adapterN/caM. Scriptul face legaturile /dev/ci<K> -> /dev/dvb/adapterN/caM, K in ordinea
+# (adaptor, ca), fara goluri (enigma2 se opreste la primul /dev/ciK lipsa). Pornit de regula udev (99-hdspc-ci.rules) la fiecare
+# adaugare sau scoatere de dispozitiv DVB si la pornire. HDS_DEV (implicit /dev) permite proba pe un arbore fals.
+D=${HDS_DEV:-/dev}
+for l in "$D"/ci[0-9]*; do [ -L "$l" ] && rm -f "$l"; done
+k=0
+for a in $(ls "$D/dvb" 2>/dev/null | sed -n 's/^adapter\([0-9][0-9]*\)$/\1/p' | sort -n); do
+	for c in $(ls "$D/dvb/adapter$a" 2>/dev/null | sed -n 's/^ca\([0-9][0-9]*\)$/\1/p' | sort -n); do
+		ln -s "dvb/adapter$a/ca$c" "$D/ci$k"
+		k=$((k + 1))
+	done
+done
+exit 0

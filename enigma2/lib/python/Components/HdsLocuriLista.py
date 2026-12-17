@@ -511,6 +511,105 @@ def _stergeLoc(d, director=DIRECTOR):
 				_scrie(cale, nou)
 
 
+def grupeLipsa(dosar=DOSAR, director=DIRECTOR, pluginuri=PLUGINURI):
+	"""EDC1312A (13.12.2026, EDT0712A C7): grupele unui loc se scriu pe disc abia cand omul intra in ele (la_intrare), iar
+	editoarele de pe PC (E-Channelizer, dreamboxEDIT) arunca la salvare randurile FROM BOUQUET al caror fisier lipseste:
+	dupa o trimitere de pe PC, „Radio online” ramanea numai cu Favorite. Aici fiecare grupa a radacinii fara fisier primeste
+	unul gol (#NAME cu numele din #DESCRIPTION), cu ora veche (1 ian. 2000), ca extensia sa o umple tot la intrare (o grupa
+	„proaspata” nu s-ar mai cere). Numai disc, fara reincarcare: nucleul arata deja grupa goala. -> fisierele scrise."""
+	scrise = []
+	for d in locuri(dosar=dosar, pluginuri=pluginuri):
+		text = _citeste(os.path.join(director, d["buchet"]))
+		lipsa = {}           # fisier -> numele din #DESCRIPTION (sau fisierul)
+		fisier = None
+		for r in (text or "").splitlines():
+			if r.startswith("#SERVICE"):
+				m = _BUCHET.search(r)
+				fisier = m.group(1) if m and m.group(1).startswith(d["prefix"]) and _FISIER.match(m.group(1)) else None
+				if fisier is not None and fisier not in lipsa and not os.path.exists(os.path.join(director, fisier)):
+					lipsa[fisier] = fisier
+				else:
+					fisier = None
+			elif r.startswith("#DESCRIPTION") and fisier is not None:
+				nume = r[12:].lstrip(": ").strip()
+				if nume:
+					lipsa[fisier] = nume
+				fisier = None
+		for fisier, nume in lipsa.items():
+			cale = os.path.join(director, fisier)
+			try:
+				_scrie(cale, "#NAME %s\r\n" % nume)
+				os.utime(cale, (_ORA_VECHE, _ORA_VECHE))
+				scrise.append(fisier)
+			except OSError as e:
+				_jurnal("grupa goala %s: %s" % (fisier, e))
+	if scrise:
+		_jurnal("grupe goale scrise pentru editoarele de pe PC: %s" % ", ".join(scrise))
+	return scrise
+
+
+_ORA_VECHE = 946684800      # 01.01.2000: mai veche decat orice „proaspata” a unei extensii
+
+
+def _grupeRadacina(text, prefix):
+	"""Fisierele grupelor locului legate din radacina, in ordine."""
+	rez = []
+	for r in (text or "").splitlines():
+		if r.startswith("#SERVICE"):
+			m = _BUCHET.search(r)
+			if m and m.group(1).startswith(prefix):
+				rez.append(m.group(1))
+	return rez
+
+
+def _marcajNumit(text):
+	"""Un marcaj cu numele scris in randul SERVICE (1:64:...::Nume): asa il scriu editoarele de pe PC; extensiile il lasa gol."""
+	for r in (text or "").splitlines():
+		if r.startswith("#SERVICE 1:64:"):
+			campuri = r[9:].split(":", 11)
+			if len(campuri) > 11 and campuri[11].strip():
+				return True
+	return False
+
+
+def radaciniEditate(dosar=DOSAR, director=DIRECTOR, pluginuri=PLUGINURI, liniste=30, acum=None):
+	"""EDC1312A-2 (13.12.2026, EDT0712A C1/C6 pentru locuri): radacina unui loc (Radio online, DAB+ terestru) o scrie extensia numai
+	la pornire. dreamboxEDIT arunca randurile FROM BOUQUET (raman numai marcajele), E-Channelizer muta marcajele sus; ambele scriu cu
+	LF, extensia si nucleul cu CRLF. Aici: radacina buna (CRLF sau cu grupe si fara marcaj numit) se tine in hds_locuri/<id>.radacina;
+	una scrisa de un editor (fara CRLF si fara grupe sau cu marcaj numit), linistita de `liniste` secunde, se pune la loc din copie.
+	Numai disc; reincarcarea o face cine cheama, pe firul interfetei. -> fisierele radacinilor puse la loc."""
+	acum = time.time() if acum is None else acum
+	puse = []
+	for d in locuri(dosar=dosar, pluginuri=pluginuri):
+		cale = os.path.join(director, d["buchet"])
+		text = _citeste(cale)
+		if not text:
+			continue
+		copie = os.path.join(dosar, d["id"] + ".radacina")
+		grupe = _grupeRadacina(text, d["prefix"])
+		editat = "\r\n" not in text and (not grupe or _marcajNumit(text))
+		if not editat:
+			if grupe and _citeste(copie) != text:
+				try:
+					_scrie(copie, text)
+				except OSError as e:
+					_jurnal("copia radacinii %s: %s" % (d["id"], e))
+			continue
+		vechi = _citeste(copie)
+		if not vechi or vechi == text or not _grupeRadacina(vechi, d["prefix"]):
+			continue
+		try:
+			if acum - os.path.getmtime(cale) < liniste:
+				continue
+			_scrie(cale, vechi)
+			puse.append(d["buchet"])
+		except OSError as e:
+			_jurnal("radacina %s: %s" % (d["id"], e))
+	if puse:
+		_jurnal("radacini puse la loc dupa un editor de pe PC: %s" % ", ".join(puse))
+	return puse
+
+
 def curataOrfane(dosar=DOSAR, director=DIRECTOR, pluginuri=PLUGINURI):
 	"""Locurile fara extensie: scoase de tot. -> True daca s-a curatat ceva (buchetele s-au reincarcat)."""
 	if not os.path.isdir(dosar):
@@ -526,6 +625,12 @@ def curataOrfane(dosar=DOSAR, director=DIRECTOR, pluginuri=PLUGINURI):
 			os.unlink(os.path.join(dosar, d["id"] + ".json"))
 		except OSError as e:
 			_jurnal("registrul: %s" % e)
+		try:
+			os.unlink(os.path.join(dosar, d["id"] + ".radacina"))
+		except FileNotFoundError:
+			pass
+		except OSError as e:
+			_jurnal("copia radacinii: %s" % e)
 	_CACHE["semn"] = None
 	_invalideazaFoto()
 	if dosar == DOSAR:

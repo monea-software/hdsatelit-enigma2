@@ -89,6 +89,8 @@ struct bitstream
 	int size;
 	int avail;
 	int consumed;
+ const __u8 *end;
+ bool error;
 };
 
 struct eDVBSubtitleRegion
@@ -103,8 +105,19 @@ struct eDVBSubtitleRegion
 	}
 };
 
+/* Reception metadata, independent of bitmap redraws and presentation timestamps.
+ * Counts describe composition references, never recognized text or its language. */
+struct eDVBSubtitleObservation
+{
+ unsigned long long generation = 0, sequence = 0;
+ long long monotonic_ms = -1;
+ int pid = -1, composition = -1, ancillary = -1, page = -1;
+ int regions = 0, objects = 0;
+};
+
 struct eDVBSubtitlePage
 {
+ eDVBSubtitleObservation m_observation;
 	std::list<eDVBSubtitleRegion> m_regions;
 	pts_t m_show_time = 0;
 	eSize m_display_size;
@@ -122,7 +135,19 @@ class eDVBSubtitleParser
 	int m_composition_page_id, m_ancillary_page_id;
 	bool m_seen_eod;
 	eSize m_display_size;
+ unsigned long long m_observation_generation = 0, m_observation_sequence = 0;
+ int m_observation_pid = -1, m_observation_pending_page = -1;
+ long long m_observation_last_ms = -1, m_observation_pending_ms = -1;
+ pts_t m_observation_pending_pts = -1;
+ bool m_observation_clock_ok = true;
+ bool m_observation_suppress = false; /* the PES being decoded deviates: drawn, not observed */
+ bool m_observation_regions[256] = {};
+ eDVBSubtitleObservation m_observation_ready;
+ void subtitle_observe_end(int page_id);
+ unsigned long long m_read_generation = 0;
+ void processObservedData(const __u8 *data, int length, unsigned long long generation);
 public:
+ unsigned long long getObservationGeneration() const { return m_observation_generation; }
 	/* demux = 0: a player that gets the PES packets itself gives them to feed(); every page of the stream is taken */
 	eDVBSubtitleParser(iDVBDemux *demux);
 	virtual ~eDVBSubtitleParser();
@@ -132,7 +157,7 @@ public:
 	void connectNewPage(const sigc::slot<void(const eDVBSubtitlePage&)> &slot, ePtr<eConnection> &connection);
 private:
 	void subtitle_process_line(subtitle_region *region, subtitle_region_object *object, int line, __u8 *data, int len);
-	int subtitle_process_pixel_data(subtitle_region *region, subtitle_region_object *object, int *linenr, int *linep, __u8 *data);
+	int subtitle_process_pixel_data(subtitle_region *region, subtitle_region_object *object, int *linenr, int *linep, __u8 *data, int available);
 	int subtitle_process_segment(__u8 *segment);
 	void subtitle_process_pes(__u8 *buffer, int len);
 	void subtitle_redraw_all();

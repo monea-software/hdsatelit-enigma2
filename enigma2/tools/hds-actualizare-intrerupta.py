@@ -1146,7 +1146,108 @@ def pachete_pornire():
 	return 0
 
 
+def verifica_pyc():
+	"""Reface compilate trunchiate inaintea importurilor interfetei, fara importarea lor."""
+	import importlib.util
+	import marshal
+	import py_compile
+	import shutil
+	import types
+	marcaj = c('/var/lib/hdsatelit/pyc-verificate.json')
+	incercat = c('/tmp/hds-pyc-verificate')
+	if os.path.exists(incercat) or opkg_ocupat():
+		return 0
+	status = c('/var/lib/opkg/status')
+	try:
+		s = os.stat(status)
+		semn = [sys.version, versiunea_imaginii(), s.st_mtime_ns, s.st_size]
+	except OSError:
+		semn = None
+	try:
+		with open(marcaj) as f:
+			if semn is not None and json.load(f) == semn:
+				return 0
+	except (OSError, ValueError):
+		pass
+	scrie_atomic(incercat, '1\n', sincron=False)
+	baze = [c('/usr/lib/python%d.%d' % sys.version_info[:2]), c('/usr/lib/enigma2/python')]
+	gresite, refacute = [], 0
+	for baza in baze:
+		for dosar, subdosare, fisiere in os.walk(baza, followlinks=False):
+			subdosare.sort()
+			for nume in sorted(fisiere):
+				if not nume.endswith('.pyc'):
+					continue
+				cale = os.path.join(dosar, nume)
+				if os.path.islink(cale):
+					continue
+				inainte = None
+				try:
+					inainte = os.stat(cale)
+					with open(cale, 'rb') as f:
+						cap = f.read(16)
+						if len(cap) < 4:
+							raise ValueError('antet incomplet')
+						# Bytecode de alt ABI apartine recuperarii pluginurilor, nu acestei reparatii.
+						if cap[:4] != importlib.util.MAGIC_NUMBER:
+							continue
+						if len(cap) != 16 or not isinstance(marshal.load(f), types.CodeType):
+							raise ValueError('compilat incomplet')
+					continue
+				except (OSError, EOFError, ValueError, TypeError):
+					pass
+				try:
+					if inainte is None:
+						raise OSError('compilatul nu se poate citi')
+					sursa = importlib.util.source_from_cache(cale) if os.path.basename(dosar) == '__pycache__' else cale[:-1]
+					if not os.path.isfile(sursa) or os.path.islink(sursa):
+						raise OSError('sursa lipsa')
+					sursa_inainte = os.stat(sursa)
+					temporar = cale + '.hds-refacere-%d' % os.getpid()
+					try:
+						shutil.copy2(cale, cale + '.hds-inainte-refacere')
+						optim = 2 if '.opt-2.' in nume else (1 if '.opt-1.' in nume or os.path.basename(dosar) != '__pycache__' else 0)
+						py_compile.compile(sursa, cfile=temporar, doraise=True, optimize=optim)
+						def identitate(s):
+							return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns
+						if opkg_ocupat() or identitate(os.stat(cale)) != identitate(inainte) or identitate(os.stat(sursa)) != identitate(sursa_inainte):
+							sterge(incercat)
+							return 0
+						os.chmod(temporar, os.stat(cale).st_mode & 0o777)
+						os.replace(temporar, cale)
+					finally:
+						if os.path.exists(temporar):
+							os.unlink(temporar)
+					refacute += 1
+				except (OSError, ValueError, py_compile.PyCompileError):
+					gresite.append(cale)
+	jurnal('compilate Python: refacute %d, nerefacut %d' % (refacute, len(gresite)))
+	if gresite:
+		# Lantul existent reface pachetele de baza, inclusiv cryptography, din feedul verificat.
+		# Nu schimbam regulile lui si nu importam cryptography in acest proces.
+		baza_gresita = False
+		for cale in gresite:
+			jurnal('compilat nerefacut: %s' % cale)
+			if '/site-packages/cryptography/' in cale.replace(os.sep, '/'):
+				baza_gresita = True
+		if baza_gresita:
+			pachete_pornire()
+		return 0
+	if semn is not None:
+		s = os.stat(status)
+		if not opkg_ocupat() and semn == [sys.version, versiunea_imaginii(), s.st_mtime_ns, s.st_size]:
+			os.makedirs(os.path.dirname(marcaj), exist_ok=True)
+			scrie_atomic(marcaj, json.dumps(semn))
+	return 0
+
+
 def main(argv):
+	if argv[1:2] == ['verifica-pyc']:
+		try:
+			return verifica_pyc() or 0
+		except Exception as e:
+			jurnal('compilatele Python nu au putut fi verificate: %r' % (e,))
+			return 0
 	if argv[1:2] == ['pachete-pornire']:
 		try:
 			return pachete_pornire() or 0

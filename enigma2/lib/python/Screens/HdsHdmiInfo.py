@@ -87,6 +87,8 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 		<widget name="coloana1" position="10,10" size="393,612" itemHeight="34" selectionDisabled="1" scrollbarMode="showNever" transparent="1" zPosition="2" />
 		<widget name="coloana2" position="423,10" size="393,612" itemHeight="34" selectionDisabled="1" scrollbarMode="showNever" transparent="1" zPosition="2" />
 		<widget name="coloana3" position="836,10" size="393,612" itemHeight="34" selectionDisabled="1" scrollbarMode="showNever" transparent="1" zPosition="2" />
+		<widget name="derulare" conditional="derulare" position="1232,10" size="4,612" backgroundColor="#002A3350" zPosition="2" />
+		<widget name="derulare_cursor" conditional="derulare_cursor" position="1232,10" size="4,100" backgroundColor="#009FB4FF" zPosition="3" />
 		<widget name="brut" position="10,10" size="1220,612" font="Regular;18" zPosition="3" />
 		<widget name="actualizat" position="10,624" size="1220,26" font="Regular;18" foregroundColor="#00AEB9CC" valign="center" noWrap="1" transparent="1" zPosition="2" />
 		<widget name="key_red" position="10,654" size="300,30" font="Regular;19" backgroundColor="#00E5484D" halign="center" valign="center" zPosition="2" />
@@ -113,6 +115,9 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 			self['coloana%d' % i] = MenuList([], content=eListboxPythonMultiContent)
 		self['brut'] = ScrollLabel('')
 		self['actualizat'] = Label('')
+		# TAB1412A: bara de derulare din dreapta coloanelor (HdsInformatiiTabel.arata_bara), ca in Informatii
+		self['derulare'] = Label('')
+		self['derulare_cursor'] = Label('')
 		self['key_red'] = Label(_('Închide'))
 		self['key_blue'] = Label(_('Text brut'))
 
@@ -257,6 +262,12 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 			if pagini > 1:
 				text = _('Sus, Jos, CH+ și CH-: altă pagină (pagina %d din %d) · %s') % (pagina, pagini, text)
 		self['actualizat'].setText(text)
+		try:
+			from Components import HdsInformatiiTabel as T
+			pagina, pagini = self._pagina()
+			T.arata_bara(self['derulare'], self['derulare_cursor'], pagina, pagini, self.brutVizibil)
+		except Exception as e:
+			_jurnal('bara de derulare: %r' % (e,))
 
 	def _pagina(self):
 		"""(pagina, pagini) a coloanelor: Sus si Jos muta cursorul listelor cu cate o pagina intreaga, deci pagina e

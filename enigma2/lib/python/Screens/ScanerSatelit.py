@@ -184,17 +184,16 @@ PLS_MODURI = [
 ]
 
 # ---------------------------------------------------------------- ce primeste nucleul imaginii
-# DVB-S2 cu FEC 0 (Auto) sau modulatie 0 (Auto) nu se acordeaza: lib/dvb/frontend.cpp (prepare_sat, ramura DVB_S2)
-# nu are caz pentru FEC_Auto ("no valid fec for DVB-S2 set.. abort", -EINVAL), iar lib/dvb/scan.cpp (nextChannel)
-# sare atunci transponderul fara sa-l numere, deci cautarea arata 0 canale, fara motiv. Tot ce pleaca de aici spre
+# DVB-S2 cu FEC Auto este acceptat de prepare_sat pe DVB API 5 si ajunge ca FEC_AUTO la driver.
+# Modulatia trebuie aleasa. Tot ce pleaca de aici spre
 # ServiceScan trece prin valorile de mai jos, luate din lib/dvb/frontendparms.h (eDVBFrontendParametersSatellite) si
 # din switch-urile din frontend.cpp.
 SISTEM_DVB_S, SISTEM_DVB_S2 = 0, 1
 FEC_DVBS = [0, 1, 2, 3, 4, 5, 15]        # Auto, 1/2, 2/3, 3/4, 5/6, 7/8, Niciuna (ramura DVB-S primeste Auto)
-FEC_DVBS2 = [1, 7, 2, 3, 8, 4, 5, 6, 9]   # 1/2, 3/5, 2/3, 3/4, 4/5, 5/6, 7/8, 8/9, 9/10; fara Auto
+FEC_DVBS2 = [0, 1, 7, 2, 3, 8, 4, 5, 6, 9]   # Auto, 1/2, 3/5, 2/3, 3/4, 4/5, 5/6, 7/8, 8/9, 9/10
 MOD_DVBS = [0, 1]                        # Auto, QPSK (DVB-S e mereu QPSK)
 MOD_DVBS2 = [1, 2, 4, 5]                 # QPSK, 8PSK, 16APSK, 32APSK
-FEC_APSK = {4: [2, 3, 8, 4, 6, 9], 5: [3, 8, 4, 6, 9]}
+FEC_APSK = {4: [0, 2, 3, 8, 4, 6, 9], 5: [0, 3, 8, 4, 6, 9]}
 ROLLOFF_VALIDE = [0, 1, 2]               # 0.35, 0.25, 0.20
 # Perechile (modulatie, FEC) din standardul DVB-S2 (ETSI EN 302 307), oferite cand lipsesc si nu sunt in satellites.xml
 COMBINATII_DVBS2 = ([(2, f) for f in (7, 2, 3, 4, 6, 9)] + [(1, f) for f in (1, 7, 2, 3, 8, 4, 6, 9)]
@@ -360,6 +359,8 @@ def motiv_refuz(tp, slot=None):
     si setFrontend din lib/dvb/frontend.cpp."""
     if tp['frequency'] <= 0 or tp['symbol_rate'] <= 0:
         return _('frecvența sau rata de simbol lipsește')
+    if tp['frequency'] > 0xffffffff:
+        return _('Frecvența depășește limita numerică a receptorului.')
     motiv = _rata_refuzata(tp['symbol_rate'], slot, tp.get('orbital_position'))
     if motiv:
         return motiv
@@ -543,7 +544,7 @@ def transponder_manual(c, transpondere_xml, slot=None):
             note.append(_('Pe %d MHz lista receptorului are mai multe fluxuri (%s); se caută fără să se aleagă unul. '
                           'Pentru unul anume pune „Multistream” pe Da și scrie fluxul.')
                         % (frecventa, ', '.join(text_multistream(f) for f in fluxuri)))
-    lipsa = tp['fec'] == 0 or (sistem == SISTEM_DVB_S2 and motiv_refuz(tp, slot) is not None)
+    lipsa = (sistem == SISTEM_DVB_S and tp['fec'] == 0) or (sistem == SISTEM_DVB_S2 and motiv_refuz(tp, slot) is not None)
     if gasit is None:
         note.append(_('%d MHz nu e în lista receptorului pentru acest satelit, se caută cu valorile introduse.')
                     % frecventa)
@@ -994,7 +995,8 @@ def mesaj_multistream(nume):
 def pregateste(fel, valori, nim=None):
     """Ce se cere nucleului pentru un fel de scanare, fara niciun ecran (il folosesc si ecranul, si web-ul).
 
-    valori: "pozitie" (0..3599), "transponder" (cheie_tp), "retea" (da/nu), "pozitii" (lista, la mai_multi),
+    valori: "pozitie" (0..3599), "transponder" (cheie_tp), "retea" (manual/transponder, implicit nu),
+    "retea_satelit" (satelit/mai_multi, implicit da), "pozitii" (lista, la mai_multi),
     "operator" (id din operatori-satelit.json) si, la manual, campurile ecranului (frecventa in MHz, sr in kSymb/s,
     pol, fec, mod, sistem, rolloff, pilot, inversare).
     Intoarce:
@@ -1027,6 +1029,7 @@ def pregateste(fel, valori, nim=None):
         retea = eComponentScan.scanNetworkSearch
     except Exception:
         retea = 1                                  # lib/dvb/scan.h: scanNetworkSearch = 1
+    cu_retea_satelit = _da(valori.get('retea_satelit', '1'))
 
     if fel == 'mai_multi':
         # T4: aceeasi pozitie venita de mai multe ori (o cerere web facuta de mana) se cauta o singura data
@@ -1057,7 +1060,13 @@ def pregateste(fel, valori, nim=None):
                      'semnal.') % (len(pozitii), len(tps))
         if sarite:
             text += ' ' + _('Sărite %d, cu parametri pe care tunerul nu îi primește.') % sarite
-        return dict(baza, transpondere=tps, flags=retea | steag_golire(valori), text=text + text_golire(valori))
+        if not cu_retea_satelit:
+            text = _('Căutare pe %d sateliți: numai cele %d transpondere din lista receptorului.') % (len(pozitii), len(tps))
+            if len(pozitii) > 1 and (motor or lista_toata(nim, slot)):
+                text += ' ' + _('Antena termină fiecare satelit înainte de a se roti spre următorul.')
+            if sarite:
+                text += ' ' + _('Sărite %d, cu parametri pe care tunerul nu îi primește.') % sarite
+        return dict(baza, transpondere=tps, flags=(retea if cu_retea_satelit else 0) | steag_golire(valori), text=text + text_golire(valori))
 
     if fel in ('transponder', 'satelit', 'manual'):
         orbpos = _int(valori.get('pozitie'), None)
@@ -1083,9 +1092,11 @@ def pregateste(fel, valori, nim=None):
                                     'căuta. Alege alt satelit sau caută cu date introduse manual.') % nume}
             text = _('Căutare pe tot satelitul %s: %d transpondere din lista receptorului, plus cele anunțate în '
                      'semnal.') % (nume, len(bune))
+            if not cu_retea_satelit:
+                text = _('Căutare pe satelitul %s: numai cele %d transpondere din lista receptorului.') % (nume, len(bune))
             if sarite:
                 text += ' ' + _('Sărite %d, cu parametri pe care tunerul nu îi primește.') % len(sarite)
-            flags = retea | steag_libere(valori) | steag_golire(valori)
+            flags = (retea if cu_retea_satelit else 0) | steag_libere(valori) | steag_golire(valori)
             return dict(baza, transpondere=bune, flags=flags, text=text + text_libere(flags) + text_golire(valori) + _text_motor(motor, orbpos))
         if fel == 'transponder':
             bune, sarite = transpondere_satelit(orbpos, transpondere_xml, ms, slot)
@@ -2159,6 +2170,10 @@ def _citeste_config():
         # Cheile trebuie sa existe aici, altfel filtrul "if k in c" de mai jos le arunca la citirea fisierului.
         'fel': '', 'tip': '',
         'transponder': '', 'retea': '0',
+        # Separat de cautarea manuala: satelitul si multisatelitul extind NIT din fabrica.
+        'retea_satelit': '1',
+        # Bifele web se pastreaza si cand multisatelitul salveaza alegerea NIT de pe receptor.
+        'pozitii': '',
         # FTA6: randul "Canale de cautat"; '0' = toate (din fabrica), '1' = numai cele libere
         'libere': '0',
         'golire': 'no',
@@ -2679,6 +2694,7 @@ class ScanerSatelit(Screen):
             campuri.append(('retea', _('Căutare în rețea'), 'lista', DA_NU))
             campuri.append(('libere', _('Canale de căutat'), 'lista', CANALE_DE_CAUTAT))
         elif fel == 'satelit':
+            campuri.append(('retea_satelit', _('Căutare în rețea'), 'lista', DA_NU))
             campuri.append(('libere', _('Canale de căutat'), 'lista', CANALE_DE_CAUTAT))
         elif fel in CAMP_OPERATOR:
             campuri.append((CAMP_OPERATOR[fel], _('Operator'), 'lista', self._lista_operatori(fel)))
@@ -2701,7 +2717,7 @@ class ScanerSatelit(Screen):
         for _pas in range(3):
             schimbat = False
             for c, _e, tip, lista in self._campuri():
-                if tip != 'lista' or c not in ('fel', 'pozitie', 'transponder', 'retea', 'libere', 'golire', 'sistem', 'rolloff',
+                if tip != 'lista' or c not in ('fel', 'pozitie', 'transponder', 'retea', 'retea_satelit', 'libere', 'golire', 'sistem', 'rolloff',
                                                'multistream', 'pls_mod', 't2mi', 'tuner') + tuple(CAMP_OPERATOR.values()):
                     continue
                 coduri = [str(x[0]) for x in lista or []]

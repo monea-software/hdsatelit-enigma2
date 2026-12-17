@@ -45,6 +45,25 @@ def _t(text):
         return text
 
 
+def modul_avansata():
+    try:
+        from Components import HdsOarbaAvansata
+    except ImportError:
+        try:
+            import HdsOarbaAvansata
+        except ImportError:
+            # NEU1212A: modulul incarcat singur (probele de pe PC, fara pachetul Components): vecinul din acelasi dosar
+            import importlib.util
+            import os
+            import sys
+            cale = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'HdsOarbaAvansata.py')
+            spec = importlib.util.spec_from_file_location('HdsOarbaAvansata', cale)
+            HdsOarbaAvansata = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(HdsOarbaAvansata)
+            sys.modules['HdsOarbaAvansata'] = HdsOarbaAvansata
+    return HdsOarbaAvansata
+
+
 def N_(text):
     """Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textul se traduce la afisare, cu _t."""
     return text
@@ -214,7 +233,7 @@ def benzi_lnb(osc=None):
         return []
     if getattr(osc, 'dupa_polarizare', False):
         benzi = []
-        for pol, lo in (('H', sus), ('V', jos)):
+        for pol, lo in ((('H', sus), ('V', jos), ('L', sus), ('R', jos)) if getattr(osc, 'circular', False) else (('H', sus), ('V', jos))):
             b = _banda('unica', lo, 0, IF_MIN_KHZ, IF_MAX_KHZ)
             b['pol'] = pol
             benzi.append(b)
@@ -247,6 +266,48 @@ def benzi_alese(benzi, banda):
     return list(benzi)
 
 
+def intervale_din(text):
+    """Intervale RF in MHz, libere, cu precizie de un kHz. Nu inverseaza capetele gresite."""
+    import re
+    from decimal import Decimal
+    parti = str(text or '').split(';')
+    if not 1 <= len(parti) <= 32:
+        raise ValueError()
+    rez = []
+    for p in parti:
+        m = re.fullmatch(r'\s*(\d{1,5}(?:[.,]\d{1,3})?)\s*-\s*(\d{1,5}(?:[.,]\d{1,3})?)\s*', p)
+        if m is None:
+            raise ValueError()
+        a, b = (int(Decimal(v.replace(',', '.')) * 1000) for v in m.groups())
+        if not 0 < a < b <= 40000000:
+            raise ValueError()
+        rez.append((a, b))
+    unite = []
+    for a, b in sorted(rez):
+        if unite and a <= unite[-1][1]:
+            unite[-1] = (unite[-1][0], max(b, unite[-1][1]))
+        else:
+            unite.append((a, b))
+    return unite
+
+
+def benzi_manuale(benzi, text):
+    rez = []
+    for a, z in intervale_din(text):
+        gasit = False
+        for b in benzi:
+            start, stop = max(a, b['real_start']), min(z, b['real_stop'])
+            if start >= stop:
+                continue
+            i, j = if_din_real(start, b['lo']), if_din_real(stop, b['lo'])
+            nou = dict(b, real_start=start, real_stop=stop, if_start=min(i, j), if_stop=max(i, j), manual=True)
+            rez.append(nou)
+            gasit = True
+        if not gasit:
+            raise ValueError()
+    return rez
+
+
 def _polarizari(cerute):
     if cerute is None:
         cerute = ['H', 'V']
@@ -270,11 +331,27 @@ def treceri(cerere, osc=None):
     if banda not in BENZI:
         return {'eroare': _t('Bandă necunoscută.')}
     pol = _polarizari(cerere.get('polarizari'))
-    if getattr(osc, 'dupa_polarizare', False):
+    if getattr(osc, 'dupa_polarizare', False) and not getattr(osc, 'circular', False):
         pol = [p for p in pol if p in ('H', 'V')]
     if not pol:
         return {'eroare': _t('Alege cel puțin o polarizare.')}
     alese = benzi_alese(benzi, banda)
+    if cerere.get('manual'):
+        try:
+            alese = benzi_manuale(alese, cerere.get('intervale'))
+        except ValueError:
+            return {'eroare': _t('Scrie intervale din banda LNB-ului, în MHz: 11700-12200; 12500-12700.')}
+    av = cerere.get('avansata')
+    if av:
+        A = modul_avansata()
+        try:
+            av = A.valideaza(av)
+        except (ValueError, KeyError, TypeError):
+            return {'eroare': _t('Verifică plajele și filtrele căutării.')}
+        alese = A.benzi(av, alese, real_din_if, if_din_real)
+        pol = av['polarizari']
+        if not alese:
+            return {'eroare': _t('Plajele alese nu se suprapun cu banda LNB-ului.')}
     lista = []
     for b in alese:
         for p in pol:
@@ -525,7 +602,7 @@ def argv_program(lista, osc=None, tuner=0, timp_max=None, vuplus=None, rata_min=
         from Components.HdsOarbaVuplus import rate_standard
         argv = [PYTHON, vuplus['adaptor'], '--standard', '1', '--frontend', vuplus['frontend'],
                 '--rata-min', str(max(100, int(rata_min or 1000))),
-                '--rate', ','.join(str(r) for r in rate_standard((pasi or {}).get('trepte', 3)))]
+                '--rate', ','.join(str(r) for r in (pasi or {}).get('rate_avansata') or rate_standard((pasi or {}).get('trepte', 3)))]
         if comutare:
             argv += ['--comutare', json.dumps(comutare, separators=(',', ':'))]
     elif vuplus:
@@ -541,7 +618,7 @@ def argv_program(lista, osc=None, tuner=0, timp_max=None, vuplus=None, rata_min=
     argv += ['--tuner', str(int(tuner)), '--lo-jos', str(jos // 1000), '--lo-sus', str(sus // 1000),
              '--timp-max', str(int(timp_max or TIMP_MAX_S))]
     if getattr(osc, 'dupa_polarizare', False):
-        argv += ['--lo-polarizare', '1']
+        argv += ['--lo-circular', '1'] if getattr(osc, 'circular', False) else ['--lo-polarizare', '1']
     if not vuplus:
         argv += argv_comutare(comutare)
     for t in lista:
@@ -785,10 +862,13 @@ TEXTE_TREPTE_PASI_C = {
     3: N_('Treapta 3: și ratele 6000-7200 și ale satelitului peste 5000. Cea mai sigură și cea mai lungă.'),
 }
 TEXT_PASI = N_('Tunerul acestui receptor nu are căutare oarbă proprie, așa că o fac pas cu pas.')
+TEXT_DRIVER = N_('Tunerul declară căutare oarbă proprie. Încerc driverul și fără catalog; dacă nu găsește purtătoare, continui pas cu pas.')
 # sub aceasta rata (kSym/s) cautarea oarba cere programului podeaua coborata (--rata-min)
 RATA_MIC_KSYM = 1000
 # ultimele alegeri, cat merge interfata (ecranul si pagina web pornesc de la ele)
-ULTIMELE = {'banda': 'toata', 'polarizari': 'ambele', 'rata_min': '0', 'trepte': '3', 'golire': 'no', 'curata': '0'}
+ULTIMELE = {'banda': 'toata', 'polarizari': 'ambele', 'rata_min': '0', 'trepte': '3', 'golire': 'no', 'curata': '0',
+            'manual': '0', 'intervale': ''}
+ALEGERI['manual'] = (('0', N_('Nu')), ('1', N_('Da')))
 
 
 def alegeri_traduse(cheie):
@@ -796,6 +876,8 @@ def alegeri_traduse(cheie):
 
 
 def valoare_buna(cheie, valoare):
+    if cheie == 'intervale':
+        return isinstance(valoare, str) and len(valoare) <= 2048
     return valoare in [c for c, _n in ALEGERI.get(cheie, ())]
 
 
@@ -807,9 +889,15 @@ def cerere_din(config):
            'rata_min': int(config.get('rata_min') or 0), 'trepte': trepte_din(config.get('trepte')),
            'golire': config.get('golire', 'no')}
     rez['curata'] = str(config.get('curata', '0')) == '1'
+    rez['manual'] = str(config.get('manual', '0')) == '1'
+    rez['intervale'] = str(config.get('intervale', ''))
     poz = pozitie_din(config.get('pozitie'))
     if poz is not None:
         rez['pozitie'] = poz
+    A = modul_avansata()
+    av = A.citeste()
+    if av['activ']:
+        rez.update(avansata=av, polarizari=av['polarizari'], rata_min=av['rata_min'], trepte=A.MODURI[av['mod']])
     return rez
 
 
@@ -858,7 +946,7 @@ def text_previzualizare(antena, config):
             n, text_durata(estimare_pasi_s(pregatit['treceri'], cunoscute, trepte,
                                            asteptare_ms=antena.get('asteptare_ms'))))
         trepte_text = TEXTE_TREPTE_PASI_C if banda_c_in(pregatit['treceri']) else TEXTE_TREPTE_PASI
-        text += ' ' + _t(trepte_text[trepte]) + ' ' + _t(TEXT_PASI)
+        text += ' ' + _t(trepte_text[trepte]) + ' ' + _t(TEXT_DRIVER if antena.get('driver_oarba') else TEXT_PASI)
     else:
         text = _t('Treceri (bandă × polarizare): %d. Durata: %s.') % (
             n, text_durata(estimare_s(n, trepte, config.get('rata_min'), antena.get('tuner_descriere', ''))))
@@ -890,10 +978,26 @@ def toleranta_khz(a, b):
 def la_fel(a, b):
     """Potriveste polarizarea, rata si frecventa; pastreaza purtatoarele inguste vecine."""
     ra, rb = int(a.get('symbol_rate') or 0), int(b.get('symbol_rate') or 0)
+    if a.get('driver_centru_if') and b.get('driver_centru_if'):
+        r = min(ra, rb)
+        return r > 0 and int(a['polarisation']) == int(b['polarisation']) and \
+            abs(ra - rb) * 100 <= r and abs(int(a['frequency']) - int(b['frequency'])) * 100000 < r * 135
     if ra > 0 and rb > 0 and abs(ra - rb) > max(100000, min(ra, rb) // 10):
         return False
     return int(a['polarisation']) == int(b['polarisation']) and \
         abs(int(a['frequency']) - int(b['frequency'])) <= toleranta_khz(a, b)
+
+
+def corecteaza_circular(tp, osc, catalog):
+    """Perechea masurata cu LO5150 se reclasifica numai cu sprijinul catalogului R."""
+    if not getattr(osc, 'circular', False) or int(tp['polarisation']) != 2:
+        return tp
+    if any(la_fel(tp, c) for c in catalog):
+        return tp
+    candidat = dict(tp, frequency=int(tp['frequency']) + 600000, polarisation=3)
+    if any(la_fel(candidat, c) for c in catalog):
+        return candidat
+    return tp
 
 
 class _Index(object):
@@ -932,7 +1036,9 @@ def in_benzi(tp, benzi, polarizari):
         return False
     f = int(tp['frequency'])
     pol = POLARIZARI[int(tp['polarisation']) % 4]
-    return any(_banda_polarizare(b, pol) and b['real_start'] + 2000 <= f <= b['real_stop'] - 2000 for b in benzi)
+    return any(_banda_polarizare(b, pol) and
+               b['real_start'] + (0 if b.get('manual') else 2000) <= f <=
+               b['real_stop'] - (0 if b.get('manual') else 2000) for b in benzi)
 
 
 def cunoscute_in_cautare(cunoscute, benzi, polarizari):
@@ -1120,6 +1226,8 @@ def citeste_eveniment(linie):
                 return None
             ev = {'tip': 'tp', 'frecventa': int(parti[1]), 'rata_ksym': int(parti[2]), 'sistem': int(parti[3]),
                   'pol': pol, 'if_khz': int(parti[5]), 'calitate': int(parti[6])}
+            if len(parti) == 9 and parti[7] == 'DRIVER' and int(parti[8]) > 0:
+                ev['driver_centru_if'] = int(parti[8])
             if len(parti) == 13 and parti[7] == 'DVB' and ev['sistem'] in (0, 1):
                 valori = [int(x) for x in parti[8:]]
                 if (valori[0] in range(10) and valori[1] in (1, 2) and valori[2] in (0, 1, 2)
@@ -1129,6 +1237,8 @@ def citeste_eveniment(linie):
             return ev
         if cap == 'PROGRES' and len(parti) >= 3:
             return {'tip': 'progres', 'procent': max(0, min(100, int(parti[1]))), 'gasite': int(parti[2])}
+        if cap == 'FRECVENTA' and len(parti) == 2:
+            return {'tip': 'frecventa', 'khz': int(parti[1])}
         if cap == 'TRECERE' and len(parti) >= 6:
             return {'tip': 'trecere', 'nr': int(parti[1]), 'pol': parti[2], 'ton': int(parti[3]),
                     'if_start': int(parti[4]), 'if_stop': int(parti[5])}
@@ -1160,6 +1270,9 @@ def transponder_gasit(ev, orbpos):
             'calitate': int(ev.get('calitate') or 0), 'sistem_cautare': int(ev.get('sistem', -1))}
     if ev.get('parametri_dvb'):
         rez['parametri_cautare'] = dict(ev['parametri_dvb'])
+    if ev.get('driver_centru_if'):
+        rez['driver_centru_if'] = int(ev['driver_centru_if'])
+        rez['driver_if'] = int(ev['if_khz'])
     return rez
 
 
@@ -1279,7 +1392,7 @@ def text_stare(stare):
 # cu sistemul); la sfarsit, separat si numarate: cele noi (omul alege ce pastreaza; din fabrica toate), cele gasite care
 # erau deja in lista, cele cazute la acordare (acordate de "Scanează canalele" si fara semnal; cautarea oarba insasi nu
 # acordeaza) si, jos, cunoscutele din lista pe care cautarea nu le-a gasit. Aceleasi pe televizor si in pagina /blind.
-SISTEM_TEXT = {0: 'DVB-S', 1: 'DVB-S2'}
+SISTEM_TEXT = {0: 'DVB-S', 1: 'DVB-S2', 2: 'DVB-S2X'}
 SECTIUNI = ('noi', 'in_lista', 'cazute', 'negasite')
 TITLURI_SECTIUNI = {'noi': N_('Noi: %d'), 'in_lista': N_('Deja în listă: %d'), 'cazute': N_('Căzute la acordare: %d'),
                     'negasite': N_('Din listă, negăsite: %d'), 'neverificate': N_('Din listă, neverificate: %d'),
@@ -1480,6 +1593,8 @@ class Cautare(object):
         self._goleste()
 
     def _goleste(self):
+        self._proces_jeton = getattr(self, '_proces_jeton', 0) + 1
+        self.frecventa_curenta = None
         self._cazute_tinute = (None, None, set())
         self._incarcate_tinute = []
         self.etapa = 0
@@ -1560,8 +1675,15 @@ class Cautare(object):
         if self.in_curs() and self.faza != ROTIRE:
             return _t('O căutare oarbă e deja în curs pe acest receptor.')
         cerere = dict(cerere)
+        if cerere.get('avansata'):
+            A = modul_avansata()
+            try:
+                av = A.valideaza(cerere['avansata'])
+            except (ValueError, KeyError, TypeError):
+                return _t('Verifică plajele și filtrele căutării.')
+            cerere.update(avansata=av, polarizari=av['polarizari'], rata_min=av['rata_min'], trepte=A.MODURI[av['mod']])
         # BSC0512A: polarizarile puse pe ale satelitului (H-L, V-R); fara efect cand vin deja potrivite
-        if cunoscute:
+        if cunoscute and not cerere.get('avansata'):
             cerere['polarizari'] = polarizari_potrivite(cerere.get('polarizari'), cunoscute)
         pregatit = treceri(cerere, osc)
         if pregatit.get('eroare'):
@@ -1579,6 +1701,9 @@ class Cautare(object):
         self.cunoscute_toate = [] if cerere.get('curata') else list(cunoscute or [])
         self.cunoscute = peste_prag(cunoscute_in_cautare(self.cunoscute_toate, self.benzi, self.polarizari),
                                    self.cerere.get('rata_min'))
+        if cerere.get('avansata'):
+            A = modul_avansata()
+            self.cunoscute = [t for t in self.cunoscute if A.accepta(t, cerere['avansata'])]
         self._candidati = None if cerere.get('curata') else candidati
         self._nume_pozitii = dict(nume_pozitii or {})
         self.t_inceput = self._ceas()
@@ -1631,10 +1756,23 @@ class Cautare(object):
         if self.cerere.get('fel') == FEL_PASI:
             pasi = {'rate': rate_pasi(self.trepte, self._lot, self.cunoscute), 'cunoscute': self.cunoscute,
                     'trepte': self.trepte}
+            if self.cerere.get('avansata'):
+                av = self.cerere['avansata']
+                rates = [r for r in pasi['rate'] if av['rata_min'] <= r <= av['rata_max']]
+                pasi['rate'] = list(dict.fromkeys(rates + [av['rata_min'], av['rata_max']]))
+                # NEU1212A: numai cautarea avansata da ratele ei si modului Vu+ standard; altfel acesta ramane pe lista lui
+                # standard (contractul BFC0412A: ratele treptelor obisnuite nu inlocuiesc rate_standard)
+                pasi['rate_avansata'] = pasi['rate']
         argv = argv_program(self._lot, self.osc, self.cerere.get('tuner') or 0, self.cerere.get('timp_max'),
                             self.cerere.get('vuplus'), self.cerere.get('rata_min'), self.cerere.get('comutare'), pasi)
+        if self.cerere.get('avansata'):
+            A = modul_avansata()
+            argv += A.argv(self.cerere['avansata'])
         try:
-            self._proces = self._pornitor(argv, self._la_rand, self._la_iesire)
+            self._proces_jeton += 1
+            jeton = self._proces_jeton
+            self._proces = self._pornitor(argv, lambda rand: self._rand_proces(jeton, rand),
+                                         lambda cod=0: self._iesire_proces(jeton, cod))
         except Exception as e:
             print('[HdsCautareOarba] pornirea programului: %s' % e)
             self._proces = None
@@ -1648,6 +1786,8 @@ class Cautare(object):
     def _nu_e_scurgere(self, tp):
         """BSC0512A: False cand tp e scurgerea unei purtatoari gasite pe polarizarea pereche (geaman_pol); cand tp e clar mai
         buna, ea o inlocuieste pe cealalta (care era scurgerea), afara de o cunoscuta din catalog pe polarizarea ei."""
+        if getattr(self.osc, 'circular', False):
+            return True
         i = geaman_pol(tp, self.gasite)
         if i is None:
             return True
@@ -1666,6 +1806,15 @@ class Cautare(object):
                 POLARIZARI[int(g['polarisation']) % 4])))
         return False
 
+    def _rand_proces(self, jeton, linie):
+        if jeton == self._proces_jeton and self.faza in (CAUTA, A_DOUA, OPRESTE):
+            self._la_rand(linie)
+
+    def _iesire_proces(self, jeton, cod):
+        if jeton == self._proces_jeton:
+            self._proces_jeton += 1
+            self._la_iesire(cod)
+
     def _la_rand(self, linie):
         ev = citeste_eveniment(linie)
         if not ev:
@@ -1678,9 +1827,28 @@ class Cautare(object):
         tip = ev['tip']
         if tip == 'tp':
             tp = transponder_gasit(ev, self.orbpos)
-            if not any(la_fel(tp, g) for g in self.gasite) and self._nu_e_scurgere(tp):
+            tp = corecteaza_circular(tp, self.osc, self.cunoscute_toate)
+            if self.cerere.get('manual') and not in_benzi(tp, self.benzi, self.polarizari):
+                return
+            av = self.cerere.get('avansata')
+            if av:
+                A = modul_avansata()
+                if not A.accepta(tp, av):
+                    return
+            # TUR1212D: cu „fara dubluri” oprit, aceeasi purtatoare gasita din nou se pastreaza si ea
+            dubluri = bool(av and not av['fara_dubluri'])
+            i = next((i for i, g in enumerate(self.gasite) if la_fel(tp, g)), None)
+            if i is not None and not dubluri and tp.get('driver_centru_if') and self.gasite[i].get('driver_centru_if'):
+                vechi = self.gasite[i]
+                if abs(tp['driver_if'] - tp['driver_centru_if']) < abs(vechi['driver_if'] - vechi['driver_centru_if']):
+                    self.gasite[i] = tp
+                    self._anunta()
+            elif (i is None or dubluri) and self._nu_e_scurgere(tp):
                 self.gasite.append(tp)
                 self._anunta()
+        elif tip == 'frecventa':
+            self.frecventa_curenta = ev['khz']
+            self._anunta()
         elif tip == 'progres':
             # procentul programului e pe grupa lui; aici, pe toata etapa
             total = max(1, len(self.treceri_etapa))
@@ -1734,6 +1902,11 @@ class Cautare(object):
         """Dupa treptele alese: la 1, numai ferestrele cunoscutelor negasite (cateva secunde); la 2 si golurile; la 3
         golurile inca o data, cu ferestrele decalate. 0.8.0 (BSH1): pe calea pasi programul a incercat deja cunoscutele si
         golurile, deci nicio etapa in plus."""
+        if self.cerere.get('avansata'):
+            # Ferestrele suplimentare se taie din nou la plajele active.
+            av = self.cerere['avansata']
+            if av['mod'] == 'rapid':
+                return []
         if self.cerere.get('fel') == FEL_PASI:
             return []
         if self.etapa == 1 and self.trepte == 1:
@@ -1764,6 +1937,9 @@ class Cautare(object):
                                        self.cerere.get('rata_min'))
             for g in self.gasite:
                 g['orbital_position'] = int(poz)
+            if self.cerere.get('avansata'):
+                A = modul_avansata()
+                self.cunoscute = [t for t in self.cunoscute if A.accepta(t, self.cerere['avansata'])]
 
     def _salveaza_jurnal(self):
         """Randurile programului de la ultima cautare, de citit dupa aceea: in memorie se pierd la repornirea interfetei."""
@@ -1959,6 +2135,8 @@ class Cautare(object):
         if self.faza in (CAUTA, A_DOUA):
             text = _t('Treapta %d din %d: %d%%. Găsite: %d, noi: %d.') % (
                 min(self.etapa, self.trepte), self.trepte, self.procent, len(self.gasite), n['noi'])
+            if self.frecventa_curenta is not None:
+                text += ' ' + _t('Frecvența curentă: %s MHz.') % ('%.3f' % (self.frecventa_curenta / 1000.0))
             ramas = self.ramas_s()
             if ramas is not None:
                 # 0.8.0 (AMR4): si pe skinurile fara casete se vede cat mai tine treapta
@@ -1984,7 +2162,7 @@ class Cautare(object):
         r = self.randuri_acum()
         n = self.numere(r)
         return {'faza': self.faza, 'in_curs': self.in_curs(), 'etapa': self.etapa, 'trepte': self.trepte,
-                'procent': self.procent,
+                'procent': self.procent, 'frecventa_curenta': self.frecventa_curenta,
                 'text': self.text_stare(n), 'mesaj': self.mesaj, 'durata_s': self.durata_s(),
                 'pozitie': self.orbpos, 'satelit': self.nume_satelit, 'satelit_schimbat': self.satelit_schimbat,
                 'numere': n, 'poate_scana': self.faza in (GATA, OPRIT) and bool(self.lista_scanare()),
@@ -2393,6 +2571,7 @@ _SONDA_IN_LUCRU = set()
 _FEL = {}
 # BSC0512A: pragul de pornire al unei acordari pe pasi, spus de sonda ("JURNAL pasi-asteptare-ms N ..."), in ms
 _ASTEPTARE = {}
+_DRIVER = {}
 
 
 def _sonda_ruleaza(slot):
@@ -2410,6 +2589,8 @@ def _sonda_ruleaza(slot):
             parti = linie.split()
             if len(parti) >= 3 and parti[:2] == ['JURNAL', 'pasi-asteptare-ms'] and parti[2].isdigit():
                 _ASTEPTARE[slot] = int(parti[2])
+            if len(parti) == 3 and parti[:2] == ['JURNAL', 'pasi-driver-capabil']:
+                _DRIVER[slot] = parti[2] == '1'
         _SONDA[slot] = motiv
         print('[HdsCautareOarba] sonda tunerului %s: %s' % (slot, motiv or 'merge'))
     except Exception as e:
@@ -2529,6 +2710,7 @@ def antena(sesiune, pozitie=None):
         porneste_sonda(slot)
         rez['motiv'] = motiv_sonda(slot)
         rez['fel'] = fel_sonda(slot)
+        rez['driver_oarba'] = _DRIVER.get(slot, False)
         if slot in _ASTEPTARE:
             rez['asteptare_ms'] = _ASTEPTARE[slot]
     if rez['motiv']:

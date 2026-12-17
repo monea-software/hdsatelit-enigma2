@@ -113,6 +113,11 @@ class Controller:
 			_state = applied(self.read("/proc/msp/hdmi0"), video)
 			if self.pending:
 				old, target, tries = self.pending
+				current = self.read(self.output.root + "hdmi_colorspace")
+				if self.changed and current in self.output.choices.get("colorspace", ()) and current not in (old, self.changed[1]):
+					self.pending = None
+					self.changed = None
+					return
 				if _state.get("color") == target and _state["status"] == "ok" and _state.get("bits", 0) >= self.initialBits and _state.get("hdr") == self.initialHdr:
 					self.pending = None
 					self.notify(_t("HDMI now uses %s to keep HDR colour depth within the link bandwidth.") % target)

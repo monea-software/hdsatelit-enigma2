@@ -1,21 +1,8 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""„Caută în meniu” pe televizor (primul rand din orice meniu sau tasta TEXT in orice meniu): cautarea in tot meniul
-receptorului, ca la telefoanele Android. Doar in imaginea HDSatelit.
-
-Ecranul: randul de cautare (tastele 0-9 ca la SMS, 0 = spatiu; tastatura de pe ecran cu TEXT sau Verde; tastatura USB),
-numarul rezultatelor si lista lor: titlul (cu semnul starii, ca in meniu), valoarea de acum la setarile simple si,
-dedesubt, drumul din meniu („Setări › Sunet și subtitrări”); sub lista, descrierea randului ales. Sus/Jos alegi,
-Stanga/Dreapta trec cate o pagina, OK deschide ecranul cu cursorul pe randul gasit (Components/HdsCautaSetari.deschide);
-EXIT inchide ecranul, MENU inchide si meniurile de sub el. La intoarcerea dintr-un ecran deschis de aici rezultatele raman,
-cu valorile citite din nou. Rezultatele vin pe masura ce scrii (cautarea cel mult o data la AMANARE_MS: o litera noua o
-amana pe cea care astepta). Ultimul text cautat ramane pana la repornirea interfetei.
-Indexul, regulile si deschiderea sunt in Components/HdsCautaSetari.py (aceleasi si pentru pagina web /search-settings).
-Lista de rezultate nu e transparenta (ca la cautarea de canale): pe receptor un element transparent redesenat la fiecare
-litera face clipire neagra.
-"""
-from enigma import eListboxPythonMultiContent, eTimer, eRCInput, getPrevAsciiCode, getDesktop, gFont, \
+"""Menu search with a shared inline keyboard and live results."""
+from enigma import eListboxPythonMultiContent, eRCInput, getPrevAsciiCode, getDesktop, gFont, \
 	RT_HALIGN_LEFT, RT_HALIGN_RIGHT, RT_VALIGN_CENTER
 
 from Screens.Screen import Screen
@@ -33,7 +20,6 @@ from Tools.BoundFunction import boundFunction
 from Tools.NumericalTextInput import NumericalTextInput
 
 TITLU = 'Caută în meniu'
-AMANARE_MS = 150           # cautarea dupa text, cel mult o data in atat; 0 = pe loc (probele de pe PC)
 # cifrele ca la telefon: 0 scrie intai un spatiu (cuvintele se cauta fiecare), apoi cifra; 1 scrie cifra
 LITERE_SMS = (' 0', '1', 'abc2', 'def3', 'ghi4', 'jkl5', 'mno6', 'pqrs7', 'tuv8', 'wxyz9')
 
@@ -89,26 +75,71 @@ def _font(alias, nume, marime, inaltime):
 	return gFont(nume, scaleaza(int(marime * f))), scaleaza(int(inaltime * f))
 
 
+class _TasteCautare(VirtualKeyBoard):
+	"""Use the keyboard grid and its pointer map without creating a second window."""
+	def __init__(self, owner, widget, factor):
+		from Components.Language import language
+		self.owner = owner
+		self["list"] = widget
+		self.lang = language.getLanguage()
+		self.shiftMode = self.modTastatura = False
+		self.hdsCampSecret = False
+		self._editText = None
+		self._hdsShiftOdata = False
+		self.session = owner.session
+		self._hdsBaza = factor
+		self.focusTaste = True
+		self.setLang()
+		self.selectedKey = self.hdsColoane() + 1
+		self.buildVirtualKeyBoard()
+
+	def scrieText(self, text):
+		self.owner._scrie(" " if text == "\t" else text)
+
+	def backClicked(self):
+		self.owner.keyStergeLitera()
+
+	def clearText(self):
+		self.owner.keyStergeTot()
+
+	def exit(self):
+		self.owner.keyCancel()
+
+	def ok(self):
+		self.owner._rezultate()
+
+	def comandaText(self, comanda):
+		self.owner._mutaCursor(comanda)
+
+
 class HdsCautaSetari(Screen, HelpableScreen):
-	# rezerva pentru un skin fara acest ecran (skinul HDSatelit il are, cu aliasurile HdsCautaSetari*)
+	_COMENZI = ('key_red', 'key_green', 'key_yellow', 'key_blue')
 	skin = """
-	<screen name="HdsCautaSetari" position="center,center" size="1200,660" title="Caută în meniu">
-		<widget name="cautare" position="10,10" size="1180,44" font="Regular;28" backgroundColor="#002A3350" valign="center" noWrap="1" zPosition="2" />
-		<widget name="indiciu" position="10,58" size="880,30" font="Regular;19" foregroundColor="#00AEB9CC" valign="center" noWrap="1" zPosition="2" />
-		<widget name="numar" position="890,58" size="300,30" font="Regular;22" foregroundColor="#00F5B83D" halign="right" valign="center" noWrap="1" zPosition="2" />
-		<eLabel position="10,92" size="1180,1" backgroundColor="#00AEB9CC" zPosition="1" />
-		<widget name="rezultate" position="10,96" size="1180,448" itemHeight="64" backgroundColorSelected="#00374EA1" foregroundColorSelected="#00FFFFFF" scrollbarMode="showOnDemand" zPosition="2" />
-		<widget name="gol" position="10,150" size="1180,80" font="Regular;22" halign="center" valign="center" transparent="1" zPosition="3" />
-		<widget name="descriere" position="10,550" size="1180,66" font="Regular;19" foregroundColor="#00C9D2E3" zPosition="2" />
-		<widget name="key_red" position="10,624" size="290,30" font="Regular;19" backgroundColor="#00E5484D" halign="center" valign="center" zPosition="2" />
-		<widget name="key_green" position="306,624" size="290,30" font="Regular;19" backgroundColor="#0046B06A" halign="center" valign="center" zPosition="2" />
-		<widget name="key_yellow" position="602,624" size="290,30" font="Regular;19" backgroundColor="#00E8B93A" halign="center" valign="center" zPosition="2" />
+	<screen name="HdsCautareCuTaste" position="72,40" size="1776,1000" resolution="1920,1080" flags="wfNoBorder" backgroundColor="hdsPanelDialog" title="Caută în meniu">
+		<widget source="Title" render="Label" position="32,12" size="1200,66" font="Regular;38" foregroundColor="hdsText" transparent="1" valign="center" noWrap="1" />
+		<eLabel position="32,100" size="1712,68" backgroundColor="hdsBrandLight" zPosition="1" />
+		<widget name="cautare" position="35,103" size="1706,62" font="Regular;36" foregroundColor="hdsText" backgroundColor="hdsTrack" valign="center" noWrap="1" zPosition="2" />
+		<widget name="indiciu" position="32,172" size="1250,42" font="Regular;26" foregroundColor="hdsLabel" transparent="1" valign="center" noWrap="1" />
+		<widget name="numar" position="1290,172" size="454,42" font="Regular;28" foregroundColor="hdsBrandLight" transparent="1" halign="right" valign="center" noWrap="1" />
+		<widget name="rezultate" position="32,220" size="1712,352" itemHeight="88" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" backgroundColorSelected="hdsBrand" foregroundColorSelected="white" scrollbarMode="showOnDemand" zPosition="2" />
+		<widget name="gol" position="32,302" size="1712,120" font="Regular;30" foregroundColor="hdsText2" halign="center" valign="center" transparent="1" zPosition="3" />
+		<widget name="descriere" position="32,578" size="1712,44" font="Regular;26" foregroundColor="hdsText2" transparent="1" noWrap="1" valign="center" />
+		<widget name="tastatura" position="188,632" size="1400,300" backgroundColor="hdsPanelDialog" selectionDisabled="1" zPosition="2" />
+		<widget name="key_red" position="32,946" size="410,44" font="Regular;26" foregroundColor="hdsText" backgroundColor="#0091323D" halign="center" valign="center" />
+		<widget name="key_green" position="466,946" size="410,44" font="Regular;26" foregroundColor="white" backgroundColor="#0009683C" halign="center" valign="center" />
+		<widget name="key_yellow" position="900,946" size="410,44" font="Regular;26" foregroundColor="#00151821" backgroundColor="#00E8B93A" halign="center" valign="center" />
+		<widget name="key_blue" position="1334,946" size="410,44" font="Regular;26" foregroundColor="white" backgroundColor="#002353A3" halign="center" valign="center" />
 	</screen>"""
 
 	def __init__(self, session, text=None):
 		Screen.__init__(self, session)
 		HelpableScreen.__init__(self)
+		self.skinName = "HdsCautareCuTaste"
 		self.setTitle(_(TITLU))
+		self.taste = None
+		self._comanda = None
+		self._confirmare = False
+		self.cursor = None
 		self.index = None
 		self.text = (_memorie['text'] if text is None else text)[:C.MAX_TEXT]
 		# textul cautarii de data trecuta se vede, cu rezultatele lui, dar prima litera scrisa incepe o cautare noua
@@ -120,7 +151,6 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		self.inchis = False
 		self.deschis = False       # a trecut prima pornire (onExecBegin); dupa ea, intoarcerea dintr-un ecran
 		self.modTastatura = None
-		self.ceasText = None
 		self.sms = NumericalTextInput(nextFunc=self._literaConfirmata)
 		self.sms.mapping = list(LITERE_SMS)
 		self.c = dict((k, _culoare(k)) for k in CULORI)
@@ -129,7 +159,11 @@ class HdsCautaSetari(Screen, HelpableScreen):
 
 		# randul de cautare: cand textul nu mai incape, se vede coada lui, ce scrii acum (Components/HdsCampText.py)
 		self['cautare'] = CampText('')
-		self['indiciu'] = Label(_('0-9 scrii ca la SMS (0 e spațiul) · TEXT sau Verde: tastatura · OK deschide'))
+		self['indiciu'] = Label('')
+		if hasattr(VirtualKeyBoard, 'buildVirtualKeyBoard'):
+			from Screens.VirtualKeyBoard import VirtualKeyBoardList, _inaltimeTaste
+			self.factorTaste = int(6000 * _factor() / _inaltimeTaste())
+			self['tastatura'] = VirtualKeyBoardList([], baza=self.factorTaste)
 		self['numar'] = Label('')
 		self['rezultate'] = MenuList([], content=eListboxPythonMultiContent)
 		self['rezultate'].onSelectionChanged.append(self._laSelectie)
@@ -138,6 +172,7 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		self['key_red'] = Button(_('Șterge tot'))
 		self['key_green'] = Button(_('Tastatură'))
 		self['key_yellow'] = Button(_('Șterge litera'))
+		self['key_blue'] = Button(_('Limba tastaturii'))
 
 		# textele de ajutor (tasta HELP) sunt scurte: lista de ajutor a imaginii taie randurile lungi
 		self['actiuni'] = HelpableActionMap(self, 'OkCancelActions', {
@@ -161,7 +196,8 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		}, -1)
 		self['culori'] = HelpableActionMap(self, 'ColorActions', {
 			'red': (self.keyStergeTot, _('Șterge tot textul')),
-			'green': (self.keyTastatura, _('Tastatura de pe ecran')),
+			'green': (self._verde, _('Confirmă')),
+			'blue': (self._limba, _('Limba tastaturii')),
 			'yellow': (self.keyStergeLitera, _('Șterge ultima literă')),
 		}, -1)
 		cifre = dict((str(i), boundFunction(self.keyCifra, i)) for i in range(10))
@@ -203,12 +239,18 @@ class HdsCautaSetari(Screen, HelpableScreen):
 			self.latime = r.instance.size().width()
 		except Exception:
 			pass
+		if 'tastatura' in self:
+			self.taste = _TasteCautare(self, self['tastatura'], self.factorTaste)
+			self['tastatura'].instance.allowNativeKeys(False)
+			self['rezultate'].instance.allowNativeKeys(False)
+			self.keyTastatura()
 		self._arataText()
 		self._cauta()
 
 	def _indexPregatit(self, idx, eroare=None):
 		if self.inchis:
 			return
+		confirmare, self._confirmare = self._confirmare, False
 		if eroare is not None:
 			_jurnal('indexul: %s' % eroare)
 			self['gol'].setText(_('Meniul nu a putut fi citit. Încearcă din nou.'))
@@ -217,6 +259,8 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		self.index = idx
 		self._arataText()
 		self._afiseazaRezultate()
+		if confirmare and self.rezultate:
+			self._rezultate()
 
 	def _textCautat(self):
 		return self.text + self.inAsteptare
@@ -248,6 +292,8 @@ class HdsCautaSetari(Screen, HelpableScreen):
 			if rezultate:
 				self['rezultate'].moveToIndex(0)
 		self.cautat = text
+		if not rezultate and self.taste and not self.taste.focusTaste and self._comanda is None:
+			self.keyTastatura()
 		self['numar'].setText(_('Rezultate: %d') % len(rezultate) if text.strip() else '')
 		if not text.strip():
 			self['gol'].setText(_('Scrie câteva litere din numele setării.'))
@@ -267,19 +313,16 @@ class HdsCautaSetari(Screen, HelpableScreen):
 					break
 		self._laSelectie()
 
-	def _cautaAmanat(self):
-		"""Textul s-a schimbat: randul de cautare se scrie pe loc, cautarea cel mult o data in AMANARE_MS."""
+	def _actualizeaza(self):
+		# The pending callback always reads the latest text. Do not restart the XML worker per key.
+		self._confirmare = False
 		self._arataText()
-		if not AMANARE_MS:
-			self._cauta()
-			return
-		if self.ceasText is None:
-			self.ceasText = eTimer()
-			self.ceasText.callback.append(self._cauta)
-		self.ceasText.start(AMANARE_MS, True)
+		self._afiseazaRezultate()
 
 	def _arataText(self):
-		self['cautare'].setText('  ' + self._textCautat() + ('' if self.vechi else '_'))
+		text = self._textCautat()
+		pos = self.cursor if self.cursor is not None else len(text)
+		self['cautare'].setText('  ' + (text if self.vechi else text[:pos] + '_' + text[pos:]))
 
 	def _incepeNou(self):
 		"""Prima litera scrisa peste textul de data trecuta: textul vechi pleaca."""
@@ -319,6 +362,13 @@ class HdsCautaSetari(Screen, HelpableScreen):
 	# ------------------------------------------------------------ deschiderea
 
 	def keyOk(self):
+		if self._comanda is not None:
+			return self._executa(self._comanda)
+		if self.taste and self.taste.focusTaste:
+			from Screens.VirtualKeyBoard import _dinTastatura
+			if _dinTastatura():
+				return self._rezultate()
+			return self.taste.okClicked()
 		if self.index is None:
 			return
 		self.sms.nextKey()
@@ -362,8 +412,9 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		anuleaza = getattr(self, '_indexAnuleaza', None)
 		if anuleaza is not None:
 			anuleaza()
-		if self.ceasText is not None:
-			self.ceasText.stop()
+		if self.taste:
+			self.taste.owner = None
+			self.taste = None
 		self.sms.nextKey()
 		_memorie['text'] = (self.text + self.inAsteptare)[:C.MAX_TEXT]
 		try:
@@ -384,41 +435,71 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		self.close(True)
 
 	def keyUp(self):
+		if self._comanda is not None:
+			return self.keyTastatura()
+		if self.taste and self.taste.focusTaste:
+			if self.rezultate and self.taste.selectedKey < self.taste.hdsColoane():
+				return self._rezultate()
+			return self.taste.hdsMuta(0, -1)
 		if self.rezultate:
+			if self.taste and self['rezultate'].getSelectionIndex() == 0:
+				return self.keyTastatura()
 			self['rezultate'].up()
 
 	def keyDown(self):
+		if self._comanda is not None:
+			return self.keyTastatura()
+		if self.taste and self.taste.focusTaste:
+			if self.taste.selectedKey // self.taste.hdsColoane() == len(self.taste.k_list) - 1:
+				return self._alegeComanda(1)
+			return self.taste.hdsMuta(0, 1)
 		if self.rezultate:
+			if self.taste and self['rezultate'].getSelectionIndex() == len(self.rezultate) - 1:
+				return self.keyTastatura()
 			self['rezultate'].down()
 
 	def keyLeft(self):
+		if self._comanda is not None:
+			return self._alegeComanda((self._comanda - 1) % len(self._COMENZI))
+		if self.taste and self.taste.focusTaste:
+			return self.taste.hdsMuta(-1, 0)
 		if self.rezultate:
 			self['rezultate'].pageUp()
 
 	def keyRight(self):
+		if self._comanda is not None:
+			return self._alegeComanda((self._comanda + 1) % len(self._COMENZI))
+		if self.taste and self.taste.focusTaste:
+			return self.taste.hdsMuta(1, 0)
 		if self.rezultate:
 			self['rezultate'].pageDown()
 
 	def keyStergeTot(self):
+		self.cursor = None
 		self.vechi = False
 		self.sms.nextKey()
 		self.text, self.inAsteptare = '', ''
 		_memorie['text'] = ''
-		self._cautaAmanat()
+		self._actualizeaza()
 
 	def keyStergeLitera(self):
 		self.vechi = False
 		if self.inAsteptare:
 			self.sms.nextKey()
 			self.inAsteptare = ''
+		elif self.cursor is not None:
+			left = stergeUltimaLitera(self.text[:self.cursor])
+			self.text = left + self.text[self.cursor:]
+			self.cursor = len(left)
 		elif self.text:
 			self.text = stergeUltimaLitera(self.text)
 		else:
 			return 1
-		self._cautaAmanat()
+		self._actualizeaza()
 		return 1
 
 	def keyCifra(self, n):
+		self.cursor = None
 		self._incepeNou()
 		if len(self.text) >= C.MAX_TEXT:
 			return
@@ -428,7 +509,7 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		self.inAsteptare = litera
 		if len(LITERE_SMS[n]) == 1:       # 1: o singura valoare, se confirma pe loc
 			self.sms.nextChar()
-		self._cautaAmanat()
+		self._actualizeaza()
 
 	def _literaConfirmata(self):
 		if self.inAsteptare:
@@ -449,24 +530,107 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		ch = chr(cod)
 		if not ch.isprintable():
 			return 0
-		self.sms.nextKey()
-		self._incepeNou()
-		self.text = (self.text + self.inAsteptare + ch)[:C.MAX_TEXT]
-		self.inAsteptare = ''
-		self._cautaAmanat()
+		self._scrie(ch)
 		return 1
 
-	def keyTastatura(self):
-		self.vechi = False
+	def _scrie(self, ch):
 		self.sms.nextKey()
+		self._incepeNou()
 		self.text += self.inAsteptare
 		self.inAsteptare = ''
-		self.session.openWithCallback(self._dinTastatura, VirtualKeyBoard, title=_(TITLU), text=self.text)
+		if len(self.text) < C.MAX_TEXT:
+			if self.cursor is None:
+				self.text += ch
+			else:
+				self.text = self.text[:self.cursor] + ch + self.text[self.cursor:]
+				self.cursor += len(ch)
+		self._actualizeaza()
 
-	def _dinTastatura(self, text=None):
-		if text is None:
-			return
-		self.text = text.strip()[:C.MAX_TEXT]
-		self.inAsteptare = ''
+	def _mutaCursor(self, command):
+		self.vechi = False
+		self.sms.nextKey()
+		self._literaConfirmata()
+		n = len(self.text)
+		i = n if self.cursor is None else self.cursor
+		self.cursor = {'inceput': 0, 'sfarsit': None, 'caracter-inapoi': max(0, i-1),
+			'caracter-inainte': min(n, i+1)}[command]
 		self._arataText()
-		self._cauta()
+
+	def _alegeComanda(self, index):
+		"""Keep the footer reachable on remotes without colour keys."""
+		if self._comanda is not None:
+			self[self._COMENZI[self._comanda]].instance.setWidgetBorderWidth(0)
+		self._comanda = index
+		if index is not None:
+			from enigma import gRGB
+			self._confirmare = False
+			self.taste.focusTaste = False
+			self.taste.showActiveKey()
+			button = self[self._COMENZI[index]].instance
+			button.setWidgetBorderColor(gRGB(0xFFFFFF))
+			button.setWidgetBorderWidth(max(2, int(4 * _factor())))
+
+	def _executa(self, index):
+		if self._comanda is not None:
+			self.keyTastatura()
+		(self.keyStergeTot, self._verde, self.keyStergeLitera, self._limba)[index]()
+
+	def _limba(self):
+		if self.taste:
+			self.taste.switchLang()
+			self['key_blue'].setText(_('Limba tastaturii') + ' · ' + self.taste.lang.split('_')[0].upper())
+			self.keyTastatura()
+
+	def _verde(self):
+		if self.taste and (self.taste.focusTaste or self._comanda is not None):
+			self._rezultate()
+		else:
+			self.keyTastatura()
+
+	def _rezultate(self):
+		if self.index is None:
+			self._confirmare = bool(self._textCautat().strip())
+			return
+		if not self.rezultate:
+			return
+		self._alegeComanda(None)
+		self.taste.focusTaste = False
+		self.taste.showActiveKey()
+		self['rezultate'].instance.setSelectionEnable(True)
+		self['key_green'].setText(_('Tastatură'))
+		self['indiciu'].setText('OK · ' + _('Deschide setarea aleasă'))
+
+	def keyTastatura(self):
+		if self.taste:
+			self._confirmare = False
+			self._alegeComanda(None)
+			self.taste.focusTaste = True
+			self.taste.showActiveKey()
+			self['rezultate'].instance.setSelectionEnable(False)
+			self['key_green'].setText(_('Rezultatele căutării'))
+			self['indiciu'].setText(_('Confirmă') + '  ›  ' + _('Rezultatele căutării'))
+
+	def hdsGestMouse(self, fel, x=None, y=None, **options):
+		if not self.taste or fel not in ('clic', 'dublu') or x is None or y is None:
+			return None
+		for name in ('cautare', 'rezultate', 'tastatura') + self._COMENZI:
+			inst = self[name].instance
+			p, s = inst.getAbsolutePosition(), inst.size()
+			if not (0 <= x - p.x() < s.width() and 0 <= y - p.y() < s.height()):
+				continue
+			if name in self._COMENZI:
+				self._executa(self._COMENZI.index(name))
+				return {'facut': 'tasta'}
+			if name == 'rezultate':
+				i = inst.getTopIndex() + int((y - p.y()) // self.inaltime)
+				if i < len(self.rezultate):
+					self._rezultate()
+					self[name].moveToIndex(i)
+					self.keyOk()
+					return {'facut': 'ok'}
+				return {'facut': 'nimic'}
+			if not self.taste.focusTaste:
+				self.keyTastatura()
+			if name == 'tastatura':
+				return self.taste.hdsGestMouse(fel, x, y, **options)
+			return {'facut': 'selectie'}

@@ -24,6 +24,12 @@ import os
 from enigma import eTimer, getDesktop, gRGB
 
 from Screens.Screen import Screen
+
+
+def deschideExtensii(session):
+	from Screens.HdsExtensii import HdsExtensii
+	session.open(HdsExtensii, fila="instalate")
+
 from Screens.ChoiceBox import ChoiceBox
 from Screens.MessageBox import MessageBox
 from Components.ActionMap import ActionMap
@@ -49,7 +55,6 @@ TEXTE_ACTIUNI = {
 	"instaleaza-widevine": N_("Instalează modulul Widevine"),
 	"instaleaza-navigator": N_("Instalează navigatorul web"),
 }
-FOND_CARD_GOL = "#001b2436"
 CHIHLIMBAR = "#00f5b83d"
 
 
@@ -83,15 +88,17 @@ def skinAplicatii(latime, inaltime):
 	for k, (cx, cy, cl, ch) in enumerate(locuri):
 		w.append('<widget name="rama%d" position="%d,%d" size="%d,%d" backgroundColor="%s" zPosition="1" />'
 			% (k, cx - b, cy - b, cl + 2 * b, ch + 2 * b, CHIHLIMBAR))
-		w.append('<widget name="card%d" position="%d,%d" size="%d,%d" font="Regular;%d" halign="center" valign="center" '
-			'foregroundColor="#00ffffff" backgroundColor="%s" zPosition="2" />' % (k, cx, cy, cl, ch, y(44), FOND_CARD_GOL))
-		# poza cardului (cand exista) peste culoare, cu numele pe o banda intunecata jos
-		w.append('<widget name="poza%d" position="%d,%d" size="%d,%d" alphatest="blend" zPosition="3" />' % (k, cx, cy, cl, ch))
+		w.append('<widget name="card%d" position="%d,%d" size="%d,%d" backgroundColor="%s" zPosition="2" />'
+			% (k, cx, cy, cl, ch, FOND))
+		# A PNG retains its native dimensions. Fit it inside a square above the two-line caption.
+		latura = min(cl, ch - y(76))
+		w.append('<widget name="poza%d" position="%d,%d" size="%d,%d" scale="scaleCenter" transparent="1" alphatest="blend" zPosition="3" />'
+			% (k, cx + (cl - latura) // 2, cy + y(4), latura, latura))
 		w.append('<widget name="nume%d" position="%d,%d" size="%d,%d" font="Regular;%d" halign="center" valign="center" '
-			'noWrap="1" foregroundColor="#00ffffff" backgroundColor="#00151c2c" zPosition="4" />'
-			% (k, cx, cy + ch - y(52), cl, y(52), y(32)))
+			'foregroundColor="#00ffffff" transparent="1" zPosition="4" />'
+			% (k, cx + x(6), cy + ch - y(70), cl - x(12), y(70), y(27)))
 		w.append('<widget name="stare%d" position="%d,%d" size="%d,%d" font="Regular;%d" halign="center" valign="center" '
-			'noWrap="1" foregroundColor="#00a8b3c7" backgroundColor="%s" transparent="1" zPosition="2" />'
+			'noWrap="1" fontScale="width;-5" foregroundColor="#00a8b3c7" backgroundColor="%s" transparent="1" zPosition="2" />'
 			% (k, cx, cy + ch + y(10), cl, y(36), y(24), FOND))
 	return """
 	<screen name="HdsAplicatii" position="0,0" size="%(l)d,%(i)d" flags="wfNoBorder" backgroundColor="%(fond)s" title="Aplicații">
@@ -100,6 +107,7 @@ def skinAplicatii(latime, inaltime):
 		<widget source="subtitlu" render="Label" position="%(sx)d,%(ty)d" size="%(sl)d,%(th)d" font="Regular;%(sf)d" halign="right" valign="center" noWrap="1" foregroundColor="#00a8b3c7" backgroundColor="%(fond)s" transparent="1" />
 		%(carduri)s
 		<widget name="gol" position="%(mx)d,%(gy)d" size="%(bl)d,%(gh)d" font="Regular;%(bf)d" halign="center" valign="center" foregroundColor="#00e1e7f0" backgroundColor="%(fond)s" transparent="1" zPosition="3" />
+		<widget name="extensii" position="%(mx)d,%(ey)d" size="%(bl)d,%(eh)d" font="Regular;%(bf)d" halign="center" valign="center" foregroundColor="#00e1e7f0" backgroundColor="#0023344b" />
 		<eLabel position="%(mx)d,%(by)d" size="%(bl)d,%(bh)d" backgroundColor="#001b2436" />
 		<widget source="descriere" render="Label" position="%(dx)d,%(by)d" size="%(dl)d,%(bh)d" font="Regular;%(bf)d" halign="left" valign="center" noWrap="1" foregroundColor="#00f3e3c3" backgroundColor="#001b2436" transparent="1" zPosition="1" />
 		<widget source="taste" render="Label" position="%(mx)d,%(jy)d" size="%(bl)d,%(jh)d" font="Regular;%(jf)d" halign="left" valign="center" noWrap="1" foregroundColor="#00e1e7f0" backgroundColor="%(fond)s" transparent="1" />
@@ -110,9 +118,36 @@ def skinAplicatii(latime, inaltime):
 		"sx": x(800), "sl": x(1048), "sf": y(26),
 		"carduri": "\n\t\t".join(w),
 		"gy": y(300), "gh": y(200),
-		"by": y(866), "bl": x(1776), "bh": y(64), "bf": y(28), "dx": x(96), "dl": x(1728),
-		"jy": y(966), "jh": y(50), "jf": y(26),
+		"ey": y(815), "eh": y(56),
+		"by": y(887), "bl": x(1776), "bh": y(64), "bf": y(28), "dx": x(96), "dl": x(1728),
+		"jy": y(974), "jh": y(50), "jf": y(26),
 	}
+
+
+def deschideEliminare(session, gata, plan):
+	"""Aceeasi fereastra a tranzactiei, cu revalidare la Da si Nu implicit."""
+	from Screens.HdsExtensii import HdsExtensiiActiune
+	from Components import HdsExtensiiLucru as L
+
+	class EliminareAplicatie(HdsExtensiiActiune):
+		def _butoane(self, texte, ales=0):
+			if self.faza == 'confirmare':
+				texte = [_("Da"), _("Nu")]
+			return HdsExtensiiActiune._butoane(self, texte, ales)
+
+		def _porneste(self):
+			if self.faza != 'confirmare':
+				return
+			a = A.gaseste(self.plan.get('ade_id'))
+			nou, err = A.planDezinstalare(a, L.incarcaCatalog()) if a else (None, None)
+			if nou is None or nou['ade_amprenta'] != self.plan['ade_amprenta']:
+				self['nota'].setText(err[0] if err else _("Planul s-a schimbat. Închide fereastra și verifică noul plan."))
+				return
+			from Components import HdsAplicatiiEliminare as E
+			E.pazesteLucrarea(self.lucrare, A, L)
+			return HdsExtensiiActiune._porneste(self)
+
+	session.openWithCallback(gata, EliminareAplicatie, plan)
 
 
 class HdsAplicatii(Screen):
@@ -121,7 +156,7 @@ class HdsAplicatii(Screen):
 	def __init__(self, session, *argumente):
 		s = getDesktop(0).size()
 		self.skin = skinAplicatii(s.width(), s.height())
-		self.marimeCard = geometrie(s.width(), s.height())[0][0][2:]
+		self.latura = geometrie(s.width(), s.height())[0][0][3] - int(round(76 * s.height() / 1080.0))
 		Screen.__init__(self, session)
 		self.setTitle(_("Aplicații"))
 		self["titlu"] = StaticText(_("Aplicații"))
@@ -129,6 +164,8 @@ class HdsAplicatii(Screen):
 		self["descriere"] = StaticText("")
 		self["taste"] = StaticText(_("OK: deschide    MENU: mai multe    EXIT: înapoi"))
 		self["gol"] = Label("")
+		self["extensii"] = Label(_("Toate extensiile instalate"))
+		self.peExtensii = False
 		self["derulare"] = GD.componenta()
 		self.locuri = A.COLOANE * A.RANDURI_VIZIBILE
 		for k in range(self.locuri):
@@ -197,7 +234,9 @@ class HdsAplicatii(Screen):
 	def reumple(self, id_ales=None):
 		if self.video is None:
 			self.video = A.areVideo()
-		if id_ales is None and self.aplicatii:
+		if id_ales is not None:
+			self.peExtensii = False
+		elif self.aplicatii:
 			id_ales = self.aplicatii[min(self.ales, len(self.aplicatii) - 1)]["id"]
 		self.aplicatii = A.listaPentruOm(catalog=self.catalog)
 		ids = [a["id"] for a in self.aplicatii]
@@ -248,8 +287,12 @@ class HdsAplicatii(Screen):
 		if cale not in self._poze:
 			try:
 				from Tools.LoadPixmap import LoadPixmap
-				l, i = self.marimeCard
-				self._poze[cale] = LoadPixmap(cale, width=l, height=i)
+				ptr = None
+				if os.path.dirname(cale) == A.DOSAR_POSTERE:
+					import skin
+					if hasattr(skin, "incarcaPixmapScalat"):
+						ptr = skin.incarcaPixmapScalat(cale, self.latura, self.latura, getDesktop(0))
+				self._poze[cale] = ptr or LoadPixmap(cale)
 			except Exception as e:
 				print("[HdsAplicatii] poza %s: %s" % (cale, e))
 				self._poze[cale] = None
@@ -274,6 +317,12 @@ class HdsAplicatii(Screen):
 			sus, jos = locuri[0][1], locuri[-1][1] + locuri[-1][3]
 		self["derulare"].actualizeaza(total, A.RANDURI_VIZIBILE, self.inceput,
 			(dreapta + x(8), sus, x(30), jos - sus))
+		# Keep the last card index while the separate footer has focus.
+		footer = self["extensii"].instance
+		focus = self.peExtensii or not n
+		if footer:
+			footer.setBackgroundColor(_culoare(CHIHLIMBAR if focus else "23344b"))
+			footer.setForegroundColor(_culoare(FOND if focus else "e1e7f0"))
 		primul = self.inceput * A.COLOANE
 		for k in range(self.locuri):
 			i = primul + k
@@ -282,25 +331,27 @@ class HdsAplicatii(Screen):
 			if i < n:
 				a = self.aplicatii[i]
 				titlu = self._titlu(a)
-				pm = self._pixmap(A.pozaPentru(a)) if A.pozaPentru(a) else None
-				if card.instance:
-					card.instance.setBackgroundColor(_culoare(a["culoare"]))
+				if a.get("_plugin") is not None:
+					from Screens.HdsExtensii import icoanaRand
+					pm = icoanaRand("plugin", a["_plugin"], "extensii", 160, self.latura)
+				else:
+					cale = A.pozaPentru(a)
+					pm = self._pixmap(cale) if cale else None
+				if pm is None:
+					pm = self._pixmap(A.icoanaGenerica())
 				if pm is not None and poza.instance:
 					poza.instance.setPixmap(pm)
 					poza.show()
-					card.setText("")
-					nume.setText(titlu)
-					nume.show()
 				else:
 					poza.hide()
-					nume.hide()
-					card.setText(titlu.upper())
+				nume.setText(titlu)
+				nume.show()
 				stare.setText(self._textStare(a))
 				if stare.instance:
 					stare.instance.setForegroundColor(_culoare(CULOARE_STARE.get(a.get("stare"), "#a8b3c7")[-6:]))
 				card.show()
 				stare.show()
-				if i == self.ales:
+				if i == self.ales and not focus:
 					rama.show()
 				else:
 					rama.hide()
@@ -310,7 +361,9 @@ class HdsAplicatii(Screen):
 		if n:
 			self["gol"].setText("")
 			a = self.aplicatii[self.ales]
-			if self._ytNativ(a):
+			if focus:
+				self["descriere"].setText(_("Deschizi extensiile instalate pe receptor."))
+			elif self._ytNativ(a):
 				from Screens import HdsYouTube as YTN
 				self["descriere"].setText(_(YTN.T_DESCRIERE))
 			else:
@@ -324,12 +377,21 @@ class HdsAplicatii(Screen):
 	# ------------------------------------------------ tastele
 
 	def misca(self, directie):
-		if self.aplicatii:
-			self.ales = A.misca(self.ales, len(self.aplicatii), directie)
-			self.deseneaza()
+		if not self.aplicatii:
+			return
+		if self.peExtensii:
+			if directie != "sus":
+				return
+			self.peExtensii = False
+		else:
+			dest = A.misca(self.ales, len(self.aplicatii), directie)
+			self.peExtensii = directie == "jos" and dest == self.ales and bool(self["extensii"].instance)
+			self.ales = dest
+		self.deseneaza()
 
 	def ok(self):
-		if not self.aplicatii:
+		if self.peExtensii or not self.aplicatii:
+			deschideExtensii(self.session)
 			return
 		a = self.aplicatii[self.ales]
 		actiuni = A.actiuni(a, a.get("stare"))
@@ -339,12 +401,12 @@ class HdsAplicatii(Screen):
 	# ------------------------------------------------ mouse-ul (USB si panoul web, Components/HdsMouseEcran)
 
 	def _cardSub(self, x, y):
-		"""Locul (0 .. locuri-1) al cardului vazut de sub (x, y), dupa pozitiile de pe ecran ale cardurilor (tema poate
-		avea blocul ei HdsAplicatii, deci nu geometrie()), sau None."""
+		"""Return the visible slot, self.locuri for the footer, or None, using the active skin bounds."""
 		if x is None or y is None:
 			return None
-		for k in range(self.locuri):
-			inst = getattr(self.get("card%d" % k), "instance", None)
+		for k in range(self.locuri + 1):
+			key = "extensii" if k == self.locuri else "card%d" % k
+			inst = getattr(self.get(key), "instance", None)
 			if inst is None:
 				continue
 			try:
@@ -372,12 +434,19 @@ class HdsAplicatii(Screen):
 			return None
 		rez = {"facut": "nimic", "ecran": self.__class__.__name__}
 		k = self._cardSub(x, y)
+		if k == self.locuri:
+			self.peExtensii = True
+			self.deseneaza()
+			self.ok()
+			rez.update(facut="ok", nume="extensii")
+			return rez
 		i = None if k is None else self.inceput * A.COLOANE + k
 		if i is None or i >= len(self.aplicatii):
 			return rez
 		a = self.aplicatii[i]
 		rez.update(rand=i, nume=a["id"])
-		if i != self.ales:
+		if i != self.ales or self.peExtensii:
+			self.peExtensii = False
 			self.ales = i
 			self.deseneaza()
 			if (A.actiuni(a, a.get("stare")) or [None])[0] in self.DOI_PASI_MOUSE:
@@ -445,7 +514,7 @@ class HdsAplicatii(Screen):
 		elif actiune == "actualizeaza":
 			plan, eroare = L.planActualizare(self.catalog, [p], opkgArguments, self._nota(L))
 		else:
-			plan, eroare = L.planStergere(self.catalog, p, opkgArguments)
+			plan, eroare = A.planDezinstalare(a, self.catalog, L=L, argumente=opkgArguments)
 		if plan is None:
 			if getattr(eroare, "imagine", None):
 				# 0.7.6 (EX2): aplicatia cere o versiune mai noua a imaginii: aceeasi fereastra ca in Extensii, cu
@@ -456,6 +525,9 @@ class HdsAplicatii(Screen):
 				self._mesaj(eroare[0], MessageBox.TYPE_ERROR)
 			return
 		plan.setdefault("titluri", L.titluri(self.catalog))
+		if actiune == "dezinstaleaza":
+			deschideEliminare(self.session, lambda schimbat=False: self._dupaActiune(a["id"], True), plan)
+			return
 		from Screens.HdsExtensii import HdsExtensiiActiune
 		self.session.openWithCallback(lambda schimbat=False: self._dupaActiune(a["id"], schimbat), HdsExtensiiActiune, plan)
 
@@ -487,11 +559,12 @@ class HdsAplicatii(Screen):
 		toate = A.listaPentruOm(cu_ascunse=True, catalog=self.catalog)
 		ascunse = len(toate) - len(self.aplicatii)
 		lista = []
-		if self.aplicatii:
+		if self.aplicatii and not self.peExtensii:
 			a = self.aplicatii[self.ales]
 			titlu = self._titlu(a)
 			for x in A.actiuni(a, a.get("stare")):
 				lista.append((_(TEXTE_ACTIUNI[x]), x))
+			lista.append((_("Eliminare și spațiu..."), "info-eliminare"))
 			if A.fel(a) == A.FEL_SCURTATURA:
 				lista.append((_("Deschide cu..."), "browser-aplicatie"))
 			if a.get("id") == "youtube":
@@ -510,8 +583,12 @@ class HdsAplicatii(Screen):
 			titlu = _("Aplicații")
 		if ascunse:
 			lista.append((_("Arată toate aplicațiile (%d ascunse)") % ascunse, "arata"))
+		if A.pluginuriPentruAplicatii():
+			lista.append((_("Adaugă un plugin favorit"), "plugin-favorit"))
 		if len(A.browsereDisponibile()) == 2:
 			lista.append((_("Browserul aplicațiilor"), "browser-general"))
+		if not any(x[1] == "instaleaza-widevine" for x in lista):
+			lista.append((_(TEXTE_ACTIUNI["instaleaza-widevine"]), "widevine-direct"))
 		if not lista:
 			return
 		self.session.openWithCallback(self._dupaMeniu, ChoiceBox, title=titlu, list=lista)
@@ -520,10 +597,23 @@ class HdsAplicatii(Screen):
 		if not ales:
 			return
 		cheie = ales[1]
-		a = self.aplicatii[self.ales] if self.aplicatii else None
+		a = self.aplicatii[self.ales] if self.aplicatii and not self.peExtensii else None
 		id_ = a["id"] if a else None
-		if cheie in ("browser-general", "browser-aplicatie"):
+		if cheie == "widevine-direct":
+			eroare = A.instaleazaWidevine(self.session, lambda *r: self.reumple(id_))
+			if eroare:
+				self._mesaj(_(eroare))
+		elif cheie in ("browser-general", "browser-aplicatie"):
 			self._alegeBrowser(a if cheie == "browser-aplicatie" else None)
+		elif cheie == "plugin-favorit":
+			favorite = A.listaId(A.initConfig().favorite.value)
+			lista = [(x["titlu"], x["id"]) for x in A.pluginuriPentruAplicatii() if x["id"] not in favorite]
+			def gata(alegere=None):
+				if alegere and A.salveazaPluginFavorit(alegere[1]):
+					self.reumple(alegere[1])
+			self.session.openWithCallback(gata, ChoiceBox, title=_("Adaugă un plugin favorit"), list=lista)
+		elif cheie == "info-eliminare" and a:
+			self._mesaj(A.notaEliminare(a))
 		elif cheie in TEXTE_ACTIUNI and a:
 			self.fa(cheie, a)
 		elif cheie in ("stanga", "dreapta") and id_:

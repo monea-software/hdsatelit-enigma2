@@ -66,6 +66,11 @@ def _a(A=None):
 	return HdsAsistenta
 
 
+def _internetDisponibil(A):
+	return callable(getattr(A, "asteaptaInternet", None)) and \
+		callable(getattr(A, "salveazaAsteaptaInternet", None)) and hasattr(A, "TEXT_OPTIUNE_INTERNET")
+
+
 def stare(request=None, A=None, B=None):
 	"""Starea pentru pagina (si pentru banda): fara codul sesiunii, care ramane intern."""
 	A = _a(A)
@@ -74,10 +79,11 @@ def stare(request=None, A=None, B=None):
 		"eroare_pornire": s.get("eroare_pornire") or "",
 		"setari_internet": "/network" if s.get("eroare_pornire") else "",
 		"ramas_s": s.get("ramas_s", 0),
-		"jurnal": ([s["diagnostic_retea"]] if s.get("diagnostic_retea") else []) + s.get("jurnal", []),
+		"jurnal": [s[k] for k in ("text_actualizari", "diagnostic_retea") if s.get(k)] + s.get("jurnal", []),
 		"nivel": s.get("nivel"),
 		"durata_implicita": s.get("durata_implicita"),
-		"asteapta_internet": A.asteaptaInternet() if hasattr(A, "asteaptaInternet") else False,
+		"internet_disponibil": _internetDisponibil(A),
+		"asteapta_internet": A.asteaptaInternet() if _internetDisponibil(A) else False,
 		# durata sesiunii de acum (minute, 0 = permanent; None cand e oprita) si cele cinci alegeri, cu textul lor
 		"durata": s.get("durata"),
 		"alegeri_durata": [{"min": m, "text": t} for m, t in (s.get("alegeri_durata") or [])],
@@ -92,7 +98,18 @@ def stare(request=None, A=None, B=None):
 		# "intrebare"; "scris": se poate raspunde si cu un text, 0.7.8)
 		"intrebare": s.get("intrebare"),
 		# AST8: cat merge, ca pe televizor la EXIT: lucreaza in fundal, omul poate privi televizorul ("" cand e oprita)
-		"fundal": _fundal(s)}
+		"fundal": _fundal(s),
+		# RUA1312A: receptor in Rusia: sfatul cu VPN, gata tradus (limba meniului + rusa), sub Start si cat merge; "" altfel
+		"vpn_rusia": _vpnRusia()}
+
+
+def _vpnRusia():
+	"""Sfatul cu VPN (Components/HdsAsistentaRusia.textVpn) cand receptorul pare in Rusia, altfel ""."""
+	try:
+		from Components import HdsAsistentaRusia as Rusia
+		return Rusia.textVpn() if Rusia.inRusia() else ""
+	except Exception:
+		return ""
 
 
 def _fundal(s):
@@ -133,7 +150,7 @@ def cere(argumente, A=None, B=None, de_incredere=False):
 		from Screens import HdsAsistentaSemn as Semn
 		from .meniu_comun_web import sesiune
 		if de_incredere:
-			if "asteapta_internet" in (argumente or {}):
+			if "asteapta_internet" in (argumente or {}) and _internetDisponibil(A):
 				A.salveazaAsteaptaInternet(argumente["asteapta_internet"] == "1")
 			reusit, mesaj = Semn.pornesteWeb(sesiune(), **kw)
 		else:
@@ -170,10 +187,16 @@ def raspunde(argumente, A=None):
 	nimic."""
 	A = _a(A)
 	try:
+		ordine = int(argumente["ciorna_seq"]) if "ciorna_seq" in argumente else None
 		if argumente.get("scrie") == "1":
-			ok = A.incepeScrisul(int(argumente.get("id", "")), "web")
+			ok = A.incepeScrisul(int(argumente.get("id", "")), "web", argumente.get("text"), ordine)
 		elif argumente.get("scrie") == "0":
-			ok = A.gataScrisul(int(argumente.get("id", "")), "web")
+			if "text" in argumente and hasattr(A, "retineTextInceput"):
+				if A.retineTextInceput(int(argumente.get("id", "")), argumente["text"], "web"):
+					ses = A.sesiune()
+					if callable(getattr(ses, "_scrie_stare", None)):
+						ses._scrie_stare()
+			ok = A.gataScrisul(int(argumente.get("id", "")), "web", ordine)
 		elif "text" in argumente:
 			ok = A.raspundeIntrebareText(int(argumente.get("id", "")), argumente.get("text", ""), "web")
 			A.gataScrisul(int(argumente.get("id", "")), "web")
@@ -195,7 +218,7 @@ def _argumenteRaspuns(request):
 	intreg (A.raspundeIntrebareText il curata: un rand, cel mult 200 de semne)."""
 	args = getattr(request, "args", None) or {}
 	rez = {}
-	for nume in ("id", "varianta", "scrie"):
+	for nume in ("id", "varianta", "scrie", "ciorna_seq"):
 		valori = args.get(nume.encode("ascii"))
 		if valori:
 			v = valori[0]
@@ -282,7 +305,10 @@ def bandaWeb(A=None):
 			# ultimul mesaj al echipei (op "mesaj", din ultimele minute), ca fereastra lui de pe televizor: pe orice pagina
 			m = A.ultimulMesaj()
 			if m and m.get("text"):
-				mesaj = '<div style="font-weight:400;margin-top:4px;">%s</div>' % _html.escape(
+				# MSG1412A: din 0.8.2 mesajul are pana la 2000 de semne, cu randuri: caseta lui se deruleaza (cel mult
+				# ~6 randuri pe banda), randurile raman, iar araba se scrie de la dreapta la stanga (dir=auto)
+				mesaj = ('<div dir="auto" style="font-weight:400;margin-top:4px;white-space:pre-wrap;'
+					'word-break:break-word;max-height:9em;overflow-y:auto;text-align:start;">%s</div>') % _html.escape(
 					"%s %s" % (_t("Mesaj de la HD Satelit:"), m["text"]))
 		except Exception:
 			pass
@@ -437,7 +463,7 @@ PAGINA = """<!DOCTYPE html>
   .verde{background:#2e8b4e;}
   .rosu{background:#c0392b;}
   .gri{background:#3a4255;}
-  .mesaj{margin:10px 0 0;line-height:1.45;font-size:.92rem;min-height:1.2em;}
+  .mesaj{margin:10px 0 0;line-height:1.45;font-size:.92rem;min-height:1.2em;white-space:pre-wrap;}
   .eroare{color:#ffb4a8;}
   .nota{color:var(--text-slab);font-size:.85rem;line-height:1.45;}
   .pana{font-weight:600;margin:0 0 12px;}
@@ -458,7 +484,11 @@ PAGINA = """<!DOCTYPE html>
   .echipa{border-color:#e0a030;}
   .echipa h2{font-size:1.1rem;margin:0 0 8px;}
   .echipa .text{white-space:pre-wrap;word-break:break-word;line-height:1.5;margin:0 0 12px;}
+  /* MSG1412A: intrebarea lunga (pana la 2000 de semne) se deruleaza in caseta ei; variantele raman sub ea */
+  #intrebareEchipaText{max-height:50vh;overflow-y:auto;text-align:start;}
+  #intrebareCiteste{margin:0 0 8px;}
   .echipa button{margin:0 8px 8px 0;}
+  .vpn{white-space:pre-wrap;border-left:3px solid #e0a030;padding:6px 0 6px 10px;}
   .ascuns{display:none;}
 </style>
 </head>
@@ -471,16 +501,18 @@ PAGINA = """<!DOCTYPE html>
 </section>
 <section class="card ascuns" id="pornire">
   <p class="durata"><label for="durata">Cât timp</label><select id="durata"></select></p>
-  <label class="bifa"><input type="checkbox" id="asteaptaInternet">Wait up to five minutes for internet when starting assistance</label>
+  <label class="bifa" id="optiuneInternet"><input type="checkbox" id="asteaptaInternet">Wait up to five minutes for internet when starting assistance</label>
   <p class="scurt">Echipa HD Satelit vede ecranele, setările și imaginea canalului și poate controla receptorul prin toate meniurile. Poți opri oricând.</p>
   <p><a href="#" id="termeni">Termenii și condițiile</a></p>
+  <p class="nota vpn ascuns" id="vpnPornire"></p>
   <button class="verde" id="porneste">Start</button>
   <p class="mesaj" id="mesaj"></p>
   <p class="ascuns" id="internet"><a id="setariInternet" href="/network">Setările de internet</a></p>
 </section>
 <section class="card echipa ascuns" id="intrebareEchipa" role="alertdialog" aria-labelledby="intrebareTitlu">
   <h2 id="intrebareTitlu">Întrebare de la HD Satelit</h2>
-  <p class="text" id="intrebareEchipaText"></p>
+  <p class="text" id="intrebareEchipaText" dir="auto" tabindex="0"></p>
+  <p class="nota ascuns" id="intrebareCiteste">Citește tot textul (derulează până jos), apoi alege răspunsul.</p>
   <div id="intrebareVariante"></div>
   <div class="scris ascuns" id="intrebareScris"><input type="text" id="raspunsScris" maxlength="200" autocomplete="off" placeholder="Scrie răspunsul" aria-label="Scrie răspunsul"><button class="verde" type="button" id="trimiteRaspuns">Trimite</button></div>
   <p class="mesaj" id="mesajIntrebare"></p>
@@ -491,6 +523,7 @@ PAGINA = """<!DOCTYPE html>
   <p class="nota" id="iesireNota">Poți închide pagina și folosi receptorul ca de obicei; asistența rămâne pornită. Pe receptor o găsești în __DRUM_MENIU__.</p>
   <p class="nota ascuns" id="conectatNota">Echipa se uită imediat ce poate.</p>
   <p class="nota ascuns" id="fundal"></p>
+  <p class="nota vpn ascuns" id="vpnPornita"></p>
   <p class="durata ascuns" id="randDurata"><label for="durataNoua">Schimbă durata</label><select id="durataNoua"></select></p>
   <p class="mesaj" id="mesajDurata"></p>
   <button class="rosu" id="opreste">Oprește</button>
@@ -570,6 +603,7 @@ function intreabaOprirea(){ $("intrebareOprire").classList.remove("ascuns"); $("
 window.addEventListener("hashchange", function(){ if(location.hash === "#opreste"){ cereOprirea = true; citeste(); } });
 var internetSetareVazuta=false;
 function arata(d){
+  $("optiuneInternet").classList.toggle("ascuns", d.internet_disponibil===false);
   if(!internetSetareVazuta && typeof d.asteapta_internet==="boolean"){ $("asteaptaInternet").checked=d.asteapta_internet; internetSetareVazuta=true; }
   var activa = !!d.stare && d.stare!=="oprit";
   $("indisponibil").classList.toggle("ascuns", !!d.disponibil || activa);
@@ -593,6 +627,12 @@ function arata(d){
   $("activitate").textContent = d.activitate || "";
   $("activitate").classList.toggle("ascuns", !d.activitate);
   $("fundal").textContent = d.fundal || ""; $("fundal").classList.toggle("ascuns", !d.fundal);
+  // RUA1312A: sfatul cu VPN pentru Rusia (textul vine gata tradus de pe receptor)
+  // (sub Start nu se repeta cand eroarea de pornire il are deja)
+  var vpnInEroare = !!d.vpn_rusia && (d.eroare_pornire || "").indexOf(d.vpn_rusia) >= 0;
+  ["vpnPornire","vpnPornita"].forEach(function(id){ $(id).textContent = d.vpn_rusia || "";
+    $(id).classList.toggle("ascuns", !d.vpn_rusia || (id === "vpnPornire" && vpnInEroare) ||
+      (id === "vpnPornita" && d.stare === "conectat")); });
   // conectata si echipa nu lucreaza acum: ca vine (pe receptor randul de stare); ca pagina se poate inchide spune
   // iesireNota, mereu la vedere cat asistenta merge
   $("conectatNota").classList.toggle("ascuns", d.stare!=="conectat" || !!d.activitate);
@@ -620,7 +660,7 @@ function puneJurnal(text){
 // intrebarea echipei (op "intrebare"): aceleasi variante ca pe receptor, ca butoane; primul raspuns o inchide peste tot;
 // din 0.7.8 si raspunsul scris (q.scris): campul si Trimite (Enter), ca tastatura de pe receptor; citirea starii la 3 s nu
 // atinge campul cat e aceeasi intrebare
-var intrebareVazuta = null, intrebareRaspunsLa = 0;
+var intrebareVazuta = null, intrebareRaspunsLa = 0, intrebareTasteDupa = 0;
 var TEXT_SCRIE = $("raspunsScris").placeholder;
 function arataIntrebarea(q){
   var are = !!(q && ((q.variante && q.variante.length) || q.scris));
@@ -630,6 +670,7 @@ function arataIntrebarea(q){
   if(!are){ intrebareVazuta = null; return; }
   if(intrebareVazuta === q.id){ return; }
   intrebareVazuta = q.id;
+  intrebareTasteDupa = Date.now() + 1500;
   $("intrebareEchipaText").textContent = q.text || "";
   mesaj("mesajIntrebare", "");
   var loc = $("intrebareVariante"); loc.textContent = "";
@@ -641,15 +682,35 @@ function arataIntrebarea(q){
   $("intrebareScris").classList.toggle("ascuns", !q.scris);
   // intrebarea de inceput (AST8) are eticheta ei pentru campul scris ("Altceva, scriu eu")
   $("raspunsScris").placeholder = q.eticheta_scris || TEXT_SCRIE;
-  $("raspunsScris").value = ""; $("raspunsScris").disabled = false; $("trimiteRaspuns").disabled = false;
-  if(loc.firstChild){ loc.firstChild.focus(); }
+  $("raspunsScris").value = q.text_initial || ""; $("raspunsScris").dir = "auto";
+  $("raspunsScris").disabled = false; $("trimiteRaspuns").disabled = false;
+  // MSG1412A: textul lung se citeste intai: variantele se aleg dupa ce caseta lui a ajuns jos (tastele deruleaza caseta)
+  $("intrebareEchipaText").scrollTop = 0;
+  verificaCitirea();
+  if(!textCitit()){ $("intrebareEchipaText").focus(); }
+  else if(loc.firstChild){ loc.firstChild.focus(); }
   else if(q.scris){ $("raspunsScris").focus(); }
 }
 function blocheazaRaspunsul(da){
   Array.prototype.forEach.call($("intrebareVariante").children, function(b){ b.disabled = da; });
   $("raspunsScris").disabled = da; $("trimiteRaspuns").disabled = da;
+  if(!da){ verificaCitirea(); }
 }
+// MSG1412A: caseta intrebarii lungi a ajuns jos (sau textul incape): variantele se pot alege
+function textCitit(){
+  var t = $("intrebareEchipaText");
+  return t.scrollHeight - t.scrollTop - t.clientHeight <= 4;
+}
+function verificaCitirea(){
+  if(intrebareVazuta === null || $("raspunsScris").disabled){ return; }
+  var gata = textCitit();
+  Array.prototype.forEach.call($("intrebareVariante").children, function(b){ b.disabled = !gata; });
+  $("intrebareCiteste").classList.toggle("ascuns", gata);
+}
+$("intrebareEchipaText").addEventListener("scroll", verificaCitirea);
+window.addEventListener("resize", verificaCitirea);
 function trimiteRaspunsul(q){
+  if(Date.now() < intrebareTasteDupa){ return; }
   gataScrisulWeb();
   blocheazaRaspunsul(true);
   cerere("/api/assistance-reply","POST",q).then(function(d){
@@ -670,22 +731,29 @@ function raspundeScris(){
 $("trimiteRaspuns").addEventListener("click", raspundeScris);
 var ultimaTastaScris = 0;
 var scrisActiv = false;
+var scrisInCurs = Promise.resolve();
+var ordineCiorna = 0;
 function gataScrisulWeb(){
-  if(!scrisActiv || intrebareVazuta === null){ return; }
+  if(!scrisActiv || intrebareVazuta === null){ return scrisInCurs; }
   scrisActiv = false; ultimaTastaScris = 0;
   var q=new URLSearchParams(); q.set("id", String(intrebareVazuta)); q.set("scrie", "0");
+  q.set("text", $("raspunsScris").value || "");
+  q.set("ciorna_seq", String(++ordineCiorna));
   var o = {method: "POST", credentials: "same-origin", keepalive: true,
     headers: {"Content-Type": "application/x-www-form-urlencoded"}, body: q.toString()};
   if(CFG.csrf){ o.headers["X-HDS-CSRF"] = CFG.csrf; }
-  fetch(adresa("/api/assistance-reply"), o).catch(function(){});
+  scrisInCurs = fetch(adresa("/api/assistance-reply"), o).catch(function(){});
+  return scrisInCurs;
 }
 window.addEventListener("pagehide", gataScrisulWeb);
 window.addEventListener("beforeunload", gataScrisulWeb);
-function prelungesteScrisul(){
-  if(intrebareVazuta === null || (scrisActiv && Date.now() - ultimaTastaScris < 10000)){ return; }
+function prelungesteScrisul(e){
+  if(intrebareVazuta === null || (scrisActiv && Date.now() - ultimaTastaScris < 10000 && !(e && e.type === "input"))){ return; }
   scrisActiv = true;
   ultimaTastaScris = Date.now();
   var q=new URLSearchParams(); q.set("id", String(intrebareVazuta)); q.set("scrie", "1");
+  q.set("text", $("raspunsScris").value);
+  q.set("ciorna_seq", String(++ordineCiorna));
   cerere("/api/assistance-reply","POST",q).catch(function(){});
 }
 $("raspunsScris").addEventListener("input", prelungesteScrisul);
@@ -712,7 +780,7 @@ $("opreste").addEventListener("click", intreabaOprirea);
 $("oprireNu").addEventListener("click", function(){ $("intrebareOprire").classList.add("ascuns"); });
 $("oprireDa").addEventListener("click", function(){ $("intrebareOprire").classList.add("ascuns");
   mesaj("mesajOprire", "Se oprește...");
-  cerere("/api/assistance-stop","POST", new URLSearchParams()).then(function(d){ mesaj("mesajOprire", d.result ? "" : d.message, !d.result); if(d.result){ mesaj("mesaj", d.message); } arata(d); }).catch(function(){ mesaj("mesajOprire", nuRaspunde(), true); }); });
+  Promise.resolve(gataScrisulWeb()).then(function(){ return cerere("/api/assistance-stop","POST", new URLSearchParams()); }).then(function(d){ mesaj("mesajOprire", d.result ? "" : d.message, !d.result); if(d.result){ mesaj("mesaj", d.message); } arata(d); }).catch(function(){ mesaj("mesajOprire", nuRaspunde(), true); }); });
 $("puneInapoi").addEventListener("click", function(){
   if(!copiaInapoi){ return; }
   $("intrebareText").textContent = copiaInapoi.intrebare || "";

@@ -16,17 +16,99 @@
 /* HDSatelit: the largest side of a subtitle region, in pixels (UHD subtitles are 3840 x 2160) */
 static const int SUBTITLE_REGION_MAX = 4096;
 
-void bitstream_init(bitstream *bit, const void *buffer, int size)
+/* Parser lifecycle runs on the mainloop. Zero never identifies an active source. */
+static unsigned long long subtitleObservationGeneration()
+{
+ static unsigned long long value = 0;
+ if (++value == 0) ++value;
+ return value;
+}
+
+/* The PES assembly buffer belongs to the base parser. Integrators supply its
+ * small reset hook; without it rendering remains available but evidence is off. */
+template<class T> static auto subtitleResetPes(T &parser, int) -> decltype(parser.hdsResetPES(), bool())
+{
+ parser.hdsResetPES();
+ return true;
+}
+template<class T> static bool subtitleResetPes(T &, long) { return false; }
+
+/* Validate framing before the legacy decoder touches variable-length fields.
+ * 0 = complete; 1 = inconsistent but the legacy decoder stays inside the PES: drawn as in 0.8.1, no evidence;
+ * 2 = the legacy decoder would read past the PES: the whole PES is dropped.
+ * Unsupported segment types do not provide evidence about page contents. */
+static int subtitleSegmentCheck(const __u8 *s, int available)
+{
+ if (available < 6 || s[0] != 0x0f) return 2;
+ int n = (s[4] << 8) | s[5];
+ if (n > available - 6) return 2;
+ const __u8 *d = s + 6;
+ bool ok = true;
+ switch (s[1])
+ {
+ case 0x10: ok = n >= 2 && (n - 2) % 6 == 0; break;
+ case 0x11:
+ {
+  if (n < 10) { ok = false; break; }
+  int offset = 10;
+  while (ok && offset < n)
+  {
+   if (n - offset < 6) { ok = false; break; }
+   int type = d[offset + 2] >> 6;
+   offset += (type == 1 || type == 2) ? 8 : 6;
+  }
+  ok = ok && offset == n;
+  break;
+ }
+ case 0x12:
+ {
+  if (n < 2) { ok = false; break; }
+  int offset = 2;
+  while (ok && offset < n)
+  {
+   if (n - offset < 2) { ok = false; break; }
+   offset += (d[offset + 1] & 1) ? 6 : 4;
+  }
+  ok = ok && offset == n;
+  break;
+ }
+ case 0x13:
+ {
+  if (n < 3) { ok = false; break; }
+  int coding = (d[2] >> 2) & 3;
+  if (coding != 0) return 0; /* Not decoded by this parser. */
+  /* The pixel data is read by its own block lengths: they must stay inside the segment. */
+  if (n < 7) return 2;
+  int bytes = (d[3] << 8 | d[4]) + (d[5] << 8 | d[6]);
+  /* The optional stuffing byte is not required: an odd length without it is valid (EN 300 743 7.2.5). */
+  return bytes <= n - 7 ? 0 : 2;
+ }
+ case 0x14: ok = n >= 5 && (!(d[0] & 8) || n >= 13); break;
+ default: return 0; /* EOD and other types: no variable fields are read. */
+ }
+ if (ok) return 0;
+ /* The legacy loops read at most one entry (8 bytes) or the 13-byte DDS header past the declared length. */
+ return std::max(n, 13) + 8 <= available - 6 ? 1 : 2;
+}
+
+void bitstream_init(bitstream *bit, const void *buffer, int size, int available)
 {
 	bit->data = (__u8*) buffer;
 	bit->size = size;
 	bit->avail = 8;
 	bit->consumed = 0;
+ bit->end = bit->data + available;
+ bit->error = false;
 }
 
 int bitstream_get(bitstream *bit)
 {
 	int val;
+ if (bit->data >= bit->end)
+ {
+  bit->error = true;
+  return 0;
+ }
 	bit->avail -= bit->size;
 	val = ((*bit->data) >> bit->avail) & ((1<<bit->size) - 1);
 	if (!bit->avail)
@@ -80,10 +162,11 @@ static int map_2_to_4_bit_table[4];
 static int map_2_to_8_bit_table[4];
 static int map_4_to_8_bit_table[16];
 
-int eDVBSubtitleParser::subtitle_process_pixel_data(subtitle_region *region, subtitle_region_object *object, int *linenr, int *linep, __u8 *data)
+int eDVBSubtitleParser::subtitle_process_pixel_data(subtitle_region *region, subtitle_region_object *object, int *linenr, int *linep, __u8 *data, int available)
 {
+ if (available < 1) return -1;
 	int data_type = *data++;
-	static __u8 line[1920];
+	static __u8 line[SUBTITLE_REGION_MAX];
 
 	bitstream bit;
 	bit.size=0;
@@ -91,7 +174,7 @@ int eDVBSubtitleParser::subtitle_process_pixel_data(subtitle_region *region, sub
 	{
 	case 0x10: // 2bit pixel data
 //		eDebug("2bit pixel data!");
-		bitstream_init(&bit, data, 2);
+		bitstream_init(&bit, data, 2, available - 1);
 		while (1)
 		{
 			int len=0, col=0;
@@ -143,7 +226,7 @@ int eDVBSubtitleParser::subtitle_process_pixel_data(subtitle_region *region, sub
 				map_2_to_4_bit_table[col] :
 				region->depth == subtitle_region::bpp8 ?
 				map_2_to_8_bit_table[col] : col;
-			while (len && ((*linep) < m_display_size.width()))
+			while (len && ((*linep) < std::min(m_display_size.width(), SUBTITLE_REGION_MAX)))
 			{
 				line[(*linep)++] = c;
 				len--;
@@ -151,10 +234,10 @@ int eDVBSubtitleParser::subtitle_process_pixel_data(subtitle_region *region, sub
 		}
 		while (bit.avail != 8)
 			bitstream_get(&bit);
-		return bit.consumed + 1;
+		return bit.error ? -1 : bit.consumed + 1;
 	case 0x11: // 4bit pixel data
 //		eDebug("4bit pixel data!");
-		bitstream_init(&bit, data, 4);
+		bitstream_init(&bit, data, 4, available - 1);
 		while (1)
 		{
 			int len=0, col=0;
@@ -198,7 +281,7 @@ int eDVBSubtitleParser::subtitle_process_pixel_data(subtitle_region *region, sub
 			}
 			uint8_t c = region->depth == subtitle_region::bpp8 ?
 				map_4_to_8_bit_table[col] : col;
-			while (len && ((*linep) < m_display_size.width()))
+			while (len && ((*linep) < std::min(m_display_size.width(), SUBTITLE_REGION_MAX)))
 			{
 				line[(*linep)++] = c;
 				len--;
@@ -206,10 +289,10 @@ int eDVBSubtitleParser::subtitle_process_pixel_data(subtitle_region *region, sub
 		}
 		while (bit.avail != 8)
 			bitstream_get(&bit);
-		return bit.consumed + 1;
+		return bit.error ? -1 : bit.consumed + 1;
 	case 0x12: // 8bit pixel data
 //		eDebug("8bit pixel data!");
-		bitstream_init(&bit, data, 8);
+		bitstream_init(&bit, data, 8, available - 1);
 		while(1)
 		{
 			int len=0, col=0;
@@ -232,41 +315,41 @@ int eDVBSubtitleParser::subtitle_process_pixel_data(subtitle_region *region, sub
 				} else
 					break;
 			}
-			while (len && ((*linep) < m_display_size.width()))
+			while (len && ((*linep) < std::min(m_display_size.width(), SUBTITLE_REGION_MAX)))
 			{
 				line[(*linep)++] = col;
 				len--;
 			}
 		}
-		return bit.consumed + 1;
+		return bit.error ? -1 : bit.consumed + 1;
 	case 0x20:
 //		eDebugNoNewLine("2 -> 4 bit table: ");
-		bitstream_init(&bit, data, 4);
+		bitstream_init(&bit, data, 4, available - 1);
 		for ( int i=0; i < 4; ++i )
 		{
 			map_2_to_4_bit_table[i] = bitstream_get(&bit);
 //			eDebugNoNewLine("%d ", map_2_to_4_bit_table[i]);
 		}
 		eDebug("%s", "");
-		return bit.consumed + 1;
+		return bit.error ? -1 : bit.consumed + 1;
 	case 0x21:
 //		eDebugNoNewLine("2 -> 8 bit table: ");
-		bitstream_init(&bit, data, 8);
+		bitstream_init(&bit, data, 8, available - 1);
 		for ( int i=0; i < 4; ++i )
 		{
 			map_2_to_8_bit_table[i] = bitstream_get(&bit);
 //			eDebugNoNewLine("%d ", map_2_to_8_bit_table[i]);
 		}
-		return bit.consumed + 1;
+		return bit.error ? -1 : bit.consumed + 1;
 	case 0x22:
 //		eDebug("4 -> 8 bit table!");
-		bitstream_init(&bit, data, 8);
+		bitstream_init(&bit, data, 8, available - 1);
 		for ( int i=0; i < 16; ++i )
 		{
 			map_4_to_8_bit_table[i] = bitstream_get(&bit);
 //			eDebugNoNewLine("%d ", map_4_to_8_bit_table[i]);
 		}
-		return bit.consumed + 1;
+		return bit.error ? -1 : bit.consumed + 1;
 	case 0xF0:
 		subtitle_process_line(region, object, *linenr, line, *linep);
 /*		{
@@ -324,7 +407,26 @@ int eDVBSubtitleParser::subtitle_process_segment(__u8 *segment)
 	switch (segment_type)
 	{
 	case 0x10: // page composition segment
-	{
+ {
+  /* A repeated PCS is still a newly received page, even with cached pixels. */
+  /* A reserved page_state (3) or a deviating PES is still drawn as before, but it is no evidence of a received page. */
+  if (page_id == m_composition_page_id && m_observation_pid >= 0 && (m_observation_suppress || segment_length < 2 || ((segment[1] >> 2) & 3) == 3))
+   m_observation_pending_page = -1;
+  else if (page_id == m_composition_page_id && m_observation_pid >= 0)
+  {
+   struct timespec received;
+   if (clock_gettime(CLOCK_MONOTONIC, &received))
+    m_observation_pending_page = -1;
+   else
+   {
+    m_observation_pending_page = page_id;
+    m_observation_pending_ms = (long long)received.tv_sec * 1000 + received.tv_nsec / 1000000;
+    m_observation_pending_pts = m_show_time;
+   }
+   std::fill_n(m_observation_regions, 256, false);
+   for (int offset = 2; offset < segment_length; offset += 6)
+    m_observation_regions[segment[offset]] = true;
+  }
 		int page_time_out = *segment++; processed_length++;
 		int page_version_number = *segment >> 4;
 		int page_state = (*segment >> 2) & 0x3;
@@ -734,6 +836,7 @@ int eDVBSubtitleParser::subtitle_process_segment(__u8 *segment)
 			break;
 
 //		eDebug("object id %04x, version %d, object_coding_method %d (page_id %d)", object_id, object_version_number, object_coding_method, page_id);
+  __u8 *object_data = segment;
 		subtitle_region *region = page->regions;
 //		eDebug("line for %d:%d", page->page_id, object_id);
 		while (region)
@@ -745,6 +848,8 @@ int eDVBSubtitleParser::subtitle_process_segment(__u8 *segment)
 				{
 					if (object_coding_method == 0)
 					{
+      segment = object_data;
+      processed_length = 3;
 						int top_field_data_blocklength, bottom_field_data_blocklength;
 						int i=1, line, linep;
 
@@ -778,7 +883,7 @@ int eDVBSubtitleParser::subtitle_process_segment(__u8 *segment)
 						while (i < top_field_data_blocklength)
 						{
 							int len;
-							len = subtitle_process_pixel_data(region, object, &line, &linep, segment);
+							len = subtitle_process_pixel_data(region, object, &line, &linep, segment, top_field_data_blocklength - i);
 							if (len < 0)
 								return -1;
 							segment += len;
@@ -795,7 +900,7 @@ int eDVBSubtitleParser::subtitle_process_segment(__u8 *segment)
 							while (i < bottom_field_data_blocklength)
 							{
 								int len;
-								len = subtitle_process_pixel_data(region, object, &line, &linep, segment);
+								len = subtitle_process_pixel_data(region, object, &line, &linep, segment, bottom_field_data_blocklength - i);
 								if (len < 0)
 									return -1;
 								segment += len;
@@ -857,7 +962,9 @@ int eDVBSubtitleParser::subtitle_process_segment(__u8 *segment)
 	case 0x80: // end of display set segment
 	{
 //		eDebug("end of display set segment");
+  subtitle_observe_end(page_id);
 		subtitle_redraw_all();
+  m_observation_ready = eDVBSubtitleObservation();
 		m_seen_eod = true;
 	}
 	case 0xFF: // stuffing
@@ -871,6 +978,45 @@ int eDVBSubtitleParser::subtitle_process_segment(__u8 *segment)
 
 void eDVBSubtitleParser::subtitle_process_pes(__u8 *pkt, int len)
 {
+ /* Hard drops only where the legacy decoder would read past the PES or would decode nothing anyway (no PTS,
+  * no data identifier 0x20). Any other deviation is drawn as in 0.8.1 but is no evidence of a received page. */
+ m_observation_suppress = false;
+ if (len < 14 || pkt[0] || pkt[1] || pkt[2] != 1 || pkt[3] != 0xbd ||
+  !(pkt[7] & 0x80) || 9 + pkt[8] + 2 > len)
+ {
+  m_observation_pending_page = -1;
+  return;
+ }
+ /* PES_packet_length 0 = unbounded: servicemp3 builds its PES that way (the buffer is the whole packet). */
+ int packet_size = (pkt[4] << 8 | pkt[5]) ? 6 + (pkt[4] << 8 | pkt[5]) : len;
+ if (packet_size > len || packet_size < 9 + pkt[8] + 2 || pkt[9 + pkt[8]] != 0x20)
+ {
+  m_observation_pending_page = -1;
+  return;
+ }
+ len = packet_size;
+ /* presentation time is not a clock: a malformed PTS field is drawn, never observed */
+ if (pkt[8] < 5 || !(pkt[9] & 1) || !(pkt[11] & 1) || !(pkt[13] & 1) ||
+  (pkt[9] & 0xf0) != ((pkt[7] & 0x40) ? 0x30 : 0x20))
+  m_observation_suppress = true;
+ /* Check every segment before changing caches or publishing any observation. */
+ int cursor = 9 + pkt[8] + 2;
+ while (cursor < len && pkt[cursor] == 0x0f)
+ {
+  int check = subtitleSegmentCheck(pkt + cursor, len - cursor);
+  if (check == 2)
+  {
+   m_observation_pending_page = -1;
+   m_observation_suppress = false;
+   return;
+  }
+  if (check == 1) m_observation_suppress = true;
+  cursor += 6 + (pkt[cursor + 4] << 8 | pkt[cursor + 5]);
+ }
+ if (cursor < len && pkt[cursor] != 0xff)
+  m_observation_suppress = true;
+ if (m_observation_suppress)
+  m_observation_pending_page = -1;
 //	eDebugNoNewLine("subtitle_process_pes");
 	if (!extract_pts(m_show_time, pkt))
 	{
@@ -903,8 +1049,11 @@ void eDVBSubtitleParser::subtitle_process_pes(__u8 *pkt, int len)
 		while (len && *pkt == 0x0F)
 		{
 			int l = subtitle_process_segment(pkt);
-			if (l < 0)
-				break;
+   if (l < 0)
+   {
+    m_observation_pending_page = -1;
+    break; /* as in 0.8.1: what was decoded is still redrawn below */
+   }
 			pkt += l;
 			len -= l;
 		}
@@ -917,6 +1066,53 @@ void eDVBSubtitleParser::subtitle_process_pes(__u8 *pkt, int len)
 	}
 //	else
 //		eDebug("");
+}
+
+void eDVBSubtitleParser::subtitle_observe_end(int page_id)
+{
+ if (page_id != m_observation_pending_page || page_id != m_composition_page_id ||
+  !m_observation_generation || !m_observation_clock_ok) return;
+ m_observation_pending_page = -1;
+ struct timespec now;
+ if (clock_gettime(CLOCK_MONOTONIC, &now)) return;
+ long long ms = (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+ if (ms < 0 || (m_observation_last_ms >= 0 && ms < m_observation_last_ms))
+ {
+  m_observation_clock_ok = false; /* A reset requires a fresh native source. */
+  return;
+ }
+ if (m_observation_pending_pts != m_show_time || m_observation_pending_ms < 0 ||
+  ms < m_observation_pending_ms || ms - m_observation_pending_ms > 4000) return;
+ m_observation_last_ms = ms;
+ eDVBSubtitleObservation o;
+ o.generation = m_observation_generation;
+ if (++m_observation_sequence == 0)
+ {
+  m_observation_clock_ok = false;
+  return;
+ }
+ o.sequence = m_observation_sequence;
+ o.monotonic_ms = ms;
+ o.pid = m_observation_pid;
+ o.composition = m_composition_page_id;
+ o.ancillary = m_ancillary_page_id;
+ o.page = page_id;
+ subtitle_page *page = m_pages;
+ while (page && page->page_id != page_id) page = page->next;
+ if (!page) return;
+ for (int id = 0; id < 256; ++id)
+ {
+  if (!m_observation_regions[id]) continue;
+  ++o.regions;
+  subtitle_region *region = page->regions;
+  while (region && region->region_id != id) region = region->next;
+  if (!region) continue;
+  for (subtitle_region_object *object = region->objects; object; object = object->next)
+  {
+   if (++o.objects > 65535) return; /* No unbounded count crosses the API. */
+  }
+ }
+ m_observation_ready = o;
 }
 
 void eDVBSubtitleParser::subtitle_redraw_all()
@@ -1042,6 +1238,8 @@ void eDVBSubtitleParser::subtitle_redraw(int page_id)
 
 	eDVBSubtitlePage Page;
 	Page.m_show_time = m_show_time;
+ if (m_observation_ready.page == page_id)
+  Page.m_observation = m_observation_ready;
 	for (; region; region=region->next)
 	{
 //		eDebug("region %d", region->region_id);
@@ -1263,8 +1461,7 @@ eDVBSubtitleParser::eDVBSubtitleParser(iDVBDemux *demux)
 
 	if (demux->createPESReader(eApp, m_pes_reader))
 		eDebug("failed to create dvb subtitle PES reader!");
-	else
-		m_pes_reader->connectRead(sigc::mem_fun(*this, &eDVBSubtitleParser::processData), m_read_connection);
+
 }
 
 eDVBSubtitleParser::~eDVBSubtitleParser()
@@ -1272,8 +1469,20 @@ eDVBSubtitleParser::~eDVBSubtitleParser()
 	subtitle_reset();
 }
 
+void eDVBSubtitleParser::processObservedData(const __u8 *data, int length, unsigned long long generation)
+{
+ if (generation && generation == m_read_generation && length > 0)
+  processData(data, length);
+}
+
 int eDVBSubtitleParser::stop()
 {
+ m_read_generation = 0;
+ m_read_connection = 0;
+ m_observation_generation = 0;
+ m_observation_pid = -1;
+ m_observation_pending_page = -1;
+ m_observation_ready = eDVBSubtitleObservation();
 	if (m_pes_reader)
 	{
 		eDebug("disable dvb subtitles");
@@ -1284,14 +1493,32 @@ int eDVBSubtitleParser::stop()
 
 int eDVBSubtitleParser::start(int pid, int composition_page_id, int ancillary_page_id)
 {
+ /* A-B-A must not inherit regions or queued observations from the first A. */
+ subtitle_reset();
+ m_read_generation = subtitleObservationGeneration();
+ m_read_connection = 0;
+ bool reset = subtitleResetPes(*this, 0);
+ m_observation_generation = reset ? m_read_generation : 0;
+ m_observation_sequence = 0;
+ m_observation_pid = pid;
+ m_observation_pending_page = -1;
+ m_observation_last_ms = -1;
+ m_observation_clock_ok = true;
+ m_observation_ready = eDVBSubtitleObservation();
+ m_composition_page_id = composition_page_id;
+ m_ancillary_page_id = ancillary_page_id;
 	if (m_pes_reader)
 	{
 		eDebug("start dvb subtitles on pid 0x%04x with composition_page_id %d and ancillary_page_id %d",
 			pid, composition_page_id, ancillary_page_id);
 		m_composition_page_id = composition_page_id;
 		m_ancillary_page_id = ancillary_page_id;
-		return m_pes_reader->start(pid);
+  m_pes_reader->connectRead(sigc::bind(sigc::mem_fun(*this, &eDVBSubtitleParser::processObservedData), m_read_generation), m_read_connection);
+		int result = m_pes_reader->start(pid);
+  if (result) m_observation_generation = 0;
+  return result;
 	}
+ m_observation_generation = 0;
 	return -1;
 }
 

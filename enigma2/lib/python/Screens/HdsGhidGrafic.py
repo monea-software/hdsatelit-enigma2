@@ -43,6 +43,7 @@ from Components.GUIComponent import GUIComponent
 from Components.Label import Label
 from Components.config import config
 from Components import HdsGhidGrila as G
+from Components import HdsGhidStil as GS
 from ServiceReference import ServiceReference
 from Tools.ScaledSkin import scaledSkin
 
@@ -229,6 +230,25 @@ class HdsGrila(GUIComponent):
 		self.construite = 0
 		self.ultim = 0
 
+	def applySkin(self, desktop, parent):
+		import skin
+		rest = []
+		for nume, valoare in self.skinAttributes or []:
+			try:
+				if self.ecran.stilGhid.primeste(nume, valoare, skin.parseColor):
+					continue
+			except (ValueError, TypeError, KeyError, skin.SkinError) as e:
+				skin.skinWarning('Ghid: %s=%s (%s)' % (nume, valoare, e))
+				continue
+			rest.append((nume, valoare))
+		self.skinAttributes = rest
+		for nume, indici in (('EntryFontGraphical', (0, 3)), ('ServiceFontGraphical', (1,))):
+			font = self.ecran.stilGhid.valori.get(nume)
+			if font:
+				for index in indici:
+					self.l.setFont(index, skin.parseFont('%s;%d' % font, ((1, 1), (1, 1))))
+		return GUIComponent.applySkin(self, desktop, parent)
+
 	def postWidgetCreate(self, instance):
 		instance.setContent(self.l)
 		instance.setSelectionEnable(0)
@@ -267,6 +287,24 @@ class HdsRigla(GUIComponent):
 		self.l.setBuildFunc(self.construieste)
 		self.l.setFont(0, gFont(_font("Regular"), _marimeFont(24)))
 		self.l.setFont(1, gFont(_font("Bold"), _marimeFont(20)))
+
+	def applySkin(self, desktop, parent):
+		import skin
+		rest = []
+		for nume, valoare in self.skinAttributes or []:
+			try:
+				if self.ecran.stilGhid.primeste(nume, valoare, skin.parseColor):
+					continue
+			except (ValueError, TypeError, KeyError, skin.SkinError) as e:
+				skin.skinWarning('Ghid: %s=%s (%s)' % (nume, valoare, e))
+				continue
+			rest.append((nume, valoare))
+		self.skinAttributes = rest
+		font = self.ecran.stilGhid.valori.get('TimelineFont')
+		if font:
+			for index in (0, 1):
+				self.l.setFont(index, skin.parseFont('%s;%d' % font, ((1, 1), (1, 1))))
+		return GUIComponent.applySkin(self, desktop, parent)
 
 	def postWidgetCreate(self, instance):
 		instance.setContent(self.l)
@@ -318,6 +356,7 @@ class HdsGhidGrafic(Screen):
 			numeBuchet="", ghidLista=None):
 		self.t_deschidere = time.time()
 		self.ghidLista = ghidLista
+		self.stilGhid = GS.dinTema()
 		Screen.__init__(self, session)
 		self.skinName = "HdsGhidGrafic"
 		self.skin = scaledSkin(SKIN.format(fRegular=_font("Regular"), fBold=_font("Bold")), LATIME_SKIN)
@@ -328,6 +367,10 @@ class HdsGhidGrafic(Screen):
 		self.alegeBuchet = alegeBuchet
 		self.closeRecursive = False
 		self.epg = eEPGCache.getInstance()
+		try:
+			self.refCurenta = G.cheie(session.nav.getCurrentlyPlayingServiceReference())
+		except (AttributeError, RuntimeError):
+			self.refCurenta = ''
 		self.memorie = G.Memorie(self.epg)
 		self.vedere = G.VEDERE_IMPLICITA
 		acum = int(time.time())
@@ -560,16 +603,27 @@ class HdsGhidGrafic(Screen):
 		ref, s = self.randuri[index]
 		h = self.inaltime
 		ales_rand = index == self.indexAles()
+		stil = self.stilGhid
+		canalCurent = ref == self.refCurenta
+		fondCanal = stil.culoare('ServiceBackgroundColor', C_CANAL_ALES if ales_rand else C_CANAL)
+		textCanal = stil.culoare('ServiceForegroundColor', C_TEXT)
+		if canalCurent:
+			fondCanal = stil.culoare('ServiceBackgroundColorNow', fondCanal)
+			textCanal = stil.culoare('ServiceForegroundColorNow', textCanal)
+		bordCanal = stil.valori.get('ServiceBorderWidth', 0)
+		padCanal = stil.valori.get('ServiceNamePadding', 8)
 		rez = [None]
 		T = eListboxPythonMultiContent.TYPE_TEXT
 		d = getattr(self, "desenSimplu", None)
 		sp = d.px(4) if d is not None else 0
 		# coloana canalului
 		if d is not None:
-			rez.extend(d.card(0, sp, self.col - 2 * sp, h - 2 * sp, C_BARA_ALES if ales_rand else C_BLOC,
-				C_CANAL_ALES if ales_rand else None))
+			rez.extend(d.card(0, sp, self.col - 2 * sp, h - 2 * sp,
+				stil.culoare('ServiceBorderColor', C_BARA_ALES) if ales_rand else stil.culoare('ServiceBackgroundColor', C_BLOC),
+				fondCanal if ales_rand else None))
 		else:
-			rez.append((T, 0, 1, self.col, h - 2, 0, RT_HALIGN_LEFT, "", None, None, C_CANAL_ALES if ales_rand else C_CANAL, None))
+			rez.append((T, 0, 1, self.col, h - 2, 0, RT_HALIGN_LEFT, "", None, None, fondCanal, None,
+				bordCanal, stil.culoare('ServiceBorderColor', C_BARA_ALES)))
 		if ales_rand and d is None:
 			rez.append((T, 0, 1, 4, h - 2, 0, RT_HALIGN_LEFT, "", None, None, C_BARA_ALES, None))
 		nume = self._nume(index)
@@ -581,7 +635,8 @@ class HdsGhidGrafic(Screen):
 			sw, sh = self.sigle.latime, self.sigle.inaltime
 			rez.append((eListboxPythonMultiContent.TYPE_PIXMAP_ALPHABLEND, x, (h - sh) // 2, sw, sh, pix))
 			x += sw + 10
-		rez.append((T, x, 0, max(10, self.col - x - 8), h, 1, RT_HALIGN_LEFT | RT_VALIGN_CENTER, nume, C_TEXT, None, None, None))
+		rez.append((T, x + padCanal - 8, 0, max(0, self.col - x - 2 * padCanal + 8), h, 1,
+			RT_HALIGN_LEFT | RT_VALIGN_CENTER, nume, textCanal, None, None, None))
 		# blocurile emisiunilor
 		t1 = self.t0 + self.vedere
 		ev = self.memorie.emisiuni(ref)
@@ -605,22 +660,31 @@ class HdsGhidGrafic(Screen):
 				rez.append((T, self.x0, 1, self.lw, h - 2, 2, RT_HALIGN_LEFT | RT_VALIGN_CENTER, "  " + _(T_FARA_PROGRAM),
 					C_TEXT_SLAB, None, C_GOL, None))
 		ales_ev = self.emisiuneAleasa() if ales_rand else None
-		pad = max(6, int(12 * _scara()))
+		pad = stil.valori.get('EventNamePadding', max(6, int(12 * _scara())))
 		marca = max(8, h // 6)
+		flagsText = RT_HALIGN_LEFT | RT_VALIGN_CENTER
+		if stil.valori.get('EntryFontWrap'):
+			from enigma import RT_WRAP
+			flagsText |= RT_WRAP
 		for x, w, e in bl:
 			este_ales = ales_ev is not None and e[0] == ales_ev[0] and e[1] == ales_ev[1]
 			este_acum = e[1] <= acum < G.sfarsitul(e)
+			fel = G.felTemporizator(self.marcaje, ref, e)
+			fond, text = stil.emisiune(e[1], e[2], acum, este_ales, fel,
+				C_BLOC_ALES if este_ales else C_BLOC_ACUM if este_acum else C_BLOC, C_TEXT)
+			bord = stil.valori.get('EventBorderWidth', 2 if este_ales else 0)
+			chenar = stil.culoare('EntryBorderColor', C_CHENAR_ALES)
 			if d is not None:
 				# cardul emisiunii, cu 4 px de o parte si de alta; cea aleasa cu chenarul de accent de 2 px
 				if este_ales:
-					rez.extend(d.card(x + sp, sp, w - 2 * sp, h - 2 * sp, C_CHENAR_ALES, C_BLOC_ALES))
+					rez.extend(d.card(x + sp, sp, w - 2 * sp, h - 2 * sp, chenar, fond))
 				else:
-					rez.extend(d.card(x + sp, sp, w - 2 * sp, h - 2 * sp, C_BLOC_ACUM if este_acum else C_BLOC))
+					rez.extend(d.card(x + sp, sp, w - 2 * sp, h - 2 * sp, chenar, fond) if bord else
+						d.card(x + sp, sp, w - 2 * sp, h - 2 * sp, fond))
 			elif este_ales:
-				rez.append((T, x, 1, w, h - 2, 0, RT_HALIGN_LEFT, "", None, None, C_BLOC_ALES, None, 2, C_CHENAR_ALES))
+				rez.append((T, x, 1, w, h - 2, 0, RT_HALIGN_LEFT, "", None, None, fond, None, bord, chenar))
 			else:
-				rez.append((T, x, 1, w, h - 2, 0, RT_HALIGN_LEFT, "", None, None, C_BLOC_ACUM if este_acum else C_BLOC, None))
-			fel = G.felTemporizator(self.marcaje, ref, e)
+				rez.append((T, x, 1, w, h - 2, 0, RT_HALIGN_LEFT, "", None, None, fond, None, bord, chenar))
 			tw = w - 2 * pad
 			if fel:
 				tw -= marca + pad
@@ -635,8 +699,9 @@ class HdsGhidGrafic(Screen):
 						pass
 				if d is not None and not este_ales:
 					titlu = self._scurtSimplu(titlu, tw)
-				rez.append((T, x + pad, 1, tw, h - 2, 3 if este_ales else 0, RT_HALIGN_LEFT | RT_VALIGN_CENTER, titlu,
-					C_TEXT, None, None, None))
+				rez.append((T, x + pad, 1, tw, h - 2, 3 if este_ales else 0,
+					flagsText, titlu,
+					text, None, None, None))
 		if xa is not None:
 			rez.append((T, xa - 1, 0, 3, h, 0, RT_HALIGN_LEFT, "", None, None, C_AMBRA, None))
 		return rez
@@ -670,20 +735,33 @@ class HdsGhidGrafic(Screen):
 
 	def rigla(self):
 		T = eListboxPythonMultiContent.TYPE_TEXT
+		stil = self.stilGhid
 		h = self["rigla"].l.getItemSize().height() or 40
 		t1 = self.t0 + self.vedere
 		rez = [None]
 		acum = int(time.time())
 		xa = G.xTimp(acum, self.t0, t1, self.x0, self.lw)
 		lw = int(90 * _scara())
+		if 'TimeBackgroundColor' in stil.valori:
+			rez.append((T, self.x0, 0, self.lw, h, 0, RT_HALIGN_LEFT, '', None, None,
+				stil.culoare('TimeBackgroundColor'), None))
+		align = {'left': RT_HALIGN_LEFT, 'center': RT_HALIGN_CENTER, 'right': RT_HALIGN_RIGHT}.get(
+			stil.valori.get('TimelineAlignment'), RT_HALIGN_LEFT)
 		for t, text in G.ore(self.t0, t1):
 			x = G.xTimp(t, self.t0, t1, self.x0, self.lw)
 			if x is None:
 				continue
-			if xa is not None and xa - lw < x + 10 < xa + lw // 2 + 4:
+			if xa is not None and x + 170 > xa - lw // 2 and x + 10 < xa + lw // 2:
 				continue   # eticheta orei ar fi sub ora de acum
 			rez.append((T, x, 4, 2, h - 8, 0, RT_HALIGN_LEFT, "", None, None, 0x002A3350, None))
-			rez.append((T, x + 10, 0, 160, h, 0, RT_HALIGN_LEFT | RT_VALIGN_CENTER, text, C_TEXT2, None, None, None))
+			rez.append((T, x + 10, 0, 160, h, 0, align | RT_VALIGN_CENTER, text,
+				stil.culoare('TimeForegroundColor', C_TEXT2), None, None, None))
+		seara = GS.oraSeara(self.t0)
+		xs = G.xTimp(seara, self.t0, t1, self.x0, self.lw)
+		if xs is not None and any(k.startswith('PrimeTime') for k in stil.valori):
+			rez.append((T, xs, 0, min(160, self.x0 + self.lw - xs), h, 0, align | RT_VALIGN_CENTER,
+				G.hhmm(seara), stil.culoare('PrimeTimeForegroundColor', C_TEXT2), None,
+				stil.culoare('PrimeTimeBackgroundColor', C_FOND), None))
 		if xa is not None:
 			rez.append((T, max(self.x0, xa - lw // 2), 6, lw, h - 12, 1, RT_HALIGN_CENTER | RT_VALIGN_CENTER, G.hhmm(acum),
 				0x0010162A, None, C_AMBRA, None))
@@ -695,6 +773,7 @@ class HdsGhidGrafic(Screen):
 		self["data"].setText(G.ziua(self.t0, int(time.time()), self.zile, _("Today"), _("Mâine")))
 
 	def minut(self, prima=False):
+		self._actualizeazaCanalRedat()
 		acum = int(time.time())
 		self["ceas"].setText(G.hhmm(acum))
 		if not prima:
@@ -966,6 +1045,17 @@ class HdsGhidGrafic(Screen):
 			pass
 		self.closeRecursive = True
 		self.zapFunc(s.ref)
+		self._actualizeazaCanalRedat()
+
+	def _actualizeazaCanalRedat(self):
+		try:
+			ref = G.cheie(self.session.nav.getCurrentlyPlayingServiceReference())
+		except (AttributeError, RuntimeError):
+			return
+		if ref != self.refCurenta:
+			self.refCurenta = ref
+			if self.execing:
+				self['grila'].l.invalidate()
 
 	def detalii(self):
 		ev, s = self._eveniment_si_serviciu()
@@ -1108,7 +1198,7 @@ class HdsGhidGrafic(Screen):
 				self._redeseneazaRand(i)
 
 	def inchide(self):
-		self.close(self.closeRecursive)
+		self.close(False)
 
 
 _MODUL_MS = (time.time() - _T_MODUL) * 1000   # cat a durat incarcarea modulului (masurare, prima deschidere)

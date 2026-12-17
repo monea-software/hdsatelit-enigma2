@@ -14,6 +14,7 @@
 #include <lib/dvb/db.h>
 #include <lib/dvb/dvb.h>
 #include <lib/dvb/hdsjurnaltuner.h>
+#include <lib/dvb/sec.h>
 #include <libsig_comp.h>
 
 #include <dirent.h>
@@ -249,11 +250,44 @@ void Zap::scrieEsec(const char *nivel, const char *motiv)
 		motiv, (long)(acum - m_t0), acordare, dupa(m_t0, m_t_program), marcaje, canal);
 }
 
+/* VSZ1412A (14.12.2026, Vu+ Solo2 0.8.0): la eventMisconfiguration (allocateChannel -7, errNoSourceFound) pe un canal de
+   satelit a carui pozitie nu e la niciun LNB din nucleu (sec.cpp, isOrbitalPositionConfigured): satelitul nu e setat pe
+   niciun tuner sau, cu motor USALS, locul antenei nu e stabilit ori satelitul e sub orizont. E configurarea tunerelor, nu
+   o greseala a imaginii: randul devine INFO cu motivul spus (pe ecran HdsEcranNegru o spune deja). Culegatorul rapoartelor
+   (unelte/jurnale_zilnice) ia numai EROARE si AVERT, deci nu mai face din el o cauza de reparat. Daca niciun LNB nu are
+   vreun satelit (configurarea tunerelor lipseste de tot, poate stearsa), randul ramane EROARE, ca sa se vada. */
+static bool satelitNesetat(const eServiceReferenceDVB &ref, bool releu)
+{
+	if (releu || !ref.path.empty())
+		return false;
+	unsigned int orbital = ((unsigned int)ref.getDVBNamespace().get() >> 16) & 0xFFFF;
+	if (orbital == 0xEEEE || orbital == 0xFFFF || orbital >= 3600)
+		return false;
+	eDVBSatelliteEquipmentControl *sec = eDVBSatelliteEquipmentControl::getInstance();
+	return sec && sec->hdsVreunSatelitSetat() && !sec->isOrbitalPositionConfigured((int)orbital);
+}
+
+/* TUR1212I (jurnale-zilnic 07.12, novaler4kpro, pachetele 19484/19733): eventMisconfiguration vine din allocateChannel,
+   inainte de orice comanda catre tuner (0-1 ms). Cauza din codul alocarii (eDVBResourceManager), ca randul sa nu fie
+   pus pe seama antenei sau a semnalului cand lipseste transponderul din lista. */
+static const char *motivAlocare(int cod)
+{
+	switch (cod)
+	{
+	case eDVBResourceManager::errNoSourceFound: return "configurare gresita a tunerului: niciun tuner nu e setat pentru satelitul sau sistemul canalului (alocare)";
+	case eDVBResourceManager::errChannelNotInList: return "transponderul canalului lipseste din lista de canale (lamedb), alocare fara tuner";
+	case eDVBResourceManager::errNoChannelList: return "lista de canale nu e incarcata (alocare)";
+	case eDVBResourceManager::errChidNotFound: return "configurare gresita a tunerului: parametrii transponderului respinsi (alocare)";
+	default: return "configurare gresita a tunerului";
+	}
+}
+
 void Zap::eveniment(int ev, int slot)
 {
 	if (!m_activ)
 		return;
 	const char *motiv = 0;
+	const char *nivel = hdsjurnal::EROARE;
 	switch (ev)
 	{
 	case eDVBServicePMTHandler::eventTuned:
@@ -268,7 +302,20 @@ void Zap::eveniment(int ev, int slot)
 	case eDVBServicePMTHandler::eventNoPATEntry: motiv = "serviciul lipseste din PAT"; break;
 	case eDVBServicePMTHandler::eventNoPMT: motiv = "fara PMT"; break;
 	case eDVBServicePMTHandler::eventTuneFailed: motiv = "acordare esuata (fara semnal)"; break;
-	case eDVBServicePMTHandler::eventMisconfiguration: motiv = "configurare gresita a tunerului"; break;
+	case eDVBServicePMTHandler::eventMisconfiguration:
+		if (satelitNesetat(m_ref, m_releu))
+		{
+			motiv = "satelitul canalului nu e in configurarea tunerelor (nesetat pe niciun tuner sau locul antenei nestabilit)";
+			nivel = hdsjurnal::INFO;
+		}
+		else
+		{
+			motiv = "configurare gresita a tunerului";
+			/* TUR1212I: cauza din codul alocarii (slot), cand vine */
+			if (slot != -1)
+				motiv = motivAlocare(slot);
+		}
+		break;
 	default:
 		return;
 	}
@@ -279,7 +326,7 @@ void Zap::eveniment(int ev, int slot)
 	m_activ = false;
 	m_ceas->stop();
 	m_ceas_pts->stop();
-	scrieEsec(hdsjurnal::EROARE, motiv);
+	scrieEsec(nivel, motiv);
 }
 
 void Zap::program(const eDVBServicePMTHandler::program &p, int vpid, int vtip)

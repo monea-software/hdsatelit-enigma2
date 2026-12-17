@@ -38,6 +38,22 @@ Ce pune (de ce, cine il cere):
 _PROC_VMPEG = "/proc/stb/vmpeg/0/"
 _SERVER_FLUX = "Hds.DabT2.server8001"
 
+# RSF1512A (15.12.2026, rapoartele SF8008 "zap lent" si "tasta peste N s"): temele straine (AglareBase.getVideoData, cate
+# un ConditionalShowHide pe fiecare pictograma HDR/4K/HD/SD/1080/720/progresiv) cer eAVControl de zeci de ori la acelasi
+# eveniment al serviciului (evEnd si evStart chiar in zap, evUpdatedInfo, evVideoSizeChanged), iar fiecare cerere citea
+# din nou cinci fisiere /proc/stb/vmpeg/0/* pe firul interfetei (pe HiSilicon, in timpul schimbarii decodorului, citirea
+# asteapta driverul). Din rapoarte: zapDown 1,9 s si 4,8 s pe SF8008 cu Aglare, "firul principal ocupat" in _citeste pe 9
+# modele (sf8008, novaler4kpro, gbquad4kpro...). Acum un fisier se citeste cel mult o data intr-o trimitere de eveniment
+# (Navigation.hdsNumarEveniment) si cel mult o data la VALABIL_S secunde: cererile de la acelasi eveniment primesc aceeasi
+# valoare (decodorul nu se schimba in mijlocul trimiterii), evenimentul urmator (inclusiv cel video) citeste din nou.
+# OE-Alliance (lib/driver/avcontrol.cpp) citeste fisierul la fiecare apel; noi il citim o data pe eveniment.
+VALABIL_S = 0.5
+_cititeVideo = {}
+try:
+	from time import monotonic as _ceas
+except ImportError:  # Python 2: numai probele vechi
+	from time import time as _ceas
+
 
 def _citeste(cale):
 	try:
@@ -47,8 +63,29 @@ def _citeste(cale):
 		return None
 
 
-def _int(cale, baza, implicit):
+def _numarEveniment():
+	"""Numarul trimiterii de eveniment curente a serviciului (Navigation._dispatch il creste), sau None inainte de
+	navigatie. Fara import: modulul NavigationInstance e deja incarcat cand temele cer imaginea."""
+	import sys
+	m = sys.modules.get("NavigationInstance")
+	nav = getattr(m, "instance", None) if m is not None else None
+	return getattr(nav, "hdsNumarEveniment", None)
+
+
+def _citesteVideo(cale):
+	"""_citeste pentru fisierele decodorului cerute de eAVControl: o citire pe trimitere de eveniment si pe VALABIL_S."""
+	acum = _ceas()
+	numar = _numarEveniment()
+	tinut = _cititeVideo.get(cale)
+	if tinut is not None and tinut[1] == numar and 0 <= acum - tinut[0] < VALABIL_S:
+		return tinut[2]
 	text = _citeste(cale)
+	_cititeVideo[cale] = (acum, numar, text)
+	return text
+
+
+def _int(cale, baza, implicit, citeste=None):
+	text = (citeste or _citeste)(cale)
 	if not text:
 		return implicit
 	try:
@@ -71,21 +108,22 @@ def _faAVControl(g):
 			return cls._instanta
 
 		def getResolutionX(self, defaultVal=0, flags=0):
-			return _int(_PROC_VMPEG + "xres", 16, defaultVal)
+			return _int(_PROC_VMPEG + "xres", 16, defaultVal, _citesteVideo)
 
 		def getResolutionY(self, defaultVal=0, flags=0):
-			return _int(_PROC_VMPEG + "yres", 16, defaultVal)
+			return _int(_PROC_VMPEG + "yres", 16, defaultVal, _citesteVideo)
 
 		def getAspect(self, defaultVal=0, flags=0):
-			return _int(_PROC_VMPEG + "aspect", 16, defaultVal)
+			return _int(_PROC_VMPEG + "aspect", 16, defaultVal, _citesteVideo)
 
 		def getFrameRate(self, defaultVal=50000, flags=0):
-			return _int(_PROC_VMPEG + "framerate", 10, defaultVal)
+			return _int(_PROC_VMPEG + "framerate", 10, defaultVal, _citesteVideo)
 
 		def getProgressive(self, flags=0):
-			return bool(_int(_PROC_VMPEG + "progressive", 16, 0))
+			return bool(_int(_PROC_VMPEG + "progressive", 16, 0, _citesteVideo))
 
 		def getVideoMode(self, defaultVal="", flags=0):
+			# modul iesirii il scrie chiar imaginea (rezolutia automata): citit pe loc, ca inainte
 			return _citeste("/proc/stb/video/videomode") or defaultVal
 
 		def __getattr__(self, nume):

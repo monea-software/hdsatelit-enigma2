@@ -6,7 +6,7 @@ stb.hdsatelit.com, legat de baza feedului (HDS_FEED_BAZA: versiunea imaginii sau
 Software pentru HD Satelit."
 LICENSE = "GPL-2.0-only"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171dd6425610833a22dbe6"
-PV = "0.1.5"
+PV = "0.1.6"
 
 # 0.1.5: imaginile 0.8.1 si urmatoarele folosesc feedul comun 0.8.0.
 # Pe receptoarele actualizate version= din hdsatelit-model ramane imaginea scrisa initial.
@@ -39,7 +39,12 @@ HDS_FEED_ARHITECTURI = "all ${TUNE_PKGARCH} ${MACHINE_ARCH} ${MACHINEBUILD}"
 # Set HDS_FEED_PROPRIU = "1" and DISTRO_FEED_URI in local.conf for a private build.
 # The official feed remains the default; the custom feed has the same architecture subdirectories.
 HDS_FEED_PROPRIU ?= "0"
-do_compile[vardeps] += "DISTRO_FEED_URI HDS_FEED_ARHITECTURI HDS_FEED_BAZA HDS_FEED_PROPRIU"
+# Un index suplimentar, fara subdosare de arhitectura, alaturi de sursele de mai sus.
+# In local.conf: HDS_FEED_SUPLIMENTAR_URI = "https://example.invalid/feed/"
+# HDS_FEED_SUPLIMENTAR_NUME = "propriu" alege numele sursei opkg.
+HDS_FEED_SUPLIMENTAR_URI ?= ""
+HDS_FEED_SUPLIMENTAR_NUME ?= "propriu"
+do_compile[vardeps] += "DISTRO_FEED_URI HDS_FEED_ARHITECTURI HDS_FEED_BAZA HDS_FEED_PROPRIU HDS_FEED_SUPLIMENTAR_URI HDS_FEED_SUPLIMENTAR_NUME"
 
 do_compile() {
 	case "${HDS_FEED_PROPRIU}" in
@@ -66,6 +71,9 @@ do_compile() {
 		vazute="$vazute$arh "
 		echo "src/gz hdsatelit-$arh ${DISTRO_FEED_URI}/$arh" >> "$f"
 	done
+	if [ -n "${HDS_FEED_SUPLIMENTAR_URI}" ]; then
+		printf 'src/gz %s %s\n' "${HDS_FEED_SUPLIMENTAR_NUME}" "${HDS_FEED_SUPLIMENTAR_URI}" >> "$f"
+	fi
 	grep -q '@' "$f" && bbfatal "hdsatelit-feed: o adresa are nume sau parola"
 	# Fisierul cu numele procesorului (0.7.5, TODO 13.11 19:15): imaginile OE-Alliance au /etc/opkg/<procesor>-feed.conf, iar
 	# unele scripturi de instalare ale pluginurilor (IPAudioPro: ls /etc/opkg/ | grep cortexa15hf-neon-vfpv4) aleg pachetul dupa

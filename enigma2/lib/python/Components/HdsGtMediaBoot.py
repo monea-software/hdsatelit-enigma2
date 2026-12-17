@@ -11,6 +11,8 @@ import os
 import re
 
 MOTIV_MENIU = "Selectează locul din meniul de pornire GT Media."
+# OE-Alliance gtx-bootmenu/startup.h reserves IDs above 32 for special entries.
+MAX_USB = 32
 MODELE = frozenset(("gtcombo", "gtxcombo"))
 
 
@@ -61,7 +63,7 @@ def _record(date, n, kernel):
 		text = date.decode("ascii").strip()
 	except UnicodeDecodeError:
 		return None
-	# Cei opt recorduri sunt date pentru initramfs, nu comenzi de shell.
+	# These records are initramfs data, never shell commands.
 	if not text or len(text) > 1024 or any(c in text for c in "\r\n;`$\\\"'"):
 		return None
 	p = {}
@@ -95,7 +97,7 @@ def stare(radacina=None, numai=None):
 	if len(curente) != 1:
 		return rez
 	major_minor, subdir, _m, _f, rootdev = curente[0]
-	n = re.fullmatch(r"/linuxrootfs([1-8])", subdir)
+	n = re.fullmatch(r"/linuxrootfs([1-9][0-9]?)", subdir)
 	if not n:
 		return rez
 	if re.fullmatch(r"/dev/sd[a-z]+2", rootdev):
@@ -132,9 +134,16 @@ def stare(radacina=None, numai=None):
 		return rez
 	recorduri = []
 	uuid = None
-	for loc in range(1, 9):
-		loc = str(loc)
-		date = _citeste(radacina, "/run/gtx-boot/STARTUP_" + loc, 1024)
+	# Eight base records identify this layout. USB extensions may be sparse.
+	limit = MAX_USB if rez["pe_stick"] else 8
+	if int(n[1]) > limit:
+		return rez
+	for number in range(1, limit + 1):
+		loc = str(number)
+		path = "/run/gtx-boot/STARTUP_" + loc
+		if number > 8 and loc != n[1] and not os.path.lexists(_cale(radacina, path)):
+			continue
+		date = _citeste(radacina, path, 1024)
 		p = _record(date, loc, kernel)
 		if not p or (uuid is not None and p["root"] != uuid):
 			return rez
@@ -143,6 +152,8 @@ def stare(radacina=None, numai=None):
 	if not _legatura(radacina, "/dev/disk/by-uuid/" + uuid[5:], rootdev):
 		return rez
 	rez["nativ"] = True
+	if rez["pe_stick"]:
+		rez["limita_usb_gt"] = MAX_USB
 	# Fără a monta partiții: frații apar numai dacă există deja o montare a întregului ext4.
 	intreg = [x[2] for x in montari if x[0] == major_minor and x[1] == "/" and x[3] == "ext4" and x[2] != "/"]
 	for loc, date in recorduri:

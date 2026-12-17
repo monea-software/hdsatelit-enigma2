@@ -112,6 +112,9 @@ public:
 
 	int getItemHeight() { return m_itemheight; }
 	void setItemHeight(int height);
+	void setItemsDistances(int distance);
+	void setNonplayableMargins(int margin);
+	void setFallbackEnabled(bool enabled);
 
 	enum {
 		markedForeground,
@@ -128,6 +131,10 @@ public:
 		serviceRecorded,
 		serviceStreamed,
 		serviceStreamedSelected,
+		serviceItemFallback,
+		serviceSelectedFallback,
+		serviceDescriptionColorFallback,
+		serviceDescriptionColorSelectedFallback,
 		colorElements
 	};
 	
@@ -264,6 +271,9 @@ private:
 	eServiceReference m_is_playable_ignore;
 
 	int m_itemheight;
+	int m_items_distance = 8;
+	int m_nonplayable_margin = 0;
+	bool m_fallback_enabled = false;
 
 	std::vector<std::pair<std::string, std::string> > m_path_labels;
 	std::string pathLabel(const eServiceReference &ref) const;

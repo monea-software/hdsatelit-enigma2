@@ -416,11 +416,18 @@ def index_pentru_web():
 
 
 def _incalzeste():
-	if not IN_FUNDAL or _ceasIncalzire:
+	# Keep explicit TV and web requests on the usual asynchronous path.
+	from Tools.HdsRam import mic
+	if not IN_FUNDAL or _ceasIncalzire or mic():
 		return
 	try:
 		ceas = eTimer()
-		ceas.callback.append(porneste_pregatirea)
+		def dupa_prima_interfata():
+			# Ceasul poate veni in timp ce prima bara inca se construieste.
+			# Cererile explicite ale cautarii raman disponibile intre timp.
+			from Components.HdsDateFundal import dupaPornire
+			dupaPornire(porneste_pregatirea, 'index canale')
+		ceas.callback.append(dupa_prima_interfata)
 		ceas.start(INCALZIRE_MS, True)
 		_ceasIncalzire.append(ceas)
 	except Exception as e:

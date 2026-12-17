@@ -64,6 +64,7 @@ _octeti = 0
 _original = None
 _originalFaraSursa = None
 _pornit = False
+_pregatireAmanata = False
 _generatie = 0
 _lacat_cache = allocate_lock()
 _codPregatit = None
@@ -73,6 +74,9 @@ _lacatInstalare = allocate_lock()
 
 def invalideaza():
 	global _generatie, _octeti
+	cache_python = sys.modules.get('Tools.HdsCachePython')
+	if cache_python is not None:
+		cache_python.invalideaza()
 	with _lacat_cache:
 		_generatie += 1
 		_cache.clear()
@@ -109,6 +113,12 @@ def _semn(path):
 
 
 def _citesteCu(loader, path, original):
+	paznic = sys.modules.get("Components.HdsPaznic")
+	semn = getattr(paznic, "lucruLung", None)
+	return (semn(_citesteCuSemn) if semn else _citesteCuSemn)(loader, path, original)
+
+
+def _citesteCuSemn(loader, path, original):
 	global _octeti
 	with _lacat_cache:
 		r = _cache.pop(path, None)
@@ -140,6 +150,13 @@ def _pregateste(radacina, generatie):
 	global _cache, _octeti, _codPregatit
 	from importlib.util import cache_from_source
 	try:
+		import py_compile
+	except ModuleNotFoundError as exc:
+		if exc.name != 'py_compile':
+			raise
+		# Compilarea anticipata este optionala; sursele se pot pregati si fara ea.
+		py_compile = None
+	try:
 		from Components import HdsCodPregatit
 		_codPregatit = HdsCodPregatit
 	except ImportError:
@@ -158,8 +175,7 @@ def _pregateste(radacina, generatie):
 				if os.path.isfile(candidat):
 					py = candidat
 					break
-		if nume in _COMPILA:
-			import py_compile
+		if nume in _COMPILA and py_compile is not None:
 			try:
 				if 0 < _semn(py)[2] <= MAX_FISIER:
 					py_compile.compile(py, doraise=True)
@@ -246,7 +262,9 @@ def pregateste(radacina=None):
 
 
 def instaleaza():
-	global _original, _originalFaraSursa, _invalidare
+	global _original, _originalFaraSursa, _invalidare, _pregatireAmanata
+	from Tools import HdsCachePython
+	HdsCachePython.instaleaza()
 	with _lacatInstalare:
 		if _invalidare is None:
 			_invalidare = _Invalidare()
@@ -257,4 +275,8 @@ def instaleaza():
 			SourceFileLoader.get_data = _citeste
 			_originalFaraSursa = SourcelessFileLoader.get_data
 			SourcelessFileLoader.get_data = _citesteFaraSursa
-	pregateste()
+	paznic = sys.modules.get("Components.HdsPaznic")
+	if paznic is not None and paznic.memoriePutina():
+		_pregatireAmanata = True
+	else:
+		pregateste()

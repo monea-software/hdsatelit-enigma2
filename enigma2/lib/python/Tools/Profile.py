@@ -64,6 +64,20 @@ try:
 except IOError:
 	print("WARNING: couldn't open profile file!")
 
+
+def _inchideProfil(eroare=None):
+	global profile_file
+	fisier, profile_file = profile_file, None
+	if fisier is not None:
+		try:
+			fisier.close()
+		except OSError as exceptie:
+			if eroare is None:
+				eroare = exceptie
+	if eroare is not None:
+		print("[Profile] jurnalul timpilor nu se poate scrie: %s" % eroare)
+
+
 def profile(id):
 	# HDSatelit 0.8.x (BOOT1): fiecare pas ajunge si la bara de pe ecranul de pornire (Components/HdsBaraPornire.py);
 	# fara ajutorul barei (/run/hds-bara-pornire lipsa) nu face nimic
@@ -77,17 +91,18 @@ def profile(id):
 		_bara[0](id)
 	now = time.time() - profile_start
 	if profile_file:
-		profile_file.write("%.2f\t%s\n" % (now, id))
+		try:
+			profile_file.write("%.2f\t%s\n" % (now, id))
+		except OSError as eroare:
+			_inchideProfil(eroare)
 
-		if id in profile_data:
-			t = profile_data[id]
-			perc = t * (PERCENTAGE_END - PERCENTAGE_START) / total_time + PERCENTAGE_START
-			_cereProgres(perc)
+	if id in profile_data:
+		t = profile_data[id]
+		perc = t * (PERCENTAGE_END - PERCENTAGE_START) / total_time + PERCENTAGE_START
+		_cereProgres(perc)
 
 def profile_final():
-	global profile_file, _inchisProgres
+	global _inchisProgres
 	_inchisProgres = True
 	_semnalProgres.set()
-	if profile_file is not None:
-		profile_file.close()
-		profile_file = None
+	_inchideProfil()

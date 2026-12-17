@@ -111,6 +111,7 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 	def __init__(self, session, lista, sursa_id=None, mini=False):
 		self.listaComuna, self.sursa_id, self.mini = lista, sursa_id, mini
 		self.grupeIptv, self.deCitit, self._canaleGrupe = [], [], {}
+		self._numereGrupe = {}
 		self.grupa = 0
 		loc = getattr(lista, "_hdsIptvLoc", ())
 		self.felListe = loc[2] if sursa_id is None and len(loc) > 2 and loc[2] in ("buchete", "sateliti", "furnizori", "alfabet") else "buchete"
@@ -192,10 +193,34 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 				self["cadruPC"].hide()
 			else:
 				self["vizionat"].hide()
-		self.deCitit = list(C.grupe(self.listaComuna, self.sursa_id, self.felListe))
+		self.deCitit = list(C.grupe(self.listaComuna, self.sursa_id, self.felListe, self._numereGrupe))
 		self._primaGrupaInainteDeAfisare()
 
+	def _deschideCatalog(self):
+		# Group names come from the small source manifest. Never walk the
+		# service database to find the current channel in a different group.
+		self._lene = self.felListe == "buchete" and any(g[2] for g in self.deCitit)
+		if not self._lene:
+			return False
+		self.grupeIptv, self.deCitit = self.deCitit, []
+		self["grupe"].setList([g[0] for g in self.grupeIptv])
+		loc = getattr(self.listaComuna, "_hdsIptvLoc", ())
+		root = self.listaComuna.getRoot()
+		target = loc[0] if loc else (root.toString() if root else "")
+		first = next(i for i, g in enumerate(self.grupeIptv) if g[2])
+		self.grupa = next((i for i, g in enumerate(self.grupeIptv) if g[1].toString() == target), first)
+		self._alegeGrupa()
+		curent = self.session.nav.getCurrentlyPlayingServiceReference()
+		ales = loc[1] if len(loc) > 1 else (G.cheie(curent) if curent else None)
+		for i, (k, _s) in enumerate(self.randuri):
+			if k == ales:
+				self._schimbaRand(i)
+				break
+		return True
+
 	def _primaGrupaInainteDeAfisare(self):
+		if self._deschideCatalog():
+			return
 		# eServiceCenter citeste lista din memorie. Primul grup cu randuri se pune
 		# in eListbox in timpul layout-ului, nu pe un ceas dupa aparitia PiG.
 		# Alfabetul are nevoie de toate grupele pentru a putea prezenta primul rand.
@@ -205,13 +230,27 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 		self.ceasCatalog.start(10, True)
 
 	def _citesteGrupa(self):
+		if getattr(self, "_lene", False):
+			if self.cautare and self.deCitit:
+				nume, ref, sid = self.deCitit.pop()
+				for c in C.canale(ref):
+					k = G.cheie(c)
+					if k not in self._originiCautare and self.cautare.casefold() in c.getName().casefold():
+						self._originiCautare[k] = ref
+						self._rezultate.append(c)
+				if self.deCitit:
+					self.ceasCatalog.start(10, True)
+				if not self.deCitit or len(self.deCitit) % 25 == 0:
+					self._alegeGrupa()
+			return
 		if not self.deCitit:
 			if not self.grupeIptv:
 				from Components import HdsIptvLucru as L
 				if self.sursa_id and L.inLucru(self.sursa_id):
 					self["emTitlu"].setText(_("Se încarcă..."))
-					self.deCitit = list(C.grupe(self.listaComuna, self.sursa_id, self.felListe))
-					self.ceasCatalog.start(500, True)
+					self.deCitit = list(C.grupe(self.listaComuna, self.sursa_id, self.felListe, self._numereGrupe))
+					if not self._deschideCatalog():
+						self.ceasCatalog.start(500, True)
 					return
 				self["emTitlu"].setText(_("Niciun canal găsit"))
 			return
@@ -272,14 +311,16 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 
 	def _vedere(self, vedere):
 		self.felListe = vedere
+		self._rezultate, self._originiCautare = [], {}
 		self.alfabetCanale, self.originiAlfabet = {}, {}
 		self.grupeIptv, self._canaleGrupe = [], {}
 		self.grupa = 0
 		self.cautare = ""
 		self["grupe"].setList([])
 		self.setServices([])
-		self.deCitit = list(C.grupe(self.listaComuna, self.sursa_id, self.felListe))
-		self.ceasCatalog.start(10, True)
+		self.deCitit = list(C.grupe(self.listaComuna, self.sursa_id, self.felListe, self._numereGrupe))
+		if not self._deschideCatalog():
+			self.ceasCatalog.start(10, True)
 
 	def arataBuchete(self):
 		self._vedere("buchete")
@@ -298,8 +339,14 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 			return
 		nume, ref, _sid = self.grupeIptv[self.grupa]
 		self["grupe"].moveToIndex(self.grupa)
-		canale = self._canaleGrupe[self._cheieGrupa(nume, ref)]
-		if self.cautare:
+		key = self._cheieGrupa(nume, ref)
+		if getattr(self, "_lene", False) and key not in self._canaleGrupe:
+			self._canaleGrupe = {key: C.canale(ref)}
+		canale = self._canaleGrupe[key]
+		if self.cautare and getattr(self, "_lene", False):
+			canale = self._rezultate
+			nume = _("Caută") + ": " + self.cautare
+		elif self.cautare:
 			canale, vazute = [], set()
 			for randuri in self._canaleGrupe.values():
 				for c in randuri:
@@ -388,6 +435,8 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 	def _buchetPentru(self, ref):
 		from Components import HdsFavorite as F
 		text = G.cheie(ref)
+		if self.cautare and text in getattr(self, "_originiCautare", {}):
+			return self._originiCautare[text]
 		if text in self.originiAlfabet:
 			return self.originiAlfabet[text][0]
 		if self.grupeIptv:
@@ -397,7 +446,7 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 		if F.este_in(ref.toString(), tip="tv"):
 			return eServiceReference(F.ref_favorite("tv"))
 		for _nume, b, _sid in self.grupeIptv:
-			if any(G.cheie(c) == text for c in self._canaleGrupe[self._cheieGrupa(_nume, b)]):
+			if any(G.cheie(c) == text for c in self._canaleGrupe.get(self._cheieGrupa(_nume, b), ())):
 				return b
 		for cale in self.listaComuna.history:
 			if len(cale) > 1 and G.cheie(cale[-1]) == text:
@@ -427,6 +476,10 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 			self.ok()
 
 	def _temporar(self, titlu, canale):
+		if getattr(self, "_lene", False):
+			self.ceasCatalog.stop()
+			self.cautare = ""
+			self.deCitit, self._rezultate, self._originiCautare = [], [], {}
 		self.peGrupe = False
 		self.setServices(canale, titlu)
 
@@ -447,6 +500,12 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 	def _cautat(self, text=None):
 		if text is not None:
 			self.cautare = text.strip()[:80]
+			if getattr(self, "_lene", False):
+				self.ceasCatalog.stop()
+				self._rezultate, self._originiCautare = [], {}
+				self.deCitit = self.grupeIptv[::-1] if self.cautare else []
+				if self.deCitit:
+					self.ceasCatalog.start(10, True)
 			self._alegeGrupa()
 
 	def arhiva(self):
@@ -481,6 +540,9 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 			ales[1]()
 
 	def _laGrupe(self):
+		if getattr(self, "_lene", False):
+			self.ceasCatalog.stop()
+			self.deCitit, self._rezultate, self._originiCautare = [], [], {}
 		self.cautare = ""
 		self.peGrupe = True
 		self._alegeGrupa()
@@ -604,8 +666,9 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 		c = d.c("hdsBrand", 0x00374EA1) if ales else d.c("hdsPanelSolid", 0x0010162A)
 		rez = [None] + d.card(0, d.px(4), w, h - d.px(8), d.c("hdsBrandLight", 0x009FB4FF) if ales and self.peGrupe else c, c if ales and self.peGrupe else None)
 		nume, ref, _sid = self.grupeIptv[index]
-		# Cate canale are grupa, aliniat la dreapta, mic si gri.
-		numar = str(len(self._canaleGrupe.get(self._cheieGrupa(nume, ref), ())))
+		# Use the stored count until the group is opened.
+		rows = self._canaleGrupe.get(self._cheieGrupa(nume, ref))
+		numar = str(len(rows) if rows is not None else self._numereGrupe.get(ref.toString(), ""))
 		ln = d.latime(numar, 2) + d.px(4)
 		rez.append(d.text(w - d.px(12) - ln, 0, ln, h, numar, 2, 0x00C9D2E3 if ales else 0x00AEB9CC, activ=True))
 		rez.append(d.text(d.px(12), 0, w - d.px(32) - ln, h, nume, activ=ales and self.peGrupe))
@@ -724,7 +787,8 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 			self["redat"].l.invalidate()
 
 	def _dupaLista(self, *args):
-		self.close(True)
+		if args and args[0]:
+			self.close(True)
 
 	def inchide(self):
 		if self.peGrupe or self.cautare:

@@ -16,7 +16,8 @@
 #                        is written only when a step happens, so the next start, another slot or the report itself
 #                        shows where a start stopped;
 #                      - a failed start, each kind at most once per boot: the interface not ready HDS_RAPORT_ASTEPTARE
-#                        (60) seconds after the first enigma2 of the boot started (interfata, also across restarts), no enigma2 HDS_RAPORT_FARA_ENIGMA2 (300) seconds
+#                        (60; 120 at the first start after writing, without /etc/hds-interfata-pornita) seconds after
+#                        the first enigma2 of the boot started (interfata, also across restarts), no enigma2 HDS_RAPORT_FARA_ENIGMA2 (300) seconds
 #                        after the kernel (fara-enigma2), safe mode set by enigma2.sh (mod-sigur), HDS_RAPORT_CADERI (3)
 #                        unclean ends of enigma2 in 10 minutes (caderi), and a TV channel without picture (fara-imagine:
 #                        the interface plays a TV service, not scrambled, no recording, HDS_RAPORT_IMAGINE_S (30) seconds
@@ -26,8 +27,9 @@
 #                      - when the interface comes up after a report "interfata" was written: one line "the interface
 #                        came up after N seconds" is sent for that report (the server marks it as a slow start);
 #                      - reports not sent yet (no network): sent as soon as there is a network; a failed round is
-#                        tried again 2 and 4 minutes later, then at the next start, at most HDS_RAPORT_INCERCARI (6)
-#                        tries per report in all; never in a tight loop.
+#                        tried again 2 and 4 minutes later. Confirmed transport failures keep retrying, at most
+#                        once per 15 minutes, without consuming the report's HTTP retry allowance. Other failures
+#                        wait for the next start after 3 rounds, at most HDS_RAPORT_INCERCARI (6) tries per report.
 #   raport FEL         writes (and sends, unless HDS_RAPORT_TRIMITE=0) one report of kind FEL now; prints its path.
 #   sloturi cauta      the other slots and images found (multiboot folders linuxrootfsN, other roots on the discs and
 #                      on the internal memory, mounted read only): one line per slot, "slot|name|image|starts|reports|
@@ -63,6 +65,14 @@ RAM=${HDS_RAPORT_RAM:-$R/tmp/hds-raport}
 SERVER=${HDS_RAPORT_SERVER:-https://stb.hdsatelit.com/api/testeri/raport-pornire}
 PAS=${HDS_RAPORT_PAS:-5}
 ASTEPTARE=${HDS_RAPORT_ASTEPTARE:-60}
+# RZP1312A (13.12.2026, Octagon SF8008, HD Satelit 0.8.1 scrisa curat, raportul 791958): la prima pornire dupa scriere
+# enigma2 face mai mult (interfata la 82 s dupa pornirea lui), iar raportul „interfata” pleca la 62 s, degeaba. Ca pragurile
+# paznicului (hds-rezerva.sh, GAU1312A 354f7d7b7), fara semnul interfetei pornite pragul raportului interfata se dubleaza
+# (60 -> 120 s); semnul se citeste o data, la pornirea urmaririi (hds-rezerva.sh il scrie chiar in pornirea asta).
+# fara-imagine si fara-enigma2 dupa actualizare raman pe ASTEPTARE; o valoare data din mediu ramane cum e.
+SEMN_INTERFATA=${HDS_REZERVA_SEMN:-$R/etc/hds-interfata-pornita}
+ASTEPTARE_INTERFATA=$ASTEPTARE
+[ -z "$HDS_RAPORT_ASTEPTARE" ] && [ ! -f "$SEMN_INTERFATA" ] && ASTEPTARE_INTERFATA=$((ASTEPTARE * 2))
 FARA_E2=${HDS_RAPORT_FARA_ENIGMA2:-300}
 # MI6 0.7.5 (report 606060, SF8008 with its root on a USB 2.0 stick, 14.11.2026): before enigma2, tools/enigma2.sh may run
 # tools/hds-actualizare-intrerupta.py, which finishes an update cut in the middle and never stops opkg at a deadline (a
@@ -186,8 +196,12 @@ rp_id() {
 
 # the front display: 4 bytes per write, never ":" (as hds-rezerva.sh); not while a window of hds-rezerva.sh runs
 rp_afisaj() {
-	[ -c "$AFISAJ" ] || [ -f "$AFISAJ" ] || return 0
-	printf '%-4.4s' "$1" > "$AFISAJ" 2>/dev/null
+	rp_fp_cale=${AFISAJ:-$R/dev/dbox/oled0}
+	if [ "$rp_fp_cale" = "$R/dev/dbox/oled0" ] && [ ! -e "$rp_fp_cale" ]; then
+		rp_fp_cale=$R/dev/vfd
+	fi
+	[ -c "$rp_fp_cale" ] || [ -f "$rp_fp_cale" ] || return 0
+	printf '%-4.4s' "$1" > "$rp_fp_cale" 2>/dev/null || :
 }
 
 rp_fereastra_activa() {
@@ -200,7 +214,11 @@ rp_fereastra_activa() {
 # the code on the front display: "COD", then the digits in groups of three, $2 times
 rp_arata_cod() {
 	[ -n "$1" ] || return 0
-	[ -c "$AFISAJ" ] || [ -f "$AFISAJ" ] || return 0
+	rp_cod_afisaj=${AFISAJ:-$R/dev/dbox/oled0}
+	if [ "$rp_cod_afisaj" = "$R/dev/dbox/oled0" ] && [ ! -e "$rp_cod_afisaj" ]; then
+		rp_cod_afisaj=$R/dev/vfd
+	fi
+	[ -c "$rp_cod_afisaj" ] || [ -f "$rp_cod_afisaj" ] || return 0
 	rp_fereastra_activa && return 0
 	rp_n=0
 	while [ "$rp_n" -lt "${2:-1}" ]; do
@@ -282,11 +300,13 @@ rp_pas_init() {
 rp_bataie() {
 	rb_bataie=""; rb_redare=""; rb_inreg=""; rb_criptat=""; rb_video=""
 	rb_pid=""; rb_ocupat=""; rb_video_sursa=api; rb_acord=""
+	rb_prima=""
 	[ -f "$BATAIE" ] || return 1
 	while IFS='=' read -r rp_k rp_v; do
 		case $rp_k in
 			pid) rb_pid=$rp_v ;;
 			bataie) rb_bataie=${rp_v%%.*} ;;
+			prima_bataie) rb_prima=${rp_v%%.*} ;;
 			ocupat) rb_ocupat=$rp_v ;;
 			redare) rb_redare=$rp_v ;;
 			inregistrare) rb_inreg=$rp_v ;;
@@ -323,6 +343,21 @@ rp_bataie() {
 		esac
 	fi
 	return 0
+}
+
+# Momentul interfetei si momentul observarii sunt distincte: colectarea unui
+# raport poate tine observatorul ocupat. Prima bataie vine de la acelasi PID,
+# validat de rp_bataie; la formatul vechi stim doar ultima bataie, nu prima.
+rp_moment_interfata() {
+	rp_moment=$rb_bataie; rp_masura=ultima-bataie
+	case $rb_prima in
+		''|*[!0-9]*) ;;
+		*)
+			if [ "$rb_prima" -ge "$u_e2_t0" ] && [ "$rb_prima" -le "$rb_bataie" ]; then
+				rp_moment=$rb_prima; rp_masura=prima-bataie
+			fi
+			;;
+	esac
 }
 
 # the first IPv4 address that is not 127.x (nothing when there is none); a default route
@@ -693,6 +728,44 @@ rp_setari_permise() {
 		"$SETARI" 2>/dev/null | cut -c1-120
 }
 
+# Fotografia tehnica salvata, nu o presupunere despre setarile active sau receptia RF.
+# Numai chei si valori cunoscute; fara PIN Unicable, producatori sau configurari de plugin.
+rp_tunere() {
+	echo "boot=$(rp_boot_id) pid=${u_e2:-necunoscut} pornit_uptime=${u_e2_t0:-necunoscut}"
+	echo "-- tunerele declarate de driver"
+	head -c 8192 "$R/proc/bus/nim_sockets" 2>/dev/null | head -n 120
+	echo "-- Nims salvate; valorile implicite pot lipsi; nu sunt fotografia configurarii active"
+	if [ -r "$SETARI" ]; then
+		awk -F= '
+			NF != 2 || length($0) > 180 { next }
+			$1 !~ /^config\.Nims\.[0-9]+\./ { next }
+			{
+				k=$1; sub(/^config\.Nims\.[0-9]+\./, "", k)
+				v=$2; sub(/\r$/, "", v); bun=0
+				if (k == "configMode") bun=(v ~ /^(simple|advanced|equal|loopthrough|satposdepends|nothing|enabled)$/)
+				else if (k == "diseqcMode") bun=(v ~ /^(single|toneburst_a_b|diseqc_a_b|diseqc_a_b_c_d|positioner)$/)
+				else if (k ~ /^(diseqc[A-D]|connectedTo|multiType)$/ ||
+					k ~ /^advanced\.sat\.[0-9]+\.lnb$/ ||
+					k ~ /^advanced\.lnb\.[0-9]+\.(lofl|lofh|threshold|uncommittedDiseqcCommand|diseqcRepeats|satcruser|satcrposition|satcrpositions|satcrvco)$/)
+					bun=(v ~ /^[0-9]+$/)
+				else if (k ~ /^advanced\.lnb\.[0-9]+\.diseqcMode$/) bun=(v ~ /^(none|1_0|1_1|1_2)$/)
+				else if (k ~ /^advanced\.lnb\.[0-9]+\.lof$/) bun=(v ~ /^(universal_lnb|unicable|c_band|user_defined|circular_lnb|bandstacked)$/)
+				else if (k ~ /^advanced\.lnb\.[0-9]+\.toneburst$/) bun=(v ~ /^(none|A|B)$/)
+				else if (k ~ /^advanced\.lnb\.[0-9]+\.committedDiseqcCommand$/) bun=(v ~ /^(none|AA|AB|BA|BB)$/)
+				else if (k ~ /^advanced\.lnb\.[0-9]+\.commandOrder$/) bun=(v ~ /^(ct|tc|cut|tcu|uct|tuc)$/)
+				else if (k ~ /^advanced\.lnb\.[0-9]+\.satcrformat$/) bun=(v ~ /^(EN50494|EN50607)$/)
+				if (bun) { print $1 "=" v; if (++n >= 256) exit }
+			}' "$SETARI" 2>/dev/null
+	else
+		echo "(setari salvate indisponibile)"
+	fi
+	echo "-- jurnale cumulative, pot apartine altui PID/boot; nu confirma cauza pornirii actuale"
+	for rp_tj in hds-tuner hds-zap; do
+		echo "-- $rp_tj.log"
+		rp_coada "$L/$rp_tj.log" 80 | cut -c1-1200
+	done
+}
+
 # Fisa 35: fstab fara UUID, etichete, adrese sau optiuni cu parole.
 rp_fstab() {
 	[ -r "$R/etc/fstab" ] || return 0
@@ -805,6 +878,8 @@ runpy.run_path(sys.argv[0], run_name="__main__")' "$PYTHON_E2" 2>&1 | head -n 12
 	rp_lista_pornire_multipla
 	rp_sectiune "setari (numai cheile simple)"
 	rp_setari_permise
+	rp_sectiune "tunere, setari salvate si contextul raportului"
+	rp_tunere
 	rp_sectiune "bataia interfetei si paznicul"
 	cat "$BATAIE" 2>/dev/null
 	cat "$R/var/run/hds-paznic.stare" 2>/dev/null | head -n 40
@@ -1027,7 +1102,7 @@ rp_scrie_raport() {
 
 # POST of the file $2 to the address $1 (gzip when $3 = 1): the answer in $RAM/raspuns; 0 = HTTP 200
 rp_post() {
-	rm -f "$RAM/raspuns"
+	rm -f "$RAM/raspuns" "$RAM/raspuns.http" "$RAM/raspuns.transport"
 	if command -v curl > /dev/null 2>&1; then
 		if [ "$3" = 1 ]; then
 			rp_h=$(curl -sS -m 60 --connect-timeout 20 -o "$RAM/raspuns" -w '%{http_code}' \
@@ -1036,8 +1111,10 @@ rp_post() {
 			rp_h=$(curl -sS -m 60 --connect-timeout 20 -o "$RAM/raspuns" -w '%{http_code}' \
 				-H 'Content-Type: text/plain; charset=utf-8' --data-binary "@$2" "$1" 2>/dev/null)
 		fi
+		rp_r=$?
 		echo "$rp_h" > "$RAM/raspuns.http"
-		[ "$rp_h" = 200 ]
+		case $rp_r in 5|6|7|28|52|55|56) echo "curl $rp_r" > "$RAM/raspuns.transport" ;; esac
+		[ "$rp_r" = 0 ] && [ "$rp_h" = 200 ]
 		return
 	fi
 	if wget --help 2>&1 | grep -q -- '--post-file'; then
@@ -1049,20 +1126,29 @@ rp_post() {
 		fi
 		rp_r=$?
 		echo "wget $rp_r" > "$RAM/raspuns.http"
+		[ "$rp_r" != 4 ] || echo "wget 4" > "$RAM/raspuns.transport"
 		return $rp_r
 	fi
 	command -v python3 > /dev/null 2>&1 || return 1
-	python3 -I -S -B -c 'import sys, urllib.request
-a, f, gz, o = sys.argv[1:5]
+	python3 -I -S -B -c 'import sys, socket, urllib.request, urllib.error
+a, f, gz, o, status, transport = sys.argv[1:7]
 h = {"Content-Type": "text/plain; charset=utf-8"}
 if gz == "1":
     h["Content-Encoding"] = "gzip"
 try:
     r = urllib.request.urlopen(urllib.request.Request(a, data=open(f, "rb").read(), headers=h, method="POST"), timeout=60)
     open(o, "wb").write(r.read(65536))
+    open(status, "w").write(str(r.status))
     sys.exit(0 if r.status == 200 else 1)
-except Exception as e:
-    sys.exit(1)' "$1" "$2" "$3" "$RAM/raspuns" 2>/dev/null
+except urllib.error.HTTPError as e:
+    open(status, "w").write(str(e.code))
+    sys.exit(1)
+except urllib.error.URLError as e:
+    if isinstance(e.reason, (socket.gaierror, ConnectionError, TimeoutError)):
+        open(transport, "w").write(type(e.reason).__name__)
+    sys.exit(1)
+except Exception:
+    sys.exit(1)' "$1" "$2" "$3" "$RAM/raspuns" "$RAM/raspuns.http" "$RAM/raspuns.transport" 2>/dev/null
 }
 
 # sends the report $1; prints the code (and writes <name>.cod next to it and on the sticks); 1 when it did not go
@@ -1076,6 +1162,8 @@ rp_trimite() {
 	gzip -c "$1" > "$RAM/trimis.gz" 2>/dev/null || return 1
 	if ! rp_post "$SERVER" "$RAM/trimis.gz" 1; then
 		rm -f "$RAM/trimis.gz"
+		# DNS/conectarea nu sunt un refuz al raportului. Pastreaza incercarile HTTP ramase si dupa restart.
+		[ ! -s "$RAM/raspuns.transport" ] || echo "$((rp_inc - 1))" > "${1%.txt}.incercari"
 		# 400/413: this report is not taken, ever (no more tries); 429 and the rest: later
 		case $(cat "$RAM/raspuns.http" 2>/dev/null) in 400|413|415) echo "$INCERCARI" > "${1%.txt}.incercari" ;; esac
 		return 1
@@ -1103,6 +1191,8 @@ rp_trimite_completare() {
 
 # what waits to be sent (this boot and the ones before): reports without a code, then the completion lines
 rp_coada_trimiteri() {
+	# only a failure of THIS round may count as transport (a stale flag would keep the 15-minute retry forever)
+	rm -f "$RAM/raspuns.transport"
 	for rc_f in $(ls -tr "$RAPOARTE"/raport-*.txt 2>/dev/null); do
 		if [ ! -f "${rc_f%.txt}.cod" ]; then
 			rc_i=$(head -n 1 "${rc_f%.txt}.incercari" 2>/dev/null | tr -cd 0-9)
@@ -1179,15 +1269,18 @@ rp_urmareste() {
 		rp_bataie
 		if [ -n "$u_e2" ] && [ -z "$u_interfata_run" ] && [ -n "$rb_bataie" ] && [ "$rb_bataie" -ge "$u_e2_t0" ]; then
 			u_interfata_run=1
-			rp_dupa=$((rp_a - u_e2_t0))
-			rp_pas interfata "dupa=${rp_dupa}s"
+			rp_moment_interfata
+			rp_dupa=$((rp_moment - u_e2_t0))
+			rp_pas interfata "dupa=${rp_dupa}s pid=$u_e2 pornit=$u_e2_t0 bataie=$rp_moment observat=$rp_a masura=$rp_masura"
 			if [ -z "$u_interfata" ]; then
 				# from the first enigma2 of this boot (a start with restarts counts from its beginning)
-				u_interfata=$((rp_a - u_e2_prim))
+				u_interfata=$((rp_moment - u_e2_prim))
 				# a report "interfata" written before: the completion line, sent with the queue
 				if [ -n "$u_raport_interfata" ] && [ -f "$u_raport_interfata" ]; then
 					echo "$u_interfata" > "${u_raport_interfata%.txt}.completare"
 					echo "interfata a pornit la $u_interfata secunde de la pornirea enigma2" >> "$u_raport_interfata"
+					printf 'interfata_pid=%s\ninterfata_pornit=%s\ninterfata_bataie=%s\ninterfata_observat=%s\ninterfata_masura=%s\n' \
+						"$u_e2" "$u_e2_t0" "$rp_moment" "$rp_a" "$rp_masura" >> "$u_raport_interfata"
 					rp_pe_stick "$u_raport_interfata" "${u_raport_interfata%.txt}.cod" > /dev/null
 					u_trimite=1; u_trimite_t=0; u_esecuri=0
 				fi
@@ -1231,8 +1324,10 @@ rp_urmareste() {
 			fi
 		fi
 		# the failed starts
-		# the interface not ready ASTEPTARE seconds after the first enigma2 of this boot (also across restarts)
-		if [ -n "$u_e2_prim" ] && [ -z "$u_interfata" ] && [ $((rp_a - u_e2_prim)) -ge "$ASTEPTARE" ]; then
+		# the interface not ready ASTEPTARE seconds after the first enigma2 of this boot (also across restarts); at the first
+		# start after writing ASTEPTARE_INTERFATA (doubled, RZP1312A)
+		if [ -n "$u_e2_prim" ] && [ -z "$u_interfata" ] &&
+			[ $((rp_a - u_e2_prim)) -ge "${ASTEPTARE_INTERFATA:-$ASTEPTARE}" ]; then
 			rp_declanseaza interfata "$((rp_a - u_e2_prim))" ""
 		fi
 		# MI6: an update cut in the middle being finished before enigma2 (ACTUALIZARE) holds fara-enigma2 back
@@ -1266,15 +1361,21 @@ rp_urmareste() {
 			rp_n=$(awk -v a="$rp_a" '$1 + 600 >= a && $3 != "oprire"' "$CADERI" 2>/dev/null | wc -l)
 			[ "$((rp_n + 0))" -ge "$CADERI_PRAG" ] && rp_declanseaza caderi "" "$u_interfata"
 		fi
-		# the queue: when there is a network, at once after a report, then 2 and 4 minutes later; after 3 failed rounds
-		# what is left waits for the next start (each report at most INCERCARI tries in all)
+		# Transport failures may outlive DNS startup; retry them without a reboot, with a bounded delay.
 		if [ -n "$u_trimite" ] && [ -n "$u_retea" ] && [ "$rp_a" -ge "$u_trimite_t" ]; then
 			if rp_coada_trimiteri; then
 				u_trimite=""
 			else
 				u_esecuri=$((u_esecuri + 1))
-				u_trimite_t=$((rp_a + 120 * u_esecuri))
-				[ "$u_esecuri" -lt 3 ] || u_trimite=""
+				if [ -s "$RAM/raspuns.transport" ]; then
+					[ "$u_esecuri" -lt 8 ] || u_esecuri=8
+					rp_pauza=$((120 * u_esecuri))
+					[ "$rp_pauza" -le 900 ] || rp_pauza=900
+					u_trimite_t=$((rp_a + rp_pauza))
+				else
+					u_trimite_t=$((rp_a + 120 * u_esecuri))
+					[ "$u_esecuri" -lt 3 ] || u_trimite=""
+				fi
 			fi
 		fi
 		# the code on the front display: once at once, then every 30 s while the interface is not up

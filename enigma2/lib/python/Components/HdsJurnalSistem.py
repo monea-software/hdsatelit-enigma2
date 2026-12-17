@@ -20,6 +20,7 @@ import re
 import time
 
 from Components import HdsJurnal
+from Components.HdsResursePC import pePC, discProgram, LIBER_MINIM_PC
 
 PAUZA_S = 30
 PRAG_DBM = 10
@@ -208,7 +209,7 @@ def verificaDiscurile(stare=None, acum=None):
 			HdsJurnal.info("discuri", "montare", "%s montat: %s %s, %s, liber %s" % (nume, d["dispozitiv"], d["fs"],
 				_gb(d["total"]), _gb(d["liber"])))
 		# ISO are continut fix: zero spatiu de adaugat fisiere nu inseamna un disc umplut.
-		if d["fs"] != "iso9660" and d["total"] and d["liber"] * 100 < d["total"] * PRAG_LIBER_PROCENTE:
+		if not pePC() and d["fs"] != "iso9660" and d["total"] and d["liber"] * 100 < d["total"] * PRAG_LIBER_PROCENTE:
 			if punct not in _avertizat_liber or acum - _avertizat_liber[punct] >= 3600:
 				_avertizat_liber[punct] = acum
 				HdsJurnal.avert("discuri", "spatiu", "%s aproape plin: liber %s din %s" % (nume, _gb(d["liber"]),
@@ -220,10 +221,9 @@ def verificaDiscurile(stare=None, acum=None):
 			del _discuri[punct]
 
 
-# Memoria interna (/): sub PRAG_LIBER_PROCENTE sau sub LIBER_MINIM_MB liberi, omul vede un anunt (o data pe zi si la
-# pornire) pe ecran si o banda in web, cu cat e liber si ce ocupa locul. Fara intrebari si fara stergeri singure
-# (AS198, 25.11.2026: / plin 95% si nimic pe ecran; cererea din 13.11: mesaj pe ecran cand / e aproape plin).
-LIBER_MINIM_MB = 50
+# Embedded receivers show low space only on the memory page, after reclamation.
+LIBER_MINIM_MB = 10
+_urmatoareaCuratare = 0.0
 DURATA_ANUNT_MS = 15000
 
 
@@ -364,19 +364,67 @@ def textAnuntSpatiu(liber, total, locuri):
 	return text + " " + _t(TEXT_ANUNT_STERGE)
 
 
+TEXT_ANUNT_PC = N_("Discul %s are puțin spațiu liber: mai sunt liberi %s din %s.")
+
+
+def verificaDisculProgramului(acum=None):
+	"""Prag fix de 5 GB, aceeasi stare pentru anuntul de pe ecran si banda web."""
+	acum = time.time() if acum is None else acum
+	try:
+		disc, total, liber = discProgram()
+	except OSError:
+		_spatiu_intern.update(text=None, de_aratat=None)
+		return None
+	if liber >= LIBER_MINIM_PC:
+		_spatiu_intern.update(text=None, de_aratat=None)
+		return None
+	text = _t(TEXT_ANUNT_PC) % (disc, _gb(liber), _gb(total))
+	_spatiu_intern["text"] = text
+	if acum - _spatiu_intern["avertizat"] >= 3600:
+		_spatiu_intern["avertizat"] = acum
+		HdsJurnal.avert("discuri", "spatiu", text)
+	zi = time.strftime("%Y-%m-%d", time.localtime(acum))
+	if _spatiu_intern["zi"] == zi:
+		return None
+	_spatiu_intern.update(zi=zi, de_aratat=text)
+	return text
+
+
+def _curataIntern(liber):
+	"""Retry abandoned installs without competing with an active package manager."""
+	global _urmatoareaCuratare
+	acum = time.monotonic()
+	if acum < _urmatoareaCuratare:
+		return False
+	_urmatoareaCuratare = acum + (300 if liber < 50000000 else 3600)
+	try:
+		from Components import HdsPachete
+		if HdsPachete.curata_cache() is None:
+			_urmatoareaCuratare = acum + PAUZA_S
+		if liber < 50000000:
+			from Components import HdsCuratenieAutomata as A
+			A.curataJurnale(["/home/root/logs"], None, rotite=True)
+	except (OSError, ImportError, AttributeError) as e:
+		HdsJurnal.avert("discuri", "spatiu", type(e).__name__)
+	return True
+
+
 def verificaMemoriaInterna(acum=None, statvfs=None, marime=None, punct="/"):
-	"""Pe firul verificarii (nu pe firul interfetei): statvfs pe /; sub prag, randul de jurnal (cel mult unul pe ora) si,
-	o data pe zi, anuntul pus deoparte pentru firul interfetei (anuntSpatiuDeAratat). -> textul anuntului sau None."""
+	"""Refresh the status without opening a dialog over live TV."""
+	if pePC():
+		return verificaDisculProgramului(acum)
 	acum = time.time() if acum is None else acum
 	statvfs = statvfs or os.statvfs
 	marime = marime or _marimeDosar
 	try:
 		st = statvfs(punct)
+		if punct == "/" and statvfs is getattr(os, "statvfs", None) and _curataIntern(st.f_bavail * st.f_frsize):
+			st = statvfs(punct)
 		total = st.f_blocks * st.f_frsize
 		liber = st.f_bavail * st.f_frsize
 	except (OSError, AttributeError):
 		return None
-	putin = bool(total and (liber * 100 < total * PRAG_LIBER_PROCENTE or liber < LIBER_MINIM_MB * 1000000))
+	putin = bool(total and liber < LIBER_MINIM_MB * 1000000)
 	partajat = verificaSpatiuPartajat(acum, cu_marimi=putin)
 	if not putin:
 		_spatiu_intern["text"] = None
@@ -390,16 +438,22 @@ def verificaMemoriaInterna(acum=None, statvfs=None, marime=None, punct="/"):
 		return None
 	locuri = {}
 	for cale, nume in LOCURI_MARI:
+		if marime is _marimeDosar:
+			try:
+				if os.stat(cale).st_dev != os.stat(punct).st_dev:
+					continue
+			except OSError:
+				continue
 		locuri[nume] = locuri.get(nume, 0) + marime(cale)
 	ordonate = sorted(((_t(n), o) for n, o in locuri.items()), key=lambda x: -x[1])
 	text = textAnuntSpatiu(liber, total, ordonate)
 	if partajat:
 		text += ' ' + partajat
 	if _spatiu_intern["zi"] == zi:
-		# azi a fost deja pe ecran (locul s-a eliberat si s-a umplut iar): numai banda din web
+		# Refresh the existing memory status after a second low-space event.
 		_spatiu_intern["text"] = text
 		return None
-	_spatiu_intern.update(zi=zi, text=text, de_aratat=text)
+	_spatiu_intern.update(zi=zi, text=text, de_aratat=None)
 	return text
 
 
@@ -479,9 +533,9 @@ def _verificare():
 
 
 def _tic_in_fundal():
-	"""Din ceasul firului principal: verificarea pe un fir; nimic, daca cea de dinainte inca lucreaza. Anuntul
-	memoriei interne pus deoparte de verificarea de dinainte se arata aici, pe firul interfetei."""
-	_arataAnuntSpatiu()
+	"""Schedule a single background check. Only the desktop application uses a popup."""
+	if pePC():
+		_arataAnuntSpatiu()
 	import sys
 	activitate = sys.modules.get('Components.HdsActualizari')
 	if activitate is not None and activitate.fara_taste_de() < 3:

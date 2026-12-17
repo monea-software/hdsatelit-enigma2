@@ -91,6 +91,10 @@ ALIASURI = {
 # un pas fara tasta: asteapta ASTEAPTA_MS (de pilda dupa ce se deschide un ecran care se incarca greu)
 ASTEAPTA = "asteapta"
 ASTEAPTA_MS = 1200
+# AST0712A (07.12.2026): un pas fara tasta care ascunde ecranul Asistentei de pe receptor (sesiunea ramane pornita; omul
+# vede semnul mic al asistentei pornite), ca echipa sa ajunga la ecranele de dedesubt; si orice alta tasta o ascunde
+# singura, inainte sa plece (SirTaste.pas)
+ASCUNDE = "ascunde-asistenta"
 # apasarea lunga: "ok:lung" (ca tasta tinuta)
 SUFIX_LUNG = ":lung"
 PAUZA_MS = 400
@@ -227,8 +231,9 @@ _FLUX_CALE = re.compile(r"(?i)((?:://|%3a//)[^/\s]+/(?:live|movie|series|timeshi
 # aceeasi cale fara schema si gazda, la inceput de rand sau dupa spatiu, ghilimele, paranteza, = , ; | (cererea
 # "GET /live/<u>/<p>/101.ts" din jurnalul unui server, "/movie/<u>/<p>/5.mkv"): aici se cere si al treilea segment
 # (id-ul), ca o cale obisnuita cu doua segmente (/live/stiri/azi.html) sa ramana cum e
+# O cerere HTTP poate avea numai slash-ul final, fara id-ul programului.
 _FLUX_CALE_FARA_SCHEMA = re.compile(r"(?im)((?:^|[\s\"'(\[=,;|])/(?:live|movie|series|timeshifts?)/" + _FLUX_CAPAT + r"/)" +
-	_FLUX_CAPAT + r"(?=/[^/\s])")
+	_FLUX_CAPAT + r"(?=/[^/\s]|/[ \t]+HTTP/\d+(?:\.\d+)?(?:\s|$))")
 _FLUX_CALE_CODAT = re.compile(r"(?i)(%3a%2f%2f(?:(?!%2f)[^\s/:])+(?:%2f(?:(?!%2f)[^\s/:])+)*?%2f(?:live|movie|series|timeshifts?)%2f"
 	r"(?:(?!%2f)[^\s/:&|])+%2f)(?:(?!%2f)[^\s/:&|?#])+")
 _FLUX_CONT = re.compile(r"(?i)([a-z][a-z0-9+.-]*://[^/\s:@]+:)[^\s/]*@")
@@ -266,6 +271,15 @@ _PLAYER_CONT_CODAT = re.compile(r"(?i)(\bhttps?%3a%2f%2f" + _FARA_BUCLA_LOCALA +
 	_PLAYER_SEGMENT_CODAT + r"%2f(?:(?:live|movie|series|timeshifts?)%2f)?" +
 	_PLAYER_SEGMENT_CODAT + r"%2f)" + _PLAYER_SEGMENT_CODAT + r"(%2f" + _LISTA_ID +
 	r")(?=$|[\s\"'<>)\]|:,;&?#]|%3f|%23|%26)")
+
+
+# Contractul fluxului cu jeton in cale; id-ul si numele canalului raman vizibile.
+_JETON_IPTV_CALE = re.compile(r"(?i)(/iptv/)[^/\s?#&\"'<>|]+(?=/[^/\s?#&\"'<>|]+/index\.m3u8(?:$|[\s?#&\"'<>|):,;\]]))")
+_JETON_IPTV_CALE_CODAT = re.compile(r"(?i)(%2fiptv%2f)(?:(?!%2f)[^/\s?#&\"'<>|])+(?=%2f(?:(?!%2f)[^/\s?#&\"'<>|])+%2findex\.m3u8(?:$|[\s?#&\"'<>|):,;\]]|%3f|%23|%26))")
+
+
+def _mascheazaJetoaneCale(text):
+	return _JETON_IPTV_CALE_CODAT.sub(r"\1***", _JETON_IPTV_CALE.sub(r"\1***", text))
 
 
 def _mascheazaComandaPlayer(text):
@@ -705,7 +719,7 @@ class MascaValoriCitate:
 
 
 def _steluteRandPrivat(m):
-	return m.group() if _setarePublica(m) else m.group(1) + "***"
+	return m.group() if _setarePublica(m) else m.group(1) + "***" + ("\r" if m.group().endswith("\r") else "")
 
 
 def _steluteValoarePrivata(m):
@@ -1083,7 +1097,7 @@ def _codatCuSecret(cheie, decodat, rand_portal):
 		return True
 	return (_mascheazaDupaRand(decodat) != decodat or _parolaSurse(decodat) != decodat or
 		mascheazaJetoaneDupaForma(decodat) != decodat or _mascheazaCheiPrivate(decodat) != decodat or
-		_mascheazaComandaPlayer(decodat) != decodat)
+		_mascheazaComandaPlayer(decodat) != decodat or _mascheazaJetoaneCale(decodat) != decodat)
 
 
 def _mascheazaChCm(text):
@@ -1163,7 +1177,30 @@ def _mascheazaCheiPrivate(text):
 	return _PEM_BLOC.sub(lambda m: m.group(1) + _RAND_PLIN.sub("***", m.group(2)), text)
 
 
+_MENIU_XML = re.compile(r'''<menu\b(?:[^<>"']|"[^"]*"|'[^']*')*>''', re.I)
+_ID_MENIU_XML = re.compile(r'''(?<![\w:.-])key\s*=\s*(?:"[A-Za-z0-9_.-]+"|'[A-Za-z0-9_.-]+')''')
+
+
 def mascheazaParole(text):
+	"""Atributul public key al meniului XML nu este o cheie de acces."""
+	if not text or "<menu" not in text.lower():
+		return _mascheazaParole(text)
+	valori = {}
+	prefix = "HDSIDENTIFICATORMENIU"
+	while prefix in text:
+		prefix += "X"
+	def pastreaza(m):
+		marcaj = prefix + str(len(valori)) + "FINAL"
+		valori[marcaj] = m.group()
+		return marcaj
+	text = _MENIU_XML.sub(lambda m: _ID_MENIU_XML.sub(pastreaza, m.group()), text)
+	text = _mascheazaParole(text)
+	for marcaj, valoare in valori.items():
+		text = text.replace(marcaj, valoare)
+	return text
+
+
+def _mascheazaParole(text):
 	"""Iesirea spre echipa: parolele, PIN-urile, cheile si jetoanele devin ***; tot restul
 	textului ramane cum e. Scoasa din 0.7.8 (REGULA 0) si pusa la loc in 0.8.0: Eduard, 24.11.2026 11:39 („e greseala la
 	ultimele doua versiuni”), dupa analiza lui el bandido (LegitFTA 28717 post-110339). Pe televizor si in web parolele
@@ -1174,6 +1211,7 @@ def mascheazaParole(text):
 	acelasi ca pe tot textul odata (valorile citate sunt curatate inaintea impartirii)."""
 	if not text:
 		return ""
+	text = _mascheazaJetoaneCale(text)
 	text = _mascheazaComandaPlayer(text)
 	text = _mascheazaNavigator(text)
 	# MSM0512A: inaintea impartirii pe bucati (un bloc PEM poate trece peste marginea unei bucati)
@@ -1340,6 +1378,7 @@ _CAPAT_CONT = r"(?=$|[\s\"'<>)\]|:,;&?#/])"
 # segmentul parolei poate fi larg (orice in afara de / si spatiu): potrivirea cu perechea e exacta. Numai inceputul
 # tripletului se consuma, ca si tripletele suprapuse sa fie incercate.
 _CALE_CONT = re.compile(r"/(?=([^/\s]+)/([^/\s]+)/" + _LISTA_ID + _CAPAT_CONT + r")", re.I)
+_CALE_CONT_TAIATA = re.compile(r"/([^/\s]+)/([^/\s]+)(?=\r?$)", re.M)
 _HLSR_INAINTE = re.compile(r"(?i)/hlsr/(" + _LISTA_SEGMENT + r")/\Z")
 # adresa unui canal in canale-<sursa>.json: un sir JSON intreg care incepe cu schema (cautarea porneste de la ghilimele, nu
 # de la fiecare litera din 3 MB)
@@ -1718,8 +1757,10 @@ def _perecheCunoscuta(u, parola, perechi):
 def _ascundePerechi(text, lista):
 	"""Parola fiecarui triplet /<u>/<p>/<id> cu (u, p) exact al unui cont, si jetonul /hlsr/ din fata lui."""
 	forme, perechi = lista.forme, lista.perechi
-	return _ascundeTriplete(text, (m for m in _CALE_CONT.finditer(text)
-		if m.group(1) in forme and _perecheCunoscuta(m.group(1), m.group(2), perechi)), 2)
+	for expresie in (_CALE_CONT, _CALE_CONT_TAIATA):
+		text = _ascundeTriplete(text, (m for m in expresie.finditer(text)
+			if m.group(1) in forme and _perecheCunoscuta(m.group(1), m.group(2), perechi)), 2)
+	return text
 
 
 def _ascundeTriplete(text, potriviri, grupa):
@@ -1812,7 +1853,7 @@ def _parolaLimbi(text):
 		# In JSON cheia privata a fost mascata separat; celelalte campuri raman.
 		if m and not rand.lstrip().startswith(("{", "[")) and not _tipSetareBooleana(m.group(1).strip()) and "/" not in m.group(1) and _PAROLA_LIMBI.search("".join(c for c in unicodedata.normalize("NFKD", m.group(1))
 				if not unicodedata.combining(c))):
-			rand = m.group(1) + m.group(2) + "***"
+			rand = m.group(1) + m.group(2) + "***" + ("\r" if rand.endswith("\r") else "")
 		randuri.append(rand)
 	text = "\n".join(randuri)
 	return text
@@ -1937,6 +1978,36 @@ def componentaParola(ecran, comp, nume):
 	return campParola(comp, nume) or campParola(comp, _titlu(ecran))
 
 
+# RPA0612A (AS567, H9 COMBO, 06.12.2026; EXCEPTIA PAROLELOR, Eduard 24.11.2026): ecranele de dedesubt dupa care
+# tastatura de deasupra e a parolei unei retele fara fir (ecranele Wi-Fi ale imaginii si ale pluginurilor straine)
+_ECRAN_WIFI = re.compile(r"(?i)wlan|wi-?fi|wireless|wpa|hotspot|netzwerk.*funk")
+
+
+def tastaturaParola(ecran, ecrane=None):
+	"""True cand `ecran` e tastatura virtuala (VirtualKeyBoard sau o tema a ei) deschisa pentru o parola: marcata de cine a
+	deschis-o (hdsSecret / hdsCampSecret: WlanScanScreen.askPassword), cu "parola" in legenda (header, prompt, titlu, in
+	orice limba a imaginii: "Haslo dla ...", "Password for ...") sau deschisa direct peste un ecran Wi-Fi (`ecrane` =
+	stiva, tastatura sus). Atunci campul ei de text pleaca *** spre asistenta (ecran, captura); pe televizor ramane cum
+	il scrie omul, si cand vine completat cu cheia salvata."""
+	if ecran is None or "VirtualKeyBoard" not in _clase(ecran):
+		return False
+	if getattr(ecran, "hdsSecret", False) or getattr(ecran, "hdsCampSecret", False):
+		return True
+	legende = [_titlu(ecran)]
+	for nume in ("header", "prompt", "Title"):
+		try:
+			legende.append(_text(ecran[nume]) or "")
+		except Exception:
+			pass
+	if any(t and _etichetaParola(str(t)) for t in legende):
+		return True
+	if ecrane:
+		jos = [e for e in ecrane if e is not ecran]
+		if jos and _ECRAN_WIFI.search(type(jos[-1]).__name__ + " " + _modul(jos[-1])):
+			return True
+	return False
+
+
 def ecranCuCampSecret(ecran):
 	"""Asistenta nu opreste lucrul omului si nu ascunde campuri."""
 	return False
@@ -1958,6 +2029,8 @@ def normalizeazaTasta(nume):
 		lung = True
 	if n == ASTEAPTA and not lung:
 		return ASTEAPTA, False
+	if n in (ASCUNDE, "ascunde") and not lung:
+		return ASCUNDE, False
 	n = ALIASURI.get(n, n)
 	if lung and n in TASTE_FARA_LUNG:
 		return None, False
@@ -2329,7 +2402,12 @@ def _randuriServicii(nume, comp):
 		centru = eServiceCenter.getInstance()
 		root = getattr(comp, "getRoot", lambda: None)()
 		adaugate = getattr(comp, "hdsAdaugate", None)
-		if root is not None and "FROM SATELLITES" in (root.getPath() or "") and isinstance(adaugate, list):
+		afisate = getattr(comp, "getList", None)
+		if callable(afisate):
+			# Continutul desenat include dosarele virtuale si exclude randurile ascunse.
+			# Recitirea radacinii ar vedea numai buchetele persistente.
+			refs = list(afisate())
+		elif root is not None and "FROM SATELLITES" in (root.getPath() or "") and isinstance(adaugate, list):
 			# Satelitii sunt numiti si grupati pe TV; recitirea radacinii da dosare brute fara nume.
 			refs = list(adaugate)
 		else:
@@ -2428,6 +2506,7 @@ def _textEcranCules(ecrane, mod_ascii=False, ssh_deschis=False):
 		componente = list(sus.items())
 	except Exception:
 		componente = []
+	parola_tastatura = tastaturaParola(sus, ecrane)
 	for nume, comp in componente:
 		if nume == "Title":
 			continue
@@ -2445,7 +2524,7 @@ def _textEcranCules(ecrane, mod_ascii=False, ssh_deschis=False):
 		t = _text(comp)
 		if t is None or not t.strip():
 			continue
-		if componentaParola(sus, comp, nume):
+		if componentaParola(sus, comp, nume) or (parola_tastatura and nume in ("text", "input")):
 			texte.append("  %s: ***" % nume)
 			continue
 		t = mascheazaSecrete(t)
@@ -3035,7 +3114,7 @@ def _planCapturaEchipaPasi(session, observator):
 	def tastaturaPrivata(ecran):
 		if "VirtualKeyBoard" not in _clase(ecran):
 			return False
-		if getattr(ecran, "hdsCampSecret", False):
+		if getattr(ecran, "hdsCampSecret", False) or tastaturaParola(ecran, stiva_actuala):
 			return True
 		for dedesubt in reversed(stiva_actuala[:-1]):
 			for comp in dedesubt.values():
@@ -3603,20 +3682,33 @@ class PeFir(object):
 			return len(self._coada)
 
 
-def refuzTastaAsistenta(ecrane, cod):
-	"""Inchiderea ferestrei pastreaza sesiunea; pornirea si oprirea raman utilizatorului."""
+# Ecranele Asistentei (Screens/HdsAsistenta.py). AST0712A (REGULA 0, 07.12.2026): ecranul lor nu mai refuza si nu mai
+# inghite tastele echipei (ASR1 refuza ROSU, POWER si SLEEP, iar ecranul prindea tasta pentru el: AS598, AS630, AS637 au
+# cerut omului sa apese EXIT). Tasta ascunde ecranul (ca EXIT al omului, fara sa opreasca sesiunea) si abia apoi pleaca
+# spre ecranul de dedesubt.
+_ECRANE_ASISTENTA = ("HdsAsistenta", "HdsAsistentaConcluzii", "HdsAsistentaTermeni", "HdsAsistentaAlege")
+_COD_EXIT = (174, 1)
+_ASCUNDERI_MAX = 3
+
+
+def ecranAsistentaSus(ecrane):
+	"""Ecranul Asistentei de sus din stiva, sau None."""
 	if not ecrane:
-		return ""
-	clase = _clase(ecrane[-1])
-	if not any(n in clase for n in ("HdsAsistenta", "HdsAsistentaConcluzii", "HdsAsistentaTermeni", "HdsAsistentaAlege")):
-		return ""
-	# ROSU si oprirea receptorului pot termina sesiunea. EXIT/ESC din panoul activ sau concluzii inchid numai
-	# fereastra, prin actiunea ei normala; concluziile se ascund la fel si cu OK/ENTER sau VERDE.
-	inchide = cod in (398, 116, 142)
-	# Paginile de pornire raman utilizatorului, inclusiv acordul cu OK/VERDE si iesirea fara pornire.
-	if any(n in clase for n in ("HdsAsistentaTermeni", "HdsAsistentaAlege")):
-		inchide = inchide or cod in (174, 1, 352, 28, 399)
-	return "Tasta refuzata: ecranul Asistenta este sus; tasta ar inchide ecranul sau ar opri asistenta. Numai utilizatorul poate iesi de aici." if inchide else ""
+		return None
+	try:
+		clase = _clase(ecrane[-1])
+	except Exception:
+		return None
+	return ecrane[-1] if any(n in clase for n in _ECRANE_ASISTENTA) else None
+
+
+def ascundeEcranAsistenta(ecran):
+	"""Inchide ecranul Asistentei fara sa opreasca sesiunea (HdsAsistenta.ascundeDeLaDistanta; celelalte ecrane se inchid)."""
+	m = getattr(ecran, "ascundeDeLaDistanta", None) or getattr(ecran, "close", None)
+	if m is None:
+		return False
+	m()
+	return True
 
 
 class SirTaste(object):
@@ -3633,6 +3725,23 @@ class SirTaste(object):
 		self.trimise = []
 		self.oprit = ""
 		self._asteapta = 0
+		self._ascunderi = 0
+		self._dupa_exit = False
+
+	def _ascunde(self):
+		"""Ecranul Asistentei de sus se inchide (sesiunea ramane). True cand a pornit inchiderea."""
+		sus = ecranAsistentaSus(self.ecrane())
+		if sus is None or self._ascunderi >= _ASCUNDERI_MAX:
+			return False
+		self._ascunderi += 1
+		try:
+			ok = ascundeEcranAsistenta(sus)
+		except Exception as e:
+			self.oprit = "ascunderea ecranului Asistenta: %s" % type(e).__name__
+			return False
+		if ok:
+			self.trimise.append(ASCUNDE)
+		return ok
 
 	def pas(self):
 		"""Un tic: True cat mai sunt de facut, False la sfarsit (sau la oprire)."""
@@ -3641,6 +3750,10 @@ class SirTaste(object):
 		if self._asteapta > 0:
 			self._asteapta -= 1
 			return True
+		if self._dupa_exit:
+			# EXIT apasat pe ecranul Asistentei: daca ecranul a ramas sus (AS637), il ascundem noi
+			self._dupa_exit = False
+			self._ascunde()
 		if not self.taste:
 			return False
 		nume, lung = self.taste.pop(0)
@@ -3648,10 +3761,25 @@ class SirTaste(object):
 			self._asteapta = max(0, ASTEAPTA_MS // PAUZA_MS - 1)
 			self.trimise.append(ASTEAPTA)
 			return True
-		self.oprit = refuzTastaAsistenta(self.ecrane(), TASTE[nume])
+		if nume == ASCUNDE:
+			self._ascunde()
+			self._ascunderi = 0
+			if self.oprit:
+				self.taste = []
+				return False
+			return bool(self.taste)
+		# ecranul Asistentei de sus nu inghite tasta: EXIT se apasa ca al omului (ecranul se inchide cu ea; daca a ramas sus,
+		# la tic-ul urmator il ascundem noi), orice alta tasta ascunde ecranul si pleaca la tic-ul urmator spre ecranul de
+		# dedesubt
+		if TASTE[nume] in _COD_EXIT:
+			self._dupa_exit = ecranAsistentaSus(self.ecrane()) is not None
+		elif self._ascunde():
+			self.taste.insert(0, (nume, lung))
+			return True
 		if self.oprit:
 			self.taste = []
 			return False
+		self._ascunderi = 0
 		self.apasa(TASTE[nume], lung)
 		self.trimise.append(nume + (SUFIX_LUNG if lung else ""))
 		return bool(self.taste)

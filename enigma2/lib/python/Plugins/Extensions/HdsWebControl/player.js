@@ -219,7 +219,14 @@
     pip_inapoi: "Adu imaginea înapoi aici",
     m3u_gata: "Playlistul s-a descărcat (%s). Deschide-l într-un player din casă.",
     m3u_rau: "Playlistul nu s-a putut descărca.",
-    m3u_http: "Playlistul nu s-a putut face (HTTP %s)."
+    m3u_http: "Playlistul nu s-a putut face (HTTP %s).",
+    // HTC0812A: canalul HEVC intr-un browser fara HEVC: panoul cu butonul VLC si pasii (mesajHevc)
+    vlc: "Deschide în VLC",
+    hevc_titlu: "Acest browser nu poate reda imaginea HEVC (H.265) a acestui canal, de obicei 4K. Ce poți face:",
+    hevc_pas_vlc: "Apasă Deschide în VLC: se descarcă lista acestui canal (M3U). Deschide-o cu VLC sau Kodi, pe un aparat din rețeaua de acasă.",
+    hevc_pas_chrome: "Sau deschide pagina în Chrome la zi, pe un calculator cu placă video care decodează HEVC.",
+    hevc_pas_edge: "În Edge pe Windows, instalează din Microsoft Store HEVC Video Extensions, apoi redeschide pagina.",
+    hevc_pas_safari: "Pe Mac, iPhone sau iPad, Safari redă HEVC."
   };
   var TRADUSE = /*__TEXTE__*/null;
   function tx(cheie){
@@ -281,6 +288,14 @@
     "@media (prefers-reduced-motion:reduce){.hp-cadru video,.hp-cadru canvas.hp-imagine{transition:none;}}",
     ".hp-mesaj{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;text-align:center;padding:18px;background:rgba(8,13,29,.72);line-height:1.45;font-size:.95rem;}",
     ".hp-mesaj button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:#374ea1;color:#f2f4f8;font:inherit;cursor:pointer;}",
+    /* HTC0812A: panoul canalului HEVC (butonul VLC si pasii); pe ecranele mici se deruleaza */
+    ".hp-mesaj.hp-cu-hevc{justify-content:flex-start;overflow:auto;}",
+    ".hp-hevc{max-width:620px;margin:auto 0;display:flex;flex-direction:column;gap:10px;text-align:left;}",
+    ".hp-hevc ol{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:6px;font-size:.88rem;color:#d6dcea;}",
+    ".hp-hevc .hp-butoane{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;}",
+    ".hp-hevc .hp-butoane button.hp-vlc{display:inline-flex;align-items:center;gap:8px;background:#e8650f;border-color:rgba(255,255,255,.25);font-weight:600;}",
+    ".hp-hevc .hp-butoane button.hp-vlc svg{width:20px;height:20px;fill:currentColor;flex:none;}",
+    "@media (max-width:420px){.hp-hevc ol{font-size:.8rem;}}",
     /* semnul trecerii pe alt canal (urmeaza televizorul): peste imagine, ca bara de zap a televizorului; nu prinde clicuri */
     ".hp-semn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;max-width:calc(100% - 24px);display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 20px;border-radius:12px;background:rgba(8,13,29,.86);border:1px solid rgba(255,255,255,.12);box-shadow:0 6px 24px rgba(0,0,0,.45);text-align:center;line-height:1.35;pointer-events:none;}",
     ".hp-semn i{width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,.22);border-top-color:#38bdf8;animation:hp-roata .8s linear infinite;flex:none;}",
@@ -772,6 +787,7 @@
   Player.prototype.mesaj = function(text, buton, laButon){
     var m = this.e.mesaj;
     m.textContent = "";
+    m.classList.remove("hp-cu-hevc");
     if(!text){ m.classList.add("hp-ascuns"); return; }
     m.appendChild(el("div", "", text));
     if(buton){
@@ -782,6 +798,33 @@
       this._semn("");
     }
     m.classList.remove("hp-ascuns");
+  };
+  // HTC0812A: canalul HEVC pe care browserul nu-l decodeaza (receptorul spune hevc_vlc, sau mpegts.js cade pe imaginea
+  // HEVC): direct butonul Deschide in VLC (playlistul M3U al canalului, ca butonul din bara) si pasii scurti, nu numai
+  // un rand. `motiv` = textul receptorului, sub titlu; "Incearca din nou" ramane (alt browser, extensia instalata)
+  Player.prototype.mesajHevc = function(motiv){
+    var self = this, m = this.e.mesaj;
+    m.textContent = "";
+    var p = el("div", "hp-hevc");
+    p.appendChild(el("div", "", tx("hevc_titlu")));
+    var ol = el("ol");
+    ["hevc_pas_vlc", "hevc_pas_chrome", "hevc_pas_edge", "hevc_pas_safari"].forEach(function(k){ ol.appendChild(el("li", "", tx(k))); });
+    p.appendChild(ol);
+    var r = el("div", "hp-butoane");
+    var v = el("button", "hp-vlc"); v.type = "button";
+    v.innerHTML = IC.descarca;
+    v.appendChild(el("span", "", tx("vlc")));
+    v.addEventListener("click", function(){ self.descarcaM3u(); });
+    r.appendChild(v);
+    var d = el("button", "", tx("incearca")); d.type = "button";
+    d.addEventListener("click", function(){ self._dinNou(); });
+    r.appendChild(d);
+    p.appendChild(r);
+    m.appendChild(p);
+    m.classList.add("hp-cu-hevc");
+    this._semn("");
+    m.classList.remove("hp-ascuns");
+    if(motiv){ this.stare(motiv, true); }
   };
   // semnul de peste imagine: titlu (ce se intampla) si, dedesubt, numele canalului; "" il ascunde
   Player.prototype._semn = function(titlu, sub){
@@ -1034,6 +1077,8 @@
     var cauza = faraPachete ? tx("fara_imagine") : (self.o.m3u ? tx("decodare_m3u") : tx("decodare"));
     self._faraCadre = true;
     self._semn("");
+    // HTC0812A: fluxul recodat de receptor (canal HEVC) nu da imagine: panoul VLC, nu mesajul obisnuit
+    if(self.sesiune && self.sesiune.transcodat){ self.mesajHevc(cauza); return; }
     self.mesaj(cauza, tx("incearca"), function(){ self._dinNou(); });
     self.stare(cauza, true);
   };
@@ -1215,6 +1260,7 @@
           }
           var err = new Error(v.motiv || tx("nu_merge_acum"));
           err.extern = v.extern;
+          err.hevc = !!v.hevc_vlc;
           throw err;
         }
         if(v.pe_tv && self.o.urmeazaPeTv){ self.urmeaza = true; }
@@ -1280,7 +1326,8 @@
       if(!viu() || e.anulata){ return; }
       self.inLucru = false;
       if(self._dupa){ var dupa = self._dupa; self._dupa = null; self.porneste("", "", dupa.preia); return; }
-      self.mesaj(e.message || tx("nu_raspunde"), self.urmeaza ? tx("incearca") : "", function(){ self._dinNou(); });
+      if(e.hevc){ self.mesajHevc(e.message); }
+      else { self.mesaj(e.message || tx("nu_raspunde"), self.urmeaza ? tx("incearca") : "", function(){ self._dinNou(); }); }
       if(self.o.laMotiv){ self.o.laMotiv(e.message, e.extern); }
       // si cand canalul de acum nu merge, imaginea urmeaza televizorul mai departe (alt canal poate merge); ce e acum pe
       // televizor se afla din nou (fara alta pornire)
@@ -1321,6 +1368,8 @@
     self._repede = 0;
     if(d.alta_fereastra){
       self.mesaj(d.message, tx("preia_aici"), function(){ self._dinNou(true); });
+    } else if(d.hevc_vlc){
+      self.mesajHevc(d.message);
     } else {
       self.mesaj(d.message || tx("nu_a_pornit"), self.urmeaza ? tx("din_nou") : "", function(){ self._dinNou(); });
     }
@@ -1787,6 +1836,8 @@
         if(self.urmeaza){ self._faraSesiune(d); return; }
         var motiv = (d.oprita && d.oprita.motiv) || tx("oprita");
         self.opreste(false);
+        // HTC0812A: recodarea HEVC -> H.264 a receptorului s-a oprit (codorul ocupat): panoul VLC
+        if(d.oprita && d.oprita.cod === "transcodare"){ self.mesajHevc(motiv); return; }
         self.mesaj(motiv, tx("din_nou"), function(){ self._dinNou(); });
         self.stare(motiv, true);
         return;
@@ -1930,6 +1981,7 @@
     }
     var motiv = o.motiv || (d.in_standby ? tx("standby") : tx("oprita"));
     self.opreste(false);
+    if(o.cod === "transcodare"){ self.mesajHevc(motiv); return; }
     self.mesaj(motiv, tx("din_nou"), function(){ self._dinNou(); });
     self.stare(motiv, true);
   };
@@ -1967,7 +2019,7 @@
       self._citesteStarea();
       return;
     }
-    var cauza, reincearca = false;
+    var cauza, reincearca = false, hevc = false;
     if(decodare){
       // sunetul sau imaginea, dupa pachetul refuzat; imaginea HEVC pe care browserul nu o cunoaste (Main 10, 4K), dupa
       // codul ei: fara oprire inainte de eroare (unele browsere spun ca nu stiu un cod pe care totusi il redau)
@@ -1975,6 +2027,7 @@
       if(/audio packet/i.test(msg)){ cauza = self.o.m3u ? tx("sunet_m3u") : tx("sunet"); }
       else if(/^(hvc1|hev1)\./.test(cImg) && !suporta('video/mp4; codecs="' + cImg + '"')){
         cauza = self.o.m3u ? tx("hevc_m3u") : tx("hevc");
+        hevc = true;
       } else if(/^avc1\./.test(cImg) && !suporta('video/mp4; codecs="' + cImg + '"')){
         cauza = self.o.m3u ? tx("h264_m3u") : tx("h264");
       } else { cauza = self.o.m3u ? tx("decodare_m3u") : tx("decodare"); }
@@ -2004,8 +2057,10 @@
     self.reconectari = self.reconectari.filter(function(t){ return acum - t < 60000; });
     self.reconectare = reincearca && self.reconectari.length < 3;
     if(self.reconectare){ self.reconectari.push(acum); }
+    // HTC0812A: o eroare de redare a fluxului recodat de receptor (canal HEVC) duce tot la panoul VLC
+    if(self.sesiune && self.sesiune.transcodat && (decodare || tip === "MediaError")){ hevc = true; }
     function arata(){
-      self.mesaj(cauza, tx("incearca"), function(){ self._dinNou(); });
+      if(hevc){ self.mesajHevc(""); } else { self.mesaj(cauza, tx("incearca"), function(){ self._dinNou(); }); }
       self.stare(cauza, true, tehnic);
       // starea sesiunii poate spune mai mult (oprita cu motiv, canal care nu se decripteaza)
       setTimeout(function(){ self._citesteStarea(); }, 800);
@@ -2279,8 +2334,10 @@
   // ------------------------------------------------------------ playlistul pentru playerele externe
   Player.prototype.descarcaM3u = function(){
     var self = this;
-    if(!self.ref){ self.stare(tx("alege_canal"), true); return; }
-    var q = new URLSearchParams(); q.set("ref", self.ref);
+    // pagina care urmeaza televizorul (urmeaza=1) n-are self.ref: canalul e cel al televizorului (refuzat, panoul HEVC)
+    var ref = self.ref || (self.tv && self.tv.ref) || "";
+    if(!ref){ self.stare(tx("alege_canal"), true); return; }
+    var q = new URLSearchParams(); q.set("ref", ref);
     var st = self.ultimaStare;
     if(self.jucator && st && st.sesiuni_max === 1){
       // receptorul trimite un singur flux odata: imaginea din pagina se opreste, ca VLC sa poata porni

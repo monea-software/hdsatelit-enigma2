@@ -44,6 +44,43 @@ def N_(text):
 	return text
 
 
+def comuta_traducere():
+	"""Opreste ambele surse; la reluare readuce numai ce era pornit."""
+	import json
+	from Components.config import config, configfile, ConfigText
+	from Components import HdsTraducereSubtitrari as T, HdsVorbire as V
+	t, v = T.initConfig(), V.initConfig()
+	if "hds_traducere_comuta" not in config.misc.content.items:
+		config.misc.hds_traducere_comuta = ConfigText(default="", fixed_size=False)
+	semn = config.misc.hds_traducere_comuta
+	if t.pornit.value or v.pornit.value:
+		semn.value = json.dumps([bool(t.pornit.value), bool(v.pornit.value)])
+		semn.save()
+		valori = [False, False]
+	else:
+		try:
+			valori = json.loads(semn.value)
+		except (ValueError, TypeError):
+			# Preia numai preferintele pluginului de proba, daca a fost oprit inaintea actualizarii.
+			try:
+				with open("/etc/enigma2/hdsatelit/traducere-comuta.json") as f:
+					vechi = json.load(f)
+				valori = [vechi.get("traducere", True), vechi.get("vorbire", False)]
+			except (OSError, ValueError, TypeError, AttributeError):
+				valori = [True, False]
+		if not isinstance(valori, list) or len(valori) != 2 or not all(isinstance(x, bool) for x in valori) or not any(valori):
+			valori = [True, False]
+	for element, valoare in ((v.pornit, valori[1]), (t.pornit, valori[0])):
+		element.value = valoare
+		element.save()
+	# Invalideaza si cererile deja pornite, chiar daca notificatorii nu au fost legati inca.
+	V.setariSchimbate()
+	T.instanta().setariSchimbate()
+	T.puneLegatura()
+	configfile.save()
+	return bool(t.pornit.value or v.pornit.value)
+
+
 ACTIUNI_DISPONIBILE = [
 	("default", _("Funcția obișnuită")),
 	("none", _("Nimic")),
@@ -58,6 +95,7 @@ ACTIUNI_DISPONIBILE = [
 	("epg_grafic", _("Ghid grafic")),
 	("eventinfo", _("Detaliile emisiunii")),
 	("subtitle_toggle", _("Pornește sau oprește ultima subtitrare")),
+	("traducere_comuta", _("Traducere și subtitrări din vorbire: pornit/oprit")),
 	("portal", _("Portal")),
 	("menu", _("Meniu principal")),
 	("plugins", _("Plugins")),
@@ -213,9 +251,6 @@ PROFIL_SETARI = (
 	# din fabrica o ascunde, ca pana acum (Screens/InfoBarGenerics.hdsIesirePrivire)
 	("hds_exit_privire", "hide", _("EXIT cât te uiți la TV")),
 	("hds_exit_film", "hide", _("EXIT în timpul filmului")),
-	# 0.7.7 (LST, tamiciav7, LinuxSat 164182 #970755): EXIT in lista de canale; aceeasi setare si in Setări listă de canale
-	# (data/setup.xml hds_lista_canale). Din fabrica ca pana acum (Screens/ChannelSelection.hdsTastaExit)
-	("hds_exit_lista", "up", _("EXIT în lista de canale")),
 	# 0.7.7: mouse-ul pus in receptor tine loc de telecomanda (Components/HdsMouseEcran: setareMouse, TASTE_MOUSE;
 	# forumul 795 #2940): rotita la privit = volumul, clicul pe rotita = MENIU, butoanele laterale = Inapoi si Sunet
 	# oprit, toate la alegere
@@ -232,11 +267,8 @@ ALEGERI_PROFIL = {"hds_ch_privire": ALEGERI_CH,
 	"hds_asezare_taste": (("obisnuita", N_("Obișnuită")), ("neutrino", N_("Felul Neutrino")),
 		("neutrino_buchete", N_("Felul Neutrino cu buchete"))),
 	"hds_exit_privire": (("hide", N_("Ascunde bara de informații")), ("arata", N_("Arată bara când nu e nimic pe ecran"))),
-	"hds_exit_film": (("hide", N_("Ascunde bara de informații")), ("ask", N_("Ask user")),
+	"hds_exit_film": (("hide", N_("Întâi bara, apoi lista")), ("ask", N_("Ask user")),
 		("movielist", N_("Return to movie list")), ("quit", N_("Return to previous service"))),
-	# up: dintr-un buchet sau dosar EXIT urca un nivel, iar in lista de sus inchide lista (ca pana acum); close: EXIT
-	# inchide lista direct, din orice nivel, ca in OE-Alliance (urcarea ramane pe tasta 0)
-	"hds_exit_lista": (("up", N_("Înapoi un nivel")), ("close", N_("Închide lista"))),
 	# mouse-ul: numai texte care exista deja (volumul, meniul, inapoi, sunetul oprit, nimic)
 	"hds_mouse_rotita": (("volum", N_("Volumul")), ("obisnuit", N_("Funcția obișnuită"))),
 	"hds_mouse_mijloc": (("meniu", N_("Meniu")), ("mut", N_("Sunet oprit")), ("inapoi", N_("Înapoi")), ("nimic", N_("Nimic"))),
@@ -324,6 +356,7 @@ TEXTE_ACTIUNI = {
 	"epg_single": _("Ghidul canalului curent"), "epg": _("Alegerea tipului de ghid (EPG)"),
 	"epg_grafic": _("Ghid grafic"),
 	"subtitle_toggle": _("Pornește sau oprește ultima subtitrare"), "subtitle": _("Lista subtitrărilor"),
+	"traducere_comuta": _("Traducere și subtitrări din vorbire: pornit/oprit"),
 	"subservices": _("Subcanale"), "audio": _("Selectare pistă audio"),
 	"extensions": _("Lista extensiilor"), "portal": _("Portal"),
 	"bouquets": _("Lista buchetelor și favoritelor"), "favourites": _("Favorite"),
@@ -465,7 +498,7 @@ def sens_tasta(context, key, lung=False, config=None, **stare):
 		return {"text": "search_channels" if optiune("hds_text_lista_cauta", config) else "teletext",
 			"channelup": "next_bouquet", "channeldown": "previous_bouquet",
 			# EXIT: Screens/ChannelSelection.hdsTastaExit (in mutare si in editare EXIT termina numai mutarea/editarea)
-			"exit": "close_list" if optiune("hds_exit_lista", config) == "close" else "back_level"}.get(key, "default")
+			"exit": "back_level"}.get(key, "default")
 	if context == "movie_list":
 		if lung:
 			return "none"

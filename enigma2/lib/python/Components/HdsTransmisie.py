@@ -622,7 +622,7 @@ def _seAudePeWasm(felurile):
 		(f in ("AC3+", "E-AC3", "E-AC-3", "EAC3", "DD+") and wasmAre("eac3")) for f in felurile)
 
 
-def potrivire(video, audio, hevc=False, ac3=False, wasm=False, h264=True):
+def potrivire(video, audio, hevc=False, ac3=False, wasm=False, h264=True, codor=False):
 	"""Ce se poate reda in browser fara recodare. `video` = 'h264' | 'h265' | 'mpeg2' | ... | '' (nu se stie),
 	`audio` = felurile pistelor ('MPEG', 'AAC', 'AAC-HE', 'AC3', 'AC3+', ...), `hevc` / `ac3` = browserul le decodeaza
 	(MediaSource.isTypeSupported in pagina; ac3 si cand pagina decodeaza singura AC-3 cu decodorul wasm, hds-sunet.js),
@@ -631,7 +631,9 @@ def potrivire(video, audio, hevc=False, ac3=False, wasm=False, h264=True):
 	`h264` = browserul decodeaza H.264 prin MediaSource (pagina trimite h264=0 cand nu: Opera sau Chromium pe Linux fara
 	codecurile sistemului, missile, LinuxSat 163972 #969322; fara parametru, ca inainte, se presupune ca da). Atunci, cand
 	decodorul wasm al paginii are H.264 (decodoare.txt) si pagina are playerul wasm, canalul merge pe el (peWasm), ca la
-	MPEG-2. -> (merge, text): merge False = refuz, cu motivul; True cu text = merge, cu avertizarea de spus."""
+	MPEG-2. `codor` = receptorul recodeaza imaginea HEVC in H.264 pentru acest browser (TRANSCODAREA PENTRU BROWSER,
+	transcodareBrowser; tv_web il pune numai la HEVC fara hevc si cu h264): atunci canalul merge, recodat.
+	-> (merge, text): merge False = refuz, cu motivul; True cu text = merge, cu avertizarea de spus."""
 	video = (video or "").lower()
 	felurile = [str(a or "").upper() for a in (audio or [])]
 	if video in ("mpeg2", "mpeg1"):
@@ -641,6 +643,8 @@ def potrivire(video, audio, hevc=False, ac3=False, wasm=False, h264=True):
 		if felurile and not _seAudePeWasm(felurile):
 			return True, _cuImagine(textSunet(felurile, ac3, wasm, video))
 		return True, _("Imaginea acestui canal (MPEG-2) se decodează în browser, pe procesorul calculatorului.")
+	if video == "h265" and not hevc and codor and h264:
+		return True, _(TEXT_TRANSCODARE)
 	if video == "h265" and not hevc:
 		return False, _("Acest canal trimite imaginea în HEVC, iar acest browser nu o poate reda. Încearcă Chrome sau Edge pe un calculator cu placă video nouă, sau Safari.")
 	if video == "h264" and not h264 and peWasm(video, wasm, h264):
@@ -1019,6 +1023,7 @@ class Sesiune(object):
 		self.decriptare = None           # canalele criptate: DECRIPTARE_ASTEAPTA, _MERGE sau _NU (DECRIPTAREA); None = FTA
 		self.video_pachete = 0           # pachetele imaginii vazute de firul sesiunii (0 = nicio imagine inca)
 		self.decriptare_din = None       # de cand asteapta din nou decriptarea (cheia pierduta dupa ce a mers)
+		self.transcodare = None          # HTC0812A: {"port": n} = fluxul vine recodat in H.264 de codorul placii
 
 	def descriere(self, acum_mon):
 		return {
@@ -1041,6 +1046,8 @@ class Sesiune(object):
 			"video_pachete": int(self.video_pachete),
 			# PMT-ul fluxului (citit sau facut din fluxuri, RescrierePsi, PMT-UL LIPSA): fara el pagina nu stie ce sa redea
 			"pmt_citit": bool(self.pmt_citit),
+			# HTC0812A: imaginea HEVC recodata in H.264 de codorul receptorului (TRANSCODAREA PENTRU BROWSER)
+			"transcodat": bool(self.transcodare),
 		}
 
 	def folositaDeAlta(self, fereastra, acum_mon):
@@ -1286,12 +1293,12 @@ class Manager(object):
 			if acum >= self._capatVarsta(s):
 				self._opresteInregistrarea(s)
 
-	def _reiaAmanata(self, cine, ref, fereastra="", wasm=False, ac3=None, h264=True):
+	def _reiaAmanata(self, cine, ref, fereastra="", wasm=False, ac3=None, h264=True, transcodare=None):
 		"""Ultima cerere castiga: sesiunea criptata a acestui browser pe `ref`, cu oprirea inca amanata, se reia (pe
 		demux nu porneste si nu se opreste nimic). -> sesiunea sau None."""
 		for s in list(self._amanate):
 			if (not cine or s.cine != cine or not s.reluabila or s.fir_gata or not _aceeasiRef(s.ref, ref)
-					or self._inregistrare.eroare(s)):
+					or bool(s.transcodare) != bool(transcodare) or self._inregistrare.eroare(s)):
 				continue
 			self._amanate.remove(s)
 			s.motiv, s.reluabila = None, False
@@ -1545,20 +1552,20 @@ class Manager(object):
 		return any(transponder(s.ref) == tp for s in self.vii() if s is not ignora)
 
 	def porneste(self, ref, nume, cine, browser="", adresa="", ac3=False, extern=False, fereastra="", preia=False,
-			wasm=False, h264=True, urmeaza=None):
+			wasm=False, h264=True, urmeaza=None, transcodare=None):
 		"""_porneste, plus ZAP1: `urmeaza` True / False = pagina a pornit canalul urmand televizorul (urmeaza=1) sau
 		l-a ales de mana; se tine in sesiune (urmeaza_tv), iar o alegere de mana sterge urmarirea vazuta a ferestrei, ca
 		un zap de dupa ea sa nu opreasca canalul ales. None (playerele externe, apelurile vechi): ca inainte."""
 		if urmeaza is not None and not urmeaza and cine:
 			self._urmaritori_vazuti.pop((cine, fereastra or ""), None)
 		ses, motiv = self._porneste(ref, nume, cine, browser, adresa, ac3=ac3, extern=extern, fereastra=fereastra,
-			preia=preia, wasm=wasm, h264=h264)
+			preia=preia, wasm=wasm, h264=h264, transcodare=transcodare)
 		if ses is not None and urmeaza is not None:
 			ses.urmeaza_tv = bool(urmeaza)
 		return ses, motiv
 
 	def _porneste(self, ref, nume, cine, browser="", adresa="", ac3=False, extern=False, fereastra="", preia=False,
-			wasm=False, h264=True):
+			wasm=False, h264=True, transcodare=None):
 		"""-> (sesiune, None) sau (None, motiv). Aceeasi sesiune daca browserul o are deja pe acelasi canal; altfel
 		sesiunea lui veche se opreste si porneste una noua. FERESTRELE: daca sesiunea browserului e folosita acum de alta
 		fereastra (alt `fereastra`), fara `preia` raspunsul e (None, ALTA_FEREASTRA): pagina intreaba omul, nu fura
@@ -1566,7 +1573,9 @@ class Manager(object):
 		are playerul wasm (RescrierePsi pastreaza atunci sunetul pe care il decodeaza el, la imaginea MPEG-2); `h264` False =
 		browserul nu decodeaza H.264 prin MediaSource (h264=0): H.264 merge atunci pe playerul wasm, daca decodorul il are.
 		CANALELE CRIPTATE: (None, CRIPTAT_OPRIT) cu setarea ascunsa criptate pe Nu; altfel (None, CRIPTAT_ASTEAPTA) cat
-		pornirea trebuie sa astepte (secundeCriptat()), fara sa porneasca nimic."""
+		pornirea trebuie sa astepte (secundeCriptat()), fara sa porneasca nimic. `transcodare` = {"port": n}: fluxul
+		vine recodat in H.264 de codorul placii (TRANSCODAREA PENTRU BROWSER); o sesiune a aceluiasi browser pe acelasi
+		canal, dar cu alt fel de flux (recodat / nerecodat), nu se refoloseste."""
 		a_mea = self.sesiunePentru(cine) if cine else None
 		if a_mea is not None and a_mea.folositaDeAlta(fereastra, self._monoton()) and not preia:
 			return None, ALTA_FEREASTRA
@@ -1593,7 +1602,7 @@ class Manager(object):
 		curata = refCurata(ref)
 		preluata = a_mea is not None and bool(fereastra) and bool(a_mea.fereastra) and a_mea.fereastra != fereastra
 		motiv_vechi = _("Transmisia a fost preluată de altă fereastră.") if preluata else _("Ai ales alt canal.")
-		if a_mea is not None and _aceeasiRef(a_mea.ref, curata):
+		if a_mea is not None and _aceeasiRef(a_mea.ref, curata) and bool(a_mea.transcodare) == bool(transcodare):
 			if fereastra:
 				a_mea.fereastra = fereastra
 			a_mea.wasm = bool(wasm)          # se aplica la urmatoarea legare a browserului (PMT-ul se rescrie atunci)
@@ -1603,7 +1612,7 @@ class Manager(object):
 			return a_mea, None
 		# ultima cerere castiga: sesiunea criptata a acestui browser pe acest canal, cu oprirea inca amanata, se reia (pe
 		# demux nu porneste si nu se opreste nimic)
-		reluata = self._reiaAmanata(cine, curata, fereastra, wasm, ac3, h264)
+		reluata = self._reiaAmanata(cine, curata, fereastra, wasm, ac3, h264, transcodare)
 		if reluata is not None:
 			if a_mea is not None:
 				self._opresteAcum(a_mea, motiv_vechi, reluabila=True)
@@ -1653,6 +1662,7 @@ class Manager(object):
 		ses.h264 = bool(h264)
 		ses.fereastra = fereastra or ""
 		ses.canal_criptat = criptat
+		ses.transcodare = dict(transcodare) if transcodare else None
 		if criptat:
 			# DECRIPTAREA: de aici se citesc raspunsurile camului (ce scrie el de acum incolo in jurnal)
 			ses.decriptare = DECRIPTARE_ASTEAPTA
@@ -1879,12 +1889,15 @@ class Manager(object):
 			elif self._inregistrare.eroare(s):
 				text = getattr(self._inregistrare, "textEroare", lambda s_: None)(s)
 				self._opresteAcum(s, text or _("Canalul nu mai poate fi primit (tunerul s-a pierdut sau a fost luat)."),
-					fortat=True, cod="tuner")
+					fortat=True, cod="transcodare" if s.transcodare else "tuner")
 			elif (s.ultim_octet_mon or s.inceput_mon) + (PREGATIRE_DAB_S if s.dab_abonament and not s.prim_octet_mon else FARA_DATE_S) < acum and not self._faraDateCriptat(s):
-				v = None if s.releu or s.dab_abonament else diagnosticReceptie(s.rec, s.ref, acum - s.inceput_mon,
-					inregistrari=numeInregistrarilor())
-				self._opresteAcum(s, v["text"] if v else _("Canalul nu mai trimite date."),
-					fortat=v is not None, cod=v["cod"] if v else "fara_date")
+				v = None if s.releu or s.dab_abonament or s.transcodare else diagnosticReceptie(s.rec, s.ref,
+					acum - s.inceput_mon, inregistrari=numeInregistrarilor())
+				if s.transcodare:
+					self._opresteAcum(s, _(TEXT_TRANSCODARE_OPRITA), fortat=True, cod="transcodare")
+				else:
+					self._opresteAcum(s, v["text"] if v else _("Canalul nu mai trimite date."),
+						fortat=v is not None, cod=v["cod"] if v else "fara_date")
 			elif not s.cu_client and s.fara_spectator_din + self._asteptareFara(s) < acum:
 				self._opresteAcum(s, _("Nimeni nu se mai uita."), cod="fara_spectator")
 		self._decriptarea()
@@ -2216,6 +2229,9 @@ class Manager(object):
 		client, la_plecare, sincron, rest = None, None, False, b""
 		c = campuriRef(ses.ref)
 		sid = c[1] if c else None
+		if ses.transcodare:
+			# codorul face un program nou (alt numar decat serviciul): RescrierePsi il ia pe primul din PAT
+			sid = RescrierePsi.ORICE_PROGRAM
 		pat = RescrierePsi(sid, ses.ac3, ses.pista, ses.extern, ses.wasm, getattr(ses, "h264", True))
 		try:
 			while True:
@@ -2534,6 +2550,9 @@ class RescrierePsi(object):
 
 	VIDEO = (0x01, 0x02, 0x1B, 0x24)
 	VIDEO_FEL = {0x01: "mpeg1", 0x02: "mpeg2", 0x1B: "h264", 0x24: "h265"}
+	# HTC0812A: fluxul recodat de codorul placii are alt numar de program decat serviciul: `sid` = ORICE_PROGRAM ia
+	# primul program din primul PAT (apoi ramane acela)
+	ORICE_PROGRAM = -1
 	MP2 = (0x03, 0x04)
 	ADTS = 0x0F
 	AC3 = 0x81
@@ -2901,6 +2920,11 @@ class RescrierePsi(object):
 		if len(s) < 12 or s == self.pat_original.get(numar):
 			return
 		self.pat_original[numar] = s
+		if self.sid == self.ORICE_PROGRAM:
+			for j in range(8, len(s) - 4, 4):
+				if (s[j] << 8) | s[j + 1]:
+					self.sid = (s[j] << 8) | s[j + 1]
+					break
 		pmt = None
 		for j in range(8, len(s) - 4, 4):
 			if ((s[j] << 8) | s[j + 1]) == self.sid:
@@ -3300,9 +3324,12 @@ class _FluxReleu(object):
 	capatul de scriere al tevii. stop() si getError() ca la o inregistrare enigma2. Capatul de scriere il inchide cine
 	termina ultimul: firul (daca mai scria la oprire) sau firul principal (dupa ce firul s-a incheiat)."""
 
-	def __init__(self, sock, w, gazda, cale, port=None, abonament=None):
+	def __init__(self, sock, w, gazda, cale, port=None, abonament=None, termen_antet=None, antete=""):
 		self.sock, self.w, self.gazda, self.cale = sock, w, gazda, cale
 		self.port, self.abonament = port, abonament
+		self.antete = antete             # randuri de antet in plus ("Nume: valoare\r\n"), de pilda Authorization
+		# cat se asteapta antetul raspunsului (transtreamproxy il trimite abia dupa acord si codor: TERMEN_ANTET_TRANSCODARE_S)
+		self.termen_antet = termen_antet or CITIRE_RELEU_S * 3
 		self.eroare = 0
 		self.oprit = False
 		self.octeti = 0
@@ -3423,9 +3450,9 @@ class _FluxReleu(object):
 					self.sock = s
 				s.settimeout(TERMEN_RELEU_S)
 				s.connect((self.gazda, self.port))
-			self.sock.settimeout(CITIRE_RELEU_S * 3)
-			cerere = "GET /%s HTTP/1.0\r\nHost: %s\r\nUser-Agent: HDSatelit\r\nConnection: close\r\n\r\n" % (
-				self.cale, self.gazda)
+			self.sock.settimeout(self.termen_antet)
+			cerere = "GET /%s HTTP/1.0\r\nHost: %s\r\nUser-Agent: HDSatelit\r\n%sConnection: close\r\n\r\n" % (
+				self.cale, self.gazda, self.antete)
 			self.sock.sendall(cerere.encode("ascii"))
 			antet = b""
 			while b"\r\n\r\n" not in antet:
@@ -3534,16 +3561,230 @@ class FluxDabInTeava(FluxReleuInTeava):
 			c.elibereaza_web(abonament)
 
 
-class InregistrareSauReleu(object):
-	"""Sursa implicita a managerului: releul pentru sesiunile canalelor din lista Stream Relay (ses.releu), altfel
-	inregistrarea in teava, ca pana acum."""
+# ------------------------------------------------------------------ TRANSCODAREA PENTRU BROWSER (HTC0812A, 08.12.2026)
+# Un canal HEVC (4K) intr-un browser fara decodor HEVC (Chrome fara placa video care il decodeaza, Edge fara HEVC Video
+# Extensions): pe receptoarele Broadcom cu codor, fluxul sesiunii vine recodat in H.264 + AAC de placa, cum il dau si
+# celelalte imagini Enigma2 telefoanelor: transtreamproxy (vuplus-transtreamproxy / gb-transtreamproxy, GPL-3, in
+# imagine pe Vu+ ARM cu codor din TRC, 15.11.2026) pe portul serviciului hds-transcodare (8002, /etc/hds-transcodare.conf).
+# transtreamproxy cere canalul de la /web/stream (flux_transcodare_web.py, care tine si acordul tunerului), il scrie in
+# /dev/bcm_enc0 si da inapoi TS-ul recodat; reglajele codorului sunt nodurile /proc/stb/encoder/0 (ca TransCodingSetup):
+# 2,5 Mbit/s, 720p, H.264 + AAC. Orice esec (serviciul oprit, codorul ocupat) duce pagina la panoul cu butonul VLC.
+# Dreambox DM900 / DM920 (DMS0812A, 08.12.2026): codorul /dev/venc0 + /dev/aenc0 nu primeste TS, codeaza ce iese dintr-un
+# decodor; acolo portul 8002 il tine hds-recodor-dm (programul nostru, GPLv2, din stratul imaginii, in locul lui
+# transtreamproxy), cu aceeasi cerere GET /<ref> si acelasi raspuns (TS H.264 + AAC, 720p, 2,5 Mbit/s, un loc pe placa,
+# aceeasi adresa preia locul), deci sursa de mai jos nu stie diferenta; reglajele /proc/stb/encoder nu exista acolo
+# (reglajeTranscodare nu scrie nimic), pe cele ale codorului le pune programul.
+# HiSilicon (SF8008, Amiko, Uclan, GigaBlue Trio, Zgemma H9) au si ele codor (/dev/encoder0, interfata "xtrend"), dar
+# la noi nu iese nimic din el: cere sunetul pe decodorul codorului (C++, servicedvb.cpp / decoder.cpp) si memorie
+# (proba HTC0812A pe SF8008: fara sunet niciun octet; cu sunetul pornit de mana, enigma2 oprit de nucleu prin lipsa de
+# memorie). De aceea transcodareBrowser() nu le da drept receptoare cu codor.
+CODOR_BCM = "/dev/bcm_enc0"
+TRANSTREAMPROXY = "/usr/bin/transtreamproxy"
+CODOR_DM = "/dev/venc0"                    # DMS0812A: codorul Dreambox DM900 / DM920
+RECODOR_DM = "/usr/bin/hds-recodor-dm"
+CONF_TRANSCODARE = "/etc/hds-transcodare.conf"
+PROC_CODOR_0 = "/proc/stb/encoder/0"
+TRANSCODARE_REGLAJE = (("bitrate", "2500000"), ("display_format", "720p"), ("video_codec", "h264"), ("audio_codec", "aac"))
+TEXT_TRANSCODARE = N_("Acest browser nu poate reda imaginea HEVC a canalului, așa că receptorul o recodează pentru el în H.264 (720p).")
+TEXT_TRANSCODARE_OPRITA = N_("Recodarea canalului pe receptor s-a oprit (codorul e ocupat sau nu răspunde).")
+# transtreamproxy raspunde abia dupa ce acordul tunerului (/web/stream, pana la ~3 s) si codorul (doua incercari la 3 s)
+# sunt gata; FARA_DATE_S al managerului ramane paza fluxului dupa aceea
+TERMEN_ANTET_TRANSCODARE_S = 12
+TEXT_TRANSCODARE_NU = N_("Recodarea canalului nu pornește acum pe receptor.")
 
-	def __init__(self, inregistrare=None, releu=None, dab=None):
+
+def portTranscodare(conf=CONF_TRANSCODARE):
+	"""Portul serviciului hds-transcodare: primul camp al primului rand care nu e comentariu din conf; None fara el."""
+	try:
+		with open(conf) as f:
+			for rand in f:
+				rand = rand.strip()
+				if rand and not rand.startswith("#"):
+					port = rand.split()[0]
+					return int(port) if port.isdigit() and 0 < int(port) < 65536 else None
+	except (IOError, OSError):
+		pass
+	return None
+
+
+def transcodareBrowser(dev=CODOR_BCM, proxy=TRANSTREAMPROXY, conf=CONF_TRANSCODARE, dev_dm=CODOR_DM, recodor_dm=RECODOR_DM):
+	"""Portul pe care receptorul recodeaza un canal in H.264 pentru browser (transtreamproxy pe un Broadcom cu codor, sau
+	hds-recodor-dm pe Dreambox DM900 / DM920), sau None (fara codor, fara programul care il foloseste sau fara serviciul
+	hds-transcodare)."""
+	bcm = os.path.exists(dev) and os.access(proxy, os.X_OK)
+	dream = os.path.exists(dev_dm) and os.access(recodor_dm, os.X_OK)
+	if not (bcm or dream):
+		return None
+	return portTranscodare(conf)
+
+
+def codoareBcm(dev=os.path.dirname(CODOR_BCM)):
+	"""Cate codoare Broadcom are placa (/dev/bcm_enc0, /dev/bcm_enc1, ...), cel putin 1 cand exista /dev/bcm_enc0."""
+	try:
+		n = len([x for x in os.listdir(dev) if x.startswith("bcm_enc") and x[7:].isdigit()])
+	except OSError:
+		n = 0
+	return max(1, n)
+
+
+def antetAutorizare():
+	"""Authorization pentru /web/stream, dat mai departe de transtreamproxy: cu parola interfetei pusa in casa, poarta
+	(aplicatii_web._poarta) cere parola; o trimitem pe cea pentru aplicatii a receptorului (aplicatii_web.parola), pe
+	care poarta o primeste. Fara parola pusa antetul nu schimba nimic. '' cand nu se poate afla."""
+	try:
+		from Plugins.Extensions.HdsWebControl import aplicatii_web
+		p = aplicatii_web.parola(creeaza=True)
+	except Exception as e:
+		_jurnal("transcodarea: parola pentru aplicatii: %r" % (e,))
+		return ""
+	if not p:
+		return ""
+	import base64
+	return "Authorization: Basic %s\r\n" % base64.b64encode(("root:%s" % p).encode("utf-8")).decode("ascii")
+
+
+def citesteReglaje(proc=PROC_CODOR_0, reglaje=TRANSCODARE_REGLAJE):
+	"""{nod: valoarea de acum} pentru nodurile reglajelor (si enable), ca sa se puna la loc dupa sesiune."""
+	vechi = {}
+	for nod, _v in (("enable", ""),) + tuple(reglaje):
+		cale = os.path.join(proc, nod) if nod != "enable" else os.path.join(os.path.dirname(proc), "enable")
+		try:
+			with open(cale) as f:
+				vechi[nod] = f.read().strip()
+		except (IOError, OSError):
+			pass
+	return vechi
+
+
+def reglajeTranscodare(proc=PROC_CODOR_0, reglaje=TRANSCODARE_REGLAJE):
+	"""Reglajele codorului pentru browser (ca pluginul TransCodingSetup): numai nodurile care exista si numai valorile
+	pe care le are lista lor de alegeri (<nod>_choices, cand exista); `enable`, cand exista, pe enable. -> {nod: valoare}
+	scrise. `reglaje` poate fi si {nod: valoare} (punerea la loc, citesteReglaje)."""
+	scrise = {}
+	reglaje = tuple(reglaje.items()) if isinstance(reglaje, dict) else tuple(reglaje)
+	if not any(n == "enable" for n, _v in reglaje):
+		reglaje = (("enable", "enable"),) + reglaje
+	for nod, valoare in reglaje:
+		cale = os.path.join(proc, nod) if nod != "enable" else os.path.join(os.path.dirname(proc), "enable")
+		if not os.path.exists(cale):
+			continue
+		alegeri = os.path.join(proc, nod.replace("video_codec", "vcodec").replace("audio_codec", "acodec") + "_choices")
+		try:
+			if os.path.exists(alegeri):
+				with open(alegeri) as f:
+					if valoare not in f.read().split():
+						continue
+			with open(cale, "w") as f:
+				f.write(valoare)
+			scrise[nod] = valoare
+		except (IOError, OSError) as e:
+			_jurnal("reglajul codorului %s: %r" % (nod, e))
+	return scrise
+
+
+class TranscodareInTeava(FluxReleuInTeava):
+	"""Sursa sesiunilor recodate (ses.transcodare = {"port": n}): fluxul lui transtreamproxy de pe receptor (GET /<ref>),
+	cu acelasi fir ca releul (_FluxReleu). Legatura se face pe loc, ca un serviciu oprit sa duca pagina la panoul VLC.
+	LOCURILE: transtreamproxy isi alege codorul dupa adresa clientului si opreste sesiunea veche a aceleiasi adrese (la fel
+	hds-recodor-dm pe Dreambox, cu un singur codor: /dev/bcm_enc* nu exista acolo, deci codoareBcm() da 1), deci
+	fiecare sesiune recodata se leaga de pe alta adresa locala (127.0.0.11, .12, ...), cate una pe codor (codoareBcm);
+	fara loc liber pornirea raspunde pe loc (panoul VLC). Reglajele codorului locului se pun la loc la oprire.
+	SCHIMBAREA CANALULUI: pe acelasi transponder managerul porneste sesiunea noua inaintea opririi celei vechi; sesiunea
+	noua a aceluiasi browser (sau player) preia locul celei vechi (transtreamproxy opreste singur fluxul vechi al adresei),
+	cu reglajele de dinainte de prima, ca oprirea celei vechi sa nu le puna la loc peste cea noua."""
+
+	_locuri = {}                         # adresa locala -> sesiunea care o tine (firul principal)
+
+	@classmethod
+	def _alegeLoc(cls, ses):
+		for i in range(codoareBcm()):
+			adresa = "127.0.0.%d" % (11 + i)
+			if adresa not in cls._locuri:
+				cls._locuri[adresa] = ses
+				return i, adresa, None
+		for i in range(codoareBcm()):
+			adresa = "127.0.0.%d" % (11 + i)
+			vechi = cls._locuri.get(adresa)
+			if vechi is not None and vechi is not ses and ses.cine and vechi.cine == ses.cine:
+				cls._locuri[adresa] = ses
+				reglaje = (vechi.transcodare or {}).pop("reglaje_vechi", None)
+				if reglaje is not None:
+					ses.transcodare["reglaje_vechi"] = reglaje
+				_jurnal("transcodarea: sesiunea %s preia locul %s al sesiunii %s" % (ses.id, adresa, vechi.id))
+				return i, adresa, vechi
+		return None, None, None
+
+	@classmethod
+	def _lasaLoc(cls, ses):
+		for adresa, cine in list(cls._locuri.items()):
+			if cine is ses:
+				del cls._locuri[adresa]
+
+	def porneste(self, ses):
+		"""-> None daca merge, altfel motivul (text pentru om)."""
+		import socket
+		port = int(ses.transcodare["port"])
+		i, adresa, preluat = self._alegeLoc(ses)
+		if adresa is None:
+			_jurnal("transcodarea: toate codoarele sunt folosite de alte transmisii din browser")
+			return _(TEXT_TRANSCODARE_NU)
+		proc = os.path.join(os.path.dirname(PROC_CODOR_0), str(i))
+		if "reglaje_vechi" not in ses.transcodare:
+			ses.transcodare["reglaje_vechi"] = (proc, citesteReglaje(proc))
+		reglajeTranscodare(proc)
+		s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+		s.settimeout(TERMEN_RELEU_S)
+		try:
+			s.bind((adresa, 0))
+			s.connect(("127.0.0.1", port))
+		except Exception as e:
+			s.close()
+			_jurnal("transcodarea: portul %d nu raspunde (de pe %s): %r" % (port, adresa, e))
+			if preluat is not None:
+				# locul (si reglajele de dinainte) se intorc la sesiunea veche, care merge mai departe
+				self._locuri[adresa] = preluat
+				reglaje = ses.transcodare.pop("reglaje_vechi", None)
+				if reglaje is not None and preluat.transcodare is not None:
+					preluat.transcodare["reglaje_vechi"] = reglaje
+			else:
+				self._puneLaLoc(ses)
+			return _(TEXT_TRANSCODARE_NU)
+		r, w = os.pipe()
+		ses.r, ses.w = r, w
+		try:
+			import fcntl
+			fcntl.fcntl(w, F_SETPIPE_SZ, TEAVA_OCTETI)
+		except Exception:
+			pass
+		ses.rec = _FluxReleu(s, w, "127.0.0.1", refCurata(ses.ref) or ses.ref, port,
+			termen_antet=TERMEN_ANTET_TRANSCODARE_S, antete=antetAutorizare())
+		ses.rec.start()
+		return None
+
+	def _puneLaLoc(self, ses):
+		proc, vechi = (ses.transcodare or {}).pop("reglaje_vechi", (None, None))
+		if proc and vechi:
+			reglajeTranscodare(proc, vechi)
+		self._lasaLoc(ses)
+
+	def opreste(self, ses):
+		super(TranscodareInTeava, self).opreste(ses)
+		self._puneLaLoc(ses)
+
+
+class InregistrareSauReleu(object):
+	"""Sursa implicita a managerului: releul pentru sesiunile canalelor din lista Stream Relay (ses.releu), fluxul recodat
+	pentru sesiunile cu ses.transcodare (HTC0812A), altfel inregistrarea in teava, ca pana acum."""
+
+	def __init__(self, inregistrare=None, releu=None, dab=None, transcodare=None):
 		self.inregistrare = inregistrare or InregistrareInTeava()
 		self.releu = releu or FluxReleuInTeava()
 		self.dab = dab or FluxDabInTeava()
+		self.transcodare = transcodare or TranscodareInTeava()
 
 	def _pentru(self, ses):
+		if getattr(ses, "transcodare", None):
+			return self.transcodare
 		if referintaDab(ses.ref):
 			return self.dab
 		return self.releu if getattr(ses, "releu", None) else self.inregistrare
@@ -3558,7 +3799,10 @@ class InregistrareSauReleu(object):
 		return self._pentru(ses).eroare(ses)
 
 	def textEroare(self, ses):
-		"""Textul opririi la o eroare a sursei: al sursei DAB+ pentru posturile DAB+, altfel None (textul tunerului)."""
+		"""Textul opririi la o eroare a sursei: al sursei DAB+ pentru posturile DAB+, al recodarii pentru sesiunile recodate,
+		altfel None (textul tunerului)."""
+		if getattr(ses, "transcodare", None):
+			return _(TEXT_TRANSCODARE_OPRITA)
 		if referintaDab(ses.ref):
 			abonament = getattr(ses, "dab_abonament", None) or {}
 			if abonament.get("mesaj"):

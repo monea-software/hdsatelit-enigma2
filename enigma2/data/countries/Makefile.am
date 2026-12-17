@@ -4,6 +4,7 @@ hds_data_countries_installdir = $(pkgdatadir)/countries
 
 dist_hds_data_countries_install_DATA = \
 	data/countries/ad.png data/countries/ae.png data/countries/al.png data/countries/bg.png \
+	data/countries/cn.png data/countries/ge.png \
 	data/countries/cz.png data/countries/de.png data/countries/dk.png data/countries/en.png \
 	data/countries/es.png data/countries/ee.png data/countries/fi.png data/countries/fr.png \
 	data/countries/gr.png data/countries/hr.png data/countries/hu.png data/countries/is.png \

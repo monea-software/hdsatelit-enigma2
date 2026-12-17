@@ -120,7 +120,7 @@ def citeste(nume, dosare=None):
 	if not normaliza(nume):
 		return rez
 	for dosar in dosare if dosare is not None else baze():
-		for fel in ("poster", "banner", "backdrop"):
+		for fel in ("poster", "banner", "backdrop", "logo"):
 			if fel in rez["poze"]:
 				continue
 			try:

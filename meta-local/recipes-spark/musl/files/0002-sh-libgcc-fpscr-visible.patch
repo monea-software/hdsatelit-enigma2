@@ -1,0 +1,36 @@
+From: HD Satelit <hdsatelit@hdsatelit.com>
+Subject: [PATCH] sh: keep the libgcc FPU compatibility storage visible in libc
+
+The SH libgcc_s shipped with the image has a dynamic reference to
+__fpscr_values. Keep the executable CRTs, including rcrt1, unchanged.
+Only the shared libc start unit exports the existing two-word storage,
+with writable initial values for the legacy libgcc FPU helpers.
+
+Upstream-Status: Inappropriate [compatibility with the image toolchain]
+Signed-off-by: HD Satelit <hdsatelit@hdsatelit.com>
+---
+--- a/ldso/dlstart.c
++++ b/ldso/dlstart.c
+@@ -4,6 +4,7 @@
+ 
+ #ifndef START
+ #define START "_dlstart"
++#define HDS_SHARED_CRT_FPSCR
+ #endif
+ 
+ #define SHARED
+--- a/arch/sh/crt_arch.h
++++ b/arch/sh/crt_arch.h
+@@ -72,7 +72,12 @@
+ #endif
+ 
+ /* used by gcc for switching the FPU between single and double precision */
++#ifdef HDS_SHARED_CRT_FPSCR
++__attribute__((__visibility__("default")))
++unsigned long __fpscr_values[2] = { 0, 0x80000 };
++#else
+ #ifdef SHARED
+ __attribute__((__visibility__("hidden")))
+ #endif
+ const unsigned long __fpscr_values[2] = { 0, 0x80000 };
++#endif

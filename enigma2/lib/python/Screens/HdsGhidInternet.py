@@ -30,13 +30,14 @@ class HdsGhidInternet(Screen):
 		self["key_green"] = Label(_("Pornește"))
 		self["key_yellow"] = Label(_("Altă țară"))
 		self["key_blue"] = Label(_("Countries"))
-		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions"], {
+		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "MenuActions"], {
 			"cancel": self.close,
 			"red": self.close,
 			"ok": self._porneste,
 			"green": self._porneste,
 			"yellow": self._altaTara,
 			"blue": self._tari,
+			"menu": self._vpn,
 		}, -1)
 		G.asculta(self._arata)
 		self.onClose.append(lambda: G.lasa(self._arata))
@@ -95,6 +96,16 @@ class HdsGhidInternet(Screen):
 		except (AttributeError, KeyError):
 			self._multiple = False
 		self._alegeTari()
+
+	def _vpn(self):
+		from Screens.ChoiceBox import ChoiceBox
+		self.session.openWithCallback(self._vpnAles, ChoiceBox, title=_("VPN înaintea importului"),
+			list=[(_("Da"), True), (_("Nu"), False)])
+
+	def _vpnAles(self, ales):
+		if ales is not None:
+			G.seteazaVpnImport(ales[1])
+			self._arata()
 
 	def _alegeTari(self):
 		from Screens.ChoiceBox import ChoiceBox

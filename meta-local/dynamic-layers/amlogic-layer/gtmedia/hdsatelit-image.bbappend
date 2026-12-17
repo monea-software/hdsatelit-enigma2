@@ -10,11 +10,15 @@ IMAGE_FSTYPES:gtcombo = "ext4 tar.bz2"
 IMAGE_FSTYPES:gtxcombo = "tar.bz2"
 IMAGE_INSTALL:append:gtmedia-combo = " gtx-hdmimode gtx-dreamaudiod gtx-transcode gtx-venc gtx-multiboot"
 IMAGE_INSTALL:append:gtxcombo = " gtx-recovery"
-HDS_VENDOR_PACHETE_INCHISE[gtcombo] = "gtx-mali-fbdev gtx-sat-firmware firmware-uwe5621 gtx-media-modules-video-firmware gtx-venc gtx-dvb-frontends-m88tc6800-firmware"
-HDS_VENDOR_PACHETE_INCHISE[gtxcombo] = "gtx-mali-fbdev gtx-sat-firmware firmware-uwe5621 gtx-media-modules-video-firmware gtx-venc gtx-cimax-firmware"
+# GTC1312A (13.12.2026): pachetele catalogului gtcombo facut de fa-catalog-vendor.py; gtx-venc e exclus in catalog (compilat de OE
+# din sursa khadas/libencoder, fara fisiere ale producatorului), deci nu e cerut aici.
+HDS_VENDOR_PACHETE_INCHISE[gtcombo] = "firmware-uwe5621 gtx-dvb-frontends-m88tc6800-firmware gtx-mali-fbdev gtx-media-modules-video-firmware gtx-sat-firmware"
+# GXC1412A (14.12.2026): pachetele catalogului gtxcombo (GXC1312A/fa_catalog_gtxcombo.py, martorul pe .ipk: 0 nepotriviri);
+# gtx-venc exclus ca la gtcombo.
+HDS_VENDOR_PACHETE_INCHISE[gtxcombo] = "firmware-uwe5621 gtx-cimax-firmware gtx-mali-fbdev gtx-media-modules-video-firmware gtx-sat-firmware"
 do_gtcombo_emmc[postfuncs] += "hds_gtmedia_marcaj"
 do_gtx_images[postfuncs] += "hds_gtmedia_marcaj"
-# Clasa BSP scrie in IMGDEPLOYDIR; do_image_complete copiaza apoi in DEPLOY_DIR_IMAGE.
+# Clasa BSP scrie in IMGDEPLOYDIR; do_image_complete copiaza apoi in DEPLOY_DIR_IMAGE (in afara de _multiboot.zip, mutata mai jos).
 python hds_gtmedia_marcaj() {
     import hashlib
     import pathlib
@@ -36,4 +40,29 @@ python hds_gtmedia_marcaj() {
             bb.fatal('SM1: marcaj duplicat in arhiva')
     with zipfile.ZipFile(target, 'a', compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(model + '/hdsatelit-model', marker.rstrip() + '\n' + '\n'.join(values) + '\n')
+    # GTF1412A (14.12.2026): portile smoke si vendor (postfunctii ale lui do_image_complete) ruleaza INAINTEA copierii sstate
+    # din IMGDEPLOYDIR si cauta DEPLOY_DIR_IMAGE/HDS_MARCAJ_ZIP (gtcombo 0.8.1: „lipseste ... arhiva exacta”). Arhiva se muta
+    # acolo, ca _multiboot.zip din hds-usb-image.bbclass; in IMGDEPLOYDIR nu mai ramane, deci sstate nu o copiaza a doua oara.
+    # GXC1412A: pe gtxcombo nu aici: gtx_image_finalize (IMAGE_POSTPROCESS_COMMAND, in do_image_complete) testeaza arhiva in
+    # IMGDEPLOYDIR dupa do_gtx_images; acolo o muta hds_gtxcombo_muta_arhiva de mai jos.
+    if model == 'gtxcombo':
+        return
+    deploy = pathlib.Path(d.getVar('DEPLOY_DIR_IMAGE'))
+    deploy.mkdir(parents=True, exist_ok=True)
+    target.replace(deploy / target.name)
+}
+# GXC1412A (14.12.2026): pe gtxcombo arhiva marcata se muta in DEPLOY_DIR_IMAGE in PRIMA postfunctie a lui do_image_complete
+# (=+, deci inaintea lui hds_smoke_final si hds_vendor_final, puse cu += din hdsatelit-image.bb), adica dupa
+# gtx_image_finalize si inaintea portilor. Pe celelalte masini functia nu face nimic.
+do_image_complete[postfuncs] =+ "hds_gtxcombo_muta_arhiva"
+python hds_gtxcombo_muta_arhiva() {
+    import pathlib
+    if d.getVar('MACHINE') != 'gtxcombo':
+        return
+    target = pathlib.Path(d.getVar('IMGDEPLOYDIR')) / (d.getVar('IMAGE_NAME') + '_multiboot.zip')
+    deploy = pathlib.Path(d.getVar('DEPLOY_DIR_IMAGE'))
+    if not target.is_file():
+        bb.fatal('gtxcombo: lipseste %s dupa gtx_image_finalize' % target)
+    deploy.mkdir(parents=True, exist_ok=True)
+    target.replace(deploy / target.name)
 }

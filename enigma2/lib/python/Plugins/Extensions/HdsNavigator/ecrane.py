@@ -206,6 +206,7 @@ def moduleVechi(eroare, module=None):
 def setariCurente():
 	c = S.initConfig()
 	s = {"marire": c.marire.value, "font_minim": c.font_minim.value, "desen": c.desen.value,
+		"youtube_reluare_derulare": bool(c.youtube_reluare_derulare.value),
 		"chenar": bool(c.chenar.value), "cache_disc": bool(c.cache_disc.value), "spatial_ecran": bool(c.spatial_ecran.value),
 		"bara_fara_animatie": bool(c.bara_fara_animatie.value)}
 	s.update(S.setariChenar(c))   # stilul chenarului
@@ -449,7 +450,7 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 			print("[HdsNavigator] dosarul aplicatiei: %s" % e)
 		# setari.py ramas din interfata dinainte de actualizare nu are agent_tv (moduleVechi): agentul implicit
 		agent = getattr(S.initConfig(), "agent_tv", None)
-		aplicatie = {"program": program, "argumente": A.argumenteAplicatie(s, A.optiuniProgram(program),
+		aplicatie = {"id": s["id"], "program": program, "argumente": A.argumenteAplicatie(s, A.optiuniProgram(program),
 			agent_tv=agent.value if agent is not None else A.AGENT_IMPLICIT),
 			"taste": s.get("taste") or "tv"}
 		if program == L.CALE_LANSATOR or L.decodorChromium(program):
@@ -743,8 +744,7 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 		self._meniu(False)
 
 	def _cerere_iesire(self, date):
-		# 0.7.4 (Eduard, 12.11.2026): EXIT (de pe orice pagina) si Inapoi de pe prima pagina inchid navigatorul pe loc,
-		# fara intrebare; meniul ramane pe MENU
+		# Pagina/aplicatia a ajuns la iesirea ei; intoarcerea intermediara ramane in WPE.
 		self._esciAplicatie()
 
 	def _cerere_inchide(self, date):
@@ -1545,6 +1545,7 @@ class HdsNavigatorSetari(Screen, ConfigListScreen):
 			getConfigListEntry(_(S.ETICHETE["desen"]), self.c.desen, "desen"),
 			getConfigListEntry(_(S.ETICHETE["cache_disc"]), self.c.cache_disc, "cache_disc"),
 			getConfigListEntry(_(S.ETICHETE["pastreaza_youtube"]), self.c.pastreaza_youtube, "pastreaza_youtube"),
+			getConfigListEntry(_(S.ETICHETE["youtube_reluare_derulare"]), self.c.youtube_reluare_derulare, "youtube_reluare_derulare"),
 			getConfigListEntry(_(S.ETICHETE["spatial_ecran"]), self.c.spatial_ecran, "spatial_ecran"),
 			getConfigListEntry(_(S.ETICHETE["bara_fara_animatie"]), self.c.bara_fara_animatie, "bara_fara_animatie"),
 			getConfigListEntry(_(S.ETICHETE["agent_tv"]), self.c.agent_tv, "agent_tv"),
@@ -1654,7 +1655,7 @@ class HdsNavigatorSetari(Screen, ConfigListScreen):
 
 	def salveaza(self):
 		for x in (self.c.pagina_pornire, self.c.chenar, self.c.marire, self.c.font_minim, self.c.desen, self.c.hbbtv_semn,
-				self.c.hbbtv_autostart, self.c.hbbtv_virtual, self.c.hbbtv, self.c.hbbtv_clar, self.c.cache_disc, self.c.pastreaza_youtube, self.c.spatial_ecran, self.c.bara_fara_animatie, self.c.hbbtv_cadre_reduse):
+				self.c.hbbtv_autostart, self.c.hbbtv_virtual, self.c.hbbtv, self.c.hbbtv_clar, self.c.cache_disc, self.c.pastreaza_youtube, self.c.youtube_reluare_derulare, self.c.spatial_ecran, self.c.bara_fara_animatie, self.c.hbbtv_cadre_reduse):
 			x.save()
 		for x in self._stil():
 			x.save()
@@ -1671,7 +1672,7 @@ class HdsNavigatorSetari(Screen, ConfigListScreen):
 	def keyCancel(self):
 		self._faraNotificari()   # renuntarea pune valorile vechi: lista nu se mai face din nou
 		for x in (self.c.pagina_pornire, self.c.chenar, self.c.marire, self.c.font_minim, self.c.desen, self.c.hbbtv_semn,
-				self.c.hbbtv_autostart, self.c.hbbtv_virtual, self.c.hbbtv, self.c.hbbtv_clar, self.c.cache_disc, self.c.pastreaza_youtube, self.c.spatial_ecran, self.c.bara_fara_animatie, self.c.hbbtv_cadre_reduse):
+				self.c.hbbtv_autostart, self.c.hbbtv_virtual, self.c.hbbtv, self.c.hbbtv_clar, self.c.cache_disc, self.c.pastreaza_youtube, self.c.youtube_reluare_derulare, self.c.spatial_ecran, self.c.bara_fara_animatie, self.c.hbbtv_cadre_reduse):
 			x.cancel()
 		for x in self._stil():
 			x.cancel()

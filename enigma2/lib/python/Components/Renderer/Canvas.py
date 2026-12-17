@@ -65,11 +65,16 @@ class Canvas(Renderer):
 			x, y = str.split(',')
 			return eSize(int(x), int(y))
 
+		self.goleste_secventa = any(a in ("transparent", "alphatest") and v not in ("0", "off")
+			for a, v in self.skinAttributes)
+		# Transparent overlays blend into their backing panel. Opaque canvases get a
+		# solid initial frame without adding a clear to each subsequent repaint.
+		hds = getattr(self, "hdsCanvas", False)
+		if hds and self.goleste_secventa and not any(a == "alphatest" for a, v in self.skinAttributes):
+			self.instance.setAlphatest(2)
 		for (attrib, value) in self.skinAttributes:
 			if attrib == "size":
 				self.instance.setSize(parseSize(value))
-				self.instance.clear(gRGB(0xff000000))
-			elif attrib in ("transparent", "alphatest") and value not in ("0", "off"):
-				self.goleste_secventa = True
+				self.instance.clear(gRGB(0x0010162a if hds and not self.goleste_secventa else 0xff000000))
 
 		self.pull_updates()

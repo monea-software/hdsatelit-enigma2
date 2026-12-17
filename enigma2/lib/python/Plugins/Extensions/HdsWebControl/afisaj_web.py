@@ -325,7 +325,8 @@ MESAJ_PREVIZUALIZARE = N_("Afișajul arată lista de pe pagină. Nu e salvată �
 MESAJ_FARA_PREVIZUALIZARE = N_("Afișajul arată din nou lista salvată.")
 CHEI_SETEAZA = ("lista", "evenimente", "asteptare", "viteza", "luminozitate", "luminozitate_noapte", "noapte_de_la",
 	"noapte_pana_la", "text", "functionare", "oras", "personaj", "personaj_ritm", "personaj_noaptea", "color_live",
-	"color_picon", "color_osd_zoom", "color_osd_canal", "control_afisaj", "tema_afisaj", "color_bara", "color_animatii", "mono_hds", "stapan_afisaj")
+	"color_picon", "color_osd_zoom", "color_osd_canal", "control_afisaj", "tema_afisaj", "color_bara", "color_animatii", "mono_hds", "stapan_afisaj",
+	"color_tema")   # color_tema: alegerea temei din caseta tabletei (AFC1512A), fara fisierul temei de afisaj
 
 
 def seteaza(argumente, A=None, D=None):
@@ -386,7 +387,13 @@ def seteaza(argumente, A=None, D=None):
 		rez = stare(A, D)
 		rez.update({"result": False, "message": _t(MESAJ_FARA_ALEGERE)})
 		return rez
-	reusit, mesaj = A.seteaza(**valori)
+	try:
+		reusit, mesaj = A.seteaza(**valori)
+	except Exception as eroare:
+		import traceback
+		print("[afisaj_web] salvarea afisajului: %s" % eroare)
+		traceback.print_exc()
+		return {"result": False, "message": _t("Setările afișajului nu au fost salvate (%s).") % eroare}
 	if reusit and "lumina_asteptare" in argumente:
 		_puneLuminaAsteptare(argumente.get("lumina_asteptare"))
 	rez = stare(A, D)

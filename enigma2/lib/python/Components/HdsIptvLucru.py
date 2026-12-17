@@ -28,7 +28,9 @@ PAUZE_DUPA_ESEC_S = (15 * 60, 3600, 3 * 3600)   # o improspatare cazuta se reia 
 _REFACERE = "*refacere"  # in coada: numai buchetele din nou, dupa o stergere
 
 _lacat = threading.Lock()
-_coada = []             # [(sursa_id, tacut)]
+_coada = []
+_automate = set()
+_atasare_ceruta = False
 _fir = None
 _in_lucru = None
 _rezultate = []         # [(sursa_id, mesaj sau "", schimbat)]
@@ -193,11 +195,11 @@ def _jurnal(text):
 	print("[HdsIptvLucru] %s" % text)
 
 
-def lucreaza(sursa_id):
+def lucreaza(sursa_id, automat=False):
 	"""O lucrare: aduce canalele sursei si scrie fisierele. Ruleaza pe firul de lucru, nu pe firul enigma2. -> (mesaj de eroare
 	sau "", s-au schimbat buchetele)."""
 	if sursa_id == _REFACERE:
-		return "", I.scrieBuchete()
+		return "", _inLista() and I.scrieBuchete()
 	s = I.sursa(sursa_id)
 	if s is None:
 		return "", False
@@ -205,13 +207,29 @@ def lucreaza(sursa_id):
 		# Numai o cerere explicita pentru aceasta sursa activeaza actualizarea zilnica.
 		I.actualizeazaSursa(sursa_id, neconectata=False)
 		s["neconectata"] = False
+	# Only a new source or an explicit refresh may attach a missing root.
+	initial = _inLista()
+	if automat and not initial:
+		return None, False
+	def publish():
+		global _atasare_ceruta
+		nonlocal initial
+		if initial and not _inLista():
+			return False
+		changed = I.scrieBuchete()
+		if not initial and os.path.isfile(os.path.join(I.DIRECTOR, I.BUCHET_RADACINA)):
+			with _lacat:
+				_atasare_ceruta = True
+			initial = True
+			return True
+		return changed
 	def live_gata(canale):
 		global _de_incarcat
 		with I._LACAT:
 			I.scrieCanale(sursa_id, I.pastreazaDinBuchete(sursa_id, canale))
 			I.actualizeazaSursa(sursa_id, nou=False, canale=len(canale), eroare="")
 			s["nou"] = False
-			schimbat = I.scrieBuchete()
+			schimbat = publish()
 		with _lacat:
 			_de_incarcat = _de_incarcat or schimbat
 		_jurnal("sursa %s: %d canale TV salvate, catalogul continua" % (sursa_id, len(canale)))
@@ -244,7 +262,7 @@ def lucreaza(sursa_id):
 		if catalog is not None:
 			I.scrieCatalog(sursa_id, catalog)
 		I.actualizeazaSursa(sursa_id, eroare="", ora=I.acum(), ora_incercare=I.acum(), nou=False, esecuri=0, **info)
-	return "", I.scrieBuchete()
+	return "", publish()
 
 
 def _portalSchimbat(s):
@@ -282,8 +300,10 @@ def _bucla():
 				_in_lucru = None
 				return
 			_in_lucru = _coada.pop(0)
+			automat = _in_lucru in _automate
+			_automate.discard(_in_lucru)
 		inceput = I.sursa(_in_lucru)
-		mesaj, schimbat = lucreaza(_in_lucru)
+		mesaj, schimbat = lucreaza(_in_lucru, automat=True) if automat else lucreaza(_in_lucru)
 		if mesaj is None:
 			continue
 		with I._LACAT:
@@ -327,12 +347,16 @@ def inLucru(sursa_id=None):
 		return _in_lucru == sursa_id or sursa_id in _coada
 
 
-def cere(sursa_id, din_nou=False):
+def cere(sursa_id, din_nou=False, automat=False):
 	"""Sursa intra in coada, o singura data. Rezultatul il afla ascultatorii. din_nou: si daca tocmai se lucreaza la ea, fiindca ce se aduce
 	acum a pornit cu setarile de dinainte."""
 	with _lacat:
 		if (din_nou or sursa_id != _in_lucru) and sursa_id not in _coada:
 			_coada.append(sursa_id)
+			if automat:
+				_automate.add(sursa_id)
+		if not automat:
+			_automate.discard(sursa_id)
 	_pornesteFirul()
 	_pornesteCeasul()
 
@@ -427,8 +451,15 @@ def _editorDeschis():
 
 def reincarca():
 	"""Buchetele din nou in nucleu si indexul cautarii la zi. Pe firul enigma2."""
+	global _atasare_ceruta
+	with _lacat:
+		attach = _atasare_ceruta
+		_atasare_ceruta = False
 	try:
-		I.leagaIndex()
+		# A pending native reload must not undo an intervening removal in the editor.
+		exists = os.path.isfile(os.path.join(I.DIRECTOR, I.BUCHET_RADACINA))
+		if (attach and exists) or (not exists and not I.areSurse()):
+			I.leagaIndex()
 		from enigma import eDVBDB
 		inceput = time.monotonic()
 		eDVBDB.getInstance().reloadBouquets()
@@ -536,12 +567,15 @@ def _zilnic():
 	trece de o repornire a ei, iar el vine numai dupa lista: cand lista nu e de adus, ghidul se cere singur, o data, la
 	PRIMA_DUPA_PORNIRE_S dupa pornire (altfel ramanea gol pana la improspatarea de a doua zi)."""
 	acum = time.time()
+	if not _inLista():
+		I.scriePorniri()
+		return
 	for s in I.citesteSurse():
 		if s.get("neconectata"):
 			continue
 		ultima = s.get("ora_incercare") or 0
 		if not 0 <= acum - ultima < INTERVAL_S:
-			cere(s["id"])
+			cere(s["id"], automat=True)
 			_ghid_cerut.add(s["id"])
 		elif s["id"] not in _ghid_cerut and _pornit is not None and time.monotonic() - _pornit >= PRIMA_DUPA_PORNIRE_S:
 			_ghid_cerut.add(s["id"])
@@ -569,14 +603,12 @@ def _zilnic():
 		_jurnal("paza listei: %s" % type(e).__name__)
 
 
-# 0.7.7 (AST): o lista de canale pusa de alt program (pluginuri de liste ca AutoSetting, un FTP de pe calculator) sterge
-# /etc/enigma2/*.tv si pastreaza cel mult buchetele cu 'http': radacina 'IPTV' cu grupe dispare cu totul, iar cea cu o
-# singura grupa ramane pe disc, dar nu mai e in bouquets.tv. Regula modulului ramane aceeasi (cat sunt surse, IPTV e in
-# lista: HdsIptvSurse.leagaIndex), numai ca nu mai asteapta improspatarea zilnica: la minutul urmator radacina si grupele
-# se refac din canale-<sursa>.json (fara retea) si se leaga la coada listei.
-LINISTE_S = 30           # bouquets.tv neschimbat de atat: lista straina s-a terminat de scris
-MAX_INCERCARI = 3        # refaceri sau legari dupa care IPTV tot lipseste (memoria plina): nu se mai incearca pana la repornire
-_paza = {}
+# An absent file or index entry is a deletion, not a repair request.
+LINISTE_S = 30
+
+
+def _inLista():
+	return I.radacinaInLista()
 
 
 def _modul(nume):
@@ -601,45 +633,76 @@ def _listaInLucru():
 	return _editorDeschis()
 
 
+def radacinaStricata(cale):
+	"""EDC1312A (13.12.2026, EDT0712A C1/C6): radacina IPTV trecuta printr-un editor de pe PC. dreamboxEDIT nu stie buchete in
+	buchete: arunca toate randurile FROM BOUQUET "subbouquet.hdsiptv_*" si lasa numai #NAME si marcajele surselor (IPTV gol).
+	E-Channelizer le pastreaza, dar muta marcajele surselor sus, toate odata (grupele nu mai stau sub sursa lor). Imaginea
+	scrie fiecare marcaj de sursa urmat de grupele ei, iar cu o singura grupa canalele stau direct in radacina. Ca ce scrie
+	imaginea singura sa nu para stricat (surse fara canale, o sursa cu toate grupele goale): „fara grupe” numai cu grupe ramase
+	pe disc (scrieBuchete le sterge pe cele nefolosite; editorul le lasa orfane), „mutate sus” numai cu un marcaj care are numele
+	in randul SERVICE (imaginea il scrie gol, cu numele numai in #DESCRIPTION; editoarele il pun acolo). -> motivul (text scurt
+	pentru jurnal) sau "" cand radacina e in forma imaginii."""
+	try:
+		with open(cale, encoding="utf-8", errors="surrogateescape") as f:
+			toate = [r.strip() for r in f]
+	except (IOError, OSError):
+		return ""
+	nume = next((r[6:].strip() for r in toate if r.startswith("#NAME ")), None)
+	randuri = [r for r in toate if r.startswith("#SERVICE")]
+	grupe = canale = marcaje = 0
+	despartite = False   # o grupa intre doua marcaje: sursele stau fiecare cu grupele ei
+	grupa_dupa_marcaj = False
+	numite = False       # un marcaj cu numele in randul SERVICE: rescris de altcineva decat imaginea
+	# EDC1312A-3 (13.12.2026, proba cu E-Channelizer adevarat pe .133): E-Channelizer pastreaza grupele, dar scoate toate
+	# #DESCRIPTION de dupa ele (numele grupelor) si pune in #NAME numele luat din bouquets.tv. Imaginea scrie mereu
+	# „#NAME IPTV” si fiecare grupa cu #DESCRIPTION (_rand), deci grupe fara niciun nume = rescrisa de editor.
+	cu_nume = sum(1 for i, r in enumerate(toate) if r.startswith("#SERVICE") and "FROM BOUQUET" in r
+		and i + 1 < len(toate) and toate[i + 1].startswith("#DESCRIPTION"))
+	for r in randuri:
+		ref = r[8:].lstrip(": ")
+		if "FROM BOUQUET" in ref:
+			grupe += 1
+			grupa_dupa_marcaj = grupa_dupa_marcaj or bool(marcaje)
+		elif ref.startswith("1:64:"):
+			despartite = despartite or grupa_dupa_marcaj
+			marcaje += 1
+			numite = numite or bool(":".join(ref.split(":")[11:]).strip())
+		else:
+			canale += 1
+	if not grupe and not canale:
+		try:
+			orfane = any(n.startswith(I.PREFIX_GRUPA) for n in os.listdir(os.path.dirname(cale) or "."))
+		except OSError:
+			orfane = False
+		return "fara grupe" if orfane else ""
+	if marcaje >= 2 and grupe and not canale and not despartite and numite:
+		return "marcajele surselor mutate sus"
+	if grupe and not cu_nume:
+		return "grupele fara nume"
+	if grupe and nume is not None and nume != I.NUME_RADACINA:
+		return "alt nume al radacinii"
+	return ""
+
+
 def pazaListei():
-	"""Pe firul enigma2, din ceasul de un minut. -> "refacere", "legare" sau "" (nimic de facut ori de asteptat)."""
+	"""Clean a dangling description only while the managed root is still present."""
 	global _de_incarcat
-	if not I.areSurse():
-		_paza.clear()
+	if not I.areSurse() or not _inLista() or _listaInLucru():
 		return ""
 	with _lacat:
 		if _in_lucru is not None or _coada or _de_incarcat:
 			return ""
-	radacina = os.path.join(I.DIRECTOR, I.BUCHET_RADACINA)
-	index = os.path.join(I.DIRECTOR, "bouquets.tv")
 	try:
-		with open(index, encoding="utf-8", errors="surrogateescape") as f:
-			legata = ('FROM BOUQUET "%s"' % I.BUCHET_RADACINA) in f.read()
-		liniste = time.time() - os.stat(index).st_mtime >= LINISTE_S
-	except (IOError, OSError):
-		legata, liniste = False, True
-	exista = os.path.isfile(radacina)
-	if exista and legata:
-		_paza.clear()
-		return ""
-	if not liniste or _listaInLucru() or not I.citesteSurse():
-		return ""
-	n = _paza.get("incercari", 0)
-	if n >= MAX_INCERCARI:
-		if not _paza.get("spus"):
-			_paza["spus"] = True
-			_jurnal("IPTV tot lipseste din lista dupa %d incercari: nu mai incerc pana la repornire" % n)
-		return ""
-	_paza["incercari"] = n + 1
-	if exista:
-		_jurnal("radacina IPTV nu mai era in bouquets.tv (lista de canale schimbata de alt program): legata la loc")
-		with _lacat:
-			_de_incarcat = True
-		_pornesteCeasul()
-		return "legare"
-	_jurnal("radacina IPTV lipsea (lista de canale schimbata de alt program): buchetele refacute din disc")
-	cere(_REFACERE)
-	return "refacere"
+		if time.time() - os.stat(os.path.join(I.DIRECTOR, "bouquets.tv")).st_mtime < LINISTE_S:
+			return ""
+		if I.curataDescriereaIndexului():
+			with _lacat:
+				_de_incarcat = True
+			_pornesteCeasul()
+			return "legare"
+	except OSError:
+		pass
+	return ""
 
 
 def porneste():

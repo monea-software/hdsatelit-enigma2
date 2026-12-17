@@ -22,6 +22,9 @@
 #include <lib/service/hdshttp.h>
 #include <lib/service/hdsnative.h>
 #include <lib/service/hdssoftwarevideo.h>
+#if HAVE_HDS_PCDEC
+#include <lib/dvb/hdspcsession.h>
+#endif
 #include <lib/service/service.h>
 #include <lib/gdi/gpixmap.h>
 
@@ -1291,6 +1294,9 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 		uri = g_filename_to_uri(filename, NULL, NULL);
 
 	eDebug("eServiceMP3::playbin uri=%s", m_sourceinfo.is_streaming ? "[stream]" : uri);
+#if HAVE_HDS_PCDEC
+	hdsPcLog("[hdspc] eServiceMP3 playbin\n");
+#endif
 
 	const unsigned softwareMode = static_cast<unsigned>(m_ref.getData(7));
 	const bool softwareVideo = softwareMode == HDS_SOFTWARE_VIDEO || softwareMode == HDS_SOFTWARE_VIDEO_LOW;
@@ -1317,6 +1323,11 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 		   them. The names keep "videosink" and "audiosink": the errors of the sinks are told apart by them
 		   (GST_MESSAGE_ERROR). Without dvbmediasink (the emulator on the PC) playbin chooses by rank, as before. */
 		GstElement *sinkImagine = softwareVideo ? hdsSoftwareVideoSink("dvbvideosink", softwareMode == HDS_SOFTWARE_VIDEO_LOW) : gst_element_factory_make("dvbvideosink", "dvbvideosink");
+#if HAVE_HDS_PCDEC
+		/* PCX1112A: calculatorul nu are dvbvideosink; imaginea ajunge in stratul video al ferestrei SDL (lib/dvb/hdspcsession.cpp) */
+		if (!sinkImagine && !softwareVideo)
+			sinkImagine = hdsPcVideoSink();
+#endif
 		softwareVideoReady = sinkImagine != nullptr;
 		if (sinkImagine)
 			g_object_set (G_OBJECT (m_gst_playbin), "video-sink", sinkImagine, NULL);
@@ -1809,6 +1820,9 @@ void eServiceMP3::sourceTimeout()
 
 RESULT eServiceMP3::stop()
 {
+#if HAVE_HDS_PCDEC
+	hdsPcVideoClear(); /* PCX1112A: la oprire stratul video se goleste */
+#endif
 	m_vorbire.reset();
 	ASSERT(m_state != stIdle);
 
@@ -2113,6 +2127,9 @@ RESULT eServiceMP3::pause()
 		return -1;
 
 	/* PLAYING -> PAUSED waits for the preroll lock of the sinks: on the film thread (see FirFilm) */
+#if HAVE_HDS_PCDEC
+	hdsPcLog("[hdspc] eServiceMP3::pause()\n");
+#endif
 	trickStop();
 	cereStarea(true);
 	m_paused = true;
@@ -2129,6 +2146,9 @@ RESULT eServiceMP3::unpause()
 	if (!m_gst_playbin || m_state != stRunning)
 		return -1;
 
+#if HAVE_HDS_PCDEC
+	hdsPcLog("[hdspc] eServiceMP3::unpause()\n");
+#endif
 	trickStop();
 	cereStarea(false);
 	m_paused = false;
@@ -2591,6 +2611,8 @@ int eServiceMP3::getInfo(int w)
 	/* HDSatelit: the number of video streams after the first async-done (-1 until then), for the channels that send only
 	   sound (lib/python/Components/HdsEcranNegru.py, NUMAI_SUNET) */
 	case sUser+17: return m_n_video;
+	case sUser+18: return m_hds_dropped;
+	case sUser+19: return m_hds_buffer_revision;
 	case sVideoHeight: return videoInfo("yres", true, m_height);
 	case sVideoWidth: return videoInfo("xres", true, m_width);
 	case sFrameRate: return videoInfo("framerate", false, m_framerate);
@@ -3730,11 +3752,39 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 			}
 			break;
 		}
+		case GST_MESSAGE_QOS:
+		{
+			/* Count only the video sink, never audio samples or the same
+			 * frames reported again by a decoder/filter further upstream. */
+			GstElement *sink = NULL;
+			g_object_get(G_OBJECT(m_gst_playbin), "video-sink", &sink, NULL);
+			const char *clasa = GST_IS_ELEMENT(source) ?
+				gst_element_get_metadata(GST_ELEMENT(source), GST_ELEMENT_METADATA_KLASS) : NULL;
+			bool iesire = sink && (source == GST_OBJECT(sink) ||
+				(clasa && g_strrstr(clasa, "Sink") && gst_object_has_as_ancestor(source, GST_OBJECT(sink))));
+			if (iesire)
+			{
+				GstFormat format;
+				guint64 processed, dropped;
+				gst_message_parse_qos_stats(msg, &format, &processed, &dropped);
+				if (format == GST_FORMAT_BUFFERS && dropped != G_MAXUINT64)
+				{
+					gchar *cale = gst_object_get_path_string(source);
+					if (m_hds_qos_source.empty()) m_hds_qos_source = cale;
+					if (m_hds_qos_source == cale)
+						m_hds_dropped = dropped > G_MAXINT ? G_MAXINT : (int)dropped;
+					g_free(cale);
+				}
+			}
+			if (sink) gst_object_unref(sink);
+			break;
+		}
 		case GST_MESSAGE_BUFFERING:
 		{
 			GstBufferingMode mode;
 			gst_message_parse_buffering(msg, &(m_bufferInfo.bufferPercent));
 			gst_message_parse_buffering_stats(msg, &mode, &(m_bufferInfo.avgInRate), &(m_bufferInfo.avgOutRate), &(m_bufferInfo.bufferingLeft));
+			m_hds_buffer_revision = (m_hds_buffer_revision + 1) & G_MAXINT;
 			m_event((iPlayableService*)this, evBuffering);
 			break;
 		}

@@ -83,7 +83,8 @@ class Legaturi(object):
 		if l is None:
 			return None
 		r = l.rezultat or {}
-		return {"nume": l.plan.get("nume", ""), "faza": l.faza, "pas": l.pas, "titlu": r.get("titlu", "")}
+		return {"nume": l.plan.get("nume", ""), "faza": l.faza, "pas": l.pas, "titlu": r.get("titlu", ""),
+			"rezultat": r or None}
 
 
 _legaturi = [None]
@@ -130,13 +131,14 @@ def stare(N=None, sesiune=None):
 		lista.append({
 			"id": a["id"], "titlu": _titlu(a), "culoare": a["culoare"],
 			"descriere": descriere,
+			"nota_eliminare": A.notaEliminare(a),
 			"stare": text_stare,
 			"fel_stare": s or "",
 			"actiuni": A.actiuni(a, s),
 			"pachet": a.get("pachet", "") if A.fel(a) == A.FEL_PACHET or a.get("gestionabil") else "",
 			# 0.7.8 (CR3): aplicatiile din imagine (Filme si seriale) pornesc si fara navigator
 			"imagine": A.fel(a) == A.FEL_IMAGINE,
-			"poza": bool(A.pozaPentru(a)),
+			"poza": bool(a.get("_plugin") is not None or A.pozaPentru(a)),
 			"ascunsa": a["id"] not in vazute,
 			"browser": A.preferintaBrowser(a["id"]),
 			"browsere": A.alegeriBrowser(True, a["id"], _t)
@@ -145,6 +147,8 @@ def stare(N=None, sesiune=None):
 	# NVM: pe receptoarele unde navigatorul se poate instala din cardul lui, nota rosie „lipseste din imagine” nu se arata
 	de_instalat = any(x["fel_stare"] in (A.CERE_NAVIGATOR, A.NU_INCAPE) for x in lista)
 	return {"result": True, "aplicatii": lista, "vazute": vazute, "instalat": N.instalat() or de_instalat,
+		"pluginuri": [{"id": a["id"], "titlu": a["titlu"]} for a in A.pluginuriPentruAplicatii()
+			if a["id"] not in A.listaId(A.initConfig().favorite.value)],
 		"video": bool(video),
 		"catalog_gata": catalog is not None, "lucrare": N.lucrare(), "widevine": N.widevine(),
 		"browser": A.browserGeneral(),
@@ -169,6 +173,12 @@ def deschide(argumente, N=None, sesiune=None):
 	"""POST /api/tv-apps-open: aplicatia porneste pe televizor (scurtatura in navigator, pluginul ei)."""
 	N = _n(N)
 	A = N.A
+	if argumente.get("id") == "widevine-direct":
+		if sesiune is None:
+			return _cuStare({"result": False, "message": _t("Interfața web nu are încă legătura cu televizorul. Încearcă peste câteva secunde.")}, N, sesiune)
+		eroare = A.instaleazaWidevine(sesiune)
+		return _cuStare({"result": eroare is None, "message": _t(eroare) if eroare else
+			_t("Pe televizor s-a deschis instalarea modulului Widevine. Citește licența și acceptă-o acolo.")}, N, sesiune)
 	a = A.gaseste(argumente.get("id", ""))
 	if a is None:
 		return _cuStare({"result": False, "message": _t("Aplicația nu există pe acest receptor.")}, N, sesiune)
@@ -225,11 +235,17 @@ def muta(argumente, N=None, sesiune=None):
 	return _cuStare({"result": True, "message": _t("Ordinea s-a salvat. Pe televizor e la fel.")}, N, sesiune)
 
 
-def poza(id_, N=None):
+def poza(id_, N=None, rezerva=False):
 	"""GET /api/tv-apps-photo?id=...: poza cardului (numai calea data de HdsAplicatii.pozaPentru), sau None."""
 	N = _n(N)
 	a = N.A.gaseste(id_)
-	cale = N.A.pozaPentru(a) if a is not None else None
+	if a is None:
+		return None
+	if a.get("_plugin") is not None:
+		from .extensii_web import imaginePlugin
+		imagine = imaginePlugin("plugin", a["_plugin"], rezerva)
+		return imagine[1] if imagine else None
+	cale = N.A.icoanaGenerica() if rezerva else N.A.pozaPentru(a)
 	if not cale:
 		return None
 	try:
@@ -251,7 +267,13 @@ def ascunde(argumente, N=None, sesiune=None):
 		_t("Aplicația apare din nou în meniul de pe televizor.")}, N, sesiune)
 
 
-def argumente(request, permise=("id", "pas", "da", "motor"), maxim=64):
+def plugin_favorit(argumente, N=None, sesiune=None):
+	N = _n(N)
+	ok = N.A.salveazaPluginFavorit(argumente.get("id", ""))
+	return _cuStare({"result": ok, "message": ""}, N, sesiune)
+
+
+def argumente(request, permise=("id", "pas", "da", "motor", "cod"), maxim=64):
 	"""Argumentele cererii (adresa sau corpul formularului), fara token; numai cheile cunoscute."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
@@ -264,6 +286,55 @@ def argumente(request, permise=("id", "pas", "da", "motor"), maxim=64):
 			v = v.decode("utf-8", "replace")
 		rez[cheie] = str(v).strip()
 	return rez
+
+
+_PLANURI_ELIMINARE = {}
+
+
+def dezinstaleaza(argumente, request, N=None):
+	"""Plan identic cu TV, cod unic legat de continut, tranzactia comuna."""
+	from Components import HdsExtensiiLucru as L
+	from Components.Ipkg import opkgProgram
+	from . import meniu_comun_web as C
+	N = _n(N)
+	id_ = argumente.get('id', '')
+	actiune = 'aplicatii-dezinstaleaza-' + id_
+	if argumente.get('pas') == 'renunta':
+		C.uita(actiune, _PLANURI_ELIMINARE.pop(id_, ''))
+		return {'result': True, 'message': _t('Nu s-a făcut nimic.')}
+	refuz = C.numaiBrowser(request)
+	if refuz:
+		return {'result': False, 'message': refuz}
+	motiv = L.motivOcupat(None, opkgProgram)
+	if motiv:
+		return {'result': False, 'message': motiv[0]}
+	a = N.A.gaseste(id_)
+	if a is None:
+		return {'result': False, 'message': _t('Aplicația nu există pe acest receptor.')}
+	plan, err = N.A.planDezinstalare(a, L.incarcaCatalog())
+	if plan is None:
+		return {'result': False, 'message': err[0]}
+	# Tinta codului include intreaga amprenta. Planul se reciteste la fiecare pas.
+	tinta = plan['ade_amprenta']
+	if argumente.get('pas') == 'intreaba':
+		C.uita(actiune, _PLANURI_ELIMINARE.get(id_, ''))
+		_PLANURI_ELIMINARE[id_] = tinta
+		rez = C.raspunsIntrebare(actiune, tinta, plan['titlu'], _t('Da'),
+			['%s: %s' % r for r in plan['randuri']] + [plan['nota']])
+		rez['plan'] = plan
+		return rez
+	if not C.verifica(actiune, tinta, argumente.get('cod', '')):
+		return C.codGresit()
+	_PLANURI_ELIMINARE.pop(id_, None)
+	motiv = L.motivOcupat(None, opkgProgram)
+	if motiv:
+		return {'result': False, 'message': motiv[0]}
+	plan['titluri'] = L.titluri(L.catalogLaZi())
+	from Components import HdsAplicatiiEliminare as E
+	lucrare = L.Lucrare(plan, din_web=True)
+	E.pazesteLucrarea(lucrare, N.A, L)
+	lucrare.porneste()
+	return {'result': True, 'message': _t('A pornit. Progresul se vede în pagină.')}
 
 
 def rute(baza, resource, sesiune=None, N=None):
@@ -307,12 +378,21 @@ def rute(baza, resource, sesiune=None, N=None):
 	class BrowserResource(_Schimba):
 		lucru = staticmethod(browser)
 
+	class PluginFavoritResource(_Schimba):
+		lucru = staticmethod(plugin_favorit)
+	class DezinstaleazaResource(_Schimba):
+		def render_POST(self, request):
+			try:
+				return self._raspunde(request, dezinstaleaza(argumente(request), request, N))
+			except Exception as eroare:
+				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
+
 	class PozaResource(baza):
 		"""GET /api/tv-apps-photo?id=...: poza cardului (PNG sau JPEG), dupa aceeasi poarta."""
 
 		def render_GET(self, request):
 			id_ = (request.args.get(b"id") or [b""])[0].decode("utf-8", "replace")[:40]
-			date = poza(id_, N)
+			date = poza(id_, N, b"rezerva" in request.args)
 			if date is None:
 				return self._eroare(request, _t("Aplicația nu are poză."), 404)
 			request.setHeader(b"content-type", b"image/jpeg" if date[:3] == b"\xff\xd8\xff" else b"image/png")
@@ -330,7 +410,9 @@ def rute(baza, resource, sesiune=None, N=None):
 		b"tv-apps-open": DeschideResource(),
 		b"tv-apps-move": MutaResource(),
 		b"tv-apps-hide": AscundeResource(),
+		b"tv-apps-uninstall": DezinstaleazaResource(),
 		b"tv-apps-browser": BrowserResource(),
+		b"tv-apps-plugin": PluginFavoritResource(),
 		b"tv-apps-photo": PozaResource(),
 	}
 	return api, PaginaResource()
@@ -376,6 +458,7 @@ def _limba():
 ETICHETE = {
 	"BROWSER": N_("Browserul aplicațiilor"),
 	"TITLU": N_("Aplicații"),
+	"EXTENSII": N_("Toate extensiile instalate"),
 	"INCARCARE": N_("Se citește lista..."),
 	"NOTA": N_("Aplicațiile se deschid pe tot ecranul televizorului. Pe televizor: OK deschide, MENU arată mai multe, EXIT te întoarce în meniu."),
 	"NEINSTALAT": N_("Navigatorul lipsește din imaginea acestui receptor, deci nu se poate deschide pe televizor."),
@@ -385,6 +468,7 @@ ETICHETE = {
 NOTA_MENIU = N_("Aceeași listă e pe televizor, în %s.")
 
 TEXTE_JS = {
+	"nu": N_("Nu"),
 	"browser": N_("Deschide cu..."),
 	"deschide": N_("Deschide pe televizor"),
 	"instaleaza": N_("Instalează"),
@@ -394,6 +478,7 @@ TEXTE_JS = {
 	"dreapta": N_("Mută la dreapta"),
 	"ascunde": N_("Ascunde"),
 	"arata": N_("Arată din nou"),
+	"plugin_favorit": N_("Adaugă un plugin favorit"),
 	"ascunsa": N_("Ascunsă pe televizor"),
 	"lucru": N_("Se lucrează: %s"),
 	"catalog": N_("Se citește lista extensiilor..."),
@@ -439,9 +524,9 @@ PAGINA = """<!DOCTYPE html>
   .grila{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;}
   .app{background:var(--panou);border:1px solid var(--bordura);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;}
   .app.ascunsa{opacity:.55;}
-  .poster{position:relative;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;
-    font-size:1.5rem;letter-spacing:.04em;text-transform:uppercase;text-align:center;padding:8px;background-size:cover;background-position:center;}
-  .poster .nume{position:absolute;left:0;right:0;bottom:0;padding:6px;background:#151c2c;color:#fff;font-size:1.05rem;text-transform:none;letter-spacing:0;}
+  .poster{display:flex;flex-direction:column;align-items:center;text-align:center;padding:12px 8px 0;gap:6px;}
+  .poster img{width:128px;height:128px;object-fit:contain;}
+  .poster .nume{font-size:1.05rem;font-weight:700;overflow-wrap:anywhere;max-width:100%;}
   .detalii{padding:10px 12px;display:flex;flex-direction:column;gap:6px;flex:1;}
   .stare{color:var(--text-slab);font-size:.82rem;}
   .stare.actualizare{color:#f5b83d;}
@@ -455,6 +540,7 @@ PAGINA = """<!DOCTYPE html>
 <main>
 <h1>__T_TITLU__</h1>
 <p class="nota">__T_NOTA__</p>
+<p><button type="button" id="widevineDirect"></button></p>
 <p id="browserGeneral" class="ascuns"><label>__T_BROWSER__ <select id="browserAles"></select></label></p>
 <p class="mesaj" id="incarcare">__T_INCARCARE__</p>
 <p class="mesaj ascuns eroare" id="neinstalat">__T_NEINSTALAT__</p>
@@ -463,12 +549,24 @@ PAGINA = """<!DOCTYPE html>
 <p class="nota ascuns" id="lucrare"></p>
 <div id="confirmare" class="card ascuns"></div>
 <div class="grila" id="grila"></div>
+<p><a href="/extensions?fila=instalate">__T_EXTENSII__</a></p>
+<p id="pluginuriFavorite"></p>
 <p class="nota ascuns" id="fara">__T_FARA__</p>
 <p class="nota">__NOTA_MENIU__</p>
 </main>
 <script>
 __SCRIPT_COMUN__
 var TXT = __TEXTE_JS__;
+if(typeof arataConfirmarea === "function"){
+  var confirmareaComuna = arataConfirmarea;
+  arataConfirmarea = function(cale, date, c, dupa){
+    confirmareaComuna(cale, date, c, dupa);
+    if(cale === "/api/tv-apps-uninstall"){
+      var butoane = $("confirmare").querySelectorAll("button");
+      if(butoane.length > 1){ butoane[1].textContent = TXT.nu; butoane[1].focus(); }
+    }
+  };
+}
 var urmarire = null;
 function trimite(cale, campuri){
   var q = new URLSearchParams();
@@ -476,6 +574,8 @@ function trimite(cale, campuri){
   cerere(cale, "POST", q).then(function(d){ mesaj(d.message, !d.result); arata(d); }).catch(nimicNuRaspunde);
 }
 function citeste(){ cerere("/api/tv-apps").then(arata).catch(nimicNuRaspunde); }
+$("widevineDirect").textContent = TXT.widevine;
+$("widevineDirect").addEventListener("click", function(){ trimite("/api/tv-apps-open", {id: "widevine-direct"}); });
 // instalarea, actualizarea si stergerea: rutele Extensiilor, cu confirmarea comuna; apoi lucrarea se urmareste aici
 // 0.7.6 (EX2): cand aplicatia cere o versiune mai noua a imaginii, refuzul are "imagine" (legatura si textul butonului,
 // ca in /extensions): sub mesaj apare butonul spre Actualizare software
@@ -504,6 +604,13 @@ function alegeBrowser(select, alegeri, ales, id){
   };
 }
 function arata(d){
+	var pf = $("pluginuriFavorite"); pf.textContent = "";
+	if((d.pluginuri || []).length){
+		var select = document.createElement("select");
+		d.pluginuri.forEach(function(p){ var o = document.createElement("option"); o.value = p.id; o.textContent = p.titlu; select.appendChild(o); });
+		pf.appendChild(select);
+		pf.appendChild(buton(TXT.plugin_favorit, "", function(){ trimite("/api/tv-apps-plugin", {id: select.value}); }));
+	}
   if(!d || !d.aplicatii){ return; }
   var alegeri = d.browsere || [];
   $("browserGeneral").classList.toggle("ascuns", !alegeri.length);
@@ -513,9 +620,11 @@ function arata(d){
   var l = d.lucrare, pl = $("lucrare");
   var w = d.widevine, wvLucru = !!(w && w.faza === "lucreaza");
   var inLucru = !!(l && l.faza === "lucru");
-  pl.classList.toggle("ascuns", !inLucru && !wvLucru && d.catalog_gata !== false);
+  var rezultat = l && l.rezultat;
+  pl.classList.toggle("ascuns", !inLucru && !rezultat && !wvLucru && d.catalog_gata !== false);
   pl.textContent = inLucru ? TXT.lucru.replace("%s", l.nume + (l.pas ? " (" + l.pas + ")" : "")) :
-    wvLucru ? (w.mesaj || "") + (w.procent ? " " + w.procent + "%" : "") : (d.catalog_gata === false ? TXT.catalog : "");
+    wvLucru ? (w.mesaj || "") + (w.procent ? " " + w.procent + "%" : "") :
+    rezultat ? [rezultat.titlu, rezultat.stare].filter(Boolean).join(" ") : (d.catalog_gata === false ? TXT.catalog : "");
   if(urmarire){ clearTimeout(urmarire); urmarire = null; }
   if(inLucru || wvLucru || d.catalog_gata === false){ urmarire = setTimeout(citeste, 2000); }
   var g = $("grila"); g.textContent = "";
@@ -523,14 +632,18 @@ function arata(d){
   var vazute = d.vazute || [];
   d.aplicatii.forEach(function(a){
     var c = document.createElement("section"); c.className = "app" + (a.ascunsa ? " ascunsa" : "");
-    var p = document.createElement("div"); p.className = "poster"; p.style.backgroundColor = a.culoare;
+    var p = document.createElement("div"); p.className = "poster";
     if(a.poza){
-      p.style.backgroundImage = "url('" + adresa("/api/tv-apps-photo?id=" + encodeURIComponent(a.id)) + "')";
-      var n = document.createElement("span"); n.className = "nume"; n.textContent = a.titlu; p.appendChild(n);
-    } else { p.textContent = a.titlu; }
+      var im = document.createElement("img"); im.alt = ""; im.loading = "lazy";
+      var url = "/api/tv-apps-photo?id=" + encodeURIComponent(a.id);
+      im.onerror = function(){ im.onerror = null; im.src = adresa(url + "&rezerva=1"); };
+      im.src = adresa(url); p.appendChild(im);
+    }
+    var n = document.createElement("span"); n.className = "nume"; n.textContent = a.titlu; p.appendChild(n);
     var x = document.createElement("div"); x.className = "detalii";
     var s = document.createElement("div"); s.className = "stare " + (a.fel_stare || ""); s.textContent = a.ascunsa ? TXT.ascunsa : a.stare;
     var t = document.createElement("div"); t.className = "descriere"; t.textContent = a.descriere;
+    if(a.nota_eliminare){ t.textContent += " " + a.nota_eliminare; }
     if(a.browsere && a.browsere.length){
       var et = document.createElement("label"); et.textContent = TXT.browser + " ";
       var sel = document.createElement("select"); alegeBrowser(sel, a.browsere, a.browser || "", a.id);
@@ -544,7 +657,10 @@ function arata(d){
       else if(act === "actualizeaza"){ bt = buton(TXT.actualizeaza, "verde", function(){ opkg("/api/extensions-update", a.pachet); }); }
       else if(act === "instaleaza-navigator"){ bt = buton(TXT.navigator, "verde", function(){ trimite("/api/tv-apps-open", {id: a.id}); }); }
       else if(act === "instaleaza-widevine"){ bt = buton(TXT.widevine, "verde", function(){ trimite("/api/tv-apps-open", {id: a.id}); }); }
-      else if(act === "dezinstaleaza"){ bt = buton(TXT.dezinstaleaza, "", function(){ opkg("/api/extensions-delete", a.pachet); }); }
+      else if(act === "dezinstaleaza"){ bt = buton(TXT.dezinstaleaza, "", function(){
+        var q = new URLSearchParams(); q.set("id", a.id);
+        cuConfirmare("/api/tv-apps-uninstall", q, function(){ citeste(); });
+      }); }
       if(bt){ bt.disabled = inLucru || (act === "porneste" && d.instalat === false && !a.pachet && !a.imagine); b.appendChild(bt); }
     });
     var i = vazute.indexOf(a.id);

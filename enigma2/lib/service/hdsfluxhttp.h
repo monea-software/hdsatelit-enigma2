@@ -57,11 +57,75 @@
 #include <pthread.h>
 #include <stdint.h>
 #include <string>
+#include <mutex>
 #include <vector>
 #include <sys/socket.h>
 #include <lib/base/itssource.h>
 
 struct eHdsFluxHttpNume;
+
+/* Payload of the two selected PIDs, counted at delivery to the existing DVR
+ * writer. No extra demux filters or reads. One instance belongs to one source. */
+class eHdsHttpPidDebit
+{
+	struct Slot
+	{
+		int pid = -1, rate = -1;
+		uint64_t bytes = 0;
+		int64_t sample = 0, asked = 0;
+	};
+	Slot m_slots[2];
+	std::mutex m_lock;
+public:
+	void reset()
+	{
+		std::lock_guard<std::mutex> lock(m_lock);
+		for (auto &s : m_slots) s = Slot();
+	}
+	int get(bool audio, int pid, int64_t now)
+	{
+		std::lock_guard<std::mutex> lock(m_lock);
+		Slot &s = m_slots[audio ? 1 : 0];
+		/* A caller can have sampled the clock before waiting for this lock. */
+		if (now < s.asked) now = s.asked;
+		if (pid <= 0 || pid >= 8191)
+		{
+			s = Slot();
+			return -1;
+		}
+		if (s.pid != pid || now - s.asked > 5000)
+		{
+			s = Slot();
+			s.pid = pid;
+			s.sample = now;
+		}
+		s.asked = now;
+		if (now - s.sample >= 500)
+		{
+			s.rate = static_cast<int>(s.bytes * 8 / (now - s.sample));
+			s.bytes = 0;
+			s.sample = now;
+		}
+		return s.rate;
+	}
+	void feed(const unsigned char *data, size_t size, int64_t now)
+	{
+		std::lock_guard<std::mutex> lock(m_lock);
+		for (auto &s : m_slots)
+			if (s.pid >= 0 && now - s.asked > 5000) s = Slot();
+		if (m_slots[0].pid < 0 && m_slots[1].pid < 0) return;
+		for (size_t i = 0; i + 188 <= size; i += 188)
+		{
+			const unsigned char *p = data + i;
+			if (p[0] != 0x47 || (p[1] & 0x80) || !(p[3] & 0x10)) continue;
+			const int pid = ((p[1] & 31) << 8) | p[2];
+			const size_t start = (p[3] & 0x20) ? 5 + p[4] : 4;
+			if (start > 188) continue;
+			for (auto &s : m_slots)
+				if (s.pid == pid) s.bytes += 188 - start;
+		}
+	}
+};
 
 class eHdsFluxHttp: public iTsSource
 {
@@ -95,6 +159,9 @@ public:
 	int open(const std::string &url);
 	/* the start reserve in milliseconds (0 = none, at most RESERVE_MAX_MS); before the first read */
 	void setStartReserve(int ms);
+	/* Passive snapshot of this source only. -1 queue means unavailable. */
+	struct Reception { unsigned long epoch; uint64_t received, served; int queued; };
+	Reception reception();
 
 	// iTsSource
 	off_t lseek(off_t offset, int whence);
@@ -107,6 +174,7 @@ public:
 	uint64_t dropped() const { return m_dropped; }
 	/* 0 pending, HTTP code, -1 connection failure, -2 interrupted, -4 invalid reply. */
 	int status() const { return __atomic_load_n(&m_status, __ATOMIC_RELAXED); }
+	int bitrate(bool audio, int pid) { return m_pid_debit.get(audio, pid, nowMs()); }
 
 	/* where a request goes (public for the parser, which is a free function) */
 	struct Tinta
@@ -119,6 +187,7 @@ public:
 		Tinta(): port(0), local(false) {}
 	};
 private:
+	eHdsHttpPidDebit m_pid_debit;
 	Tinta m_start;                  /* the address of the reference */
 	Tinta m_target;                 /* where the next request goes (m_start, or a redirection) */
 	std::string m_agent;            /* User-Agent */
@@ -146,6 +215,11 @@ private:
 	pthread_t m_creator;            /* never owns the stream (see the rules above) */
 	pthread_mutex_t m_reader_lock;
 	uint64_t m_received, m_dropped;
+	int m_diag_fd = -1;
+	unsigned long m_diag_epoch = 0;
+	uint64_t m_diag_received = 0, m_diag_served = 0;
+	void monitorSocket(int fd);
+	void monitorBytes(size_t n, bool served);
 	bool m_failure_logged;
 	int m_reserve_ms;
 	bool m_reserving;               /* holding the start of the stream */

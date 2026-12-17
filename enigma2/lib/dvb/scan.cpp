@@ -303,11 +303,14 @@ void eDVBScan::stateChange(iDVBChannel *ch)
 		m_channel_state = state;
 	} else if (state == iDVBChannel::state_failed)
 	{
-		hdsjscan::faraSemnal(m_hds_jurnal);
+		ePtr<iDVBFrontend> fe;
+		const bool hds_are_frontend = !ch->getFrontend(fe) && fe;
+		const bool hds_refuzat = hds_are_frontend &&
+			!static_cast<eDVBFrontend*>(fe.operator->())->hdsComandaAcceptata();
+		hdsjscan::faraSemnal(m_hds_jurnal, hds_refuzat);
 		/* O singura reluare a transponderului. O prindere temporar pierduta nu trebuie sa scoata canalele din cautare.
 		   Parametrii refuzati de driver nu se repeta; acordul repetat nu trimite o noua comanda de motor. */
-		ePtr<iDVBFrontend> fe;
-		if (m_hds_cautare && m_ch_current && !m_hds_reincercat && !ch->getFrontend(fe) && fe)
+		if (m_hds_cautare && m_ch_current && !m_hds_reincercat && hds_are_frontend)
 		{
 			eDVBFrontend *tuner = static_cast<eDVBFrontend*>(fe.operator->());
 			if (tuner->hdsComandaAcceptata())
@@ -669,7 +672,7 @@ const hdsvct::Canal *eDVBScan::hdsCanalVct(int sid)
 
 /* La sfarsitul transponderului, serviciile lui fara nume din SDT (gasite numai in PAT/PMT, cu numele facut din frecventa,
    sau cu numele din SDT gol) iau numele din VCT (hdsvct::vctCastiga); un nume adevarat din SDT ramane. Numarul canalului
-   (major.minor) ramane numai in jurnal: lista de canale n-are camp pentru el, iar in nume ar schimba ordinea alfabetica si
+   (major.minor) este pastrat separat pentru buchetul ATSC; numele global al serviciului ramane neschimbat, iar
    numele stiut de om. */
 void eDVBScan::hdsNumeleDinVct()
 {
@@ -685,6 +688,8 @@ void eDVBScan::hdsNumeleDinVct()
 		const hdsvct::Canal *c = hdsCanalVct(sid);
 		if (!c)
 			continue;
+		if (!c->ascuns && c->major > 0 && c->minor > 0)
+			m_hds_numere_vct[s->first] = std::make_pair(c->major, c->minor);
 		std::string nume = hdsvct::numeCanal(*c);
 		SCAN_eDebug("[eDVBScan] VCT: SID %04x sursa %04x canalul %d.%d '%s'%s", sid, c->source_id, c->major, c->minor, nume.c_str(),
 			c->ascuns ? " (ascuns)" : "");
@@ -1382,7 +1387,14 @@ void eDVBScan::hdsMutaCanal(const eDVBChannelID &din, const eDVBChannelID &spre)
 		bool din_vct = vct != m_hds_nume_vct.end(), vct_fara_sdt = din_vct && vct->second;
 		if (din_vct)
 			m_hds_nume_vct.erase(vct);
+		std::map<eServiceReferenceDVB, std::pair<int, int> >::iterator nr = m_hds_numere_vct.find(ref);
+		bool are_numar = nr != m_hds_numere_vct.end();
+		std::pair<int, int> numar = are_numar ? nr->second : std::make_pair(0, 0);
+		if (are_numar)
+			m_hds_numere_vct.erase(nr);
 		ref.set(spre);
+		if (are_numar)
+			m_hds_numere_vct[ref] = numar;
 		m_new_services[ref] = m->second;
 		if (din_sdt)
 			m_sdt_services.insert(ref);
@@ -2281,6 +2293,7 @@ void eDVBScan::start(const eSmartPtrList<iDVBFrontendParameters> &known_transpon
 	m_new_services.clear();
 	m_sdt_services.clear();
 	m_hds_nume_vct.clear();
+	m_hds_numere_vct.clear();
 	m_hds_cautare = true;   /* cautarea ceruta citeste si VCT-ul ATSC (hdsPornestePsip) */
 	m_hds_coliziuni.clear();
 	m_hds_continut.clear();
@@ -2386,6 +2399,67 @@ static void hdsBuchetUltimaScanare(iDVBChannelList *db,
 				buchet->m_services.push_back(s->first);
 		}
 		buchet->flushChanges();
+	}
+}
+
+/* Buchetul rezultatului ATSC foloseste numarul virtual, fara a schimba numele din lista generala. */
+static void hdsBuchetAtsc(iDVBChannelList *db,
+	const std::map<eServiceReferenceDVB, ePtr<eDVBService> > &gasite,
+	const std::map<eServiceReferenceDVB, std::pair<int, int> > &numere)
+{
+	if (numere.empty())
+		return;
+	for (int tip = 1; tip <= 2; ++tip)
+	{
+		std::vector<std::pair<std::pair<int, int>, eServiceReference> > ordonate;
+		for (std::map<eServiceReferenceDVB, std::pair<int, int> >::const_iterator n = numere.begin(); n != numere.end(); ++n)
+		{
+			std::map<eServiceReferenceDVB, ePtr<eDVBService> >::const_iterator s = gasite.find(n->first);
+			if (s == gasite.end())
+				continue;
+			bool radio = s->first.getServiceType() == 2 || s->first.getServiceType() == 10;
+			if (radio != (tip == 2))
+				continue;
+			eServiceReference ref = s->first;
+			char nr[24];
+			snprintf(nr, sizeof(nr), "%d.%d ", n->second.first, n->second.second);
+			ref.name = std::string(nr) + s->second->m_service_name;
+			ordonate.push_back(std::make_pair(n->second, ref));
+		}
+		if (ordonate.empty())
+			continue;
+		std::sort(ordonate.begin(), ordonate.end());
+		std::string ext = tip == 2 ? "radio" : "tv";
+		std::string nume = "userbouquet.hds_atsc." + ext;
+		eServiceReference root(eServiceReference::idDVB, eServiceReference::flagDirectory,
+			"FROM BOUQUET \"bouquets." + ext + "\" ORDER BY bouquet");
+		root.setData(0, tip);
+		eBouquet *lista = NULL;
+		if (db->getBouquet(root, lista) || !lista)
+			continue;
+		eServiceReference ref(eServiceReference::idDVB, eServiceReference::flagDirectory,
+			"FROM BOUQUET \"" + nume + "\" ORDER BY bouquet");
+		ref.setData(0, tip);
+		eBouquet *buchet = NULL;
+		if (db->getBouquet(ref, buchet) || !buchet)
+		{
+			eDVBDB *baza = eDVBDB::getInstance();
+			if (baza)
+				baza->loadBouquet(nume.c_str());
+			db->getBouquet(ref, buchet);
+		}
+		if (!buchet)
+			continue;
+		buchet->m_bouquet_name = "ATSC";
+		buchet->m_services.clear();
+		for (size_t i = 0; i < ordonate.size(); ++i)
+			buchet->m_services.push_back(ordonate[i].second);
+		buchet->flushChanges();
+		if (std::find(lista->m_services.begin(), lista->m_services.end(), ref) == lista->m_services.end())
+		{
+			lista->m_services.push_back(ref);
+			lista->flushChanges();
+		}
 	}
 }
 
@@ -2744,7 +2818,10 @@ void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 	/* HDSatelit (0.7.5): "Last Scanned" numai dupa o scanare ceruta, nu la actualizarea listei din fundal (pmt.cpp,
 	   dontRemoveOldFlags = true), ca in OE-Alliance (!backgroundscanresult) */
 	if (!dontRemoveOldFlags && !m_hds_operator_activ)
+	{
 		hdsBuchetUltimaScanare(db, m_new_services);
+		hdsBuchetAtsc(db, m_new_services, m_hds_numere_vct);
+	}
 }
 
 RESULT eDVBScan::processSDT(eDVBNamespace dvbnamespace, const ServiceDescriptionSection &sdt)
@@ -2762,10 +2839,9 @@ RESULT eDVBScan::processSDT(eDVBNamespace dvbnamespace, const ServiceDescription
 		SCAN_eDebugNoNewLine("SID %04x: ", service_id);
 		bool add = true;
 
+		const auto it = m_pmts_to_read.find(service_id);
 		if (m_flags & scanOnlyFree)
 		{
-			std::map<unsigned short, service>::iterator it =
-				m_pmts_to_read.find(service_id);
 			if (it != m_pmts_to_read.end())
 			{
 				if (it->second.scrambled)
@@ -2830,9 +2906,9 @@ RESULT eDVBScan::processSDT(eDVBNamespace dvbnamespace, const ServiceDescription
 			if (hds_pid != m_hds_pid_pmt.end())
 				hdsTinePidPmt(service, hds_pid->second);
 
-			/* HDSatelit: scrambled or free, as the SDT says (free_CA_mode): kept in the flags, for the mark in the channel
-			   list (lib/service/listboxservice.cpp, serviceMarks) */
-			if ((*s)->getFreeCaMode())
+			/* The CA identifier list is optional. Keep positive evidence from an already
+			   completed PMT too, without waiting for more tables on a normal scan. */
+			if ((*s)->getFreeCaMode() || (it != m_pmts_to_read.end() && it->second.scrambled))
 				service->m_flags |= eDVBService::dxIsScrambledPMT;
 
 			std::pair<std::map<eServiceReferenceDVB, ePtr<eDVBService> >::iterator, bool> i =
@@ -2886,6 +2962,32 @@ void eDVBScan::getLastServiceName(std::string &last_service_name)
 		last_service_name = "";
 	else
 		last_service_name = m_last_service->second->m_service_name;
+}
+
+PyObject *eDVBScan::getScrambledServiceKeys()
+{
+	ePyObject keys = PySet_New(nullptr);
+	if (!keys)
+		return nullptr;
+	for (const auto &entry : m_new_services)
+	{
+		const auto &ref = entry.first;
+		if (!(entry.second->m_flags & eDVBService::dxIsScrambledPMT))
+			continue;
+		if (m_hds_operator_activ && !hdsAcceptaOperator(ref, *entry.second.operator->()))
+			continue;
+		ePyObject key = Py_BuildValue("(iIiii)", int(ref.getServiceID().get()),
+			static_cast<unsigned int>(ref.getDVBNamespace().get()),
+			int(ref.getTransportStreamID().get()), int(ref.getOriginalNetworkID().get()), int(ref.getServiceType()));
+		if (!key || PySet_Add(keys, key) < 0)
+		{
+			Py_XDECREF(key);
+			Py_DECREF(keys);
+			return nullptr;
+		}
+		Py_DECREF(key);
+	}
+	return keys;
 }
 
 /* HDSatelit: the result of this scan for the web interface (Components/HdsScanareUltima.py). Only reads the lists of

@@ -743,6 +743,14 @@ DEFINE_REF(eDVBSectionReader)
 
 eDVBSectionReader::~eDVBSectionReader()
 {
+	/* HD Satelit (VDL1112B): pe Zgemma H8 driverul h8_4 poate chema dvb_dmxdev_section_callback din firul dmx_work
+	 * pe un filtru deja inchis (kernel oops NULL pointer, 11.12.2026 09:16 si 17:50, apoi reboot dur prin watchdog).
+	 * Filtrul activ se opreste explicit, inainte de close, ca sa nu mai primeasca sectiuni in timpul inchiderii. */
+	if (fd >= 0 && active)
+	{
+		::ioctl(fd, DMX_STOP);
+		active = 0;
+	}
 	if (fd >= 0)
 		::close(fd);
 }
@@ -920,6 +928,12 @@ DEFINE_REF(eDVBPESReader)
 
 eDVBPESReader::~eDVBPESReader()
 {
+	/* vezi eDVBSectionReader::~eDVBSectionReader (VDL1112B): oprire explicita inainte de close */
+	if (m_fd >= 0 && m_active)
+	{
+		::ioctl(m_fd, DMX_STOP);
+		m_active = 0;
+	}
 	if (m_fd >= 0)
 		::close(m_fd);
 }

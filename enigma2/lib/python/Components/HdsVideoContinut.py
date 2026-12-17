@@ -13,7 +13,7 @@ def N_(text):
 
 ROWS = (("auto_resolution", "hds_auto_resolution", N_("Resolution follows the video")),
 	("deinterlace", "hds_auto_deinterlace", N_("Automatic deinterlacing")))
-DESCRIPTION = N_("Uses only modes declared by both the receiver and the connected TV. HDMI may resynchronize when the video changes.")
+DESCRIPTION = N_("Folosește modurile televizorului sau, dacă acesta nu le declară, lista receptorului. HDMI se poate resincroniza la schimbarea imaginii.")
 
 
 def read(path):
@@ -54,7 +54,7 @@ def elements():
 		from Components import HdsHdmi4kStabil
 		from Components import HdsModJoc
 		return [(key, label, getattr(config.av, attr)) for key, attr, label in ROWS
-			if key == "auto_resolution" or deinterlaceOffered()] + HdsHdmiBanda.elements() + HdsHdmi4kStabil.elements(output) + HdsModJoc.elements()
+			if (bool(output.choices.get("videomode")) if key == "auto_resolution" else deinterlaceOffered())] + HdsHdmiBanda.elements() + HdsHdmi4kStabil.elements(output) + HdsModJoc.elements()
 	except (ImportError, AttributeError):
 		return []
 
@@ -65,7 +65,7 @@ def values():
 
 
 def chooseMode(modes, preferred, height, progressive, rate, parts):
-	"""Use the exact content height and scan type; retain the fixed mode if no TV match exists."""
+	"""Exact content mode; without EDID use the driver's list, as the manual video screen does."""
 	if height <= 0 or rate <= 0 or progressive not in (0, 1):
 		return None
 	# Interlaced video can report frames (25) or fields (50) per second.
@@ -76,9 +76,10 @@ def chooseMode(modes, preferred, height, progressive, rate, parts):
 	if abs(nearest - hz) > 0.6:
 		return None
 	target = "%d%s" % (height, "p" if progressive else "i")
+	allowed = preferred or modes
 	for mode in modes:
 		group, frequency = parts(mode)
-		if mode in preferred and group == target and frequency == str(nearest):
+		if mode in allowed and group == target and frequency == str(nearest):
 			return mode
 	return None
 

@@ -782,6 +782,8 @@ def _folosite_lipsa(are, cale_im, setari, lamedb):
 def _uneste(cale, copie, lamedb, setari, stare=None, la_baza_schimbata=None):
 	cale = cale or D.cale_sateliti()
 	pregateste_lista(cale, copie)
+	if reface_lista_editor(cale, copie) and la_baza_schimbata is not None:
+		la_baza_schimbata()
 	if not os.access(cale, os.R_OK):
 		return [], []                     # fara fisier nucleul nu are sateliti oricum; nu e cazul unei liste scurtate
 	are = D.citeste_sateliti(cale)       # repede: numai etichetele <sat>
@@ -874,6 +876,31 @@ def _uneste(cale, copie, lamedb, setari, stare=None, la_baza_schimbata=None):
 		_jurnal("%s: %d transpondere noi din lista imaginii (%s); copia: %s" %
 			(cale, len(tp), ", ".join("%d:%d:%d" % x for x in tp[:20]) + (" ..." if len(tp) > 20 else ""), copia))
 	return puse, tp
+
+
+def reface_lista_editor(cale, copie=None):
+	"""Lista regenerata de editor fara identitatea SatBase revine din copia imaginii."""
+	date = _citeste_octeti(cale)
+	if not date or b'<!--Created by E-Channelizer ' not in date[:4096] or b'SatBase' in date[:4096]:
+		return False
+	# Stergerile explicite din editorul imaginii raman ale utilizatorului.
+	if citeste_sterse():
+		return False
+	cale_im = cale_imagine(cale, copie)
+	publica = _citeste_octeti(cale_im) if cale_im else None
+	if not publica or b'SatBase' not in publica[:4096]:
+		return False
+	S = _S()
+	if not S.Sateliti(date, cale).lista:
+		return False
+	nou = S.Sateliti(publica, cale)
+	if not nou.lista:
+		return False
+	# Scriitorul comun verifica fotografia si pastreaza copia inaintea inlocuirii.
+	nou._original = date
+	S.scrie(nou, cale)
+	_jurnal('lista satelitilor regenerata de editor a revenit din copia SatBase')
+	return True
 
 
 def pregateste_lista(cale=None, copie=None):

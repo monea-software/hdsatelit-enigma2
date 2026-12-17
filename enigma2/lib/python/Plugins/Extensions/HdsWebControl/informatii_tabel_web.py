@@ -176,6 +176,13 @@ PAGINA = """<!DOCTYPE html>
   .r:last-child{border-bottom:0;}
   .r.lat{grid-template-columns:minmax(0,1fr);}
   .sect svg.qr{display:block;width:176px;height:176px;margin:8px 0 6px auto;background:#fff;border-radius:6px;}
+  /* TAB1412A: grupurile repetate cu aceleasi chei (memoria flash: un rand pe partitie) ca tabel, capul o data */
+  .tab{width:100%;border-collapse:collapse;font-size:.85rem;margin:2px 0 6px;}
+  .tab th{color:var(--text-slab);font-weight:400;text-align:right;padding:4px 0 4px 8px;border-bottom:2px solid #2a3350;vertical-align:bottom;}
+  .tab td{text-align:right;padding:4px 0 4px 8px;border-bottom:1px solid var(--bordura);font-weight:600;overflow-wrap:anywhere;}
+  .tab th:first-child,.tab td:first-child{text-align:left;padding-left:0;}
+  .tab tr:last-child td{border-bottom:0;}
+  .tab tr.rau td{color:#ff8a80;} .tab tr.atentie td{color:#f5b83d;}
   .bara{grid-column:2;height:8px;border-radius:4px;background:#2a3350;overflow:hidden;margin:2px 0 4px;}
   .bara i{display:block;height:100%;background:#9fb4ff;}
   pre.text{font-family:monospace;font-size:.85rem;line-height:1.45;white-space:pre-wrap;word-break:break-word;margin:0;}
@@ -247,9 +254,17 @@ function tabel(sectiuni, cuAlbastru, qr){
   var A = albastre(cuAlbastru);
   var g = el("div", "coloane");
   sectiuni.forEach(function(s, i){
-    var d = el("div", "sect");
+    var d = el("div", "sect"), tab = null;
     if(s.titlu){ d.appendChild(el("h3", "", s.titlu)); }
     s.randuri.forEach(function(r){
+      if(Array.isArray(r.tabel)){
+        if(!tab || r.fel === "cap"){ tab = el("table", "tab"); d.appendChild(tab); }
+        var tr = el("tr", r.fel === "rau" || r.fel === "atentie" ? r.fel : "");
+        r.tabel.forEach(function(c){ tr.appendChild(el(r.fel === "cap" ? "th" : "td", "", c)); });
+        tab.appendChild(tr);
+        return;
+      }
+      tab = null;
       if(r.subtitlu !== undefined){ d.appendChild(el("h4", "", r.subtitlu)); return; }
       var rd = el("div", "r" + (r.valoare ? "" : " lat"));
       if(!r.valoare && Object.prototype.hasOwnProperty.call(A, r.eticheta)){ rd.appendChild(randAlbastru(A[r.eticheta])); }

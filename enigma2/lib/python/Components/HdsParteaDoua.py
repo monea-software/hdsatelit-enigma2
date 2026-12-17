@@ -172,7 +172,7 @@ _identStickuri = {}
 
 
 def candidati(radacina=None, conf=None, exclus=(), liber=None):
-	"""Stickurile pe care se poate pune partea a doua: montate sub /media dintr-un dispozitiv USB de tip disc (/dev/sdX),
+	"""Stickurile pe care se poate pune partea a doua: montate sub /media sau /run/media din USB de tip disc (/dev/sdX),
 	cu scriere, cu sistem de fisiere cunoscut, cu loc liber >= MARIME_MIB + REZERVA_MIB, fara fisierul partii a doua deja
 	(nu se suprascrie nimic) si fara punctele din `exclus` (de pilda dosarul inregistrarilor). `liber` (teste) inlocuieste
 	statvfs. [{punct, liber_mib, fs, dispozitiv}] dupa locul liber, cel mai mare intai."""
@@ -185,7 +185,7 @@ def candidati(radacina=None, conf=None, exclus=(), liber=None):
 	vazute = set()
 	_identVechi, identNoi = dict(_identStickuri), {}
 	for disp, punct, fs, opt in montari(radacina):
-		if not punct.startswith("/media/") or punct.rstrip("/") == m.rstrip("/") or punct in vazute:
+		if not punct.startswith(("/media/", "/run/media/")) or punct.rstrip("/") == m.rstrip("/") or punct in vazute:
 			continue
 		# HDS_PARTEA_DOUA_DISPOZITIV: numai pentru proba din container, unde "stickul" e un fisier loop
 		if not re.match(os.environ.get("HDS_PARTEA_DOUA_DISPOZITIV") or DISPOZITIV_USB, disp) or fs not in FS_STICK:
@@ -229,17 +229,31 @@ def dispozitivUsb(disp, radacina=None):
 
 
 def fisiereGasite(radacina=None, conf=None):
-	"""Caile (cu radacina) ale fisierelor hdsatelit-partea-doua.img de pe stickurile montate"""
+	"""Caile (cu radacina) ale fisierelor hdsatelit-partea-doua.img de pe stickurile montate, fiecare fisier o data.
+	SCS0612A (06.12.2026, AS559, Vu+ Solo2): udev (/etc/udev/scripts/mount.sh, MOUNT_BASE=/run/media) monteaza stickul la
+	/run/media/<eticheta>-sdX inainte de Enigma2, iar /media/hdd vine abia din Enigma2; cu numai /media/ porneste (S05, inainte
+	de Enigma2) nu gasea niciodata fisierul si scria "lipseste" la fiecare pornire. Acelasi stick montat in ambele locuri
+	(dupa pornirea Enigma2) da acelasi fisier: se ia o data (dupa dispozitiv si inode), cu calea vazuta prima."""
 	m = montare(conf)
 	rez = []
+	vazute = set()
 	for disp, punct, fs, opt in montari(radacina):
-		if not punct.startswith("/media/") or punct.rstrip("/") == m.rstrip("/"):
+		if not (punct.startswith("/media/") or punct.startswith("/run/media/")) or punct.rstrip("/") == m.rstrip("/"):
 			continue
 		if not dispozitivUsb(disp, radacina) and not os.environ.get("HDS_PARTEA_DOUA_DISPOZITIV"):
 			continue
 		c = os.path.join(_cale(radacina, punct.lstrip("/")), FISIER)
-		if os.path.isfile(c) and c not in rez:
-			rez.append(c)
+		if not os.path.isfile(c) or c in rez:
+			continue
+		try:
+			st = os.stat(c)
+			cheie = (st.st_dev, st.st_ino)
+		except OSError:
+			continue
+		if cheie in vazute:
+			continue
+		vazute.add(cheie)
+		rez.append(c)
 	return rez
 
 

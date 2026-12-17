@@ -66,6 +66,7 @@ import calendar
 import math
 import os
 import re
+import sys
 import time
 import threading
 import _thread
@@ -1251,6 +1252,7 @@ class Sincronizator(object):
 			# ora NTP e sigura: fake-hwclock si ora sigura salvata, „fortat”
 			self._salveazaSigur("NTP")
 			self.stare_vazuta = stareOra(h)
+			self._reprogrameazaImport()
 			self._oprireBrusca()
 			self.aplicaSursa()
 			_jurnal("NTP reusit (%s, %s), ceasul mutat cu %.1f s" % (server, program, pas if abs(pas) >= 0.05 else 0.0))
@@ -1533,6 +1535,7 @@ class Sincronizator(object):
 				self.in_confirmare = False
 		self._salveazaSigur("HTTPS")
 		self.stare_vazuta = stareOra(h)
+		self._reprogrameazaImport()
 		self._oprireBrusca()
 		self._rezultatHttps("reusit", pas=pas, mutat=mutat)
 		if mutat:
@@ -1606,7 +1609,22 @@ class Sincronizator(object):
 		if cod is not None and cod >= SIGURA_INTERNET and cod != inainte:
 			_jurnal("ora sigura (%s): salvata" % NUME_STARI[cod])
 			self._salveazaSigur("trecerea la ora sigura")
+			self._reprogrameazaImport()
 			self._oprireBrusca()
+
+	def _reprogrameazaImport(self):
+		"""Timerul deja incarcat poate fi calculat cu fake-hwclock. Nu importa si nu porneste pluginul."""
+		if self._inchis or not self.oraSigura():
+			return
+		try:
+			plugin = sys.modules.get('Plugins.Extensions.EPGImport.plugin')
+			timer = getattr(plugin, 'autoStartTimer', None)
+			actualizeaza = getattr(timer, 'update', None)
+			if callable(actualizeaza):
+				actualizeaza()
+				_jurnal('timerul importului EPG recalculat dupa ora sigura')
+		except Exception as e:
+			_jurnal('timerul importului EPG: %s' % type(e).__name__)
 
 	def _oprireBrusca(self):
 		"""La ora sigura: randul opririi bruste de dinainte in hds-caderi.log, o data (semnul din RAM se sterge)."""

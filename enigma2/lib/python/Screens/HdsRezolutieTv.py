@@ -18,7 +18,7 @@ from Components import HdsRezolutieTv as R
 def _randuri():
 	ales = R.aleasa()
 	acum = R.peEcran()
-	return [(R.eticheta(v, ales, acum, _), v) for v in R.VALORI]
+	return [(R.eticheta(v, ales, acum, _), v) for v in R.valoriOferite()]
 
 
 class HdsRezolutieTv(ChoiceBox):
@@ -30,7 +30,7 @@ class HdsRezolutieTv(ChoiceBox):
 		refuz = R.citesteRefuz()
 		if refuz:
 			text = R.textRefuz(refuz, _)
-		ChoiceBox.__init__(self, session, title=text, list=_randuri(), selection=R.VALORI.index(ales),
+		ChoiceBox.__init__(self, session, title=text, list=_randuri(), selection=R.valoriOferite().index(ales) if ales in R.valoriOferite() else 0,
 			windowTitle=_("Rezoluția interfeței"))
 
 	def goEntry(self, entry):

@@ -106,7 +106,7 @@ def initCompatLista(usage):
 	usage.serviceitems_per_page = Randuri()
 
 
-def sablonDouaRanduri(latime, inaltime, fonturi, numar, progres):
+def sablonDouaRanduri(latime, inaltime, fonturi, numar, progres, compact=False):
 	"""Face doua randuri prin mecanismul de sabloane existent al imaginii."""
 	from xml.etree.ElementTree import Element, SubElement
 	root = Element("template", component="serviceList", hdsDetails="1", fonts=",".join(
@@ -115,17 +115,26 @@ def sablonDouaRanduri(latime, inaltime, fonturi, numar, progres):
 	jumatate = inaltime // 2
 	numar = max(0, min(numar, latime // 4))
 	icon = max(1, min(96, inaltime * 2, latime // 4))
+	if compact:
+		root.set("hdsDetails", "0")
+		root.set("hdsEvents", "0")
+		icon = min(icon, inaltime * 2 // 3)
+		numar = min(numar, inaltime * 3 // 4)
 	for mod in ("services", "bouquets", "other"):
 		m = SubElement(root, "mode", name=mod, itemHeight=str(inaltime))
 		def text(index, x, y, w, h, font):
 			SubElement(m, "text", index=index, position="%d,%d" % (x, y),
 				size="%d,%d" % (w, h), font=str(font), verticalAlignment="center")
-		text("Number", 0, 0, numar, inaltime, 2)
+		text("Number", 6 if compact else 0, 0, numar, inaltime, 2)
 		start = numar + 10 if numar else 0
 		for index in ("Picon", "FolderImage", "MarkerImage"):
-			SubElement(m, "pixmap", index=index, position="%d,0" % start,
-				size="%d,%d" % (icon, inaltime), alpha="blend", scale="centerScaled")
+			height = icon if compact else inaltime
+			SubElement(m, "pixmap", index=index, position="%d,%d" % (start, (inaltime - height) // 2),
+				size="%d,%d" % (icon, height), alpha="blend", scale="centerScaled")
 		start = min(latime - 1, start + icon + 10)
+		if compact:
+			text("ServiceName", start, 0, max(1, latime - start - 10), inaltime, 0)
+			continue
 		detalii = min(max(0, (latime - start - 32) // 2), max(10, fonturi[1].pointSize * 3 // 4) * 10) if mod != "other" else 0
 		text("ServiceName", start, 0, max(1, latime - start - detalii - 32), jumatate, 0)
 		if detalii:

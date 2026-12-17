@@ -246,7 +246,8 @@ class ServiceInfo(Screen):
 	def information(self):
 		if self.type == TYPE_SERVICE_INFO:
 			name, refstr = H.numeSiReferinta(self.session.nav.getCurrentlyPlayingServiceReference(), ServiceReference)
-			self.fillList(H.randuriServiciu(self.info, iServiceInformation, name, refstr))
+			self.fillList(H.randuriServiciu(self.info, iServiceInformation, name, refstr) +
+				H.randuriFlux(self.session.nav.getCurrentService(), self.session.nav.getCurrentlyPlayingServiceReference()))
 		else:
 			if self.transponder_info:
 				Labels = self.getTransponderLabels(self.transponder_info)
@@ -260,7 +261,8 @@ class ServiceInfo(Screen):
 		if self.type != TYPE_SERVICE_INFO:
 			return
 		# datele vii ale redarii, apoi transponderul din lista de canale, apoi informatiile serviciului
-		frontendData = H.dateFrontend(self.feinfo, self.session.nav.getCurrentlyPlayingServiceReference(), self.info,
+		flux = H.randuriFlux(self.session.nav.getCurrentService(), self.session.nav.getCurrentlyPlayingServiceReference())
+		frontendData = {} if flux else H.dateFrontend(self.feinfo, self.session.nav.getCurrentlyPlayingServiceReference(), self.info,
 			eServiceCenter.getInstance(), iServiceInformation)
 		Labels = self.getTransponderLabels(frontendData)
 		self.fillList(Labels)
@@ -273,6 +275,10 @@ class ServiceInfo(Screen):
 
 	def tuner(self):
 		if self.type != TYPE_SERVICE_INFO:
+			return
+		flux = H.randuriFlux(self.session.nav.getCurrentService(), self.session.nav.getCurrentlyPlayingServiceReference())
+		if flux:
+			self.fillList(flux)
 			return
 		rec_info = getReceiverConnectionInfo()
 		mod_receptie = ""

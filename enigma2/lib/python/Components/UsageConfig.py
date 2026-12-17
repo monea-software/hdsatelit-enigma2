@@ -1,9 +1,27 @@
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
 from Components.Harddisk import harddiskmanager
-from .config import ConfigSubsection, ConfigYesNo, config, ConfigSelection, ConfigText, ConfigNumber, ConfigSet, ConfigLocations
+from .config import ConfigSubsection, ConfigYesNo, config, ConfigSelection, ConfigText, ConfigNumber, ConfigSet, ConfigLocations, ConfigInteger
 from Tools.Directories import resolveFilename, SCOPE_HDD
 from enigma import Misc_Options, setTunerTypePriorityOrder, eEnv;
 from .SystemInfo import SystemInfo
+
+
+def InitMovieListConfig():
+	"""Setarile filmelor, disponibile fara incarcarea vreunui ecran."""
+	if hasattr(config, "movielist"):
+		return
+	config.movielist = ConfigSubsection()
+	# Valorile persistente ale MovieList: SORT_RECORDED, LISTTYPE_ORIGINAL, HIDE_DESCRIPTION.
+	config.movielist.moviesort = ConfigInteger(default=2)
+	config.movielist.listtype = ConfigInteger(default=1)
+	config.movielist.description = ConfigInteger(default=1)
+	config.movielist.last_videodir = ConfigText(default=resolveFilename(SCOPE_HDD))
+	config.movielist.last_timer_videodir = ConfigText(default=resolveFilename(SCOPE_HDD))
+	config.movielist.videodirs = ConfigLocations(default=[resolveFilename(SCOPE_HDD)])
+	config.movielist.first_tags = ConfigText(default="")
+	config.movielist.second_tags = ConfigText(default="")
+	config.movielist.last_selected_tags = ConfigSet([], default=[])
+	config.movielist.hds_ultimul_film = ConfigText(default="")
 
 
 def hdsPreferinteGrupate():
@@ -131,9 +149,129 @@ def hdsNodPreferinte(nod, radacina):
 		if (entry and candidat.get("entryID") == entry) or (cheie and candidat.get("key") == cheie):
 			return candidat
 	return nod
+
+
+def hdsAntenaGrupata():
+	try:
+		return bool(config.usage.hds_antena_grupata.value)
+	except (AttributeError, KeyError):
+		return False
+
+
+def hdsIdAntena(entry):
+	if not hdsAntenaGrupata():
+		return entry
+	return {"hds_tunere_scanare": "hds_antena", "hds_tunere_antena": "hds_antena",
+		"hds_tunere_scanare_canale": "hds_scanare", "hds_tunere_setari_tuner": "hds_antena_tuner"}.get(entry, entry)
+
+
+def hdsMeniuAntena(radacina):
+	"""O singura organizare a receptiei, fara scrieri in configurarea echipamentului."""
+	if radacina is None or not hdsAntenaGrupata():
+		return radacina
+	from weakref import WeakKeyDictionary
+	import copy
+	cache = getattr(hdsMeniuAntena, "cache", None)
+	if cache is None:
+		cache = hdsMeniuAntena.cache = WeakKeyDictionary()
+	if radacina in cache:
+		return cache[radacina]
+	rez = copy.deepcopy(radacina)
+	principal = rez.find("menu")
+	if principal is None:
+		return radacina
+	noduri = {n.get("entryID"): n for n in principal.iter() if n.get("entryID")}
+	if not all(k in noduri for k in ("hds_antena", "hds_tunere_scanare", "hds_scanare")):
+		return radacina
+	antena = noduri["hds_antena"]
+	tunere = noduri["hds_tunere_scanare"]
+	parinti = {c: p for p in principal.iter() for c in p}
+	# Grupul ocupa locul familiar al tunerelor din Setari. ID-ul si cheia antenei raman.
+	parinte = parinti[tunere]
+	pozitie = list(parinte).index(tunere)
+	parinti[antena].remove(antena)
+	parinte.remove(tunere)
+	parinte.insert(pozitie, antena)
+	antena.set("weight", tunere.get("weight", "60"))
+	antena.set("text", N_("Antenă, tunere și scanare"))
+	antena.set("description", N_("Reglezi antena și tunerele, verifici semnalul și cauți canale din același meniu."))
+	# Grupa se deschide in motorul comun web; instrumentele isi pastreaza URL-urile.
+	antena.attrib.pop("web", None)
+	antena.set("hdsAntenaExtensii", "hds_tunere_scanare")
+	for copil in tunere:
+		if copil.tag == "item" and hdsIdAntena(copil.get("entryID")) == copil.get("entryID"):
+			antena.append(copil)
+	parinti[noduri["hds_scanare"]].remove(noduri["hds_scanare"])
+	noduri["hds_scanare"].set("weight", "70")
+	antena.append(noduri["hds_scanare"])
+	cache[radacina] = rez
+	return rez
+
+
+class HdsArboreAntena:
+	def __init__(self, arbore):
+		self.arbore = arbore
+
+	def getroot(self):
+		return hdsMeniuAntena(self.arbore.getroot())
+
+
+def hdsNodAntena(nod, radacina):
+	entry = hdsIdAntena(nod.get("entryID") or nod.get("key"))
+	for candidat in radacina.iter("menu"):
+		if candidat.get("entryID") == entry or candidat.get("key") == entry:
+			return candidat
+	return nod
+
+
+def hdsExtensiiAntena(nod, intrari, furnizor):
+	"""Suprascrierile ambelor meniuri raman accesibile; nu incarca extensii noi."""
+	rez = list(intrari or [])
+	for cheie in nod.get("hdsAntenaExtensii", "").split():
+		rez.extend(furnizor(cheie) or [])
+	if not nod.get("hdsAntenaExtensii"):
+		return rez
+	final = []
+	for x in rez:
+		if len(x) < 3:
+			continue
+		tinta = hdsIdAntena(x[2])
+		conflict = next((y for y in rez if len(y) > 2 and y[2] == tinta), None)
+		if tinta != x[2] and conflict is not None:
+			if conflict[1] is x[1]:
+				continue
+			# Doua functii diferite nu devin una doar fiindca ID-urile sunt aliasuri.
+			final.append(x)
+		else:
+			final.append(tuple(x[:2]) + (tinta,) + tuple(x[3:]))
+	return final
+
+
+def hdsOrdineAntena(cheie, toate):
+	"""Mosteneste preferintele vechi in memorie, fara migrare sau salvare."""
+	if hdsAntenaGrupata() and cheie == "hds_antena" and "hds_antena_unita" in toate:
+		return list(toate["hds_antena_unita"])
+	rez = list(toate.get(cheie or "", []))
+	if hdsAntenaGrupata() and cheie == "hds_antena":
+		for entry in toate.get("hds_tunere_scanare", []):
+			entry = hdsIdAntena(entry)
+			if entry not in rez and entry != "hds_antena":
+				rez.append(entry)
+	return rez
+
+
+def hdsPregatesteOrdineAntena(cheie, toate, fabrica=False):
+	"""Noul aranjament are spatiul lui; intoarcerea la Nu pastreaza exact preferintele vechi."""
+	if hdsAntenaGrupata() and cheie == "hds_antena":
+		valori = [] if fabrica else hdsOrdineAntena(cheie, toate)
+		cheie = "hds_antena_unita"
+		toate[cheie] = valori
+	return cheie
+
 import os
 
 config.usage = ConfigSubsection()
+config.usage.hds_antena_grupata = ConfigYesNo(default=False)
 config.usage.hds_standby_dupa_curent = ConfigYesNo(default=False)
 config.usage.hds_standby_dupa_curent_secunde = ConfigSelection(default='60', choices=[
 	('30', '30 s'), ('60', '60 s'), ('120', '120 s'), ('300', '300 s')])
@@ -171,6 +309,7 @@ def _hdsNumberingChanged(element):
 
 config.usage.alternative_number_mode.addNotifier(_hdsNumberingChanged, initial_call=False)
 config.usage.hds_epg_multiple_countries = ConfigYesNo(default=False)
+config.usage.hds_epg_vpn = ConfigYesNo(default=False)
 config.usage.hds_backup_english_name = ConfigYesNo(default=False)
 config.usage.hds_epg_countries = ConfigText(default="", fixed_size=False)
 config.usage.keymap = ConfigText(default = eEnv.resolve("${datadir}/enigma2/keymap.xml"))
@@ -368,6 +507,15 @@ def _setariCerutePluginuri():
 	for nume, implicit in (("bsodhide", "1"), ("bsodmax", "3"), ("logtimeformat", "1"), ("debugTimeFormat", "2"),
 		("gstdebugcategory", "*"), ("gstdebuglevel", "INFO")):
 		pune(config.crash, nume, ConfigText(default=implicit, fixed_size=False))
+	# config.streaming.*: setarile serverului de flux din OE-Alliance, citite de pluginurile scrise pentru acele imagini
+	# (IPaudioPlus 5.0 cadea la deschidere cu SetareLipsa: streaming, asistentele 544669 si 873451, 07.12.2026). Aceleasi
+	# nume si aceleasi valori implicite ca in OE-Alliance (stream_ecm, descramble, stream_eit, stream_ait, authentication) si
+	# compatibilitatea API a pluginurilor (descramble_client, stream_sdtbat); stream_sdt e numele mai vechi al lui stream_sdtbat. Serverul nostru de flux
+	# (Hds/DabT2/server8001.py) nu le citeste: raman setari care exista si au valoarea implicita; un plugin le poate citi si salva.
+	pune(config, "streaming", ConfigSubsection())
+	for nume, implicit in (("stream_ecm", False), ("descramble", True), ("descramble_client", False), ("stream_eit", True),
+		("stream_ait", True), ("stream_sdt", False), ("stream_sdtbat", False), ("authentication", False)):
+		pune(config.streaming, nume, ConfigYesNo(default=implicit))
 
 
 class NivelMereuExpert(ConfigSelection):
@@ -418,13 +566,14 @@ def InitUsageConfig():
 	# a ales Da il pastreaza; Nu ales de mana nu are rand in settings (era implicitul), deci trece si el pe Da
 	config.usage.hds_motor_din_spate = ConfigYesNo(default = True)
 	config.usage.hds_motor_unghi_manual = ConfigYesNo(default = False)
-	config.usage.hds_aplicatii_exit_inapoi = ConfigYesNo(default = False)
+	config.usage.hds_aplicatii_exit_inapoi = ConfigYesNo(default = True)
 	config.usage.hds_aplicatii_indicator_tv = ConfigYesNo(default = False)
 	config.usage.hds_semnal_ton = ConfigYesNo(default = False)
 	config.usage.hds_semnal_referinta = ConfigYesNo(default = False)
 	config.usage.hds_semnal_istoric = ConfigYesNo(default = False)
 	config.usage.hds_motor_bare_semnal = ConfigYesNo(default = False)
 	config.usage.hds_motor_pas_program_viu = ConfigYesNo(default=False)
+	config.usage.hds_motor_pastreaza_antena = ConfigYesNo(default=False)
 	config.usage.hds_tastatura_aspect_nou = ConfigYesNo(default=False)
 	config.usage.hds_standby_scurt = ConfigYesNo(default=False)
 	config.usage.hds_preferinte_grupate = ConfigYesNo(default=False)
@@ -435,6 +584,8 @@ def InitUsageConfig():
 	config.usage.hds_semnal_retea = ConfigYesNo(default = False)
 	config.usage.hds_scan_confirm = ConfigYesNo(default = False)
 	config.usage.hds_scan_signal = ConfigYesNo(default = False)
+	# SCN1312A (0.8.2): cu canalul pe alt tuner, EXIT lasa cautarea sa mearga in fundal (ROSU o opreste); la sfarsit un mesaj
+	config.usage.hds_scan_fundal = ConfigYesNo(default = False)
 	# HDSatelit 0.7.7: capetele desenului rotirii la limitele practice ale antenei (dorinelu, forum 795 #2676): elevatia minima
 	# in grade (Components/HdsMotorStare.elevatieDesen); 0 = orizontul, ca pana acum; numai desenul, nu rotirea
 	config.usage.hds_motor_elevatie_min = ConfigSelection(default = "0", choices = [(str(x), u"%d°" % x) for x in range(31)])
@@ -472,6 +623,9 @@ def InitUsageConfig():
 	# Navigarea circulara a listei; dalele isi pastreaza navigarea.
 	config.usage.hds_meniu_circular = ConfigYesNo(default=False)
 	config.usage.hds_meniu_submeniuri = ConfigYesNo(default=False)
+	config.usage.hds_meniu_unic = ConfigYesNo(default=False)
+	# KMN0912A (AS774): cifrele din fata randurilor pot fi ascunse; tastele numerice aleg in continuare aceleasi randuri.
+	config.usage.hds_cifre_meniu = ConfigYesNo(default=True)
 	config.usage.hds_pluginuri_meniu_principal = ConfigYesNo(default=True)
 	config.usage.hds_sortare_rapida = ConfigYesNo(default=False)
 	config.usage.hds_capturi_dosar_ales = ConfigYesNo(default=False)
@@ -506,12 +660,20 @@ def InitUsageConfig():
 	config.usage.hds_bara_ecm = ConfigYesNo(default = False)
 	config.usage.hds_bara_bitrate = ConfigYesNo(default = False)
 	config.usage.hds_bara_numar = ConfigYesNo(default = True)
+	config.usage.hds_bara_canal_sus = ConfigYesNo(default=False)
 	config.usage.hds_bara_ci = ConfigYesNo(default = False)
 	# 0.8.0 DBB0: SNR-ul in dB si BER-ul la inceputul randului ECM din bara canalului (Converter/HdsSignal._semnal_bara)
 	config.usage.hds_db_ber_bara = ConfigYesNo(default = False)
 	# 0.8.0 (FX1, Lanus Digital-Forum 224632): the video codec (MPEG-2 / H.264 / HEVC) under the SD/HD/FHD/UHD label of
 	# the channel bar (Converter/HdsInfo VideoCodecBar); off by default
 	config.usage.hds_codec_bara = ConfigYesNo(default = False)
+	# OPT1412A (forum 531 #8859, sarica1976, DM920), toate Nu din fabrica = bara ca pana acum; in web: /settings?id=usage
+	# rezolutia intreaga 1920x1080i 50 in locul formei scurte 1080i 50 (Converter/HdsInfo._resolution)
+	config.usage.hds_rezolutie_intreaga = ConfigYesNo(default = False)
+	# identul (furnizorul) raspunsului ECM dupa CAID in randul ECM al barei (HdsCommon.ecm_line)
+	config.usage.hds_bara_ecm_ident = ConfigYesNo(default = False)
+	# videoul si sunetul separat in caseta de debit a primei bare, in locul sumei (Converter/HdsInfo._bitrate_mbps)
+	config.usage.hds_bara_bitrate_separat = ConfigYesNo(default = False)
 	# 0.8.0 (FX1, tamiciav7 LinuxSat 232449 #501374): processor load, used memory and temperature in the channel bar
 	# (Converter/HdsSignal SysBar, read every 2 s only while the bar is shown); off by default
 	config.usage.hds_bara_sistem = ConfigYesNo(default = False)
@@ -529,6 +691,8 @@ def InitUsageConfig():
 		("full", _("Technical row")), ("type", _("Tuner letter and reception type")),
 		("access", _("Access module status"))])
 	config.usage.hds_ceas_permanent = ConfigYesNo(default = False)
+	config.usage.hds_ceas_x = ConfigInteger(default=10000, limits=(0, 10000))
+	config.usage.hds_ceas_y = ConfigInteger(default=0, limits=(0, 10000))
 	# CAU0512A: „Cauti ceva?” cand omul intra si iese din meniuri fara sa aleaga nimic (Components/HdsCautiCeva.py);
 	# pornit din fabrica (a doua parere: cei care au nevoie nu gasesc nici optiunea), se opreste si din fereastra
 	config.usage.hds_cauti_ceva = ConfigYesNo(default = True)
@@ -548,10 +712,14 @@ def InitUsageConfig():
 	def _hdsFilmePrincipal(configElement):
 		SystemInfo["HdsFilmePrincipal"] = not configElement.value
 	config.usage.hds_filme_in_media.addNotifier(_hdsFilmePrincipal)
+	config.usage.hds_arata_cautare = ConfigYesNo(default = True)
 	config.usage.hds_cautare_principal = ConfigYesNo(default = True)
 
 	def _hdsCautarePrincipal(configElement):
-		SystemInfo["HdsCautarePrincipal"] = bool(configElement.value)
+		visible = config.usage.hds_arata_cautare.value
+		SystemInfo["HdsAscundeCautare"] = not visible
+		SystemInfo["HdsCautarePrincipal"] = visible and config.usage.hds_cautare_principal.value
+	config.usage.hds_arata_cautare.addNotifier(_hdsCautarePrincipal)
 	config.usage.hds_cautare_principal.addNotifier(_hdsCautarePrincipal)
 	# hop-urile si eticheta cititorului pe pagina modulului si in randul ECM (Components/HdsEcm.sursa: niciodata adrese, nimic
 	# cat ruleaza asistenta sau o captura pentru un raport); oprita din fabrica
@@ -695,6 +863,7 @@ def InitUsageConfig():
 	# hdsPrevizualizeaza); Nu din fabrica = OK porneste canalul si inchide lista, ca pana acum. In web
 	# /settings?id=hds_lista_canale (data/setup.xml)
 	config.usage.hds_ok_previzualizare = ConfigYesNo(default = False)
+	config.usage.hds_cursor_previzualizare = ConfigYesNo(default = False)
 	# HDSatelit (0.7.4): 'Actualizează lista de canale la privit' (data/setup.xml, sectiunea usage; in web /settings?id=usage).
 	# Pornita din fabrica, ca pana acum: la canalul privit, lib/dvb/pmt.cpp (SDTScanEvent) pune in lista ce gaseste
 	# scanarea transponderului (canalele noi, numele la zi, deci si canalele sterse de om). Oprita: lista ramane cum a
@@ -895,6 +1064,7 @@ def InitUsageConfig():
 	# Ordinea sistemelor de acces; in web /settings?id=hds_acces_ordine.
 	config.misc.hds_softcsa_flux_local = ConfigYesNo(default=True)
 	config.misc.hds_acces_softcsa_om = ConfigYesNo(default=True)
+	config.misc.hds_softcsa = ConfigYesNo(default=True)
 	config.misc.hds_acces_local_automat = ConfigYesNo(default=True)
 	# OSP0412A (AS425, 04.12.2026, Amiko Viper 4K): la pornirea OSCam/NCam (Components/HdsAccesLocal.py). Panoul web pe un
 	# port liber: httpport de pe un port al receptorului sau al unei extensii pornite (OpenWebif adus din copia setarilor
@@ -912,6 +1082,7 @@ def InitUsageConfig():
 	# celelalte, se salveaza pe loc (scriptul citeste settings; lipsa = Da). Ecranul: Acces conditionat > Ordinea
 	# sistemelor de acces; in web /settings?id=hds_acces_ordine.
 	config.misc.hds_acces_cititoare_toate = ConfigYesNo(default=True)
+	config.misc.hds_acces_paza_cititoare = ConfigYesNo(default=True)
 
 	def _softCsaOm(el):
 		try:
@@ -921,10 +1092,19 @@ def InitUsageConfig():
 		except Exception as e:
 			print("[UsageConfig] SoftCSA in configurarea omului: %s" % e)
 	config.misc.hds_acces_softcsa_om.addNotifier(_softCsaOm, initial_call=False)
+	def _softCsaActiv(el):
+		_softCsaOm(el)
+		try:
+			from Components import HdsDiagnosticAcces
+			HdsDiagnosticAcces.ciclu_schimbat()
+		except Exception as e:
+			print("[UsageConfig] SoftCSA: %s" % e)
+	config.misc.hds_softcsa.addNotifier(_softCsaActiv, initial_call=False)
 	config.misc.hds_acces_local_automat.addNotifier(_softCsaOm, initial_call=False)
 	config.misc.hds_acces_panou_port_liber.addNotifier(_softCsaOm, initial_call=False)
 	config.misc.hds_acces_cititor_intern.addNotifier(_softCsaOm, initial_call=False)
 	config.misc.hds_acces_cititoare_toate.addNotifier(_softCsaOm, initial_call=False)
+	config.misc.hds_acces_paza_cititoare.addNotifier(_softCsaOm, initial_call=False)
 	# CWC0112B (Eduard 01.12.2026, dupa CWC0112A): verificarea ciclului cheii in [cache] din <x>.conf (cwcycle_check_enable,
 	# cwcycle_check_caid, cwcycle_onbad; Components/HdsAccesLocal.py). Nu din fabrica: fisierul ramane neatins. Da: la
 	# pornirea modulului se pun numai cheile lipsa, pentru sistemele din text (gol sau gresit = 183E, singurul masurat);

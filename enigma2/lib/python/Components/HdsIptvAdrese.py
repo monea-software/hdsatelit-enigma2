@@ -56,8 +56,9 @@ _GAZDE = ("127.0.0.1:%d" % I.PORT, "localhost:%d" % I.PORT)
 ASCULTARE_S = 5       # cat asteapta bucla intre doua cereri: o cerere o trezeste pe loc, deci nu intarzie nimic
 TAMPON_MAX = 16 * 1024 * 1024       # octeti tinuti cel mult pentru un flux viu: cititorul asteapta peste atat
 SCRIERE_MAX = 512 * 1024            # cat se scrie playerului dintr-o data (iaTot)
-PREUMPLERE_OCTETI = 1500 * 1024     # inainte de primul octet catre player: atat, sau
-PREUMPLERE_S = 1.5                  # atat timp, ce vine intai (la inceput serverele trimit de obicei mai repede decat se reda)
+PREUMPLERE_OCTETI = 4 * 1024 * 1024  # rezerva pentru sursele care trimit in rafale si tac apoi 2-3 s
+PREUMPLERE_S = 4.0                  # plafonul asteptarii la prima umplere; sfarsitul/anularea o opresc imediat
+TERMEN_RAPID_S = 4.0                # o pauza normala de 3 s nu trebuie sa inchida o conexiune buna
 TERMEN_CITIRE_S = 10                # server care tace: legatura se reface
 REINCERCARI_CONEXIUNE = 4           # serverul mai socoteste conexiunea veche: mai incercam, la PAUZA_CONEXIUNE_S
 PAUZA_CONEXIUNE_S = 0.8
@@ -105,7 +106,7 @@ ALTE_SURSE = {}
 def _semn(cale):
 	try:
 		st = os.stat(cale)
-		return (st.st_mtime, st.st_size, st.st_ino)
+		return (st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns)
 	except OSError:
 		return None
 
@@ -122,14 +123,85 @@ def _sursele():
 	return surse
 
 
+class _ListaPeDisc:
+	"""The relay reads one requested row. Only the explicit HD pairing scan iterates all rows."""
+	def __init__(self, path):
+		self.path = path
+		self.recent = {}
+
+	def values(self):
+		import json
+		decoder = json.JSONDecoder()
+		try:
+			with open(self.path, encoding="utf-8") as source:
+				buf = source.read(65536).lstrip()
+				if not buf.startswith("["):
+					return
+				pos = 1
+				separator = re.compile(r"[\s,]*")
+				while True:
+					pos = separator.match(buf, pos).end()
+					if pos < len(buf) and buf[pos] == "]":
+						return
+					try:
+						row, pos = decoder.raw_decode(buf, pos)
+					except ValueError:
+						more = source.read(65536)
+						if not more or len(buf) - pos > 1048576:
+							return
+						buf, pos = buf[pos:] + more, 0
+						continue
+					if isinstance(row, list) and len(row) >= 4:
+						yield row
+		except (OSError, UnicodeError):
+			return
+
+	def get(self, key, default=None):
+		recent = self.recent
+		if key in recent:
+			return recent[key]
+		if not I.cheieBuna(key):
+			return default
+		import mmap
+		import json
+		# The writer uses compact JSON and ASCII channel IDs. Older exports
+		# may have whitespace. A match must decode as a complete channel row.
+		pattern = rb'\[\s*"' + re.escape(key.encode("ascii")) + rb'"\s*,'
+		try:
+			with open(self.path, "rb") as source, mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as data:
+				for match in re.finditer(pattern, data):
+					start = match.start()
+					for size in (2048, 16384, 131072, 1048576):
+						try:
+							row, _ = json.JSONDecoder().raw_decode(data[start:start+size].decode("utf-8", "replace"))
+						except ValueError:
+							continue
+						if len(row) >= 4 and row[0] == key:
+							self.recent = {key: row}
+							return row
+						break
+		except (OSError, ValueError, ImportError, OverflowError):
+			return next((r for r in self.values() if r[0] == key), default)
+		return default
+
+	def __getitem__(self, key):
+		row = self.get(key)
+		if row is None:
+			raise KeyError(key)
+		return row
+
+
 def _coloane(sursa_id):
-	"""{cheie: adresa sau comanda} ale sursei, tinute minte dupa fisier: o lista mare se citeste o singura data."""
+	"""Keep one recent row for large sources, and the complete mapping for small sources."""
 	semn = _semn(os.path.join(I.DOSAR, "canale-%s.json" % sursa_id))
 	with _lacat:
 		v = _canale.get(sursa_id)
 		if v is not None and v[0] == semn:
 			return v[1]
-	harta = dict((c[0], c) for c in I.citesteCanale(sursa_id) if isinstance(c, list) and len(c) >= 4)
+	if semn is not None and semn[1] >= 512 * 1024:
+		harta = _ListaPeDisc(I._caleCanale(sursa_id))
+	else:
+		harta = dict((c[0], c) for c in I.citesteCanale(sursa_id) if isinstance(c, list) and len(c) >= 4)
 	with _lacat:
 		_canale.clear()  # o singura sursa mare in memorie
 		_canale[sursa_id] = (semn, harta)
@@ -143,7 +215,7 @@ def numeCanal(cale, nume):
 		return nume
 	with _lacat:
 		v = _canale.get(sid)
-	c = v[1].get(cheie) if v else None
+	c = getattr(v[1], "recent", v[1]).get(cheie) if v else None
 	return c[1] if c and len(c) > 1 and c[1] else nume
 
 
@@ -297,7 +369,7 @@ def stareFlux(sid=None, cheie=None):
 	# tampon numai pe fluxul viu: un film sau HLS merg direct, fara tampon in releu
 	tampon = m.tampon
 	tampon_s = round(tampon.octeti * 8.0 / viteza, 1) if tampon is not None and viteza > 0 and m.trimis else None
-	return {"viteza": viteza, "raspuns_ms": m.raspuns_ms, "tampon_s": tampon_s, "hls": m.hls, "eroare_sursa": m.eroare_sursa,
+	return {"viteza": viteza, "inceput": m.inceput, "raspuns_ms": m.raspuns_ms, "tampon_s": tampon_s, "hls": m.hls, "eroare_sursa": m.eroare_sursa,
 		"preumplere": m.preumplere, "reconectari": m.reconectari, "trimis": m.trimis, "octeti": m.octeti, "motiv": m.motiv,
 		"full_hd": m.full_hd, "nume_full_hd": m.nume_full_hd}
 
@@ -545,7 +617,7 @@ def _termenViu(raspuns, rapid):
 	"""Change only the body read timeout, after live TS has been identified."""
 	if rapid:
 		try:
-			raspuns.fp.raw._sock.settimeout(3.0)
+			raspuns.fp.raw._sock.settimeout(TERMEN_RAPID_S)
 		except (AttributeError, OSError):
 			pass
 
@@ -576,7 +648,7 @@ def _citesteViu(raspuns, tampon, legatura, tinta_fn, a, m, plecat):
 	rapid = recuperareRapida()
 	_termenViu(raspuns, rapid)
 	_jurnalReleu(m, "citire pornita: recuperare rapida %s, termen %s s" %
-		("Da" if rapid else "Nu", "3" if rapid else str(TERMEN_CITIRE_S)))
+		("Da" if rapid else "Nu", str(TERMEN_RAPID_S) if rapid else str(TERMEN_CITIRE_S)))
 	try:
 		while not legatura.inchisa and not plecat():
 			motiv = "EOF"

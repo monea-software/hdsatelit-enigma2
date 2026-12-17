@@ -12,7 +12,7 @@ from Components.PluginComponent import plugins
 from Components.config import config, ConfigSubsection, ConfigText, ConfigInteger, ConfigLocations, ConfigSet
 from Components.Sources.ServiceEvent import ServiceEvent
 from Components import HdsDecodare
-from Components.UsageConfig import defaultMoviePath
+from Components.UsageConfig import defaultMoviePath, InitMovieListConfig
 
 from Plugins.Plugin import PluginDescriptor
 
@@ -29,18 +29,7 @@ from enigma import eServiceReference, eServiceCenter, eTimer, eSize
 import os
 import threading
 
-config.movielist = ConfigSubsection()
-config.movielist.moviesort = ConfigInteger(default=MovieList.SORT_RECORDED)
-config.movielist.listtype = ConfigInteger(default=MovieList.LISTTYPE_ORIGINAL)
-config.movielist.description = ConfigInteger(default=MovieList.HIDE_DESCRIPTION)
-config.movielist.last_videodir = ConfigText(default=resolveFilename(SCOPE_HDD))
-config.movielist.last_timer_videodir = ConfigText(default=resolveFilename(SCOPE_HDD))
-config.movielist.videodirs = ConfigLocations(default=[resolveFilename(SCOPE_HDD)])
-config.movielist.first_tags = ConfigText(default="")
-config.movielist.second_tags = ConfigText(default="")
-config.movielist.last_selected_tags = ConfigSet([], default=[])
-# ultimul film ales din lista (referinta ca text): lista se deschide cu cursorul pe el
-config.movielist.hds_ultimul_film = ConfigText(default="")
+InitMovieListConfig()
 
 
 def _marime(octeti):
@@ -578,6 +567,13 @@ class MovieSelection(Screen, HelpableScreen, SelectionEventInfo):
 			rezultat()
 
 	def abort(self):
+		if self.selected_tags:
+			self.showAll()
+			return
+		istoric = getattr(self, "hdsDosareInapoi", [])
+		if istoric:
+			self.gotFilename(istoric.pop(), inapoi=True)
+			return
 		self.saveconfig()
 		self.close(None)
 
@@ -663,9 +659,13 @@ class MovieSelection(Screen, HelpableScreen, SelectionEventInfo):
 			config.movielist.last_videodir.value
 		)
 
-	def gotFilename(self, res):
-		if res is not None and res is not config.movielist.last_videodir.value:
+	def gotFilename(self, res, inapoi=False):
+		if res is not None and res != config.movielist.last_videodir.value:
 			if fileExists(res):
+				if not inapoi:
+					if not hasattr(self, "hdsDosareInapoi"):
+						self.hdsDosareInapoi = []
+					self.hdsDosareInapoi.append(config.movielist.last_videodir.value)
 				config.movielist.last_videodir.value = res
 				config.movielist.last_videodir.save()
 				self.current_ref = eServiceReference("2:0:1:0:0:0:0:0:0:0:" + res.replace("%", "%25").replace(":", "%3a"))

@@ -435,6 +435,8 @@ public:
 
 		/* Explicit reserved capture; separate from passive playback observation. */
 		sHdsSpeechCapture,
+		/* (connection epoch, bytes received, TS bytes served, queued socket bytes). */
+		sHdsHttpReception,
 
 		sUser = 0x100
 	};
@@ -774,6 +776,9 @@ public:
 		SWIG_PYOBJECT(ePyObject) entries) { return -1; }
 	virtual RESULT setSubtitleDelay(int ms) { return -1; }
 	virtual int getSubtitleDelay() { return 0; }
+	/* Native DVB/teletext timing only; independent of subtitle files and their clock. Positive = later. */
+	virtual RESULT setNativeSubtitleDelay(int ms) { return -1; }
+	virtual int getNativeSubtitleDelay() { return 0; }
 	virtual RESULT setSubtitleSpeed(double factor) { return -1; }
 	virtual double getSubtitleSpeed() { return 1.0; }
 	virtual RESULT setSubtitleClockPaused(int paused) { return -1; }

@@ -32,7 +32,7 @@
 # cateva comenzi in /proc/msp/sound0. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul
 # lor (S = Components.HdsSetariSunet), config-ul, SystemInfo, sesiunea si fisierul de setari.
 
-ARGUMENTE = ("pas", "pas_lung", "afisare", "mut", "loc", "numar", "canal", "egal", "hdmi", "optic", "ac3", "pcm", "pista", "uita")
+ARGUMENTE = ("pas", "pas_lung", "afisare", "mut", "loc", "numar", "canal", "egal", "egal_software", "hdmi", "optic", "ac3", "pcm", "pista", "uita")
 MAX_VALOARE = 12
 ECRANE_OCUPATE = ("AudioSelection",)
 SETUP_OCUPAT = "hds_setari_sunet"
@@ -151,6 +151,7 @@ def stare(S=None, cfg=None, sesiune=None, si=None):
 	pista = acum.get("pista") if si.get("HdsSunetIntarziere") else None
 	return {
 		"result": True,
+		"nota_egalizare": S.notaVolum(si),
 		"randuri": randuri,
 		"placa": acum.get("placa"),
 		"volum": acum.get("volum"),
@@ -362,6 +363,7 @@ PAGINA = """<!DOCTYPE html>
 <h1>Volum și întârziere</h1>
 <p class="mesaj" id="incarcare">Se citesc setările sunetului...</p>
 <div id="continut" class="ascuns">
+  <p class="nota" id="nota_egalizare"></p>
   <section class="card">
     <h2>Acum</h2>
     <p class="acum" id="volum"></p>
@@ -429,6 +431,7 @@ function randuri(lista){
 }
 function arata(d){
   D = d;
+  $("nota_egalizare").textContent = d.nota_egalizare || "";
   var v = d.volum;
   $("volum").textContent = v ? ("Volumul: " + v.valoare + (v.mut ? " (fără sunet, mut)" : "")) : "Volumul nu se poate citi acum.";
   var pl = d.placa;

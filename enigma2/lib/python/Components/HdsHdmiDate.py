@@ -510,7 +510,7 @@ def _am_edid(text):
 	return decodeaza_edid(b)
 
 
-def citeste_amhdmi(radacina='/', citire=None):
+def citeste_amhdmi(radacina='/', citire=None, detalii=False):
 	"""Contract comun sysfs, numai citire. Fara cache EDID intre loturi.
 	Cititorul apelant impune termenul lotului; fiecare nod are limita MAX_OCTETI.
 	HPD/config/mod se verifica la ambele capete. Un lot schimbat nu descrie un TV.
@@ -531,6 +531,9 @@ def citeste_amhdmi(radacina='/', citire=None):
 	disp = text(AMHDMI + '/disp_cap')
 	aud = text(AMHDMI + '/aud_cap')
 	raw = text(AMHDMI + '/rawedid')
+	if detalii:
+		for name in ('hdcp_mode', 'hdcp_auth', 'hdr_status', 'cec_enabled', 'hdr_cap', 'dc_cap'):
+			text(AMHDMI + '/' + name)
 	config_final = text(AMHDMI + '/config')
 	mod_final = text(AMMOD)
 	ultima = text(AMHDMI + '/hpd_state')
@@ -580,6 +583,276 @@ def citeste_amhdmi(radacina='/', citire=None):
 			and sunet['canale'] and sunet['frecventa'] and moduri and sunet_tv)}
 
 
+# Read-only HiSilicon HDMI 2.x ABI. The command size is part of the ABI.
+# The H8 Plus and SE use different GET_ATTR sizes. No INIT, OPEN, polling
+# events, CEC messages or forced EDID refresh on the shared HDMI port.
+_AUDIO_CTA = ('', 'PCM', 'AC3', 'MPEG', 'MP3', 'MPEG2', 'AAC', 'DTS', 'ATRAC',
+	'DSD', 'E-AC3', 'DTS-HD', 'TrueHD', 'DST', 'WMA')
+
+
+# A fixed driver may reject specific structure sizes. Remember unsupported
+# requests for the lifetime of the interface, never the TV data.
+_HI_UNSUPPORTED = set()
+
+
+def _citeste_hi(path):
+	try:
+		import errno
+		import fcntl
+		import struct
+		device = open(path, 'rb', buffering=0)
+	except (ImportError, OSError):
+		return {}
+
+	def get(cmd):
+		if path == '/dev/hi_hdmi' and cmd in _HI_UNSUPPORTED:
+			return b''
+		size = (cmd >> 16) & 0x3fff
+		try:
+			data = fcntl.ioctl(device.fileno(), cmd, bytes(size))
+			if len(data) == size:
+				return data
+		except OSError as err:
+			if path == '/dev/hi_hdmi' and (err.errno == errno.ENOTTY or
+					(err.errno == errno.EINVAL and cmd in (0xc054230a, 0xc030232a))):
+				_HI_UNSUPPORTED.add(cmd)
+		return b''
+
+	def words(cmd):
+		data = get(cmd)
+		return struct.unpack('<%dI' % (len(data) // 4), data)
+
+	result = {}
+	with device:
+		status = words(0xc01c2327)
+		if status:
+			result.update(HotPlug=status[1], Rsen=status[2], HDCPAuthStatus=status[3])
+		hdcp = words(0xc0102322)
+		if hdcp:
+			result.update(HDCPMode={1: '1.4', 2: '2.2'}.get(hdcp[1]), HDCPEnable=hdcp[2],
+				HDCPErrCode={0: 'UNDO', 1: 'NONE'}.get(hdcp[3], str(hdcp[3])))
+		cec = words(0xc02c2317)
+		if cec:
+			result['CECEnable'] = cec[1]
+		app = words(0xc054230a) or words(0xc04c230a)
+		if app:
+			result.update(VideoEnable=app[2], AudioEnable=app[3], DeepColorMode={0: 24, 1: 30, 2: 36, 3: 48}.get(app[5]),
+				OutColorSpace={0: 'RGB', 1: 'YCbCr422', 2: 'YCbCr444', 3: 'YCbCr420'}.get(app[4]))
+		depth = words(0xc0082312)
+		if depth:
+			result['OutBitDepth'] = {0: 8, 1: 10, 2: 12, 3: 16}.get(depth[1])
+		video = words(0xc0582310)
+		if video:
+			result.update(PixelClk=video[1], Colorimetry={1: 'BT.601', 2: 'BT.709'}.get(video[11]))
+		audio = words(0xc01c2325)
+		if audio:
+			result.update(SampleFreq=audio[2], ChannelCnt=audio[3], SampleDepth=audio[5],
+				CodeType=_AUDIO_CTA[audio[6]] if audio[6] < len(_AUDIO_CTA) else None)
+		hdr = words(0xc030232a)
+		if hdr:
+			result['HdrEotfType'] = 'SDR' if not hdr[1] else ('DOLBY' if hdr[1] in (1, 2)
+				else {0: 'SDR', 2: 'HDR10', 3: 'HLG'}.get(hdr[3]))
+		if result.get('HotPlug') == 0:
+			result.pop('AudioEnable', None)
+		else:
+			raw = get(0xc20c2319)
+			if raw and raw[4] == 1:
+				size = int.from_bytes(raw[8:12], 'little')
+				if 128 <= size <= 512 and size % 128 == 0:
+					result['edid'] = raw[12:12 + size]
+			end = words(0xc01c2327)
+			if status and not end:
+				result.pop('edid', None)
+			if status and end and end[1:3] != status[1:3]:
+				return {'HotPlug': end[1], 'Rsen': end[2]}
+	return result
+
+
+def _edid_bytes(raw):
+	if not raw:
+		return b''
+	if not raw.startswith(b'\x00\xff\xff\xff\xff\xff\xff\x00'):
+		try:
+			raw = bytes.fromhex(raw.decode('ascii').lower().replace('0x', '').replace(',', ' '))
+		except (UnicodeError, ValueError):
+			return b''
+	if len(raw) < 128 or sum(raw[:128]) % 256 or not raw.startswith(b'\x00\xff\xff\xff\xff\xff\xff\x00'):
+		return b''
+	return raw
+
+
+# Common CTA video identification codes used when no driver mode list exists.
+_VIC = {2: '480p60', 3: '480p60', 4: '720p60', 5: '1080i60', 6: '480i60', 7: '480i60',
+	16: '1080p60', 17: '576p50', 18: '576p50', 19: '720p50', 20: '1080i50', 21: '576i50',
+	22: '576i50', 31: '1080p50', 32: '1080p24', 33: '1080p25', 34: '1080p30', 93: '2160p24',
+	94: '2160p25', 95: '2160p30', 96: '2160p50', 97: '2160p60'}
+
+
+def _capabilitati(s, raw):
+	"""Read the preferred timing and CTA data blocks without trusting block lengths."""
+	data = _edid_bytes(raw)
+	if not data:
+		return
+	if not s.edid:
+		s.edid = decodeaza_edid(data)
+	d = data[54:72]
+	clock = int.from_bytes(d[:2], 'little') * 10000
+	x, y = d[2] + ((d[4] & 240) << 4), d[5] + ((d[7] & 240) << 4)
+	total = (x + d[3] + ((d[4] & 15) << 8)) * (y + d[6] + ((d[7] & 15) << 8))
+	if x and y and clock and total and not (d[17] & 128):
+		hz = round(clock / total)
+		if 1 <= hz <= 1000:
+			s.preferat = (x, y, 'p', hz)
+
+	audio = {}
+	modes = []
+	caps = {}
+	for pos in range(128, min(len(data), (1 + data[126]) * 128), 128):
+		block = data[pos:pos + 128]
+		if len(block) != 128 or block[0] != 2 or sum(block) % 256 or not 4 <= block[2] <= 127:
+			continue
+		i = 4
+		while i < block[2]:
+			tag, size = divmod(block[i], 32)
+			i += 1
+			if i + size > block[2]:
+				break
+			v = block[i:i + size]
+			i += size
+			if tag == 1:
+				for j in range(0, size - 2, 3):
+					code = (v[j] >> 3) & 15
+					if 0 < code < len(_AUDIO_CTA):
+						fmt = _AUDIO_CTA[code]
+						audio[fmt] = max(audio.get(fmt, 0), 1 + (v[j] & 7))
+			elif tag == 2 and not s.moduri:
+				for svd in v:
+					mode = mod_tv(_VIC.get(svd & 127 if 129 <= svd <= 192 else svd))
+					if mode and mode not in modes:
+						modes.append(mode)
+			elif tag == 3 and v[:3] == b'\x03\x0c\x00' and size >= 5:
+				if v[3:5] not in (b'\xff\xff', b'\x00\x00'):
+					s.cec_addr = '.'.join(v[3:5].hex())
+				if size >= 6:
+					caps['DeepColor'] = '%dBIT' % (16 if v[5] & 64 else 12 if v[5] & 32 else 10 if v[5] & 16 else 8)
+				if size >= 7 and v[6]:
+					s.tmds_max = max(s.tmds_max, v[6] * 5)
+			elif tag == 3 and v[:3] == b'\xd8\x5d\xc4' and size >= 5:
+				s.tmds_max = max(s.tmds_max, v[4] * 5)
+			elif tag == 3 and v[:3] == b'\x46\xd0\x00':
+				caps['DolbyOUI'] = '0x00d046'
+			elif tag == 7 and size >= 3:
+				if v[0] == 6:
+					caps.update(HdrEotfSt2084=bool(v[1] & 4), HdrEotfHLG=bool(v[1] & 8))
+				elif v[0] == 5 and v[1] & 224:
+					caps['Colorimetry'] = 'BT2020'
+	if not s.sunet_tv:
+		s.sunet_tv = [{'format': fmt, 'canale': n} for fmt, n in audio.items()]
+	if not s.moduri and modes:
+		s.moduri = modes
+	_completeaza(s.sink, caps)
+
+
+def _completeaza(pairs, values):
+	"""Fill missing driver fields, keeping the original MSP readings first."""
+	for key, value in values.items():
+		if value is not None and value != '' and not pairs.val(key):
+			pairs.intrari.append(('', _norm(key), key, str(value)))
+
+
+def _stare_cablu(value):
+	v = (value or '').strip().lower()
+	if v in ('connected', 'disconnected'):
+		return v == 'connected'
+	return _da(v)
+
+
+def _legatura(s, values):
+	_completeaza(s.hdmi0, {k: values.get(k) for k in ('HotPlug', 'Rsen', 'HDCPEnable', 'HDCPAuthStatus',
+		'HDCPMode', 'HDCPErrCode', 'CECEnable', 'VideoEnable')})
+	_completeaza(s.vo, {k: values.get(k) for k in ('OutColorSpace', 'OutBitDepth', 'DeepColorMode',
+		'PixelClk', 'Colorimetry', 'HdrEotfType')})
+	_completeaza(s.ao, {k: values.get(k) for k in ('AudioEnable', 'SampleFreq', 'ChannelCnt', 'SampleDepth', 'CodeType')})
+
+
+def _hdcp(value):
+	v = (value or '').strip().lower().replace('hdcp', '').strip()
+	version = {'14': '1.4', '22': '2.2', '1.4': '1.4', '2.2': '2.2'}.get(v)
+	return {'HDCPEnable': True if version else _da(v), 'HDCPMode': version}
+
+
+def _supliment(s, root):
+	"""Read only known status nodes. Never open the shared CEC receiver."""
+	nodes = citeste_dosar(cale(root, STB_HDMI), ('hotplug', 'hpd', 'status', 'connected', 'hdcp', 'hdcp_mode',
+		'hdcp_auth', 'cec', 'cec_enabled', 'colorspace', 'colordepth', 'hdr', 'colorimetry'))
+	values = _hdcp(nodes.get('hdcp_mode') or nodes.get('hdcp'))
+	values.update(HDCPAuthStatus=nodes.get('hdcp_auth'), CECEnable=nodes.get('cec_enabled') or nodes.get('cec'),
+		HotPlug=_stare_cablu(nodes.get('hotplug') or nodes.get('hpd') or nodes.get('connected') or nodes.get('status')),
+		HdrEotfType=nodes.get('hdr'), Colorimetry=nodes.get('colorimetry'))
+	space = (nodes.get('colorspace') or s.video.get('hdmi_colorspace') or '').lower()
+	if space in ('444', '422', '420'):
+		space = 'YCbCr' + space
+	if re.fullmatch(r'(?:rgb(?:444)?|(?:yuv|ycbcr)(?:444|422|420))', space, re.I):
+		values['OutColorSpace'] = space
+	values['DeepColorMode'] = nodes.get('colordepth') or s.video.get('hdmi_colordepth')
+	path = cale(root, 'dev/hi_hdmi')
+	native = {}
+	if os.path.exists(path) and not (s.hdmi0 and s.vo and s.ao and s.edid):
+		native = _procFundal(_citeste_hi, path) or {}
+		_legatura(s, native)
+	_legatura(s, values)
+	if _da(s.hdmi0.val('HotPlug', 'HWStatus')) is False:
+		s.edid, s.moduri, s.sunet_tv, s.sink = {}, [], [], Perechi(None)
+		s.cec_addr, s.preferat, s.tmds_max = None, None, 0
+		return
+	if s.edid:
+		return
+	raw = native.get('edid')
+	for rel in (EDID_BINAR, STB_HDMI + '/edid', 'proc/stb/video/edid'):
+		if _edid_bytes(raw):
+			break
+		if os.path.isfile(cale(root, rel)):
+			raw = citeste_binar(cale(root, rel))
+	if not _edid_bytes(raw):
+		import glob
+		disconnected = False
+		for connector in sorted(glob.glob(cale(root, 'sys/class/drm/card*-HDMI-*'))):
+			connected = _stare_cablu(citeste_text(os.path.join(connector, 'status')))
+			if connected is False:
+				disconnected = True
+			else:
+				raw = citeste_binar(os.path.join(connector, 'edid'))
+				if connected or _edid_bytes(raw):
+					_completeaza(s.hdmi0, {'HotPlug': connected})
+					break
+		else:
+			if disconnected and not s.hdmi0.val('HotPlug'):
+				_completeaza(s.hdmi0, {'HotPlug': False})
+				s.moduri = []
+	_capabilitati(s, raw)
+
+
+def _supliment_am(s):
+	am = s.amhdmi
+	if am['tranzitie'] or not am['proaspat'] or am['conectat'] is not True:
+		return
+	def read(name):
+		return (am['texte'].get(AMHDMI + '/' + name) or '').strip()
+	values = _hdcp(read('hdcp_mode'))
+	values.update(HDCPAuthStatus=read('hdcp_auth'), HdrEotfType=read('hdr_status'),
+		CECEnable=read('cec_enabled'))
+	_legatura(s, values)
+	if s.edid:
+		_capabilitati(s, read('rawedid').encode('ascii'))
+	if not s.moduri:
+		return
+	hdr = _am_config(read('hdr_cap'))
+	depths = re.findall(r'\b(8|10|12|16)bit\b', read('dc_cap'), re.I)
+	_completeaza(s.sink, {'HdrEotfSt2084': hdr.get('smptest2084'),
+		'HdrEotfHLG': hdr.get('hybridloggamma') or hdr.get('hlg'),
+		'DeepColor': str(max(map(int, depths))) + 'BIT' if depths else None})
+
+
 class Stare(object):
 	"""Tot ce s-a citit la o improspatare. Campurile lipsa raman goale; `gasit` spune daca a venit ceva."""
 
@@ -602,10 +875,14 @@ class Stare(object):
 		self.backend = None
 		self.amhdmi = None
 		self.sursa = None
+		self.preferat = None
+		self.tmds_max = 0
+		self.cec_addr = None
+		self.msp = 'proc/msp'
 
 	@property
 	def gasit(self):
-		return bool(self.amhdmi or self.hdmi0 or self.vo or self.ao or self.sink or self.disp or any(self.video.values())
+		return bool(self.edid or self.amhdmi or self.hdmi0 or self.vo or self.ao or self.sink or self.disp or any(self.video.values())
 			or any(self.vmpeg.values()))
 
 
@@ -620,39 +897,51 @@ def citeste(radacina='/', anterior=None, brut=False):
 	deconectat nimic intre timp, ce accepta televizorul (hdmi0_sink, cel mai lung fisier) nu se mai citeste.
 	`brut` = citeste si dosarele /proc/stb intregi, pentru pagina bruta. Nu arunca exceptii."""
 	s = Stare()
-	s.fara_msp = not os.path.isdir(cale(radacina, 'proc/msp'))
+	for rel in ('proc/msp', 'proc/hisi/msp', 'proc/hisi'):
+		if any(os.path.isfile(cale(radacina, rel + '/' + n)) for n in ('hdmi0', 'hdmi0_vo', 'hdmi0_sink', 'hdmi0_ao')):
+			s.msp = rel
+			break
+	s.fara_msp = not os.path.isdir(cale(radacina, s.msp))
 	s.sursa = os.path.realpath(radacina or '/')
 	if are_amhdmi(radacina):
 		s.backend = 'amhdmitx'
-		s.amhdmi = citeste_amhdmi(radacina)
+		s.fara_msp = True
+		s.amhdmi = citeste_amhdmi(radacina, detalii=True)
 		s.texte = s.amhdmi['texte']
 		s.cheie_conectare = s.amhdmi['cheie_conectare']
 		s.edid, s.moduri, s.sunet_tv = s.amhdmi['edid'], s.amhdmi['moduri_tv'], s.amhdmi['sunet_tv']
 		# Doar setari si decodor, fara sondarea driverului unui alt backend.
 		s.video = citeste_dosar(cale(radacina, STB_VIDEO), ('videomode',))
 		s.vmpeg = citeste_dosar(cale(radacina, STB_VMPEG), ('xres', 'yres', 'progressive', 'framerate', 'gamma'))
+		_supliment_am(s)
 		return s
 	s.backend = 'msp' if not s.fara_msp else 'stb'
+	def msp(rel):
+		if not s.fara_msp:
+			return citeste_text(cale(radacina, rel.replace('proc/msp', s.msp)))
 	try:
-		t = citeste_text(cale(radacina, HDMI0))
+		t = msp(HDMI0)
 		s.texte[HDMI0] = t
 		s.hdmi0 = Perechi(t)
 		s.evenimente = evenimente(t)
 		s.cheie_conectare = _cheie_conectare(s.hdmi0, s.evenimente) if s.hdmi0 else None
 
-		t = citeste_text(cale(radacina, HDMI0_VO))
+		t = msp(HDMI0_VO)
 		s.texte[HDMI0_VO] = t
 		s.vo = Perechi(t, doua_coloane=True)
-		t = citeste_text(cale(radacina, HDMI0_AO))
+		t = msp(HDMI0_AO)
 		s.texte[HDMI0_AO] = t
 		s.ao = Perechi(t, doua_coloane=True)
 
 		# (o citire trecuta care n-a gasit nimic nu se pastreaza: se reincearca la fiecare improspatare)
-		if anterior is not None and anterior.backend == s.backend and anterior.sursa == s.sursa and anterior.sink and s.cheie_conectare is not None and anterior.cheie_conectare == s.cheie_conectare:
+		if (anterior is not None and anterior.backend == s.backend and anterior.msp == s.msp
+				and anterior.sursa == s.sursa and anterior.sink and anterior.texte.get(HDMI0_SINK)
+				and s.cheie_conectare is not None and anterior.cheie_conectare == s.cheie_conectare):
 			s.sink, s.edid, s.moduri, s.sunet_tv = anterior.sink, anterior.edid, anterior.moduri, anterior.sunet_tv
+			s.preferat, s.tmds_max, s.cec_addr = anterior.preferat, anterior.tmds_max, anterior.cec_addr
 			s.texte[HDMI0_SINK] = anterior.texte.get(HDMI0_SINK)
 		else:
-			t = citeste_text(cale(radacina, HDMI0_SINK))
+			t = msp(HDMI0_SINK)
 			s.texte[HDMI0_SINK] = t
 			s.sink = Perechi(t)
 			if s.sink and _da(s.sink.val('CapIsValid', 'SWStatus')) is False:
@@ -660,13 +949,14 @@ def citeste(radacina='/', anterior=None, brut=False):
 			else:
 				s.moduri = moduri_din_formatcap(t)
 				s.sunet_tv = blocuri_sunet(s.sink)
-			s.edid = decodeaza_edid(edid_din_text(t)) if s.sink else {}
-			if not s.edid:
-				s.edid = decodeaza_edid(citeste_binar(cale(radacina, EDID_BINAR)))
+			if s.sink:
+				raw = edid_din_text(t)
+				s.edid = decodeaza_edid(raw)
+				_capabilitati(s, raw)
 
 		# afisajul legat la HDMI (pe acest receptor disp1; disp0 e iesirea analogica)
 		for i, rel in enumerate(DISP):
-			t = citeste_text(cale(radacina, rel))
+			t = msp(rel)
 			s.texte[rel] = t
 			p = Perechi(t, una_pe_rand=True)
 			if p and ('HDMI' in (p.val('Interface') or '').upper() or (i == len(DISP) - 1 and not s.disp)):
@@ -676,10 +966,11 @@ def citeste(radacina='/', anterior=None, brut=False):
 				break
 
 		# pe unele placi SF8008 citirea acestor doua opreste nucleul (hi_dvb), ca la fisierele de sunet: pagina bruta le sare
-		s.video = citeste_dosar(cale(radacina, STB_VIDEO), None if brut else ('videomode', 'videomode_preferred'),
-			_noduri().VIDEO_OPRITE_HISILICON if os.path.isdir(cale(radacina, 'proc/msp')) else ())
+		s.video = citeste_dosar(cale(radacina, STB_VIDEO), None if brut else ('videomode', 'videomode_preferred',
+				'hdmi_colorspace', 'hdmi_colordepth', 'hdmi_colorimetry', 'hdmi_hdrtype'),
+			_noduri().VIDEO_OPRITE_HISILICON if not s.fara_msp or os.path.exists(cale(radacina, 'dev/hi_hdmi')) else ())
 		s.vmpeg = citeste_dosar(cale(radacina, STB_VMPEG), None if brut else ('xres', 'yres', 'progressive', 'framerate', 'gamma'))
-		s.audio = citeste_sunet(radacina, brut)
+		s.audio = citeste_sunet(radacina, brut, not s.fara_msp)
 		if brut:
 			s.texte[STB_HDMI] = _text_dosar(citeste_dosar(cale(radacina, STB_HDMI)))
 		if not s.moduri and s.video.get('videomode_preferred'):
@@ -687,6 +978,7 @@ def citeste(radacina='/', anterior=None, brut=False):
 				m = mod_tv(tok)
 				if m and m not in s.moduri:
 					s.moduri.append(m)
+		_supliment(s, radacina)
 	except Exception as e:
 		print('[HdsHdmiDate] citire: %s' % e)
 	return s
@@ -698,13 +990,14 @@ def _text_dosar(valori):
 	return '\n'.join('%s: %s' % (k, v) for k, v in sorted(valori.items()))
 
 
-def citeste_sunet(radacina, brut):
+def citeste_sunet(radacina, brut, msp=False):
 	"""Fisierele de sunet. Pe HiSilicon se citesc numai listele *_choices: pe unele placi SF8008 citirea celorlalte opreste
 	nucleul (proc_audio_*_read din hi_dvb, raportul 481062); ac3 si dts vin din ce a scris imaginea, cu AC3 / DTS gol
 	(„nescris”) cat nu s-a scris nimic."""
 	dosar = cale(radacina, STB_AUDIO)
-	if not os.path.isdir(cale(radacina, 'proc/msp')):
-		return citeste_dosar(dosar, None if brut else ('ac3', 'dts'))
+	if not msp and not os.path.isdir(cale(radacina, 'proc/msp')):
+		# Never expand a native H8 audio read to all nodes on the raw page.
+		return citeste_dosar(dosar, None if brut and not os.path.exists(cale(radacina, 'dev/hi_hdmi')) else ('ac3', 'dts'))
 	try:
 		nume = sorted(os.listdir(dosar))
 	except Exception:
@@ -730,7 +1023,7 @@ def pagini_brute(stare):
 		else:
 			text = stare.texte.get(rel)
 		if text and text.strip():
-			rez.append((_t(titlu), '/' + rel, text.strip('\n')))
+			rez.append((_t(titlu), '/' + rel.replace('proc/msp', stare.msp), text.strip('\n')))
 	return rez
 
 
@@ -849,14 +1142,26 @@ def coloane(s, ales_in_setari=None):
 	except Exception as e:
 		print('[HdsHdmiDate] coloane: %s' % e)
 		return [[_titlu(_t('Ieșire HDMI')), _rand(_t('Stare'), None)], [], []]
-	if s.amhdmi is None and s.gasit and s.fara_msp and not (s.hdmi0 or s.vo or s.ao or s.sink or s.disp):
-		# /proc/msp nu exista (ZGEMMA H8.2H Plus, Hi3716MV430; si orice receptor fara driverul HDMI HiSilicon msp), dar
-		# /proc/stb se citeste (o citire msp inca in lucru pe Viper/SF8008 nu intra aici: dosarul exista): fara zeci de
-		# randuri „necunoscut”, numai ce se stie (modul din /proc/stb/video, imaginea decodata, modurile televizorului,
-		# AC3 / DTS) si un rand care spune ca restul nu vine de la receptor. Fara nicio citire, tabelul ramane intreg.
+	if s.gasit and s.fara_msp:
 		c = [_faraNecunoscute(x) for x in c]
-		c[1] = [_titlu(_t('Legătură')), _rand(_t('Detalii'), _t('indisponibile'), STINS)] + \
-			[r for r in c[1] if not (r[0] == 'titlu' and r[1] == _t('Legătură'))]
+		if not s.hdmi0 and not s.amhdmi and not s.edid:
+			c[1][:0] = [_titlu(_t('Legătură')), _rand(_t('Detalii'), _t('indisponibile'), STINS)]
+	cec = _da(s.hdmi0.val('CECEnable', 'SWStatus'))
+	if cec is not None:
+		# Keep the entire MSP table on one page when the link column is full.
+		row = _rand(_t('CEC'), text_da_nu(cec))
+		if len(c[1]) < 18:
+			if not c[1] or c[1][0][1] != _t('Legătură'):
+				c[1].insert(0, _titlu(_t('Legătură')))
+			c[1].insert(1, row)
+		else:
+			c[2].append(row)
+	if s.cec_addr:
+		row = _rand(_t('Adresă CEC'), s.cec_addr)
+		if len(c[1]) < 18 and c[1] and c[1][0][1] == _t('Legătură'):
+			c[1].insert(2, row)
+		else:
+			c[2].append(row)
 	return c
 
 
@@ -916,7 +1221,14 @@ def _coloana_iesire(s, ales):
 	col = s.vo.val('Colorimetry', 'VideoAttr') or ''
 	mc = re.search(r'BT\.?\s*(709|601|2020)', col.upper())
 	c.append(_rand(_t('Colorimetrie'), ('BT.%s' % mc.group(1)) if mc else (col.strip() or None)))
-	c.append(_rand(_t('HDR acum'), _text_hdr_acum(s)))
+	hdr = _text_hdr_acum(s)
+	c.append(_rand(_t('HDR acum'), hdr))
+	if not hdr and s.video.get('hdmi_hdrtype'):
+		v = s.video['hdmi_hdrtype']
+		c.append(_rand(_t('HDR în setări'), _t('automat') if v == 'auto' else v))
+	if not col and s.video.get('hdmi_colorimetry'):
+		v = s.video['hdmi_colorimetry']
+		c.append(_rand(_t('Colorimetrie în setări'), _t('automat') if v == 'auto' else v))
 
 	c.append(_titlu(_t('Imaginea decodată acum')))
 	xr, yr = _intreg(s.vmpeg.get('xres'), 16), _intreg(s.vmpeg.get('yres'), 16)
@@ -946,6 +1258,8 @@ def text_gama(v):
 def _text_hdr_acum(s):
 	t = (s.disp.val('ActualDispOutType') or s.vo.val('HdrEotfType', 'HDRAttr') or '').upper()
 	mod = (s.vo.val('HdrMode', 'HDRAttr') or '').upper()
+	if t in ('HDR10PLUS', 'HDR10+'):
+		return 'HDR10+'
 	if 'DOLBY' in t:
 		return 'Dolby Vision'
 	if 'HLG' in t:
@@ -967,6 +1281,8 @@ def _coloana_legatura(s):
 	c.append(_rand(_t('Televizorul răspunde'), text_da_nu(tv) if tv is not None else None, BUN if tv else ATENTIE))
 	iesire = _da(h.val('PhyOutputEnable', 'HWStatus'))
 	mut = _da(h.val('AvMute', 'HWStatus'))
+	if iesire is None and mut is None and h.val('VideoEnable') is not None:
+		c.append(_rand(_t('Ieșire video activă'), text_da_nu(_da(h.val('VideoEnable')))))
 	if iesire is None and mut is None:
 		semnal = None
 	elif iesire is False:
@@ -977,6 +1293,8 @@ def _coloana_legatura(s):
 		semnal = (_t('Da'), BUN)
 	c.append(_rand(_t('Semnal trimis'), semnal[0] if semnal else None, semnal[1] if semnal else None))
 
+	if s.tmds_max and not s.sink.val('MaxTMDSClock(MHz)'):
+		c.append(_rand(_t('TMDS maxim TV'), '%d MHz' % s.tmds_max))
 	ev = s.evenimente
 	c.append(_titlu(_t('Evenimente de la pornire')))
 	c.append(_rand(_t('Conectări'), str(ev['HPD']) if 'HPD' in ev else None))
@@ -1080,6 +1398,7 @@ def _coloana_televizor(s):
 	nat = mod_tv((sk.val('NativeFormat', 'VidoCap', 'VideoCap') or '').split(' ')[0])
 	if s.amhdmi is not None:
 		nat = s.amhdmi['nativ']
+	nat = nat or s.preferat
 	c.append(_rand(_t('Rezoluție nativă'), ('%d x %d, %d Hz' % (nat[0], nat[1], nat[3])) if nat else None))
 	h20 = _da(sk.val('HDMI2.0Support', 'BasicCap'))
 	h14 = _da(sk.val('HDMI1.4Support', 'BasicCap'))
@@ -1101,11 +1420,12 @@ def _coloana_televizor(s):
 	c.append(_rand('HDR', _text_hdr_tv(s)))
 	c.append(_rand(_t('Culoare'), _text_culoare_tv(sk)))
 	if s.sunet_tv:
-		for i, b in enumerate(s.sunet_tv[:4]):
+		for i, b in enumerate(s.sunet_tv):
 			text = b['format'] + ((' ' + _text_canale(b['canale'])) if b.get('canale') else '')
-			c.append(_rand(_t('Sunet') if i == 0 else '', text))
-		if len(s.sunet_tv) > 4:
-			c.append(_rand('', _t('și altele (%d)') % (len(s.sunet_tv) - 4)))
+			label = _t('Sunet') if i == 0 else ''
+			if i == 4:
+				label = _t('și altele (%d)') % (len(s.sunet_tv) - 4)
+			c.append(_rand(label, text))
 	else:
 		c.append(_rand(_t('Sunet'), None))
 	return c

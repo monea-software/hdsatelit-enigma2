@@ -559,6 +559,10 @@ class DiseqcTester(Screen, TuneTest, ResultParser):
 			self.running = False
 			self["CmdText"].setText(_("Tunerul nu se poate folosi acum: îl ține o înregistrare sau alt ecran."))
 			return
+		if not any(self.indexlist.values()):
+			self.running = False
+			self["CmdText"].setText(_("Nu există transpondere de testat pentru tunerul ales. Verifică sateliții din configurarea tunerului."))
+			return
 		self.running = True
 		self["failed_counter"].setText("0")
 		self["succeeded_counter"].setText("0")

@@ -513,8 +513,9 @@ def group_caids(caids):
 # ---------------------------------------------------------------- satelit
 
 _sat_names = {}
-_sat_xml = {"loaded": False, "names": {}}
-# intai /etc/enigma2 (lista pusa de om are intaietate, ca in nucleu: lib/dvb/db.cpp si HdsEditorCanaleDate.cale_sateliti)
+_sat_xml = {"loaded": False, "names": {}, "semn": None, "path": None}
+# intai /etc/enigma2 (lista pusa de om are intaietate), apoi /etc/tuxbox: fisierul ales de nucleu (lib/dvb/db.cpp,
+# aceeasi alegere in HdsEditorCanaleDate.alege_sateliti); /usr/share/tuxbox numai cand niciunul nu e bun (numai nume)
 SAT_XML_PATHS = ("/etc/enigma2/satellites.xml", "/etc/tuxbox/satellites.xml", "/usr/share/tuxbox/satellites.xml")
 
 
@@ -533,39 +534,42 @@ def _clean_sat(name):
 
 
 def _load_sat_xml():
-	"""satellites.xml citit o singura data, doar daca nimmanager nu raspunde."""
-	_sat_xml["loaded"] = True
+	"""Numele din satellites.xml ({pozitie: nume}), folosite doar cand nimmanager nu raspunde. Fisierul e cel ales de
+	nucleu (HdsEditorCanaleDate.alege_sateliti: se citeste si e XML bine format, intai /etc/enigma2, apoi /etc/tuxbox),
+	altfel /usr/share/tuxbox daca e bun; un XML stricat sau trunchiat nu da niciun nume, ca in nucleu. Se citesc din nou
+	numai cand se schimba unul din fisiere (semnatura lor); atunci se uita si numele tinute in _sat_names."""
 	names = {}
+	semn = path = None
 	try:
-		import re
-		for path in SAT_XML_PATHS:
-			try:
-				if not os.path.isfile(path) or os.path.getsize(path) > 4 * 1024 * 1024:
-					continue
-				f = open(path, "rb")
-				try:
-					data = f.read().decode("utf-8", "replace")
-				finally:
-					f.close()
-			except Exception:
-				continue
-			for m in re.finditer(u"<sat\\s[^>]*>", data):
-				tag = m.group(0)
-				n = re.search(u"name=\"([^\"]*)\"", tag)
-				p = re.search(u"position=\"(-?\\d+)\"", tag)
-				if not n or not p:
-					continue
-				pos = int(p.group(1))
-				if pos < 0:
-					pos += 3600
-				prev = names.get(pos)
-				if prev is None or (u"Ku" in n.group(1) and u"Ku" not in prev):
-					names[pos] = n.group(1)
-			if names:
+		try:
+			from Components import HdsEditorCanaleDate as D
+		except ImportError:
+			import HdsEditorCanaleDate as D
+		semn = tuple(D.semnatura_sateliti(p) for p in SAT_XML_PATHS)
+		if _sat_xml["loaded"] and _sat_xml["semn"] == semn:
+			return _sat_xml["names"]
+		ales, stari = D.alege_sateliti()
+		stari = list(stari)
+		for path in (ales, SAT_XML_PATHS[2]):
+			stare, lista = D.stare_sateliti(path)
+			stari.append((path, stare))
+			if stare == D.BUN:
 				break
+		else:
+			path, lista = None, ()
+		if any(s == D.NECITIBIL for _p, s in stari):
+			semn = None                  # o citire picata poate fi trecatoare: data viitoare se alege din nou
+		for pos, name in lista:
+			prev = names.get(pos)
+			if prev is None or (u"Ku" in name and u"Ku" not in prev):
+				names[pos] = name
 	except Exception as e:
 		log_once("satellites.xml", e)
-	_sat_xml["names"] = names
+		semn = path = None
+		names = {}
+	_sat_names.clear()
+	_sat_xml.update(loaded=True, names=names, semn=semn, path=path)
+	return names
 
 
 def sat_name(pos):
@@ -573,6 +577,8 @@ def sat_name(pos):
 		pos = int(pos)
 	except Exception:
 		return u""
+	if _sat_xml["loaded"]:
+		_load_sat_xml()                  # fisierul schimbat (reparat, inlocuit): fara nume vechi
 	if pos in _sat_names:
 		return _sat_names[pos]
 	name = u""
@@ -758,6 +764,45 @@ def rj_dict(d, key):
 		return v if isinstance(v, dict) else {}
 	except Exception:
 		return {}
+
+
+def iptv_flux(r):
+	"""Masuratori ale canalului IP, comune barelor si paginii web; None pentru alta receptie.
+
+	Releul pastreaza masuratorile lui. Un flux direct foloseste numai datele
+	playerului, fara cereri de retea si fara procente inventate.
+	"""
+	if r.info() is None:
+		return None
+	if "8897/tv/" in (r.sref() or ""):
+		try:
+			from Components import HdsIptvAdrese
+			f = HdsIptvAdrese.stareCale(r.sref())
+			if f is not None:
+				return f
+		except ImportError:
+			pass
+	ref = r.ref()
+	if not ref["url"] or r.kind() != "ip":
+		return None
+	# Si pachetul temei poate avea un Reader mai vechi: releul local DVB ramane receptie DVB.
+	if is_local_host(ref["host"]) and len(ref["urlpath"]) == 1 and ref["urlpath"][0].startswith("1:0:"):
+		return None
+	f = {"direct": True}
+	try:
+		service = r.service()
+		stream = service and service.streamed()
+		charge = stream.getBufferCharge() if stream else None
+		pct = charge[0] if charge else None
+		initial = charge is not None and len(charge) >= 4 and tuple(charge[:4]) == (0, 0, 0, -1)
+		if not initial and isinstance(pct, (int, float)) and 0 <= pct <= 100:
+			f["buffer_pct"] = pct
+		# GStreamer: avg-in-rate este in octeti/s; tagul BITRATE poate fi numai al pistei audio.
+		if charge and len(charge) > 1 and isinstance(charge[1], (int, float)) and charge[1] > 0:
+			f["viteza"] = int(charge[1] * 8)
+	except (AttributeError, TypeError, IndexError, RuntimeError):
+		pass
+	return f
 
 
 # ---------------------------------------------------------------- transponder
@@ -5586,6 +5631,9 @@ def ecm_line(r, cititor=True, campuri=False):
 		return rezultat([ecm_display_systems(access_head(r)), (u"CAID " + ids) if ids else u"", _("ECM: --")])
 	d = ecm_info()
 	parts = [ecm_display_name(caid, d), u"CAID %04X" % caid]
+	# OPT1412A: identul (furnizorul) raspunsului, ca pe pagina 4 (ecm_rows), cu „Identul în rândul ECM”; 000000 = niciunul
+	if optiune_usage("hds_bara_ecm_ident", False) and d.get("prov", -1) > 0:
+		parts.append(u"ID %06X" % d["prov"])
 	if d.get("ms", -1) >= 0:
 		parts.append(u"%d ms" % d["ms"])
 	if d.get("protocol"):

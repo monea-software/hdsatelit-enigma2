@@ -10,7 +10,7 @@ import socket
 from traceback import print_exc
 
 from enigma import eTimer
-from Components.Harddisk import harddiskmanager
+from Components.Harddisk import harddiskmanager, isPhotoFrameStorage, photoFrameGone
 from Plugins.Plugin import PluginDescriptor
 
 NETLINK_KOBJECT_UEVENT = 15
@@ -71,6 +71,14 @@ def handleEvent(event):
 	if not device or device.startswith(IGNORED_PREFIXES):
 		return
 	action = event.get("ACTION")
+	# LCD1412A: the disk of a photo frame in Mass Storage is left to LCD4linux, which switches it to Mini Monitor (no
+	# partition read, no mount, no notice on screen); when it goes away its name is free again
+	if action in ("add", "change") and isPhotoFrameStorage(device):
+		print("[Hotplug] %s: disk of a photo frame, left to LCD4linux" % device)
+		return
+	if action == "remove" and photoFrameGone(device):
+		print("[Hotplug] %s: photo frame disk gone" % device)
+		return
 	if action == "add":
 		print("[Hotplug] added %s" % device)
 		harddiskmanager.addHotplugPartition(device, physicalDevpath(event))

@@ -14,11 +14,36 @@
 #   "  Eticheta:   valoare"     cu spatii in fata: un rand eticheta / valoare (desparte primul ": "); cu "•", numai
 #                               cand valoarea e aliniata (cel putin doua spatii dupa ":")
 #   "  • text"                  un rand fara valoare (si "  • propozitie: cu doua puncte")
+#   "  |# Cap | Cap | Cap"      TAB1412A: capul unui tabel in sectiune (o data, sus); coloanele despartite de "|"
+#   "  | a | b | c"             un rand al tabelului; "  |! ..." un rand cu o problema (rosu), "  |? ..." de urmarit
+#                               (galben). Grupurile repetate cu aceleasi chei (Memorie > memoria flash: un rand pe mtd)
+#                               se scriu asa, nu ca randuri fara spatii in fata (acelea sunt titluri de sectiune).
 #   "-----" si randurile goale se sar. O valoare cu un procent la sfarsit, "(33%)" sau "33%", la etichetele de ocupare
 #   primeste si o bara (procentul).
 import re
 
 _LINIE = re.compile(r"^[-=\s]+$")
+# felul unui rand de tabel dupa semnul de dupa "|"
+_FEL_TABEL = {"#": "cap", "!": "rau", "?": "atentie"}
+
+
+def rand_tabel(celule, fel=""):
+	"""Un rand de tabel in forma textului (inversul citirii din sectiuni): fel "cap", "rau", "atentie" sau "" (rand
+	obisnuit). Celulele se aliniaza cu spatii, ca textul brut sa se citeasca si el ca un tabel."""
+	semn = {"cap": "#", "rau": "!", "atentie": "?"}.get(fel, " ")
+	return "  |" + semn + " | ".join(str(c).replace("|", "/") for c in celule)
+
+
+def aliniaza_tabel(randuri_text):
+	"""Randurile unui tabel (rand_tabel) cu coloanele aliniate in textul brut (fiecare celula pana la cea mai lata din
+	coloana ei); citirea (sectiuni) taie spatiile, deci tabelul ramane acelasi."""
+	bucati = [(r[:4], [c.strip() for c in r[4:].split("|")]) for r in randuri_text]
+	lat = {}
+	for _p, cel in bucati:
+		for i, c in enumerate(cel):
+			lat[i] = max(lat.get(i, 0), len(c))
+	return [p + " | ".join(c.ljust(lat[i]) if i < len(cel) - 1 else c for i, c in enumerate(cel)).rstrip()
+		for p, cel in bucati]
 _PROCENT = re.compile(r"\(?(\d{1,3})\s?%\)?\s*$")
 _BARA_VECHE = re.compile(r"\[[#\-]+\]\s*(\d{1,3})%")
 
@@ -51,6 +76,13 @@ def sectiuni(text):
 		if curenta is None:
 			curenta = {"titlu": "", "randuri": []}
 			rez.append(curenta)
+		if curat.startswith("|"):
+			# TAB1412A: rand de tabel; "eticheta" si "valoare" raman pentru cine citea deja sectiunile (API-ul web)
+			fel = _FEL_TABEL.get(curat[1:2], "")
+			celule = [c.strip() for c in curat[2 if fel else 1:].split("|")]
+			curenta["randuri"].append({"tabel": celule, "fel": fel, "eticheta": celule[0],
+				"valoare": " · ".join(celule[1:]), "bara": None})
+			continue
 		marcat = curat.startswith("•")
 		if marcat:
 			curat = curat[1:].strip()
@@ -85,6 +117,10 @@ def randuri(sect):
 			if "subtitlu" in r:
 				rez.append(("subtitlu", r["subtitlu"]))
 				continue
+			if "tabel" in r:
+				# ("cap", celule, "cap") / ("tr", celule, fel): rupte pe randuri de _incapute (al patrulea camp: continuare)
+				rez.append(("cap" if r["fel"] == "cap" else "tr", tuple(r["tabel"]), r["fel"] or ""))
+				continue
 			rez.append(("rand", r["eticheta"], r["valoare"]))
 			if r.get("bara") is not None:
 				rez.append(("bara", r["bara"]))
@@ -115,6 +151,23 @@ def coloane(sect, n=2):
 		rez.append([])
 	return rez
 
+
+
+def variante_coloane(sect):
+	"""TAB1412A: toate felurile de a imparti sectiunile pe doua coloane, la granita unei sectiuni (fara sa rupa una):
+	[[coloana1, coloana2]], prima fiind cea a lui coloane(). Ecranul (Screens/Information.py) o alege pe cea cu cele mai
+	putine pagini dupa ruperea textelor lungi (coloane() socoteste pe randurile nerupte si poate lasa o pagina aproape
+	goala, ca Memorie la 0.8.1: notele flash singure pe pagina 2)."""
+	plat = randuri(sect)
+	rez = [coloane(sect, 2)]
+	for t in [i for i, r in enumerate(plat) if r[0] == "titlu"][1:]:
+		col = plat[:t]
+		while col and col[-1][0] == "gol":
+			col.pop()
+		v = [col, plat[t:]]
+		if v not in rez:
+			rez.append(v)
+	return rez
 
 
 # Celulele tabelului de pe televizor (Screens/Information.py) au latimi fixe, iar enigma2 al nostru nu are RT_ELLIPSIS
@@ -278,15 +331,36 @@ def rupt_titlu(tip, text, latime, font):
 	return [("titlu_sus", b) for b in bucati[:-1]] + [(tip, bucati[-1])]
 
 
+def _lungime_sectiune(randuri_col, j):
+	"""Cate randuri are sectiunea care incepe la `j` (titlul ei pana la primul rand gol sau titlul urmator)."""
+	k = j
+	while k < len(randuri_col) and randuri_col[k][0] in ("titlu_sus", "titlu"):
+		k += 1
+	while k < len(randuri_col) and randuri_col[k][0] not in ("gol", "titlu_sus", "titlu"):
+		k += 1
+	return k - j
+
+
 def pe_pagini(randuri_col, n):
 	"""Randurile unei coloane asezate pe pagini de `n` randuri (cate muta lista la o pagina): un titlu (cu randurile
 	lui de sus, "titlu_sus") nu ramane la capatul unei pagini fara niciun rand dupa el (trece pe pagina urmatoare,
 	cu randuri goale in locul lui), o pagina nu incepe cu un rand gol, iar o pagina care incepe in mijlocul unei
 	sectiuni are sus, din nou, titlul sectiunii (altfel randurile de acolo nu spun de unde sunt). Cu o singura pagina
-	randurile raman cum sunt."""
+	randurile raman cum sunt.
+	TAB1412A: o sectiune mica (cel mult jumatate de pagina) nu se rupe intre pagini: daca nu mai incape pe pagina si
+	acolo a ramas cel mult o treime libera, trece intreaga pe urmatoarea (altfel continua, cu titlul repetat, ca sa nu
+	ramana pagini pe jumatate goale), dar numai cand asa nu iese nicio pagina in plus (Despre, pe o coloana: 6 -> 7
+	pagini fara verificarea asta); capul unui
+	tabel ("cap") nu ramane singur jos si se repeta sus, sub titlu, pe o pagina care incepe in mijlocul tabelului."""
 	if n < 3 or len(randuri_col) <= n:
 		return list(randuri_col)
-	rez, titlu, j = [], [], 0
+	cu, fara = _pe_pagini(randuri_col, n, True), _pe_pagini(randuri_col, n, False)
+	return cu if (len(cu) + n - 1) // n <= (len(fara) + n - 1) // n else fara
+
+
+def _pe_pagini(randuri_col, n, intregi):
+	"""pe_pagini, cu (intregi) sau fara mutarea sectiunilor mici pe pagina urmatoare."""
+	rez, titlu, cap, j = [], [], [], 0
 	while j < len(randuri_col):
 		r = randuri_col[j]
 		if r[0] in ("titlu_sus", "titlu"):
@@ -295,21 +369,106 @@ def pe_pagini(randuri_col, n):
 				k += 1
 			bloc = list(randuri_col[j:k + 1])
 			loc = n - len(rez) % n
-			if len(rez) % n and loc < len(bloc) + 1:
+			lung = _lungime_sectiune(randuri_col, j)
+			if len(rez) % n and (loc < len(bloc) + 1 or (intregi and lung <= n // 2 and lung > loc and loc <= n // 3)):
 				rez.extend([("gol",)] * loc)
 			rez.extend(bloc)
 			titlu = bloc if len(bloc) < n - 1 else []
+			cap = []
 			j = k + 1
 			continue
+		if r[0] == "cap":
+			k = j
+			while k < len(randuri_col) and randuri_col[k][0] == "cap":
+				k += 1
+			bloc = list(randuri_col[j:k])
+			loc = n - len(rez) % n
+			if len(rez) % n and loc < len(bloc) + 1:
+				rez.extend([("gol",)] * loc)
+				if titlu:
+					rez.extend(titlu)
+			rez.extend(bloc)
+			cap = bloc if len(bloc) + len(titlu) < n - 1 else []
+			j = k
+			continue
+		if r[0] != "tr":
+			cap = []
 		if rez and len(rez) % n == 0:
 			if r[0] == "gol":
 				j += 1
 				continue
 			if titlu:
 				rez.extend(titlu)
+			if cap:
+				rez.extend(cap)
 		rez.append(r)
 		j += 1
 	return rez
+
+
+def arata_bara(sina, cursor, pagina, pagini, ascunsa=False):
+	"""TAB1412A: bara de derulare din dreapta unui ecran cu pagini (Informatii, HDMI): `sina` si `cursor` sunt Label-urile
+	din skin (fara ele, nimic). Cursorul ia cat o pagina din total, la locul paginii de acum, ca la listele de meniu;
+	ascunsa (textul brut) sau cand totul incape pe o pagina."""
+	if getattr(sina, "instance", None) is None or getattr(cursor, "instance", None) is None:
+		return
+	if ascunsa or pagini <= 1:
+		sina.hide()
+		cursor.hide()
+		cursor.hdsLoc = None
+		return
+	try:
+		from enigma import ePoint, eSize
+		poz, mar = sina.instance.position(), sina.instance.size()
+		inalt = max(1, int(mar.height() / pagini))
+		y = poz.y() + min(mar.height() - inalt, int(mar.height() * (pagina - 1) / pagini))
+		loc = (poz.x(), y, mar.width(), inalt)
+		if loc != getattr(cursor, "hdsLoc", None):
+			cursor.instance.move(ePoint(poz.x(), y))
+			cursor.instance.resize(eSize(mar.width(), inalt))
+			cursor.hdsLoc = loc
+	except Exception as e:
+		print("[HdsInformatiiTabel] bara de derulare: %r" % (e,))
+		return
+	sina.show()
+	cursor.show()
+
+
+def latimi_tabel(latime, n, prima=0):
+	"""Latimile celor `n` coloane ale unui tabel intr-un rand de `latime` puncte: prima (numele) cat cere `prima` (cel
+	mai lung nume masurat, cu golul), intre 34% si 50%, celelalte (de obicei numere) impart restul egal; ultima ia si ce
+	ramane din impartire."""
+	if n <= 1:
+		return [latime]
+	prima = max(int(latime * 0.34), min(int(latime * 0.50), int(prima)))
+	alta = (latime - prima) // (n - 1)
+	return [prima] + [alta] * (n - 2) + [latime - prima - alta * (n - 2)]
+
+
+def gol_celula(inaltime=42):
+	"""Golul lasat intre doua celule ale tabelului (din latimea fiecarei celule, la stanga ei)."""
+	return max(6, int(inaltime) // 5)
+
+
+def latime_prima(randuri_col, j, font, inaltime=42):
+	"""Cat cere prima coloana a tabelului care incepe la `j` (randurile "cap"/"tr" una dupa alta, nerupte): cel mai lung
+	nume din randuri (nu din cap, care se poate rupe), plus golul dintre celule."""
+	lat = 0
+	while j < len(randuri_col) and randuri_col[j][0] in ("cap", "tr"):
+		if randuri_col[j][0] == "tr" and randuri_col[j][1]:
+			lat = max(lat, latime_text(randuri_col[j][1][0], *font))
+		j += 1
+	return lat + gol_celula(inaltime) + marja(lat + 1)
+
+
+def rupt_celule(celule, latimi, font, inaltime=42):
+	"""Celulele unui rand de tabel, fiecare rupta pe randurile ei (rupt, cu golul dintre celule scazut), puse alaturi:
+	[tuple(celule)] pe fiecare rand al ecranului; sub celulele mai scurte locul ramane gol. Asa un cap lung (o traducere,
+	textul marit la 130%) continua dedesubt in loc sa fie taiat."""
+	g = gol_celula(inaltime)
+	bucati = [rupt(c, max(1, w - g), *font) if c else [""] for c, w in zip(celule, latimi)]
+	n = max(len(b) for b in bucati) if bucati else 1
+	return [tuple((b[i] if i < len(b) else "") for b in bucati) for i in range(n)]
 
 
 def latime_eticheta(latime, inaltime=42):
@@ -328,7 +487,7 @@ def retras(inaltime=42):
 # informatie in plus sau in minus, se schimba numai desenul. Tema Pro: fiecare sectiune are fundalul ei (hdsCell),
 # marginea dinauntru, un patratel colorat la titlu si linii subtiri intre randuri; tema Clasic (aerisita): fara fundal,
 # cu patratelul si liniile; alt skin: ca inainte (None).
-TIPURI_RAND = ("rand", "urmare", "bara", "rand_bucati", "urmare_bucati")
+TIPURI_RAND = ("rand", "urmare", "bara", "rand_bucati", "urmare_bucati", "tr")
 
 
 def stil_caseta(tema):
@@ -360,6 +519,18 @@ def linii_caseta(randuri_col, n=0):
 	rez = set()
 	for j, r in enumerate(randuri_col):
 		if j == 0 or (n and j % n == 0):
+			continue
+		if r[0] == "tr":
+			# TAB1412A: linie intre randurile tabelului, nu la continuarea unui rand rupt (capul isi are linia lui, in
+			# orice tema: Screens/Information.py)
+			if not (len(r) > 3 and r[3]) and randuri_col[j - 1][0] == "tr":
+				rez.add(j)
+			continue
+		if r[0] == "subtitlu":
+			# TAB1412A: o linie si deasupra unui subtitlu care vine dupa randurile grupului de dinainte (Stocare: un disc
+			# dupa altul), ca sa se vada unde se termina un grup si unde incepe urmatorul
+			if randuri_col[j - 1][0] in TIPURI_RAND + ("tr",):
+				rez.add(j)
 			continue
 		if r[0] not in ("rand", "rand_bucati"):
 			continue

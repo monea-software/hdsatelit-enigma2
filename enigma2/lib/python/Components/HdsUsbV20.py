@@ -33,12 +33,13 @@ def N_(text):
 
 TITLU = N_("Imagini pe stick")
 OPTIUNE = N_("Permite pornirea de pe stick")
-NOTA = N_("Pornirea de pe stick este o singură dată. Următoarea pornire revine în HD Satelit. MENU: activare, imagine nouă sau pregătirea stickului.")
+NOTA = N_("Apasă OK pe o arhivă pentru instalare sau pe o imagine pentru pornire. La repornire revii în HD Satelit. Scoate stickul numai cu receptorul oprit.")
 CERERE = 'etc/hds-stick-o-data'
 COMUTATOR = '/usr/bin/hds-pornire-stick'
 MANIFEST = '.hds-usb-v20.json'
 RX_UUID = re.compile(r'^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$')
-RX_SUB = re.compile(r'^linuxrootfs([1-9][0-9]?)$')
+# The native switch accepts a 31-byte directory name (11-byte prefix).
+RX_SUB = re.compile(r'linuxrootfs([1-9][0-9]{0,19})')
 _inapoi = [False]
 
 def _b():
@@ -83,9 +84,28 @@ def _sha(path):
         for block in iter(lambda:f.read(1024*1024), b''): digest.update(block)
     return digest.hexdigest()
 
+USB_O_DATA = True
+
+def _placa(root):
+    data = _text(root, 'etc/hdsatelit-model')
+    m = re.search(r'(?m)^machine=([a-z0-9]+)\s*$', data)
+    return m[1] if m else ''
+
 def disponibil(radacina=None):
-    data=_text(radacina,'etc/hdsatelit-model')
-    return bool(re.search(r'(?m)^machine=u57\s*$',data))
+    return _placa(radacina) in ('u5', 'u51', 'u52', 'u53', 'u532', 'u533', 'u54', 'u55', 'u56',
+                                 'u57', 'u571', 'u5x', 'viper4k', 'viper4kv20', 'viper4kv30', 'viper4kv40')
+
+def _identitate(host, dosar):
+    placa = _placa(host)
+    nume = _text(host,'etc/hostname').strip()
+    if not disponibil(host) or not re.fullmatch('[a-z0-9_-]+', nume) or \
+            _text(dosar,'etc/hostname') != _text(host,'etc/hostname'):
+        raise ValueError('identitate-model')
+    data = '\n'.join(_text(dosar, p) for p in ('etc/hdsatelit-model','usr/lib/enigma.info','etc/image-version'))
+    modele = re.findall(r'(?m)^(?:machine|machinebuild)=[\x22\x27]?([a-zA-Z0-9_-]+)',data)
+    if not modele or any(m.lower() not in (placa,nume) for m in modele):
+        raise ValueError('alt-model')
+    return placa
 
 def initConfig():
     from Components.config import config, ConfigSubsection, ConfigYesNo
@@ -93,7 +113,7 @@ def initConfig():
         return config.hds_usb_v20.pornit
     except (KeyError,AttributeError):
         config.hds_usb_v20=ConfigSubsection()
-        config.hds_usb_v20.pornit=ConfigYesNo(default=False)
+        config.hds_usb_v20.pornit=ConfigYesNo(default=disponibil())
     return config.hds_usb_v20.pornit
 
 def seteaza(value, element=None):
@@ -166,38 +186,45 @@ def _boot_files(root):
         if os.path.isfile(path): result[rel]=_sha(path)
     return result
 
-def verifica(dosar, radacina=None, nucleu=None):
+def verifica(dosar, radacina=None, nucleu=None, *, inventar=False):
     """Diagnosticul nu citeste conturi. Verifica identitatea reala a modulelor, nu doar numele dosarului."""
     host=radacina or '/'
     release=nucleu or os.uname().release
     try:
         with open(_path(dosar,MANIFEST),encoding='utf-8') as f: manifest=json.load(f)
-        if manifest.get('format')!=1 or manifest.get('machine')!='u57' or manifest.get('kernel')!=release:
+        if manifest.get('format')!=1 or manifest.get('machine')!=_placa(host) or manifest.get('kernel')!=release:
             raise ValueError('manifest-sau-nucleu')
-        if _text(host,'etc/hostname').strip()!='viper4kv20' or _text(dosar,'etc/hostname')!=_text(host,'etc/hostname'):
-            raise ValueError('identitate-model')
-        machine=_text(dosar,'etc/hdsatelit-model')+_text(dosar,'usr/lib/enigma.info')
-        if not re.search(r'(?m)^(?:machine|machinebuild)=[\x22\x27]?(?:u57|viper4kv20)[\x22\x27]?\s*$',machine):
-            raise ValueError('alt-model')
+        _identitate(host, dosar)
+
         if _elf(host,'sbin/init.sysvinit')!=_elf(dosar,'sbin/init'):
             raise ValueError('abi-init')
         if _elf(host,'lib/ld-linux-armhf.so.3')!=_elf(dosar,'lib/ld-linux-armhf.so.3'):
             raise ValueError('abi-loader')
+        # Listing a large drive must not hash every kernel module for every guest.
+        # Selection, the installer and PID 1 always use the full verification below.
+        if inventar:
+            return dict(ok=True, motiv='')
         expected=_modules(host,release); actual=_modules(dosar,release)
         if not expected or actual!=expected or manifest.get('modules')!=expected:
             raise ValueError('module-diferite')
-        if manifest.get('boot')!=_boot_files(dosar): raise ValueError('pornire-modificata')
+        # Cele două acțiuni de primă pornire se dezinstalează singure.
+        # Acceptăm doar dispariția, niciodată o înlocuire sau un fișier nou.
+        expected_boot = dict(manifest['boot'])
+        for rel in ('etc/rcS.d/S99run-postinsts','etc/rcS.d/S15early-configure.sh'):
+            if not os.path.lexists(os.path.join(_path(dosar,'etc/rcS.d'),os.path.basename(rel))):
+                expected_boot.pop(rel,None)
+        if expected_boot!=_boot_files(dosar): raise ValueError('pornire-modificata')
         for name in ('dev','proc','sys','run','tmp'):
             path=os.path.join(dosar,name)
             if os.path.islink(path) or not os.path.isdir(path): raise ValueError('dosar-sistem')
         if radacina is None: _dependinte(dosar)
         return dict(ok=True, motiv='', module=len(expected), kernel=release)
-    except (OSError, ValueError, TypeError, KeyError) as error:
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, struct.error) as error:
         return dict(ok=False,motiv=str(error) if isinstance(error,ValueError) else 'fisier-incomplet')
 
 def _atomic(path,data):
     os.makedirs(os.path.dirname(path),exist_ok=True)
-    with open(path+'.hds-nou','wb') as f:
+    with open(path+'.hds-nou','xb') as f:
         f.write(data);f.flush();os.fsync(f.fileno())
     os.replace(path+'.hds-nou',path)
     if os.name=='posix':
@@ -208,13 +235,22 @@ def _atomic(path,data):
 def pregatesteImagine(dosar,radacina=None,nucleu=None):
     """Numai copia de pe USB. Scripturile care scriu eMMC sunt scoase din pornire."""
     host=radacina or '/'; release=nucleu or os.uname().release
-    if _text(dosar,'etc/hostname')!=_text(host,'etc/hostname') or _text(host,'etc/hostname').strip()!='viper4kv20':
-        raise ValueError('identitate-model')
+    placa = _identitate(host, dosar)
+    if placa in ('u57','u571','u5x'):
+        loader = _path(dosar, 'usr/share/apploader.bin')
+        if os.path.isfile(loader):
+            with open(loader,'rb') as f, open(_path(host,'dev/mmcblk0p7') if not radacina else
+                    _path(host,'usr/share/apploader.bin'),'rb') as original:
+                chunk = f.read(4194304)
+                if len(chunk) != 4194304 or original.read(4194304) != chunk:
+                    raise ValueError('apploader-diferit')
+
     src=_path(host,'lib/modules/'+release); dst=_path(dosar,'lib/modules/'+release)
     expected=_modules(host,release)
     if not expected: raise ValueError('module-gazda-absente')
-    if os.path.exists(dst): os.rename(dst,dst+'.hds-inainte')
-    shutil.copytree(src,dst,symlinks=True,ignore=shutil.ignore_patterns('build','source'))
+    if not os.path.exists(dst+'.hds-inainte') or _modules(dosar,release)!=expected:
+        if os.path.exists(dst): os.rename(dst,dst+'.hds-inainte')
+        shutil.copytree(src,dst,symlinks=True,ignore=shutil.ignore_patterns('build','source'))
     # showiframe este cel verificat al gazdei, cu acelasi nume de model.
     show=_path(host,'usr/bin/showiframe')
     if os.path.isfile(show):
@@ -231,7 +267,7 @@ def pregatesteImagine(dosar,radacina=None,nucleu=None):
         for name in os.listdir(init):
             file=os.path.join(init,name)
             if name.endswith('.hds-inainte') or not os.path.isfile(file) or os.path.islink(file): continue
-            if name in ('flash-apploader','partitions-by-name') or unsafe.search(_text(dosar,'etc/init.d/'+name,1024*1024)):
+            if name in ('flash-apploader','partitions-by-name','resizerootfs','settings-restore') or unsafe.search(_text(dosar,'etc/init.d/'+name,1024*1024)):
                 os.rename(file,file+'.hds-inainte');disabled.add(name)
         for rel in ('etc/rcS.d','etc/rc0.d','etc/rc6.d'):
             folder=_path(dosar,rel)
@@ -239,6 +275,18 @@ def pregatesteImagine(dosar,radacina=None,nucleu=None):
                 for name in os.listdir(folder):
                     file=os.path.join(folder,name)
                     if os.path.islink(file) and os.path.basename(os.readlink(file)) in disabled: os.unlink(file)
+    # Păstrăm regula de rețea a gazdei înainte de pornirea programelor plăcii.
+    guard = _path(host,'etc/init.d/hds-netguard')
+    if os.path.isfile(guard):
+        target = _path(dosar,'etc/init.d/hds-netguard')
+        with open(guard,'rb') as guard_file:
+            _atomic(target,guard_file.read())
+        os.chmod(target,0o755)
+        link = os.path.join(_path(dosar,'etc/rcS.d'),'S41hds-netguard')
+        if not os.path.lexists(link):
+            os.symlink('../init.d/hds-netguard',link)
+        if _path(dosar,'etc/rcS.d/S41hds-netguard') != target:
+            raise ValueError('netguard')
     fstab=_text(dosar,'etc/fstab')
     if fstab:
         _atomic(_path(dosar,'etc/fstab'), ('\n'.join(line for line in fstab.splitlines()
@@ -259,70 +307,151 @@ def pregatesteImagine(dosar,radacina=None,nucleu=None):
         if os.path.islink(path): raise ValueError('dosar-sistem')
         os.makedirs(path,exist_ok=True)
     _atomic(_path(dosar,'.multinfo'),b'USB HDSatelit\n')
-    manifest=dict(format=1,machine='u57',kernel=release,modules=expected,boot=_boot_files(dosar))
+    _atomic(_path(dosar,'etc/.disableChkroot'), b'')
+    manifest=dict(format=1,machine=placa,kernel=release,modules=expected,boot=_boot_files(dosar))
     _atomic(_path(dosar,MANIFEST),(json.dumps(manifest,sort_keys=True)+'\n').encode())
     result=verifica(dosar,host,release)
     if not result['ok']: raise ValueError(result['motiv'])
     return result
 
+def _mixt(disc, radacina):
+    return sum(bool(re.fullmatch(re.escape(disc)+r'[0-9]+', rand.split()[-1]))
+               for rand in _text(radacina,'proc/partitions').splitlines() if rand.strip()) > 1
+
 def _stickuri(radacina=None):
-    B=_b(); result=[]
-    usb={x['disc']:x for x in B.discuri(radacina)}
+    B = _b()
+    usb = {x['disc']:x for x in B.discuri(radacina)}
+    selectate = {}
     for source,point,mountroot,kind in B._montari(radacina):
-        match=re.fullmatch(r'/dev/(sd[a-z]+)[1-9][0-9]*',source)
-        if not match or match[1] not in usb or kind!='ext4' or mountroot!='/': continue
-        uuid=B.blkid(source,radacina).get('UUID','')
-        if RX_UUID.fullmatch(uuid):
-            result.append(dict(usb[match[1]],p2=source,montare=B._cale(radacina,point),uuid=uuid))
-    return sorted(result,key=lambda x:x['p2'])
+        match = re.fullmatch(r'/dev/(sd[a-z]+)[1-9][0-9]*',source)
+        if not match or match[1] not in usb or kind!='ext4' or mountroot!='/' or point=='/':
+            continue
+        if source in selectate:
+            continue
+        path = B._cale(radacina,point)
+        if not os.path.isdir(path) or os.path.islink(path):
+            continue
+        if not radacina:
+            try:
+                dev = os.stat(path).st_dev
+                if dev != os.stat(source).st_rdev or dev == os.stat('/').st_dev or not os.access(path,os.W_OK):
+                    continue
+            except OSError:
+                continue
+        info = B.blkid(source,radacina)
+        uuid = info.get('UUID','')
+        dedicat = info.get('LABEL') in ('HDSFLASH','HDS-USB')
+        if not RX_UUID.fullmatch(uuid) or (not dedicat and _mixt(match[1],radacina)):
+            continue
+        if any(os.path.lexists(os.path.join(path,f)) for f in ('sbin/init','etc/fstab','boot/uEnv.txt')):
+            continue
+        selectate[source] = dict(usb[match[1]],p2=source,montare=path,uuid=uuid,dedicat=dedicat)
+    return sorted(selectate.values(),key=lambda x:(not x['dedicat'],x['p2']))
+
+def _propriu(path):
+    tag = os.path.join(path, MANIFEST)
+    return not os.path.islink(path) and not os.path.islink(tag) and os.path.isfile(tag)
+
+def descopera(radacina=None, monteaza=None, element=None):
+    """The host consumes the single-use request before starting the guest."""
+    state = locuri(radacina, monteaza, element)
+    if state['stick'] and state['acum'] == 'flash':
+        host = _b()
+        base = state['stick']['montare']
+        for row in state['locuri']:
+            slot = row['loc']
+            if slot != 'flash' and not row['strica']:
+                host._revenire().inspect_slot(os.path.join(base, 'linuxrootfs' + slot), slot, None, True)
+        host._revenire().instructions(base, _(NOTA))
+    return state
+
 
 def locuri(radacina=None,monteaza=None,element=None):
     B=_b(); enabled=bool((initConfig() if element is None else element).value)
     disks=_stickuri(radacina); st=disks[0] if disks else None
     current=pornitAcum(radacina)['loc']
     result=dict(disponibil=disponibil(radacina),activat=enabled,optiune=OPTIUNE,o_data_numai=True,
-        stick=st,discuri=B.discuri(radacina),locuri=[],liber='',acum=current,implicit='flash',o_data='',eroare=False,liber_octeti=0)
+        stick=st,discuri=[d for d in B.discuri(radacina) if not _mixt(d['disc'],radacina)],locuri=[],liber='',acum=current,implicit='flash',o_data='',eroare=False,liber_octeti=0)
     result['locuri'].append(dict(loc='flash',imagine='HD Satelit',acum=current=='flash',implicit=True,
         o_data=False,porneste=current!='flash',sterge=False,strica=False))
     if st:
-        for name in sorted(os.listdir(st['montare'])):
+        names = os.listdir(st['montare'])
+        result['liber'] = B.primulLiber(names)
+        for name in sorted(names, key=lambda n: (len(n), n)):
             m=RX_SUB.fullmatch(name)
             if not m or os.path.islink(os.path.join(st['montare'],name)): continue
-            path=os.path.join(st['montare'],name); checked=verifica(path,radacina)
+            path=os.path.join(st['montare'],name)
+            if not _propriu(path): continue
+            checked=verifica(path,radacina,inventar=True)
             result['locuri'].append(dict(loc=m[1],imagine=B._numeImagine(path),acum=current==m[1],implicit=False,
                 o_data=False,porneste=enabled and checked['ok'] and current=='flash',sterge=current!=m[1],
                 strica=not checked['ok'],motiv=checked['motiv']))
-        occupied={row['loc'] for row in result['locuri']}
-        result['liber']=next((str(n) for n in range(1,100) if str(n) not in occupied),'')
         try:
             v=os.statvfs(st['montare']);result['liber_octeti']=v.f_bavail*v.f_frsize
         except (AttributeError,OSError): pass
     return result
 
-def randuri(stare): return _b().randuri(stare)
-def nota(stare):
-    return ('%s: %s. ' % (_(OPTIUNE),_('Da') if stare.get('activat') else _('Nu')))+_(NOTA)
-def publice(stare):
-    result=_b().publice(stare)
-    result.update(activat=stare['activat'],optiune=_(OPTIUNE),o_data_numai=True,nota=nota(stare))
+def randuri(stare):
+    return [_('Instalează %s') % x['imagine'] if x.get('zip') else text
+            for x,text in zip(stare['locuri'],_b().randuri(stare))]
+
+def zipuri(radacina=None, monteaza=None):
+    disks = _stickuri(radacina)
+    if not disks: return []
+    B = _b()
+    base = disks[0]['montare']
+    result = []
+    for sub in ('', B.DOSAR_ZIP, 'images', 'imagini'):
+        folder = os.path.normpath(os.path.join(base,sub))
+        if os.path.realpath(folder) != folder: continue
+        try:
+            for n in sorted(os.listdir(folder)):
+                f = os.path.join(folder,n)
+                if n.lower().endswith('.zip') and not os.path.islink(f) and os.path.isfile(f):
+                    result.append(dict(cale=f,nume=n,marime=B._marimeText(os.path.getsize(f))))
+        except OSError:
+            continue
     return result
 
-def alege(loc,o_data=True,radacina=None,monteaza=None,element=None):
-    if str(loc)=='flash' and pornitAcum(radacina)['loc']!='flash': return True,'HD Satelit'
+def listaTV(stare):
+    if stare.get('stick') and stare.get('liber') and stare.get('acum')=='flash':
+        for z in zipuri():
+            stare['locuri'].append(dict(loc='zip:'+z['nume'],imagine=z['nume'],zip=z['cale']))
+    return stare
+
+def nota(stare):
+    if not stare.get('stick'):
+        return _('Conectează un stick ext4. Dacă are mai multe partiții, folosește eticheta HDSFLASH pe cea pentru imagini.')
+    return ('%s. ' % stare['stick']['p2']) + ('%s: %s. ' % (_(OPTIUNE),_('Da') if stare.get('activat') else _('Nu')))+_(NOTA) + ' ' + _b().spatiuStick(stare)
+def publice(stare):
+    result=_b().publice(stare)
+    result.update(uuid=(stare.get('stick') or {}).get('uuid',''),activat=stare['activat'],
+                  optiune=_(OPTIUNE),o_data_numai=True,nota=nota(stare))
+    return result
+
+def alege(loc,o_data=True,radacina=None,monteaza=None,element=None,uuid=None):
+    if str(loc)=='flash' and pornitAcum(radacina)['loc'].isdigit(): return True,'HD Satelit'
+    if _b().stareLucrare()['lucreaza']: return False,_(_b().OCUPAT)
     enabled=bool((initConfig() if element is None else element).value)
     if not enabled or not disponibil(radacina): return False,_('Activează mai întâi pornirea de pe stick.')
     state=locuri(radacina,element=element); st=state['stick']
-    if not st or not re.fullmatch(r'[1-9][0-9]?',str(loc)): return False,_('Imaginea aleasă nu mai este pe stick.')
+    if uuid is not None and (not st or st['uuid']!=uuid):
+        return False,_('Stickul ales nu mai este conectat.')
+    if not st or not RX_SUB.fullmatch('linuxrootfs'+str(loc)): return False,_('Imaginea aleasă nu mai este pe stick.')
     path=os.path.join(st['montare'],'linuxrootfs'+str(loc)); checked=verifica(path,radacina)
     if not checked['ok']: return False,_('Imaginea are nevoie de refacere: ')+checked['motiv']
     # Nu se urmeaza legatura init pentru schimbarea ei.
     init=os.path.join(radacina or '/','sbin/init')
     target=os.readlink(init) if os.path.islink(init) else ''
-    if os.path.basename(target)!='init.sysvinit' or not os.path.isfile(_path(radacina,COMUTATOR)):
+    if target not in ('init.sysvinit','/sbin/init.sysvinit') or not os.path.isfile(_path(radacina,COMUTATOR)) or (
+            not radacina and (not os.access(COMUTATOR,os.X_OK) or state['acum']!='flash' or not _propriu(path))):
         return False,_('Pornirea obișnuită nu este cea așteptată. Păstrez imaginea de acum.')
     request=('root=UUID=%s rootsubdir=linuxrootfs%s rootfstype=ext4\n'%(st['uuid'].lower(),loc)).encode()
     try:
         _atomic(_path(radacina,CERERE),request)
+        if os.path.islink(init+'.hds-original') and os.readlink(init+'.hds-original') in ('init.sysvinit','/sbin/init.sysvinit'):
+            os.unlink(init+'.hds-original')
+        os.symlink(target,init+'.hds-original')
         os.symlink(COMUTATOR,init+'.hds-nou');os.replace(init+'.hds-nou',init)
         if hasattr(os,'sync'): os.sync()
         _inapoi[0]=True
@@ -334,8 +463,11 @@ def inapoi(radacina=None,monteaza=None):
     root=radacina or '/';init=os.path.join(root,'sbin/init')
     try:
         if os.path.islink(init) and os.path.basename(os.readlink(init))=='hds-pornire-stick':
-            temp=init+'.hds-inapoi';os.symlink('init.sysvinit',temp);os.replace(temp,init)
-        for name in (CERERE,'sbin/init.hds-nou'):
+            temp=init+'.hds-original'
+            if not os.path.islink(temp): os.symlink('/sbin/init.sysvinit',temp)
+            if os.readlink(temp) not in ('init.sysvinit','/sbin/init.sysvinit'): return False
+            os.replace(temp,init)
+        for name in (CERERE,'sbin/init.hds-nou','sbin/init.hds-original'):
             file=os.path.join(root,name)
             if os.path.lexists(file): os.unlink(file)
         if hasattr(os,'sync'): os.sync()
@@ -343,11 +475,19 @@ def inapoi(radacina=None,monteaza=None):
         return True
     except OSError: return False
 
-def pornitAcum(radacina=None): return _b().pornitAcum(radacina)
+def pornitAcum(radacina=None):
+    for source,point,root,kind in _b()._montari(radacina):
+        if point != '/' or kind != 'ext4': continue
+        if source == '/dev/root' or re.fullmatch(r'/dev/mmcblk[0-9]+p[0-9]+',source):
+            return dict(loc='flash',dev=source)
+        slot = RX_SUB.fullmatch(root.lstrip('/'))
+        if slot and source.startswith('/dev/sd'):
+            return dict(loc=slot[1],dev=source)
+    return dict(loc='',dev='')
 
-def reporneste(sesiune,loc,o_data=True,dupa_ms=0,fabrica_ceas=None,radacina=None,monteaza=None,Standby=None):
+def reporneste(sesiune,loc,o_data=True,dupa_ms=0,fabrica_ceas=None,radacina=None,monteaza=None,Standby=None,uuid=None):
     if sesiune is None: return False,_('Sesiunea receptorului nu este pornită.')
-    ok,text=alege(loc,True,radacina,monteaza)
+    ok,text=alege(loc,True,radacina,monteaza,uuid=uuid)
     if not ok: return ok,text
     def start():
         try:
@@ -355,25 +495,39 @@ def reporneste(sesiune,loc,o_data=True,dupa_ms=0,fabrica_ceas=None,radacina=None
                 from Screens import Standby as S
             else: S=Standby
             sesiune.openWithCallback(lambda *args:inapoi(radacina),S.TryQuitMainloop,2)
+            return True
         except Exception:
             inapoi(radacina)
-    if dupa_ms:
-        from Components import HdsAlimentare
-        HdsAlimentare.programeaza(start,dupa_ms,fabrica_ceas,nume='usb-v20')
-    else: start()
+            return False
+    try:
+        if dupa_ms:
+            from Components import HdsAlimentare
+            HdsAlimentare.programeaza(start,dupa_ms,fabrica_ceas,nume='usb-v20')
+        elif not start():
+            return False,_('Repornirea a fost anulată.')
+    except Exception:
+        inapoi(radacina)
+        return False,_('Repornirea a fost anulată.')
     return True,_('Receptorul pornește o dată în %s. Apoi revine în HD Satelit.')%text
 
-def _extract(archive,member,target):
+def _extract(archive,member,target,progres=None):
     """Toate destinatiile sunt verificate inainte de prima scriere."""
     with archive.open(member) as stream,tarfile.open(fileobj=stream,mode='r:*') as tar:
-        members=tar.getmembers(); names={};links=set();total=0
+        members=[]; names={};links=set();total=0
+        for item in tar:
+            if len(members)>=150000: raise ValueError('arhiva-prea-mare')
+            members.append(item)
+            if progres and len(members)%500==0:
+                progres(_('Verific arhiva. Am citit %d fișiere.') % len(members))
         for m in members:
+            if '..' in m.name.split('/') or (m.islnk() and '..' in m.linkname.split('/')):
+                raise ValueError('cale-arhiva')
             name=posixpath.normpath(m.name)
             if name=='.' and m.isdir(): continue
             if name.startswith(('/','../')) or name=='..' or '\\' in name: raise ValueError('cale-arhiva')
             if name in names and not (m.isdir() and names[name].isdir()): raise ValueError('duplicat-arhiva')
             names[name]=m
-            if m.issym(): links.add(name)
+            if m.issym() or m.islnk(): links.add(name)
             if m.isfile():
                 total+=m.size
                 if m.size>2*1024**3 or total>8*1024**3: raise ValueError('arhiva-prea-mare')
@@ -392,48 +546,72 @@ def _extract(archive,member,target):
             if total+64*1024**2>v.f_bavail*v.f_frsize: raise ValueError('spatiu-insuficient')
         safe=[m for m in members if not (m.ischr() or m.isblk() or m.isfifo())]
         # Validarea de mai sus pastreaza legaturile Linux absolute din imagine.
-        tar.extractall(target,members=safe,numeric_owner=True,filter='fully_trusted')
+        def files():
+            for i, member in enumerate(safe):
+                if progres and i%500==0:
+                    progres(_('Instalez imaginea pe stick. %d%%') % (100*i//len(safe)))
+                yield member
+        tar.extractall(target,members=files(),numeric_owner=True,filter='fully_trusted')
 
 def instaleaza(sursa,loc='',setari=True,radacina=None,monteaza=None,**kwargs):
     B=_b();state=locuri(radacina);st=state['stick']
-    if not st: return False,_('Pregătește un stick USB ext4 din același meniu.')
+    if not st: return False,nota(state)
+    if state['acum']!='flash': return False,_('Pornește mai întâi HD Satelit din memoria internă.')
+    if os.path.lexists(os.path.join(radacina or '/', CERERE)): return False,_(B.OCUPAT)
+    if sursa.get('uuid',st['uuid']) != st['uuid']: return False,_('Stickul ales nu mai este conectat.')
     loc=str(loc or state['liber'])
-    if not re.fullmatch(r'[1-9][0-9]?',loc): return False,_('Nu mai este un loc liber pe stick.')
+    if not RX_SUB.fullmatch('linuxrootfs'+loc): return False,_('Nu mai este un loc liber pe stick.')
     final=os.path.join(st['montare'],'linuxrootfs'+loc)
     if os.path.lexists(final): return False,_('Locul ales este deja ocupat.')
+    cache=None
     stage=tempfile.mkdtemp(prefix='.hds-v20-',dir=st['montare'])
     try:
         kind=sursa.get('fel');file=sursa.get('cale','')
+        def progres(n, total):
+            B._progres(_(B.DESCARC) % ("%d%%" % (n * 100 // total) if total else B._marimeText(n)))
+        if kind in ('adresa','feed'):
+            cache=tempfile.mkdtemp(prefix='.hds-zip-',dir=st['montare'])
         if kind=='adresa':
             address=sursa.get('adresa','')
             if not B.RX_ADRESA.fullmatch(address): raise ValueError('adresa')
-            cache=os.path.join(st['montare'],B.DOSAR_ZIP);os.makedirs(cache,exist_ok=True)
-            file=B._descarcaAdresa(address,os.path.join(cache,'v20-descarcare.zip'),lambda *args:None)
+            file=B._descarcaAdresa(address,os.path.join(cache,'v20-descarcare.zip'),progres)
         elif kind=='feed':
-            cache=os.path.join(st['montare'],B.DOSAR_ZIP);os.makedirs(cache,exist_ok=True)
-            file,why=B._zipFeed(cache,lambda *args:None)
+            file,why=B._zipFeed(cache,progres)
             if not file: raise ValueError(why)
-        elif kind!='zip': raise ValueError('sursa')
+        elif kind!='zip' or file not in {z['cale'] for z in zipuri(radacina)}: raise ValueError('sursa')
         with zipfile.ZipFile(file) as archive:
             candidates=[n for n in archive.namelist() if n.endswith(('rootfs.tar.bz2','rootfs.tar.xz','rootfs.tar.gz'))]
-            valid=[n for n in candidates if n.startswith(('amiko/viper4kv20/','dinobot/u57/','e2/update/'))]
+            model=_text(radacina,'etc/hostname').strip()
+            dirs=('amiko/'+model,'dinobot/'+_placa(radacina),'dinobot/'+model,'e2/update',model)
+            valid=[n for n in candidates if posixpath.dirname(n.removeprefix('./')) in dirs and
+                   posixpath.basename(n) in ('rootfs.tar.bz2','rootfs.tar.xz','rootfs.tar.gz')]
             if len(valid)!=1: raise ValueError('arhiva-model')
-            _extract(archive,valid[0],stage)
-        if setari: B.copiazaSetari(stage,radacina)
+            B._progres(_('Desfac imaginea pe stick.'))
+            _extract(archive,valid[0],stage,B._progres)
         pregatesteImagine(stage,radacina)
+        if not all(os.path.isfile(_path(stage,f)) for f in ('sbin/ldconfig','usr/bin/enigma2')):
+            raise ValueError('sistem-incomplet')
+        if os.path.lexists(final): raise ValueError('loc-ocupat')
+        B._revenire().inspect_slot(stage, loc, None, True)
         os.rename(stage,final);stage=None
-        return True,_('Imaginea este pe stick, în locul %s. O poți porni o singură dată.')%loc
+        B._revenire().instructions(st['montare'], _(NOTA))
+        return True,_('Imaginea este în locul %s. Apasă OK pentru pornire. La repornire revii în HD Satelit.')%loc
     except (OSError,ValueError,tarfile.TarError,zipfile.BadZipFile) as e:
         return False,_('Imaginea nu a fost adăugată: ')+(str(e) if isinstance(e,ValueError) else _('arhivă incompletă'))
     finally:
+        if cache and os.path.isdir(cache): shutil.rmtree(cache)
         if stage and os.path.isdir(stage): shutil.rmtree(stage)
 
 def stergeLoc(loc,radacina=None,monteaza=None,**kwargs):
-    if not re.fullmatch(r'[1-9][0-9]?',str(loc)): return False,_('Loc necunoscut.')
+    if not RX_SUB.fullmatch('linuxrootfs'+str(loc)): return False,_('Loc necunoscut.')
     state=locuri(radacina);st=state['stick']
     if not st: return False,_('Stickul nu este prezent.')
+    if os.path.lexists(os.path.join(radacina or '/', CERERE)): return False,_(_b().OCUPAT)
+    if kwargs.get('uuid',st['uuid'])!=st['uuid']: return False,_('Stickul ales nu mai este conectat.')
     path=os.path.join(st['montare'],'linuxrootfs'+str(loc))
-    if os.path.islink(path) or not os.path.isdir(path): return False,_('Locul nu mai există.')
+    if not _propriu(path) or not os.path.isdir(path): return False,_('Locul nu mai există.')
+    if any(point==path or point.startswith(path+'/') for src,point,root,kind in _b()._montari(radacina)):
+        return False,_('Imaginea aleasă este folosită acum.')
     if os.path.ismount(path) or pornitAcum(radacina)['loc']==str(loc): return False,_('Imaginea aleasă este folosită acum.')
     shutil.rmtree(path)
     return True,_('Locul %s este liber.')%loc
@@ -442,6 +620,8 @@ def pregatesteStick(disc,radacina=None,ruleaza=None):
     B=_b();disks=B.discuri(radacina)
     if not re.fullmatch(r'sd[a-z]+',disc or '') or not any(d['disc']==disc for d in disks):
         return False,_('Stick necunoscut.')
+    if os.path.lexists(os.path.join(radacina or '/', CERERE)): return False,_(B.OCUPAT)
+    if _mixt(disc,radacina): return False,_('Păstrez partițiile acestui disc. Alege partiția ext4 cu eticheta HDSFLASH.')
     dev='/dev/'+disc
     mounts=[(source,point,root,kind) for source,point,root,kind in B._montari(radacina)
         if re.fullmatch(re.escape(dev)+r'[0-9]*',source)]

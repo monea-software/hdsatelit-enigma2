@@ -12,6 +12,14 @@ from Components.Sources.StaticText import StaticText
 from Components import HdsTasteRapide
 
 
+class InfoBarButtonSetup(object):
+	"""Punctul public al hook-urilor de taste, fara o a doua harta de actiuni."""
+
+	def ButtonSetupGlobal(self, key):
+		# Zero lasa executia HDS sa continue. Un hook poate consuma tasta.
+		return 0
+
+
 class HdsButtonSetup(Screen, ConfigListScreen):
 	skin = """
 	<screen name="HdsButtonSetup" resolution="1920,1080"

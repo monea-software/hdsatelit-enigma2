@@ -18,10 +18,13 @@
 # - transtreamproxy cere canalul de la interfata web a receptorului (GET /web/stream?StreamService=<referinta> pe
 #   127.0.0.1:80); raspunsul il da HdsWebControl (flux_transcodare_web.py, din imaginea 0.7.6).
 # Pluginul TransCodingSetup schimba portul in /etc/hds-transcodare.conf (peticul lui din meta-pluginuri-externe).
-FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+# Fisierele serviciului stau in ../hds-transcodare/files (DMS0812A, 08.12.2026), comune cu gb-transtreamproxy si
+# hds-recodor-dm: pregateste-strat-60.sh scoate recipes-local/vuplus-* din stratul masinilor altor producatori (HDS_60_ALTI
+# din model-60.sh, de pilda gb7252, dm900, dm920), deci acolo n-ar mai fi gasite.
+FILESEXTRAPATHS:prepend := "${THISDIR}/../hds-transcodare/files:"
 
 SRCREV = "7275da4c95a6cd1d805ec8dd82e98617f99e141a"
-PR:append = ".hds1"
+PR:append = ".hds2"
 
 SRC_URI += "file://hds-transcodare file://hds-transcodare.conf file://hds-transcodare-poarta"
 

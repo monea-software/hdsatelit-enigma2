@@ -56,7 +56,9 @@ def stare(IO=None):
 		tinta = getattr(IO, "citeste_tinta_afisare", IO.citeste_tinta)()
 		loc_bun = tinta is None or bool(tinta.get("bun"))
 	# acelasi text ca pe televizor: al garzii pornirii cand l-a dat (ce s-a intamplat si locul bun), altfel T_LOC_STRAIN
-	text_loc = " ".join(x for x in ((tinta or {}).get("text"), (tinta or {}).get("ajutor")) if x) or _t(IO.T_LOC_STRAIN)
+	text_loc = IO.text_loc(tinta) if tinta is not None else _t(IO.T_LOC_STRAIN)
+	if not loc_bun:
+		text_loc = " ".join(x for x in (text_loc, getattr(IO.imagine_online, "explicatie_oferta", lambda: "")()) if x)
 	rez.update({"result": True, "text_rezultat": _text_rezultat(IO), "loc_bun": loc_bun,
 		"text_loc": "" if loc_bun else text_loc,
 		"valori_standby": [[v, _t(t)] for v, t in IO.VALORI_STANDBY]})
@@ -217,6 +219,7 @@ def pagina_text(stil, config_pagina, limba="ro", IO=None):
 		"__CONFIG__": config_pagina,
 		"__TEXTE__": json.dumps(texte(IO), ensure_ascii=False).replace("</", "<\\/"),
 		"__T_TITLU__": _e(_t("Imagine nouă de pe internet")),
+		"__T_LOCAL__": _e(_t("Imagine nouă de pe stick")),
 		"__T_DA__": _e(_t(IO.T_DA)),
 		"__T_OPRESTE__": _e(_t("Oprește")),
 		"__T_STANDBY__": _e(_t(IO.T_STANDBY)),
@@ -258,6 +261,7 @@ PAGINA = u"""<!DOCTYPE html>
 <button id="opreste" type="button" hidden>__T_OPRESTE__</button>
 </section>
 <div id="straine"></div>
+<section class="card"><a id="imagineLocala" href="/update">__T_LOCAL__</a></section>
 <section class="card">
 <label for="standby">__T_STANDBY__</label>
 <select id="standby"></select>
@@ -274,6 +278,7 @@ function adresa(cale){
   if(!CFG.jeton){ return cale; }
   return cale + (cale.indexOf("?") === -1 ? "?" : "&") + "token=" + encodeURIComponent(CFG.jeton);
 }
+$("imagineLocala").href = adresa("/update");
 function cerere(cale, metoda){
   var optiuni = {method: metoda || "GET", cache: "no-store", credentials: "same-origin", headers: {}};
   if(CFG.csrf){ optiuni.headers["X-HDS-CSRF"] = CFG.csrf; }

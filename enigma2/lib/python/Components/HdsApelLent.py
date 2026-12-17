@@ -16,7 +16,7 @@ PRAG_S = 1.0
 PAS_S = 0.25
 _principal = threading.main_thread().ident
 _activ = None
-_pornit = False
+_pornit = False  # Compatibility with callers that inspect the former sampler flag.
 _ultimul = -10.0
 _sarite = 0
 
@@ -59,15 +59,6 @@ def _mostra():
 		del cadru
 
 
-def _supravegheaza():
-	while True:
-		time.sleep(PAS_S)
-		try:
-			_mostra()
-		except Exception:
-			pass
-
-
 def identificaCerere(request, resursa):
 	"""Numai segmente din registrul static al serverului; fara argumente, nume de fisiere sau antete."""
 	if _thread.get_ident() != _principal or _activ is None:
@@ -94,15 +85,9 @@ def identificaCerere(request, resursa):
 
 def cheama(functie, *args, **kwargs):
 	"""Pastreaza rezultatul si exceptia apelului. Samplerul vede numai cod, niciodata obiecte Enigma2."""
-	global _activ, _pornit, _ultimul, _sarite
+	global _activ, _ultimul, _sarite
 	if _thread.get_ident() != _principal or _activ is not None:
 		return functie(*args, **kwargs)
-	if not _pornit:
-		try:
-			_thread.start_new_thread(_supravegheaza, ())
-			_pornit = True
-		except Exception:
-			pass
 	try:
 		cpu = _cpuFir() if _cpuFir is not None else None
 	except Exception:
@@ -112,9 +97,18 @@ def cheama(functie, *args, **kwargs):
 	try:
 		return functie(*args, **kwargs)
 	finally:
-		_activ = None
 		acum = time.monotonic()
 		durata = acum - activ["inceput"]
+		if durata >= PRAG_S and not activ["numar"]:
+			# Short stalls can fall between heartbeats. Capture the caller
+			# at return and distinguish it from an in-flight sample.
+			try:
+				_mostra()
+				if activ["locuri"]:
+					activ["locuri"][-1] = "return " + activ["locuri"][-1]
+			except Exception:
+				pass
+		_activ = None
 		if durata >= PRAG_S:
 			if acum - _ultimul < 2.0:
 				_sarite += 1

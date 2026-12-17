@@ -64,6 +64,7 @@ def stare(M=None):
 		"sources": getattr(M, "locuriCopie", lambda: {})(),
 		"loc": st.get("loc", ""),
 		"suport": bool(ok),
+		"copie_setari": not ok and getattr(M, "setariLaRefuz", lambda motiv: False)(motiv),
 		"text_suport": "" if ok else M.textSuport(motiv),
 		"text_medii": d["text"],
 		"despre": M.textDespre(),
@@ -259,11 +260,17 @@ function mesaj(text, eroare){ var m = $("mesaj"); m.textContent = text || ""; m.
 function el(tip, clasa, text){ var e = document.createElement(tip); if(clasa){ e.className = clasa; } if(text !== undefined){ e.textContent = text; } return e; }
 function desenMedii(d){
   var c = $("medii"); c.textContent = "";
-  if(!d.suport){ c.appendChild(el("p", "mesaj eroare", d.text_suport)); }
+  if(!d.suport){
+    c.appendChild(el("p", "mesaj eroare", d.text_suport));
+    if(d.copie_setari){
+      var copia = el("a", "mesaj", "Copia setărilor"); copia.href = adresa("/copie-setari");
+      c.appendChild(copia);
+    }
+  }
   if(d.lucreaza){ return; }
   var lista = d.medii || [];
+    if(d.text_medii){ c.appendChild(el("p", "mesaj", d.text_medii)); }
   if(!lista.length){
-    c.appendChild(el("p", "mesaj", d.text_medii || ""));
     ales = null; return;
   }
   if(!lista.some(function(m){ return m.id === ales; })){ ales = d.implicit || lista[0].id; }
@@ -308,7 +315,7 @@ function citeste(){
     }
     if(d.lucreaza){ picker.value = wanted; }
     arataSursa();
-    var nou = JSON.stringify([d.suport, d.lucreaza, d.medii, d.text_medii, d.text_suport]);
+    var nou = JSON.stringify([d.suport, d.copie_setari, d.lucreaza, d.medii, d.text_medii, d.text_suport]);
     if(semn !== nou){ desenMedii(d); semn = nou; }
     $("fa").disabled = !d.suport || d.lucreaza || !ales;
     arataSterge(d);
@@ -379,6 +386,7 @@ TEXTE_PAGINA = {
 		N_("Pe receptor: Meniu, Setări, Software &amp; Firmware, Copia completă a imaginii."),
 	),
 	"js": (
+		N_("Copia setărilor"),
 		N_("Imaginea sursă: %s"),
 		N_("Slot "),
 		N_("A copy is already running."),

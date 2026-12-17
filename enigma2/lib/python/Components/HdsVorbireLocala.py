@@ -96,7 +96,8 @@ def potrivire():
 					return "procesor"
 		with open("/proc/meminfo") as f:
 			liber = next(int(x.split()[1]) for x in f if x.startswith("MemAvailable:"))
-		if liber < 300000:
+		from Components.HdsResursePC import pePC
+		if liber < 300000 and not pePC():
 			return "resurse"
 	except (OSError, StopIteration):
 		pass

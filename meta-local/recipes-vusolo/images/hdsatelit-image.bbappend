@@ -85,3 +85,26 @@ hds_vusolo_nand_tine() {
 	${HDS_VUSOLO_NAND_PYTHON} ${HDS_VUSOLO_NAND_UNEALTA} tine ${IMAGE_ROOTFS} --raport ${T}/vusolo-nand-tine.json \
 		|| bbfatal "Vu+ Solo B: pachetele imaginii nu s-au tinut pe loc"
 }
+
+# --- VSL1412A (14.12.2026): swap comprimat in RAM (zram) inaintea interfetei, pe ambele variante
+# Vu+ Solo vede 94.316 kB de RAM (bmem=156M). Pe varianta A enigma2 ajunge la pornire la VmRSS ~43 MB + VmSwap 33-36 MB
+# (rapoartele vusolo 0.8.0, 09-13.12, cu swap.img de 512 MiB pe stick); varianta B (tot in NAND) n-are NICIUN swap (UBIFS nu
+# primeste fisiere swap, nu e alta partitie), deci enigma2 n-are loc si B ramane la ecranul de pornire (burak1991, forum
+# s-4528 #8962, 14.12). Nucleul linux-vuplus 3.9.6 vusolo are CONFIG_ZRAM=m (ZSMALLOC=y, LZO=y in defconfig-ul meta-vuplus),
+# iar pachetul kernel-module-zram-3.9.6 (zram.ko, 21 KB, Depends: kernel-3.9.6) se construieste deja, dar nu intra in
+# imagine; Components/HdsSwap.py il pune abia din mytest.py, dupa importurile grele. Aici: modulul in imagine si
+# files/hds-zram-pornire in rcS (S06, dupa modutils si udev), inaintea oricarui program mare. Pe A stickul ramane al doilea
+# nivel (prioritate negativa). Modulul e o radacina a imaginii, deci taierea B (hds-nand-mica.py scoate) il pastreaza.
+IMAGE_INSTALL:append:vusolo = " kernel-module-zram"
+HDS_VUSOLO_ZRAM_SCRIPT := "${THISDIR}/../../files/hds-zram-pornire"
+do_rootfs[file-checksums] += "${HDS_VUSOLO_ZRAM_SCRIPT}:True"
+ROOTFS_POSTPROCESS_COMMAND:append:vusolo = " hds_vusolo_zram_rootfs "
+
+hds_vusolo_zram_rootfs() {
+	r=${IMAGE_ROOTFS}
+	ls $r/lib/modules/*/kernel/drivers/staging/zram/zram.ko > /dev/null 2>&1 \
+		|| bbfatal "Vu+ Solo: zram.ko lipseste din imagine (kernel-module-zram, VSL1412A)"
+	install -d $r${sysconfdir}/init.d $r${sysconfdir}/rcS.d
+	install -m 0755 ${HDS_VUSOLO_ZRAM_SCRIPT} $r${sysconfdir}/init.d/hds-zram-pornire
+	ln -sf ../init.d/hds-zram-pornire $r${sysconfdir}/rcS.d/S06hds-zram-pornire
+}

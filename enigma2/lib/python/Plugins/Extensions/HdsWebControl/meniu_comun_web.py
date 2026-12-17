@@ -193,7 +193,16 @@ def pagina(request, sablon, cu_csrf=True):
 		if browser is None:
 			return P._PAGINA_ASOCIERE.encode("utf-8")
 		config_pagina = P._configPanou(P.csrfPentru(secret) if cu_csrf else "", "", browser.get("nume", ""))
-	return _cuBandaAsistenta(sablon(P._STIL_COMUN, config_pagina)).encode("utf-8", "replace")
+	return _cuBandaAsistenta(_cuMesajActualizare(sablon(P._STIL_COMUN, config_pagina))).encode("utf-8", "replace")
+
+
+def _cuMesajActualizare(text):
+	from html import escape
+	from Components import HdsActualizari
+	mesaj = getattr(HdsActualizari, 'mesaj_ecran_actualizat', lambda: '')()
+	if not mesaj or '<body>' not in text:
+		return text
+	return text.replace('<body>', '<body><p role="status">' + escape(mesaj) + '</p>', 1)
 
 
 def _cuBandaAsistenta(text):

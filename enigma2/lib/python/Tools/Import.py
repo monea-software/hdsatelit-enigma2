@@ -181,7 +181,7 @@ def my_import(name):
 		components = name.split('.')
 		for comp in components[1:]:
 			mod = getattr(mod, comp)
-		if name in ("Components.Converter.NitroAccess", "Components.Converter.NOVAccess"):
+		if name in ("Components.Converter.NitroAccess", "Components.Converter.NOVAccess", "Components.Converter.PremiumAccess", "Components.Converter.AglareAccess"):
 			from Components.HdsAdaptariPluginuri import nitroAccess
 			nitroAccess(mod, components[-1])
 		if name == "Components.Converter.NitroTemp":

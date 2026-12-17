@@ -301,7 +301,8 @@ class Server(object):
         for t in self.e2.tunere():
             stare, _ocupat = self.stare_tuner(t['slot'])
             tunere.append({'slot': t['slot'], 'litera': protocol.litera_tuner(t['slot']), 'tip': t.get('tip'),
-                           'nume': t.get('nume'), 'motor': bool(t.get('motor')), 'stare': stare})
+                           'nume': t.get('nume'), 'motor': bool(t.get('motor')), 'stare': stare,
+                           'sateliti': list(t.get('sateliti') or []), 'moduri': list(t.get('moduri') or [])})
         return {'v': 1, 'cerere': cerere.get('cerere'), 'server_id': protocol.hex_din(self.clienti.server_id()),
                 'nume': info.get('nume'), 'marca': info.get('marca'), 'model': info.get('model'),
                 'imagine': info.get('imagine'), 'versiune_imagine': info.get('versiune_imagine'),

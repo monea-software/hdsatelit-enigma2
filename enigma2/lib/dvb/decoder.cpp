@@ -7,6 +7,9 @@
 #include <lib/dvb/decoder.h>
 #include <lib/dvb/hdsjurnaldecodor.h>
 #include <lib/dvb/hdsvideoevent.h>
+#if HAVE_HDS_PCDEC
+#include <lib/dvb/hdspcsession.h>
+#endif
 #if HAVE_HISILICON
 #include <lib/dvb/hdspazavideo.h>
 #endif
@@ -105,6 +108,25 @@ static void hdsInchideCadrul(int fd)
 #include <lib/dvb/hdsdreammeson.h>
 #include <lib/dvb/volume.h>
 #include <string.h>
+#ifdef HAVE_HDS_AMLOGIC
+#include <lib/dvb/hdsamlogicframe.h>
+#include <lib/dvb/hdsamlogicvideo.h>
+#endif
+
+static void hdsMesonPauza(int dev, bool pauza)
+{
+	if (dev != 0)
+		return;
+	int fd = ::open(hdsdreammeson::DISPOZITIV_AMVIDEO, O_RDWR | O_CLOEXEC);
+	if (fd < 0)
+		hdsjdecodor::eroare("video", dev, "amvideo deschiderea", errno);
+	else
+	{
+		if (::ioctl(fd, HDS_AMSTREAM_IOC_VPAUSE, pauza ? 1UL : 0UL) < 0)
+			hdsjdecodor::eroare("video", dev, "AMSTREAM_IOC_VPAUSE", errno);
+		::close(fd);
+	}
+}
 
 static bool hdsMesonScrie(const char *cale, const char *valoare)
 {
@@ -133,6 +155,24 @@ static int hdsMesonCiteste(const char *cale)
 	text[n] = 0;
 	return hdsdreammeson::numarZecimal(text);
 }
+#ifdef HAVE_HDS_AMLOGIC
+/* un numar hexazecimal (sau cu 0x) din /proc/stb/vmpeg al placilor GT Media; -1 cand lipseste */
+static int hdsAmlogicHex(const char *cale)
+{
+	char text[32];
+	int fd = ::open(cale, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return -1;
+	ssize_t n = ::read(fd, text, sizeof(text) - 1);
+	::close(fd);
+	if (n <= 0)
+		return -1;
+	text[n] = 0;
+	char *capat = 0;
+	long v = strtol(text, &capat, 16);
+	return (capat == text || v <= 0 || v > 16384) ? -1 : (int)v;
+}
+#endif
 
 /* ceasul tsync al nucleului pe PCR-ul canalului, inaintea pornirii decodoarelor (dreamaudiod potriveste sunetul dupa
    el): oprirea ceasului vechi, modul pcrmaster, decalajul imaginii fata de PCR si PID-urile serviciului */
@@ -152,10 +192,13 @@ static void hdsMesonSincron(hdsdreammeson::Sincron ce, int vpid, int apid, int p
 			hdsjdecodor::eroare("video", 0, "tsync mode pcrmaster", errno);
 		if (!hdsMesonScrie(FISIER_TSYNC_PORNIT, TSYNC_PORNIT))
 			hdsjdecodor::eroare("video", 0, "tsync enable", errno);
+#ifndef HAVE_HDS_AMLOGIC
+		/* GT Media: /proc/stb/pcr_offset este numai al nucleului Dreambox; nucleul GTX nu-l are */
 		if (!hdsMesonScrie(FISIER_PCR_DECALAJ, PCR_DECALAJ))
 			hdsjdecodor::eroare("video", 0, "pcr_offset", errno);
 		if (!hdsMesonScrie(FISIER_PCR_DECALAJ_AUTO, PCR_DECALAJ_AUTO))
 			hdsjdecodor::eroare("video", 0, "auto_pcr_offset", errno);
+#endif
 		if (fd >= 0 && demux >= 0)
 		{
 			InfoDemux info = { demux, 0, pidSauNimic(vpid), pidSauNimic(apid), pidSauNimic(pcrpid) };
@@ -583,6 +626,11 @@ eDVBVideo::eDVBVideo(eDVBDemux *demux, int dev)
 	: m_demux(demux), m_dev(dev),
 	m_width(-1), m_height(-1), m_framerate(-1), m_aspect(-1), m_progressive(-1), m_gamma(-1)
 {
+#ifdef HAVE_HDS_AMLOGIC
+	/* GT Media: the picture of decoder 0 goes through the Amlogic frame device (hdsamlogicvideo.cpp); video0 stays open
+	   for the still pictures (VIDEO_SET_FRAME) and the players of files */
+	m_hds_amlogic = (demux && dev == 0) ? new eHdsAmlogicVideo(demux->adapter, demux->demux) : 0;
+#endif
 #if HAVE_HISILICON
 	hisiVideoCount++;
 #endif
@@ -752,6 +800,26 @@ int eDVBVideo::stopPid()
 int eDVBVideo::startPid(int pid, int type)
 {
 	if (m_fcc_video) return 0;
+#ifdef HAVE_HDS_AMLOGIC
+	/* GT Media, decoder 0: video0 would take the PES filter and show nothing (it decodes only frames of files); the
+	   picture goes frame by frame from the demux into the Amlogic frame device. No freeze here: nothing to unfreeze. */
+	if (m_hds_amlogic)
+	{
+		int r = m_hds_amlogic->start(pid, type);
+		if (r < 0)
+		{
+			hdsjdecodor::eroare("video", m_dev, "pornirea imaginii Amlogic", -r, hdsjdecodor::numeVideo(type));
+			return r;
+		}
+		if (m_hds_meson_timer)
+		{
+			m_hds_meson_citiri = 0;
+			m_hds_meson_marime_trimisa = false;
+			m_hds_meson_timer->start(hdsdreammeson::CITIRI_MARIME_MS[0], true);
+		}
+		return 0;
+	}
+#endif
 	int streamtype = VIDEO_STREAMTYPE_MPEG2;
 
 	if ((m_fd < 0) || (m_fd_demux < 0))
@@ -879,6 +947,10 @@ int eDVBVideo::startPid(int pid, int type)
 void eDVBVideo::stop()
 {
 	if (m_fcc_video) return;
+#ifdef HAVE_HDS_AMLOGIC
+	if (m_hds_amlogic)
+		m_hds_amlogic->stop();
+#endif
 #if HAVE_DVB_API_VERSION > 2
 	eDebugNoNewLine("DEMUX_STOP - video - ");
 	if (::ioctl(m_fd_demux, DMX_STOP) < 0)
@@ -908,6 +980,14 @@ void eDVBVideo::stop()
 
 void eDVBVideo::flush()
 {
+#ifdef HAVE_HDS_AMLOGIC
+	/* the frames already given to the Amlogic decoder go only by opening it again (seek in a recording) */
+	if (m_hds_amlogic && m_hds_amlogic->activ())
+	{
+		m_hds_amlogic->reporneste();
+		return;
+	}
+#endif
 	eDebugNoNewLine("VIDEO_CLEAR_BUFFER - ");
 	if (::ioctl(m_fd, VIDEO_CLEAR_BUFFER) < 0)
 		eDebug("failed (%m)");
@@ -917,6 +997,21 @@ void eDVBVideo::flush()
 
 void eDVBVideo::freeze()
 {
+	/* NEU1212A: pe GT Media sunt definite ambele; calea Amlogic (cand e activa) inaintea pauzei Meson de pe amvideo */
+#ifdef HAVE_HDS_AMLOGIC
+	if (m_hds_amlogic && m_hds_amlogic->activ())
+	{
+		m_hds_amlogic->pauza(true);
+		return;
+	}
+#endif
+#ifdef HAVE_DREAMBOX_MESON
+	if (m_dev == 0)
+	{
+		hdsMesonPauza(m_dev, true);
+		return;
+	}
+#endif
 	eDebugNoNewLine("VIDEO_FREEZE - ");
 	if (::ioctl(m_fd, VIDEO_FREEZE) < 0)
 		eDebug("failed (%m)");
@@ -926,12 +1021,37 @@ void eDVBVideo::freeze()
 
 void eDVBVideo::unfreeze()
 {
+	/* NEU1212A: pe GT Media sunt definite ambele; calea Amlogic (cand e activa) inaintea pauzei Meson de pe amvideo */
+#ifdef HAVE_HDS_AMLOGIC
+	if (m_hds_amlogic && m_hds_amlogic->activ())
+	{
+		m_hds_amlogic->pauza(false);
+		return;
+	}
+#endif
+#ifdef HAVE_DREAMBOX_MESON
+	if (m_dev == 0)
+	{
+		hdsMesonPauza(m_dev, false);
+		return;
+	}
+#endif
 	eDebugNoNewLine("VIDEO_CONTINUE - ");
 	if (::ioctl(m_fd, VIDEO_CONTINUE) < 0)
 		eDebug("failed (%m)");
 	else
 		eDebug("ok");
 }
+
+#ifdef HAVE_DREAMBOX_MESON
+void eDVBVideo::hdsMesonReiaDupaDerulare()
+{
+	if (::ioctl(m_fd, VIDEO_FREEZE) < 0)
+		hdsjdecodor::eroare("video", m_dev, "VIDEO_FREEZE dupa derulare", errno);
+	if (::ioctl(m_fd, VIDEO_PLAY) < 0)
+		hdsjdecodor::eroare("video", m_dev, "VIDEO_PLAY dupa derulare", errno);
+}
+#endif
 
 int eDVBVideo::setSlowMotion(int repeat)
 {
@@ -957,6 +1077,16 @@ int eDVBVideo::setFastForward(int skip)
 
 int eDVBVideo::getPTS(pts_t &now)
 {
+#ifdef HAVE_HDS_AMLOGIC
+	if (m_hds_amlogic && m_hds_amlogic->activ())
+	{
+		int64_t acum = 0;
+		if (m_hds_amlogic->getPTS(acum) < 0)
+			return -1;
+		now = acum;
+		return 0;
+	}
+#endif
 #if HAVE_DVB_API_VERSION < 3
 	#define VIDEO_GET_PTS_OLD           _IOR('o', 1, unsigned int*)
 	unsigned int pts;
@@ -973,6 +1103,10 @@ int eDVBVideo::getPTS(pts_t &now)
 
 eDVBVideo::~eDVBVideo()
 {
+#ifdef HAVE_HDS_AMLOGIC
+	delete m_hds_amlogic;
+	m_hds_amlogic = 0;
+#endif
 #if HAVE_HISILICON
 	hisiVideoCount--;
 #endif
@@ -1143,6 +1277,17 @@ void eDVBVideo::hdsMesonMarime()
 	int latime = m_dev == 0 ? hdsMesonCiteste(FISIER_LATIME) : -1;
 	int inaltime = m_dev == 0 ? hdsMesonCiteste(FISIER_INALTIME) : -1;
 	int cadenta = hdsMesonCiteste(fisierVmpeg(cale, sizeof(cale), m_dev, "frame_rate"));
+#ifdef HAVE_HDS_AMLOGIC
+	/* GT Media: when /sys/class/video has no size, /proc/stb/vmpeg/0/xres and yres (hexadecimal); the rate there is
+	   "framerate" */
+	if (m_dev == 0 && !marimeBuna(latime, inaltime))
+	{
+		latime = hdsAmlogicHex(hdsamlogic::FISIER_XRES);
+		inaltime = hdsAmlogicHex(hdsamlogic::FISIER_YRES);
+	}
+	if (cadenta <= 0)
+		cadenta = hdsMesonCiteste(fisierVmpeg(cale, sizeof(cale), m_dev, "framerate"));
+#endif
 	int progresiv = hdsMesonCiteste(fisierVmpeg(cale, sizeof(cale), m_dev, "progressive"));
 	bool schimbat = false;
 	if (marimeBuna(latime, inaltime) && (!m_hds_meson_marime_trimisa || latime != m_width || inaltime != m_height))
@@ -1450,6 +1595,24 @@ DEFINE_REF(eTSMPEGDecoder);
 
 int eTSMPEGDecoder::setState()
 {
+#if HAVE_HDS_PCDEC
+	/* PCX1112A: calculatorul nu are placa de decodare; canalul merge prin recorderul TS spre GStreamer (lib/dvb/hdspcsession.cpp).
+	   Numai primul decodor (al doilea, PiP, ramane fara imagine). Fara pid-uri sau in oprire, sesiunea se opreste. */
+	if (m_decoder == 0 && m_demux)
+	{
+		if (!m_hds_pc)
+			m_hds_pc = new eHdsPcSession(m_demux);
+		bool lucreaza = (m_state == statePlay || m_state == stateDecoderFastForward || m_state == stateSlowMotion || m_state == stateTrickmode);
+		if (lucreaza && (m_vpid >= 0 || m_apid >= 0))
+			m_hds_pc->play(m_vpid, m_vtype, m_apid, m_atype, m_pcrpid);
+		else if (m_state == statePause && (m_vpid >= 0 || m_apid >= 0))
+			m_hds_pc->pause(true);
+		else
+			m_hds_pc->stop();
+		m_changed = 0;
+		return 0;
+	}
+#endif
 	int res = 0;
 	bool video_failed = false;
 	bool audio_failed = false;
@@ -1466,6 +1629,14 @@ int eTSMPEGDecoder::setState()
 	const char *decoder_states[] = {"stop", "pause", "play", "decoderfastforward", "trickmode", "slowmotion"};
 	eDebug("decoder state: %s, vpid=%d, apid=%d", decoder_states[m_state], m_vpid, m_apid);
 
+#ifdef HAVE_DREAMBOX_MESON
+	// PCR nu continua sa avanseze in pauza sau la derulare.
+	if (m_hds_meson_state != m_state)
+	{
+		m_changed |= changePCR;
+		m_hds_meson_state = m_state;
+	}
+#endif
 	int changed = m_changed;
 #if HAVE_DVB_API_VERSION < 3
 	bool checkAVSync = m_changed & (changeAudio|changeVideo|changePCR);
@@ -1573,13 +1744,16 @@ int eTSMPEGDecoder::setState()
 		static hdsdreammeson::UltimSincron ultim;
 		uint8_t demux = 0;
 		int dmx = (m_demux && m_demux->getCADemuxID(demux) == 0) ? demux : -1;
-		hdsMesonSincron(hdsdreammeson::ceSincron(m_decoder == 0, m_state == statePlay || m_state == statePause,
+		hdsMesonSincron(hdsdreammeson::ceSincron(m_decoder == 0, m_state == statePlay,
 			(changed & (changeVideo|changePCR)) != 0, m_vpid, m_apid, m_pcrpid, dmx, ultim),
 			m_vpid, m_apid, m_pcrpid, dmx);
 	}
 #endif
 	if (m_changed & changePCR)
 	{
+#ifdef HAVE_DREAMBOX_MESON
+		if (m_state == statePlay)
+#endif
 		if ((m_pcrpid >= 0) && (m_pcrpid < 0x1FFF))
 		{
 			m_pcr = new eDVBPCR(m_demux, m_decoder);
@@ -1796,6 +1970,10 @@ eTSMPEGDecoder::~eTSMPEGDecoder()
 	m_vpid = m_apid = m_pcrpid = m_textpid = pidNone;
 	m_changed = -1;
 	setState();
+#if HAVE_HDS_PCDEC
+	delete m_hds_pc;
+	m_hds_pc = nullptr;
+#endif
 }
 
 RESULT eTSMPEGDecoder::setVideoPID(int vpid, int type)
@@ -1876,6 +2054,14 @@ RESULT eTSMPEGDecoder::set()
 
 RESULT eTSMPEGDecoder::play()
 {
+#ifdef HAVE_DREAMBOX_MESON
+	if (m_decoder == 0 && m_state >= stateDecoderFastForward && m_video)
+	{
+		if (m_demux)
+			m_demux->flush();
+		m_video->hdsMesonReiaDupaDerulare();
+	}
+#endif
 	if (m_state == statePlay)
 	{
 		if (!m_changed)
@@ -2250,7 +2436,13 @@ RESULT eTSMPEGDecoder::showSinglePic(const char *filename)
 								ultima = eroare;
 								return r;
 							},
-							[] { usleep(5000); }, 50);
+							[] { usleep(5000); }, 50,
+#ifdef HAVE_HDS_AMLOGIC
+							-1 /* GT Media: fara PTS, ceasul tsync ramane pe PCR-ul sunetului */
+#else
+							0
+#endif
+							);
 						if (!bun)
 						{
 							hdsjdecodor::eroare("video", 0, "VIDEO_SET_FRAME (poza)", ultima);

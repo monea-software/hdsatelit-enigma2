@@ -1216,7 +1216,8 @@ class HdsInfo(Converter):
 				else:
 					t = C.tr(self._label)
 					if self._label in ETICHETE_IPTV and self._e_canal_iptv():
-						t = _(ETICHETE_IPTV[self._label])
+						flux = self._flux_iptv(C.Reader(self.source, None)) or {}
+						t = _("Tampon") if self._label == "signal" and flux.get("direct") else _(ETICHETE_IPTV[self._label])
 					if self._upper:
 						t = C.upper(t)
 					v = (C.out(C.ltr(t)), bool(t))
@@ -1346,14 +1347,7 @@ class HdsInfo(Converter):
 	# ------------------------------------------------------------ text
 
 	def _flux_iptv(self, r):
-		"""Starea fluxului, cand canalul redat e de internet (Components/HdsIptvAdrese.py), altfel None. {} = n-a pornit inca."""
-		if r.info() is None or SEMN_IPTV not in (r.sref() or u""):
-			return None
-		try:
-			from Components import HdsIptvAdrese
-			return HdsIptvAdrese.stareCale(r.sref())
-		except ImportError:
-			return None
+		return C.iptv_flux(r)
 
 	def _is_iptv(self, r):
 		return self._flux_iptv(r) is not None
@@ -1368,6 +1362,8 @@ class HdsInfo(Converter):
 		from Components.HdsIptvRedare import textTampon
 		if s:
 			return textTampon(s)
+		if "buffer_pct" in f:
+			return _("tampon %d%%") % f["buffer_pct"]
 		try:
 			serviciu = r.service()
 			st = serviciu and serviciu.streamed()
@@ -1383,6 +1379,8 @@ class HdsInfo(Converter):
 			return u""
 		self._due = C._now() + IPTV_PAS_S
 		from Components.HdsIptvRedare import T_INCARCARE, textRaspuns, textViteza
+		if f.get("direct"):
+			return C.join([textViteza(f.get("viteza")), self._iptv_tampon(r, f)] + self._iptv_video(r) + [r.ref()["host"]])
 		if not f.get("trimis"):
 			return C.join([_(T_INCARCARE), textViteza(f.get("viteza"))])
 		raspuns = textRaspuns(f.get("raspuns_ms"))
@@ -2113,6 +2111,8 @@ class HdsInfo(Converter):
 		"""« 2 / 6 » · Antenă și tuner (`PageTitle,Upper` cu majuscule)."""
 		pos, count = C.page_position()
 		t = C.tr(C.PAGE_KEYS.get(C.page_active(), "page_reception"))
+		if C.page_active() == 1 and self._is_iptv(r):
+			t = C.tr("rec_ip")
 		if "Upper" in self._opts:
 			t = C.upper(t)
 		if count > 1:
@@ -2474,9 +2474,9 @@ class HdsInfo(Converter):
 		return bool(self._memo_dvbi(r, "are", lambda: D.areDvbI(self._ref_dvbi(r))))
 
 	def _e_canal_iptv(self):
-		"""Canalul redat e de internet, de la furnizorul omului (Components/HdsIptvSurse.py): eticheta spune atunci altceva."""
+		"""Aceeasi receptie IP pentru etichete, valori si pagina tehnica."""
 		try:
-			return SEMN_IPTV in (C.Reader(self.source, None).sref() or "")
+			return C.iptv_flux(C.Reader(self.source, None)) is not None
 		except Exception:
 			return False
 

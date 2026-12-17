@@ -3,6 +3,7 @@
 #define __rcdbox_h
 
 #include <lib/driver/rc.h>
+#include <lib/driver/hdstaste.h>
 
 struct input_event;
 
@@ -15,6 +16,8 @@ class eRCDeviceInputDev: public eRCDevice
 	unsigned m_apasari, m_intarziate, m_lipite;
 	long long m_maxIntarziere;
 	void masoaraTasta(const struct input_event *ev);
+	/* HDSatelit (DIG1312A): repetarea unei taste neapasate devine apasare (lib/driver/hdstaste.h) */
+	hdstaste::Forma m_forma;
 public:
 	void handleCode(long code);
 	eRCDeviceInputDev(eRCInputEventDriver *driver);

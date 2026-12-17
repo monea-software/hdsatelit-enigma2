@@ -44,6 +44,14 @@ def _tradus(text):
 		return text
 
 
+def descriereTradusa(text, cine=None):
+	"""Aceeasi optiune Tradu EPG si aceeasi limba tinta pentru detaliile VOD.
+	Originalul ramane in model; rezultatul intarziat redeseneaza numai pagina vie.
+	"""
+	from Components import HdsTraducereEpg as E
+	return E.traducere("lunga", text, cine=cine)
+
+
 FILME, SERIALE = "filme", "seriale"
 
 

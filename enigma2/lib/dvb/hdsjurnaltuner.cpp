@@ -574,11 +574,12 @@ void sectiuneNit(Stare &s, int retea, int versiune, int sectiuni)
 	s.nit_sectiuni = sectiuni;
 }
 
-void faraSemnal(Stare &s)
+void faraSemnal(Stare &s, bool comanda_refuzata)
 {
 	if (!s.tp_ms)
 		return;
-	hdsjurnal::scrief(COMPONENTA, hdsjurnal::AVERT, "transponder", "%s fara semnal dupa %ld ms", s.tp,
+	hdsjurnal::scrief(COMPONENTA, hdsjurnal::AVERT, "transponder", "%s %s dupa %ld ms", s.tp,
+		comanda_refuzata ? "acordare refuzata de driver" : "fara semnal",
 		(long)(hdsjurnal::monotonMs() - s.tp_ms));
 	s.tp_ms = 0;
 }
@@ -597,7 +598,7 @@ void gata(Stare &s, size_t cercetate, size_t fara_semnal, size_t servicii)
 {
 	if (!s.pornit_ms)
 		return;  /* cautarea din fundal de la fiecare zap (fara pornita): nimic scris */
-	hdsjurnal::scrief(COMPONENTA, hdsjurnal::INFO, "scanare", "gata in %ld s: %zu transpondere prinse, %zu fara semnal, "
+	hdsjurnal::scrief(COMPONENTA, hdsjurnal::INFO, "scanare", "gata in %ld s: %zu transpondere prinse, %zu indisponibile, "
 		"%zu servicii", (long)((hdsjurnal::monotonMs() - s.pornit_ms) / 1000), cercetate, fara_semnal, servicii);
 	s.pornit_ms = 0;
 }

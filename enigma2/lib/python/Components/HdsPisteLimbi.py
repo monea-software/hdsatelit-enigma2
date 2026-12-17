@@ -74,7 +74,7 @@
 # nimic). Alaturi, piste-parti.json: partea audio (stanga/dreapta) pusa singura la o pista dual mono, sau
 # semnul ca omul a schimbat-o (vezi „dual mono” mai jos). Cheia unui canal: SID, TSID,
 # ONID si spatiul de nume din referinta (nu tipul serviciului, care difera intre liste); la fluxurile
-# din retea, adresa; la inregistrari, canalul de origine din .meta, deci alegerea facuta pe canal merge
+# din retea, adresa (la releul T2 local adresa si SID-ul: o adresa da acolo un PLP cu mai multe programe); la inregistrari, canalul de origine din .meta, deci alegerea facuta pe canal merge
 # si la inregistrarile lui.
 #
 # PARTEA DE SUS A FISIERULUI E CURATA (nu cere enigma): alegerea se probeaza pe PC cu liste false de
@@ -755,10 +755,19 @@ def alegeSubtitrareTradusa(subtitrari, tinta, preferinte=PREF_SUBTITRARE_IMPLICI
 
 # ------------------------------------------------------------------ cheia unui canal (curata)
 
+# Releele locale care dau MAI MULTE programe pe aceeasi adresa: DVB-T2 din satelit (Hds/DabT2, releul de pe 8889 serveste un
+# PLP intreg pe /t2/<feed>/<plp>, programul il alege SID-ul din referinta). Cheia lor are si SID-ul: fara el, o pista aleasa
+# de mana pe un program se tinea minte pe tot PLP-ul si se punea singura pe toate programele lui (AS546, 06.12.2026: 4
+# programe UHD au sarit pe pista 2 cu motivul „memorat”). Celelalte adrese au deja programul in ele (DAB: /dab/<feed>/<SID>,
+# 8001 si Stream Relay: referinta intreaga) sau sunt un singur canal (IPTV), deci cheia lor ramane cum era.
+_ADRESA_MAI_MULTE_PROGRAME = re.compile(r"^http(?::|%3a)//(?:127\.0\.0\.1|localhost|\[::1\])(?::|%3a)[0-9]+/t2/", re.I)
+
+
 def cheieDinReferinta(text):
 	"""Textul unei referinte de serviciu -> cheia canalului in fisierul alegerilor, sau None.
 	DVB: „sid:tsid:onid:spatiu" in hexazecimal (fara tipul serviciului, care difera intre liste);
-	flux din retea: „url:" + adresa; fisier (inregistrare, film): None - cheia o da canalul de origine."""
+	flux din retea: „url:" + adresa (la releul T2 local plus „#sid:<SID>”, vezi _ADRESA_MAI_MULTE_PROGRAME);
+	fisier (inregistrare, film): None - cheia o da canalul de origine."""
 	t = _text(text).strip()
 	if not t:
 		return None
@@ -769,7 +778,16 @@ def cheieDinReferinta(text):
 	if cale:
 		if cale.startswith("/"):
 			return None
-		return (u"url:" + cale)[:MAX_CHEIE]
+		cheie = u"url:" + cale
+		if _ADRESA_MAI_MULTE_PROGRAME.match(cale):
+			try:
+				sid = int(campuri[3] or "0", 16)
+			except ValueError:
+				sid = 0
+			if sid:
+				sufix = u"#sid:%x" % sid
+				return cheie[:MAX_CHEIE - len(sufix)] + sufix
+		return cheie[:MAX_CHEIE]
 	try:
 		sid, tsid, onid, spatiu = [int(x or "0", 16) for x in campuri[3:7]]
 	except ValueError:
@@ -1391,6 +1409,15 @@ def preferaAC3():
 		return False
 
 
+def _sunetDupaPista(service):
+	"""Modul HDMI comun AC3/E-AC3 urmeaza pista noua si cand selectTrack nu da eveniment."""
+	try:
+		from Components import HdsSunet
+		HdsSunet.laSchimbareaPistei(service)
+	except Exception as err:
+		print("[HdsPisteLimbi] iesirea Dolby dupa pista: %s" % err)
+
+
 def _pista51(piste, index, curenta, motiv):
 	"""Components/HdsSunet.py: cand AC3 pleaca neschimbat spre televizor, pista AC3 / AC3+ in aceeasi limba."""
 	try:
@@ -1577,6 +1604,79 @@ def subtitrari(sursa, doar_tupluri=False):
 	return rezultat
 
 
+# Fluxurile redate prin dvr pe HiSilicon. Un serviciu tip 1 cu adresa (eHdsFluxHttp -> eFilePushThread -> dvr: DVB-T2 din
+# satelit prin Hds/DabT2, IPTV tip 1, Stream Relay) se oprea de tot daca decodorul de sunet era oprit si pornit in prima
+# secunda a redarii: demux-ul redarii nu mai lua nimic din tamponul TS al driverului, playerul nu mai citea, releul il
+# arunca (AS546, Novaler 4K SE, 06.12.2026). Reprodus pe ZGEMMA H8.2H Plus (HiSilicon fara libreader) cu un flux HEVC cu
+# trei piste: schimbarea la 1 s dupa zap opreste redarea, la 2, 3, 5 s si la 25 s aceeasi schimbare merge. Pe Octagon
+# SF8008 (cu libreader) aceeasi schimbare in prima secunda merge. Pe placile HiSilicon fara libreader alegerea automata a
+# pistei se face deci pe fluxuri abia la AMANARE_FLUX_MS dupa ce a venit lista pistelor, numai daca intre timp canalul,
+# pistele si pista pornita au ramas aceleasi (omul n-a ales alta). Canalele din antena, inregistrarile, filmele si
+# celelalte placi raman ca inainte.
+AMANARE_FLUX_MS = 5000
+LIBREADER = "/usr/bin/libreader"   # semnul placilor HiSilicon cu libreader (ca in Components/HdsUltimaImagine.py)
+_AMANATA = {"ceas": None, "date": None}
+
+
+def fluxPrinDvr(refText):
+	"""Textul referintei -> True la un serviciu tip 1 cu adresa de retea (calea „http%3a//...”), redat de placa prin dvr."""
+	campuri = _text(refText).split(":")
+	if len(campuri) < 11 or campuri[0].strip() != "1":
+		return False
+	cale = campuri[10].lower()
+	return "%3a//" in cale or "://" in cale
+
+
+def _hisiliconFaraLibreader():
+	"""Placa HiSilicon fara libreader (ZGEMMA H8/H9, Novaler Multibox, AB-COM PULSe 4K...), unde fluxul se bloca."""
+	try:
+		from Components.SystemInfo import SystemInfo
+		return bool(SystemInfo.get("HiSilicon")) and not os.path.exists(LIBREADER)
+	except Exception:
+		return False
+
+
+def _amanaPista(nav, semn, index, curenta, motiv, piste, preferinte, limba, cheie):
+	try:
+		ceas = _AMANATA["ceas"]
+		if ceas is None:
+			from enigma import eTimer
+			ceas = eTimer()
+			ceas.callback.append(_pistaAmanata)
+			_AMANATA["ceas"] = ceas
+	except Exception as e:
+		print("[HdsPisteLimbi] pista amanata nu se poate programa: %s" % e)
+		return
+	_AMANATA["date"] = (nav, semn, index, curenta, motiv, piste, preferinte, limba, cheie)
+	ceas.start(AMANARE_FLUX_MS, True)
+	print("[HdsPisteLimbi] sunet: pista %d din %d (%s, %s), %s, peste %d ms (flux prin dvr pe HiSilicon)" % (index + 1,
+		len(piste), piste[index]["text"] or "-", piste[index]["fel"] or "-", motiv, AMANARE_FLUX_MS))
+
+
+def _pistaAmanata():
+	# chemata din eTimer (din C++): nicio exceptie nu iese de aici
+	date, _AMANATA["date"] = _AMANATA["date"], None
+	if not date:
+		return
+	nav, semn, index, curenta, motiv, piste, preferinte, limba, cheie = date
+	try:
+		service = nav.getCurrentService()
+		ref = nav.getCurrentlyPlayingServiceReference()
+		pisteAcum, curentaAcum = pisteAudio(service)
+		if (_refText(ref), tuple((p["pid"], p["fel"]) for p in pisteAcum)) != semn:
+			print("[HdsPisteLimbi] sunet: alt canal sau alte piste, pista amanata nu se mai pune")
+			return
+		if curentaAcum != curenta:
+			print("[HdsPisteLimbi] sunet: pista schimbata intre timp, pista amanata nu se mai pune")
+			return
+		service.audioTracks().selectTrack(index)
+		print("[HdsPisteLimbi] sunet: pista %d din %d (%s, %s), %s, dupa amanare" % (index + 1, len(piste),
+			piste[index]["text"] or "-", piste[index]["fel"] or "-", motiv))
+		_puneCanalAudio(service, ref, canalPentruAlegere(piste, index, motiv, preferinte, limba, curenta), cheie)
+	except Exception as e:
+		print("[HdsPisteLimbi] pista amanata: %s" % e)
+
+
 def aplicaAudio(session, semn=None):
 	"""Chemat la evUpdatedInfo: alege pista audio dupa memorie si preferinte. Intoarce semnul pistelor
 	(referinta + PID-uri + codecuri); cat timp semnul nu se schimba, nu se mai face nimic."""
@@ -1588,6 +1688,7 @@ def aplicaAudio(session, semn=None):
 	semnNou = (_refText(ref), tuple((p["pid"], p["fel"]) for p in piste))
 	if semnNou == semn:
 		return semn
+	_AMANATA["date"] = None     # o schimbare amanata pentru alt canal sau alte piste nu se mai face
 	cheie = cheieCanal(ref)
 	if len(piste) == 1 and _partiDualMono(piste[0]["text"]) is None:
 		try:
@@ -1604,9 +1705,14 @@ def aplicaAudio(session, semn=None):
 	index = _pistaFaraDolby(piste, index, curenta, motiv, ref)
 	if index != inainte:
 		motiv = "fara-dolby"
+	if index is not None and index != curenta and fluxPrinDvr(semnNou[0]) and _hisiliconFaraLibreader():
+		_amanaPista(session.nav, semnNou, index, curenta, motiv, piste, preferinte, limba, cheie)
+		_ULTIMA["audio"] = {"cheie": cheie, "index": index, "motiv": motiv}
+		return semnNou
 	if index is not None and index != curenta:
 		audio = service.audioTracks()
 		audio.selectTrack(index)
+		_sunetDupaPista(service)
 		print("[HdsPisteLimbi] sunet: pista %d din %d (%s, %s), %s" % (index + 1, len(piste),
 			piste[index]["text"] or "-", piste[index]["fel"] or "-", motiv))
 	try:
@@ -1699,6 +1805,8 @@ def aplicaSubtitrare(infobar, semn=None):
 	nu se mai face nimic (deci nu se lupta cu ce porneste omul din meniu)."""
 	_urmaresteTraducerea()
 	session = infobar.session
+	from Components.HdsSubtitrariCanal import aplica as aplicaIntarziereNativa
+	aplicaIntarziereNativa(session)
 	service = session.nav.getCurrentService()
 	lista = subtitrari(service)
 	ref = session.nav.getCurrentlyPlayingServiceReference()
@@ -1706,6 +1814,11 @@ def aplicaSubtitrare(infobar, semn=None):
 	cheie = cheieCanal(ref)
 	memorat_canal = memorie().alegere(cheie).get("s") if cheie else None
 	if getattr(infobar, "_hds_vorbire_manuala", None) == _refText(ref) or memorat_canal == VORBIRE:
+		if memorat_canal == VORBIRE:
+			infobar._hds_vorbire_manuala = _refText(ref)
+			v = getattr(infobar, "hdsVorbire", None)
+			if v:
+				v.trezeste()
 		_pune(infobar, None)
 		return (_refText(ref), tuple(tuple(s["tuplu"][:4]) for s in lista))
 	from Components import HdsSubtitrareLipsa
@@ -2169,6 +2282,7 @@ def alegeAudioDeMana(session, index):
 		return False
 	if index != curenta:
 		audio.selectTrack(index)
+		_sunetDupaPista(service)
 	noteazaAudio(session, index)
 	return True
 
@@ -2284,6 +2398,7 @@ def alege_audio(service, index, manual=True):
 		return False
 	if index != curenta:
 		audio.selectTrack(index)
+		_sunetDupaPista(service)
 	if manual:
 		ref = _refServiciu(service)
 		cheie = cheieCanal(ref)

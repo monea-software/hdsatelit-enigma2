@@ -377,6 +377,9 @@ class Paza:
 			self.anterioara = None
 			if not self.lentSpus:
 				self.jurnal("avert", "stare-osd", "citire HDMI întârziată; fără reaplicare și fără alt fir de citire")
+				diagnostic = getattr(self.cititor, 'diagnostic', None)
+				if diagnostic is not None:
+					self.jurnal("info", "stare-osd", "citire întârziată: %s" % diagnostic(self.ceas()))
 				self.lentSpus = True
 			if self.dupa is not None:
 				veche = HdsStareOsd.ultima() or {}

@@ -1,12 +1,14 @@
 /* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
 #include <lib/gui/evideo.h>
 #include <lib/gui/ewidgetdesktop.h>
+#include <lib/base/hdsdm920.h>
 #include <cerrno>
 #include <cstring>
 #ifdef HAVE_DREAMBOX_MESON
 #include <unistd.h>
 #include <lib/dvb/hdsdreammeson.h>
 #endif
+#include <ctime>
 
 /* HDSatelit (imaginea mica in fereastra listei de canale): ca eVideoWidget din enigma2-ul
    mai nou (lib/gui/evideo.cpp), care merge pe u57. Dupa dst_left/top/width/height se scrie si
@@ -98,6 +100,98 @@ static bool setVideoPosition(int decoder, int left, int top, int width, int heig
 	return false;
 }
 
+/* RPA0612A (AS568, asistenta 373320, willi21, Dreambox DM920 418dccd6, 06.12.2026): pe DM900/DM920, la intrarea pe un
+   canal din lista de buchete, placa porneste decodorul cat fereastra video e inca mica (PiG); ecranul intreg se cere la
+   ~76 ms (lista se ascunde), primul cadru vine la ~0,6 s, iar la el placa pune la loc fereastra mica, desi
+   /proc/stb/vmpeg/0/dst_* citeste ecran intreg; o scriere identica nu mai aplica nimic (valori neschimbate). Pluginul de
+   proba HdsPazaFereastra (17/17 la el) scria dupa primul cadru o fereastra cu un punct mai mica, apoi iar ecranul
+   intreg. Aici acelasi lucru, numai pe DM900/DM920 si numai pe decodorul 0: dupa fiecare trecere pe ecran intreg, la
+   primul eveniment video al canalului (servicedvb.cpp, hdsDupaCadru) si la 0,8 s, 2,5 s si 5 s, cat timp dst_* citeste
+   ecran intreg si nimeni n-a cerut intre timp o fereastra (generatia), cel mult 5 reaplicari. Pe celelalte receptoare
+   nimic nu se schimba. */
+static ePtr<eTimer> hdsDmTimer, hdsDmEvTimer;
+static unsigned int hdsGeneratie = 0;      /* creste la orice fereastra ceruta de un eVideoWidget */
+static unsigned int hdsDmGeneratie = 0;    /* generatia de la ultima trecere pe ecran intreg a decodorului 0 */
+static int hdsDmPas = 3;                   /* pasii ceasului ramasi (0,8 s, 2,5 s, 5 s) */
+static int hdsDmReaplicari = 0;
+static long long hdsDmPana = 0;            /* pana cand (ms monoton) evenimentele video mai cer reaplicarea */
+static const int hdsDmIntarzieri[3] = {800, 1700, 2500};
+static const int hdsDmReaplicariMax = 5;
+static const int hdsDmFereastraMs = 15000;
+
+static long long hdsMonotonMs()
+{
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static bool hdsCitesteDst(int decoder, const char *nume, int &valoare)
+{
+	char filename[128];
+	snprintf(filename, sizeof(filename), "/proc/stb/vmpeg/%d/dst_%s", decoder, nume);
+	FILE *f = fopen(filename, "r");
+	if (!f)
+		return false;
+	unsigned int v = 0;
+	bool ok = fscanf(f, "%x", &v) == 1;
+	fclose(f);
+	valoare = (int)v;
+	return ok;
+}
+
+/* dst_* citeste ecranul intreg (0, 0, 720x576 in hex: 2d0 x 240), cum il raporteaza DM920 dupa "0 0 0 0" */
+static bool hdsDstIntreg(int decoder)
+{
+	int l, t, w, h;
+	return hdsCitesteDst(decoder, "left", l) && hdsCitesteDst(decoder, "top", t) && hdsCitesteDst(decoder, "width", w)
+		&& hdsCitesteDst(decoder, "height", h) && l == 0 && t == 0 && w == 0x2d0 && h == 0x240;
+}
+
+static void hdsDmReaplica()
+{
+	if (hdsDmGeneratie != hdsGeneratie || hdsDmReaplicari >= hdsDmReaplicariMax || !hdsDstIntreg(0))
+		return;
+	++hdsDmReaplicari;
+	/* o valoare diferita intai, ca placa sa vada o schimbare si sa aplice din nou */
+	bool ok = setVideoPosition(0, 0, 0, 0x2cf, 0x23f) && setVideoPosition(0, 0, 0, 0x2d0, 0x240);
+	eDebug("[eVideoWidget] DM900/DM920: ecran intreg aplicat din nou dupa canalul nou (%d/%d)%s", hdsDmReaplicari,
+		hdsDmReaplicariMax, ok ? "" : " - scrierea a cazut");
+}
+
+static void hdsDmPeCeas()
+{
+	hdsDmReaplica();
+	if (hdsDmPas < 3 && hdsDmGeneratie == hdsGeneratie)
+		hdsDmTimer->start(hdsDmIntarzieri[hdsDmPas++], true);
+}
+
+/* decodorul 0 a trecut pe ecran intreg: incepe paza (numai DM900/DM920) */
+static void hdsDmDupaIntreg()
+{
+	if (!hdsdm920::esteModel())
+		return;
+	if (!hdsDmTimer)
+	{
+		hdsDmTimer = eTimer::create(eApp);
+		hdsDmTimer->timeout.connect(sigc::ptr_fun(hdsDmPeCeas));
+		hdsDmEvTimer = eTimer::create(eApp);
+		hdsDmEvTimer->timeout.connect(sigc::ptr_fun(hdsDmReaplica));
+	}
+	hdsDmGeneratie = hdsGeneratie;
+	hdsDmReaplicari = 0;
+	hdsDmPas = 1;
+	hdsDmPana = hdsMonotonMs() + hdsDmFereastraMs;
+	hdsDmTimer->start(hdsDmIntarzieri[0], true);
+}
+
+void eVideoWidget::hdsDupaCadru(int decoder)
+{
+	if (decoder != 0 || !hdsDmEvTimer || hdsDmGeneratie != hdsGeneratie || hdsMonotonMs() > hdsDmPana)
+		return;
+	hdsDmEvTimer->start(120, true);
+}
+
 void setFullsize()
 {
 	bool retry = false;
@@ -109,6 +203,8 @@ void setFullsize()
 		{
 			pendingFullsize &= ~(1 << decoder);
 			fullsizeFailures[decoder] = 0;
+			if (decoder == 0)
+				hdsDmDupaIntreg();
 		}
 		else if (++fullsizeFailures[decoder] <= positionRetryLimit)
 			retry = true;
@@ -246,6 +342,7 @@ void eVideoWidget::updatePosition(int disable)
 		pendingFullsize &= ~(1 << m_decoder);
 		if (m_decoder >= 0 && m_decoder < 4)
 			fullsizeFailures[m_decoder] = 0;
+		++hdsGeneratie;   /* RPA0612A: o fereastra ceruta opreste reaplicarea ecranului intreg de pe DM900/DM920 */
 		if (setVideoPosition(m_decoder, left, top, right - left, bottom - top))
 		{
 			m_state |= 8;

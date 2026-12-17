@@ -70,8 +70,16 @@ public:
 	/* Snapshot of currently displayed text belonging to this subtitle window, on the UI thread.
 	 * Bitmap pages and previews in other windows are never returned. */
 	static std::string getWebText(eWidget *parent);
-	/* Only the selected subtitle window emits counts; no text or pixels cross this observer. */
-	static void setSubtitleContentHandler(eWidget *parent, ePyObject handler);
+ /* Counts-only STG callback: (kind=0, regions, text=false), kind=-1 invalidates.
+  * UI thread only; no callback for replay, local timeout or an unbound source. */
+ /* SWIG_PYOBJECT: a plain ePyObject is an unknown opaque type to SWIG, so a Python callable was refused (TypeError). */
+ static void setSubtitleContentHandler(eWidget *parent, SWIG_PYOBJECT(ePyObject) handler);
+ /* Snapshot: (epoch, sequence, PID, composition, ancillary, page, regions,
+  * object references, receive CLOCK_MONOTONIC milliseconds), or None. */
+ static SWIG_PYOBJECT(ePyObject) getDvbSubtitleObservation(eWidget *parent);
+#ifndef SWIG
+ void setDvbSubtitleSource(unsigned long long generation, int pid, int composition, int ancillary);
+#endif
 	/* the line of the subtitle has ended (servicemp3: the end of a line of a subtitle file, the empty page of a PGS or
 	   DVB film subtitle). Without the display queue this is clearPage(); with it only the original of the last page
 	   ends: its translation stays as long as the original stayed and at least its reading time. */
@@ -244,10 +252,16 @@ private:
 	void setTextElements(const std::vector<eTextElement> &elements);
 	void layoutText();
 
+ static ePyObject s_content_handler;
+ static eSubtitleWidget *s_content_widget;
+ static eSubtitleWidget *contentWidget(eWidget *parent);
+ unsigned long long m_content_generation = 0;
+ int m_content_pid = -1, m_content_composition = -1, m_content_ancillary = -1;
+ eDVBSubtitleObservation m_content_observation;
+ bool observeDvbPage(const eDVBSubtitlePage &page);
+ void notifySubtitleContent(int kind, int regions);
+
 	/* OCR of the DVB pages (see setOcrHandler) */
-	static ePyObject s_content_handler;
-	static eSubtitleWidget *s_content_widget;
-	void notifySubtitleContent(int kind, int regions, bool text);
 	static ePyObject s_ocr_handler;
 	static int s_ocr_generation;
 	static int s_ocr_wait_ms;

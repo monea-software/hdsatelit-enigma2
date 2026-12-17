@@ -427,12 +427,12 @@ def seteaza(argumente, sesiune=None, bara=None, cfg=None, F=None, configfile=Non
 # ------------------------------------------------------------------------------------------------ lista filmelor
 
 def dosarFilme(cfg=None):
-	"""Dosarul listei de filme de pe televizor (config.movielist.last_videodir, pus de Screens/MovieSelection.py la
-	importul lui), altfel dosarul inregistrarilor."""
+	"""Dosarul listei de filme de pe televizor, fara incarcarea ecranului ei."""
 	c = _config(cfg)
 	if cfg is None:
 		try:
-			import Screens.MovieSelection  # noqa: F401  (config.movielist exista numai dupa import)
+			from Components.UsageConfig import InitMovieListConfig
+			InitMovieListConfig()
 		except Exception as e:
 			print("[HdsWebControl] filme: lista de filme: %s" % e)
 	try:

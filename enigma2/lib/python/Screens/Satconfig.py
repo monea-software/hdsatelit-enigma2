@@ -67,6 +67,13 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 
 	def keyOk(self):
 		cur = self["config"].getCurrent()
+		if cur and getattr(cur[1], "hdsMotor", False):
+			if self["config"].isChanged():
+				self.session.open(MessageBox, _("Salvează setările tunerului înainte să deschizi rotirea antenei."), MessageBox.TYPE_INFO)
+				return
+			from Screens.HdsDishMotor import HdsDishMotorEcran
+			self.session.open(HdsDishMotorEcran)
+			return
 		if cur and cur == getattr(self, "diseqcModeEntry", None):
 			alegeri = self.nimConfig.diseqcMode.choices.choices
 			self.session.openWithCallback(self.hdsAlegeConectarea, ChoiceBox,
@@ -85,6 +92,11 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		if alegere and alegere[1] in self.nimConfig.diseqcMode.choices:
 			self.nimConfig.diseqcMode.value = alegere[1]
 			self.createSetup()
+
+	def hdsRandMotor(self):
+		el = NoSave(ConfigSelection([("motor", _("OK"))], "motor"))
+		el.hdsMotor = True
+		return getConfigListEntry(_("Rotirea antenei"), el)
 
 	def hdsLocAles(self, schimbat):
 		if schimbat:
@@ -225,6 +237,7 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 				if self.nimConfig.diseqcMode.value in ("single", "toneburst_a_b", "diseqc_a_b", "diseqc_a_b_c_d"):
 					self.createSimpleSetup(self.list, self.nimConfig.diseqcMode.value)
 				if self.nimConfig.diseqcMode.value == "positioner":
+					self.list.append(self.hdsRandMotor())
 					self.createPositionerSetup(self.list)
 			elif self.nimConfig.configMode.value == "equal":
 				choices = []
@@ -440,6 +453,7 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 					self.list.append(self.uncommittedDiseqcCommand)
 					self.list.append(getConfigListEntry(_("DiSEqC repeats"), currLnb.diseqcRepeats))
 				if currLnb.diseqcMode.value == "1_2" and not self.nim.isFBCLink():
+					self.list.append(self.hdsRandMotor())
 					self.list.extend(self.hdsRanduriLoc())
 					if SystemInfo["CanMeasureFrontendInputPower"]:
 						self.advancedPowerMeasurement = getConfigListEntry(_("Use Power Measurement"), currLnb.powerMeasurement)

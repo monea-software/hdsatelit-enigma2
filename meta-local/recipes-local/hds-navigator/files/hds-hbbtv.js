@@ -2875,7 +2875,7 @@
 
     function jurnalPagina(text) {
         try {
-            window.webkit.messageHandlers.hdsnaverori.postMessage(String(text).slice(0, 200));
+            window.webkit.messageHandlers.hdsnaverori.postMessage(String(text));
         } catch (x) {
             /* lansatorul nu are jurnalul paginii: nimic */
         }

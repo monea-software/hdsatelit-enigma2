@@ -38,7 +38,11 @@ from enigma import eTimer, eServiceCenter, eDVBServicePMTHandler, iServiceInform
 	iPlayableService, eServiceReference, eEPGCache, eActionMap
 
 from time import time, localtime, strftime
+from time import monotonic as _hdsMonoton
 from bisect import insort
+
+# importate in etapa pornirii (hdsEtapaLista), nu la prima deschidere a listei (VDU1612A)
+_HDS_MODULE_PRIMA_LISTA = ("Components.HdsIptvClasic", "Components.HdsRadioDate")
 
 from RecordTimer import RecordTimerEntry, RecordTimer
 
@@ -254,6 +258,10 @@ class InfoBarShowHide:
 	def _hdsSecondaPregateste(self):
 		if self._hdsSecondaOprita:
 			return
+		from sys import modules
+		profil = getattr(modules.get("Components.HdsPaznic"), "memoriePutina", lambda: False)
+		if profil() and not self._hdsSecondaCeruta:
+			return
 		semn = self._hdsSecondaSemn()
 		if semn != self._hdsSecondaCheie:
 			vizibila = self._hdsSecondaVizibila()
@@ -278,7 +286,8 @@ class InfoBarShowHide:
 				ecran.hdsProprietar = self
 				self._hdsSecondaEcran = ecran
 				self._hdsSecondaLucrare = skin.pregatesteEcranInEtape(ecran, self.session.desktop,
-					lambda gata: self._hdsSecondaGata(gata, semn), self._hdsSecondaEsuata)
+					lambda gata: self._hdsSecondaGata(gata, semn), self._hdsSecondaEsuata,
+					fundal=lambda: not self._hdsSecondaCeruta)
 			except Exception as eroare:
 				self._hdsSecondaEsuata(ecran, eroare)
 				return
@@ -490,17 +499,72 @@ class InfoBarShowHide:
 		elif self.__state == self.STATE_HIDDEN:
 			self.show()
 
+	def _hdsSecondaTerminaPeTasta(self):
+		"""VDU1412A 18:25: OK inainte ca a doua bara sa fie pregatita (pe a35 se construia in InfoBar.__init__) nu mai
+		asteapta feliile ramase: pasii ramasi merg pe loc. True = bara e gata si aratata."""
+		from time import monotonic
+		if getattr(self, "_hdsSecondaOprita", False):
+			return False
+		inceput = monotonic()
+		self._hdsSecondaCeruta = True
+		try:
+			if self._hdsSecondaLucrare is None:
+				self._hdsSecondaCeas.stop()
+				self._hdsSecondaPregateste()
+			lucrare = self._hdsSecondaLucrare
+			if lucrare is not None:
+				lucrare["termina"]()
+			gata = getattr(self, "secondInfoBarScreen", None) is not None
+			print("[HdsTemaFelii] bara a doua pe tasta: gata=%s ms=%.0f" % (gata, (monotonic() - inceput) * 1000))
+			return gata and not self._hdsSecondaCeruta
+		except Exception as eroare:
+			print("[HdsTemaFelii] bara a doua pe tasta: %s" % type(eroare).__name__)
+			return False
+
+	def hdsEtapaSeconda(self):
+		"""VDU1412A 20:40 (Eduard 20:32, Components/HdsEtapaPornire.py): a doua bara se construieste toata inainte ca
+		interfata sa fie aratata, nu in felii dupa ea. Ascunsa (nu e ceruta de om, deci _hdsSecondaGata nu o arata).
+		True = gata."""
+		if getattr(self, "_hdsSecondaOprita", False) or not hasattr(self, "_hdsSecondaCeas"):
+			return False
+		self._hdsSecondaCeas.stop()
+		# O tasta apasata in pornire (inca in coada) amana o data pornirea pregatirii (cedeaza_interfata); a doua oara nu.
+		for _i in range(2):
+			if self.secondInfoBarScreen is not None or self._hdsSecondaLucrare is not None:
+				break
+			self._hdsSecondaPregateste()
+			self._hdsSecondaCeas.stop()
+		lucrare = self._hdsSecondaLucrare
+		if lucrare is not None:
+			lucrare["termina"]()
+		gata = self.secondInfoBarScreen is not None
+		if not gata and not self._hdsSecondaOprita:
+			# Rezerva: feliile de dupa interfata (ca inainte de etapa).
+			self._hdsSecondaCeas.start(1, True)
+		else:
+			# Numai observarea schimbarii temei/limbii, ca dupa o pregatire in felii.
+			self._hdsSecondaCeas.start(1000, True)
+		return gata
+
 	def hdsArataADoua(self):
 		"""Arata a doua bara fara prima, ca OK din prima bara. Chemat de a doua bara dupa un ecran deschis din ea
 		(temporizator, ghid, meniul emisiunii): Session.execEnd a ascuns bara, iar execBegin arata doar prima."""
 		if not self.execing or getattr(self, "_hdsSecondaOprita", False):
 			return False
 		if hasattr(self, "_hdsSecondaCheie") and self._hdsSecondaCheie != self._hdsSecondaSemn():
+			self._hdsSecondaCeruta = True
 			self._hdsSecondaPregateste()
 		second = getattr(self, "secondInfoBarScreen", None)
+		if second is None and hasattr(self, "_hdsSecondaCeas") and self._hdsSecondaTerminaPeTasta():
+			# _hdsSecondaGata a aratat-o deja (ceruta).
+			return True
 		if second is None:
 			self._hdsSecondaCeruta = True
 			self._hdsSecondaCeas.start(1, True)
+			# VDU1412A: o pregatire amanata in fereastra de dupa tasta (fundal=) merge mai departe imediat, ceruta.
+			lucrare = getattr(self, "_hdsSecondaLucrare", None)
+			if lucrare is not None:
+				lucrare["ceas"].start(1, True)
 			return True
 		self._hdsSecondaCeruta = False
 		Screen.hide(self)
@@ -558,6 +622,17 @@ def _hdsAfisajCifre(cifre):
 	except Exception as e:
 		print("[NumberZap] afisajul din fata: %r" % (e,))
 
+# HBV1312A (Emi2027, SF8008): bucla enigma2 (lib/base/ebase.cpp) ruleaza intai temporizatoarele ajunse la termen si abia apoi
+# citeste tastele. Dupa o blocare a firului interfetei mai lunga decat fereastra cifrelor, fereastra se inchidea cu „21” inainte
+# ca „0”, apasat la timp si asteptand in coada, sa fie citit. Fereastra porneste de la ultima cifra PRIMITA: la termen tastele din
+# coada se citesc intai (o trecere scurta, peste 0 ms, ca bucla sa ajunga la poll), iar daca temporizatorul a venit mult mai
+# tarziu decat trebuia (interfata blocata), inca cateva treceri scurte.
+HDS_CIFRE_MS = 3000
+HDS_CIFRE_INTARZIAT_MS = 150
+HDS_CIFRE_GRATIE_MS = 200
+HDS_CIFRE_GRATII = 5
+
+
 class NumberZap(Screen):
 	def quit(self):
 		self.Timer.stop()
@@ -567,11 +642,32 @@ class NumberZap(Screen):
 	def keyOK(self):
 		self.Timer.stop()
 		_hdsAfisajCifre(None)
+		# SMG1512A: fiecare cifra primita si numarul ales, in jurnal (forum 683: se vede daca o cifra lipsa a ajuns la
+		# interfata; o cifra fara rand aici n-a venit de la telecomanda)
+		print("[NumberZap] numarul %s" % self["number"].getText())
 		self.close(int(self["number"].getText()))
 
+	def hdsPornesteFereastra(self, ms=HDS_CIFRE_MS):
+		self.hdsAsteptat = ms
+		self.hdsPornit = _hdsMonoton()
+		self.Timer.start(ms, True)
+
+	def hdsExpirat(self):
+		"""Temporizatorul ferestrei: intai o trecere scurta, ca tastele deja sosite sa fie citite; apoi inchide cu numarul
+		tastat, afara de cazul cand a sosit mult prea tarziu (firul interfetei a fost blocat): atunci inca o trecere scurta,
+		de cel mult HDS_CIFRE_GRATII ori in total."""
+		intarziere = (_hdsMonoton() - self.hdsPornit) * 1000 - self.hdsAsteptat
+		if self.hdsGratii == 0 or (intarziere > HDS_CIFRE_INTARZIAT_MS and self.hdsGratii < HDS_CIFRE_GRATII):
+			self.hdsGratii += 1
+			self.hdsPornesteFereastra(HDS_CIFRE_GRATIE_MS)
+			return
+		self.keyOK()
+
 	def keyNumberGlobal(self, number):
-		self.Timer.start(3000, True)		#reset timer
+		self.hdsGratii = 0
+		self.hdsPornesteFereastra()		#reset timer
 		self.field = self.field + str(number)
+		print("[NumberZap] cifra %s -> %s" % (number, self.field))
 		self["number"].setText(self.field)
 		_hdsAfisajCifre(self.field)
 		self.hdsNumeCanal()
@@ -597,6 +693,7 @@ class NumberZap(Screen):
 	def __init__(self, session, number, hdsCauta=None):
 		Screen.__init__(self, session)
 		self.field = str(number)
+		print("[NumberZap] prima cifra %s" % self.field)
 		self.hdsCauta = hdsCauta
 
 		self["channel"] = Label(_("Channel:"))
@@ -624,8 +721,9 @@ class NumberZap(Screen):
 			})
 
 		self.Timer = eTimer()
-		self.Timer.callback.append(self.keyOK)
-		self.Timer.start(3000, True)
+		self.Timer.callback.append(self.hdsExpirat)
+		self.hdsGratii = 0
+		self.hdsPornesteFereastra()
 
 class InfoBarNumberZap:
 	""" Handles an initial number for NumberZapping """
@@ -932,6 +1030,25 @@ class InfoBarChannelSelection:
 			print('[InfoBar] pornire: config.tv.lastservice=%r -> startupService' % config.tv.lastservice.value)
 			self.onShown.append(self.startupService)
 
+	def hdsEtapaLista(self):
+		"""VDU1412A 15.12 (Components/HdsEtapaPornire.py): radacina listei de canale se pune in etapa pornirii, inaintea
+		interfetei (ChannelSelection.hdsPregatesteLista, pana acum la 300 s), ca prima deschidere a listei dupa interfata
+		sa nu mai puna modul si sa nu mai umple lista pe loc. True = lista are modul."""
+		# VDU1612A 16.12: modulele pe care le importa prima sageata SUS/JOS sau OK la privit (_hdsSageata, openServiceList:
+		# _hdsIptvClasic, _hdsListaOrigineAudio) se importa aici, inaintea interfetei. Pe Viper .122 la ~9 s dupa interfata
+		# cele doua .pyc mici asteptau discul 250 + 267 ms (sonda VDU16), pana la 1,5 s in proba PRZ1512A (v3).
+		for nume in _HDS_MODULE_PRIMA_LISTA:
+			try:
+				__import__(nume)
+			except Exception as eroare:
+				print("[InfoBar] etapa, modulul listei %s: %s" % (nume, eroare))
+		lista = getattr(self, "servicelist", None)
+		pregateste = getattr(lista, "hdsPregatesteLista", None)
+		if pregateste is None:
+			return False
+		pregateste()
+		return bool(getattr(lista, "hdsModPus", False))
+
 	def hdsPornesteInainteaNotificarii(self):
 		"""Chemata de InfoBarNotifications.checkNotifications chiar inainte sa deschida o notificare peste bara. La
 		pornire, startupService asteapta in onShown, iar bara nu se arata cat notificarea („Ce e nou” dupa o
@@ -1049,7 +1166,66 @@ class InfoBarChannelSelection:
 		if alegere == "canal":
 			# canalul ales lipseste (sters, alta lista): ca inainte, ultimul canal urmarit si restul lantului
 			self._hdsLantPornire = ["canal", "last", "allsat", "toate", "favorite", "radio"]
+		if alegere == "last" and getattr(self, '_hdsPornireInternetFaraAntena', lambda: False)():
+			return
 		self._hdsIncercarePornire(0)
+
+	def _hdsPornireInternetFaraAntena(self):
+		"""Un ultim canal DVB-S fara antena configurata lasa loc primului flux TV local."""
+		text = config.tv.lastservice.value
+		def fara_antena():
+			try:
+				from Components.NimManager import nimmanager
+				p = text.split(':')
+				return (p[0] == '1' and len(p) > 10 and not p[10] and
+					(int(p[6], 16) >> 16) not in (0xEEEE, 0xFFFF) and not nimmanager.getConfiguredSats())
+			except (ImportError, AttributeError, ValueError, IndexError):
+				return False
+		if not fara_antena():
+			return False
+		from Components.HdsListaSetari import cere_primul_internet_tv
+		from Screens.ChannelSelection import hds_stare_numerotare_la_zi
+		versiune = getattr(hds_stare_numerotare_la_zi, 'versiune', 0)
+		nav = self.session.nav
+		anterior = nav.getCurrentlyPlayingServiceReference()
+		anterior = anterior.toString() if anterior is not None else None
+		vechi = getattr(self, '_hdsInternetPornire', None)
+		if vechi is not None:
+			vechi['inchide']()
+		stare = self._hdsInternetPornire = {'oprit': False, 'lucrare': None}
+		def inchide():
+			stare['oprit'] = True
+			if stare['lucrare'] is not None:
+				stare['lucrare'].opreste()
+			if inchide in self.onClose:
+				self.onClose.remove(inchide)
+		stare['inchide'] = inchide
+		self.onClose.append(inchide)
+		def gata(ref_text):
+			if inchide in self.onClose:
+				self.onClose.remove(inchide)
+			if stare['oprit'] or self._hdsInternetPornire is not stare:
+				return
+			curent = nav.getCurrentlyPlayingServiceReference()
+			curent = curent.toString() if curent is not None else None
+			if curent != anterior or config.tv.lastservice.value != text or config.usage.hds_pornire.value != 'last':
+				return
+			if getattr(hds_stare_numerotare_la_zi, 'versiune', 0) != versiune:
+				self._hdsPornireInternetFaraAntena()
+				return
+			if not ref_text or not fara_antena():
+				self._hdsIncercarePornire(0)
+				return
+			ref = eServiceReference(ref_text)
+			if ref.valid():
+				nav.playService(ref)
+				self.servicelist.saveChannel(ref)
+				self._hdsIstoricPornire(ref)
+		try:
+			stare['lucrare'] = cere_primul_internet_tv(gata)
+		except Exception:
+			gata('')
+		return True
 
 	def _hdsPornesteCuNume(self, ref, radio):
 		from Components.HdsListaSetari import cere_nume_din_buchete
@@ -1079,6 +1255,9 @@ class InfoBarChannelSelection:
 			if nume:
 				ref.setName(nume)
 			nav.playService(ref)
+			aseaza = getattr(self, '_hdsAseazaCanalPornire', None)
+			if aseaza is not None:
+				aseaza(ref, radio)
 			istoric = getattr(self, '_hdsIstoricPornire', None)
 			if istoric is not None:
 				istoric(ref, radio)
@@ -1086,6 +1265,55 @@ class InfoBarChannelSelection:
 			stare['lucrare'] = cere_nume_din_buchete(ref.toString(), gata)
 		except Exception:
 			gata('')
+
+	def _hdsAseazaCanalPornire(self, ref, radio):
+		"""Lista urmeaza canalul ales, numai cat pornirea nu a fost inlocuita de o actiune."""
+		from Components.HdsListaSetari import cere_cale_din_buchete
+		from Screens.ChannelSelection import hds_stare_numerotare_la_zi
+		sl, nav = self.servicelist, self.session.nav
+		stare = getattr(self, '_hdsLocPornire', None)
+		if stare is not None:
+			stare['oprit'] = True
+			if stare['lucrare'] is not None:
+				stare['lucrare'].opreste()
+		stare = self._hdsLocPornire = {'oprit': False, 'lucrare': None}
+		loc = sl.lastroot.value
+		drum = list(sl.servicePath)
+		generatie = getattr(hds_stare_numerotare_la_zi, 'versiune', 0)
+		def inchide():
+			stare['oprit'] = True
+			if stare['lucrare'] is not None:
+				stare['lucrare'].opreste()
+		self.onClose.append(inchide)
+		def gata(cale):
+			if stare['oprit']:
+				return
+			if inchide in self.onClose:
+				self.onClose.remove(inchide)
+			if not cale:
+				return
+			curent = nav.getCurrentlyPlayingServiceReference()
+			if curent is None or curent != ref or sl.lastroot.value != loc:
+				return
+			if sl.servicePath != drum:
+				return
+			if getattr(hds_stare_numerotare_la_zi, 'versiune', 0) != generatie:
+				return
+			sl.clearPath()
+			for text in cale:
+				sl.enterPath(eServiceReference(text))
+			sl.setCurrentSelection(ref)
+			sl.saveRoot()
+			from Components.HdsCanalTinut import programeaza_scrierea
+			programeaza_scrierea()
+			if len(sl.history) == 1 and sl.history[0][-1] == ref:
+				sl.history[0] = [eServiceReference(text) for text in cale] + [ref]
+		try:
+			stare['lucrare'] = cere_cale_din_buchete(ref.toString(), radio, gata)
+		except Exception as e:
+			if inchide in self.onClose:
+				self.onClose.remove(inchide)
+			print('[InfoBar] buchetul canalului de pornire: %s' % type(e).__name__)
 
 	def _hdsIncercarePornire(self, index):
 		lant = self._hdsLantPornire
@@ -1135,6 +1363,9 @@ class InfoBarChannelSelection:
 					except Exception as e:
 						print("[InfoBar] numele canalului de pornire: %r" % (e,))
 					self.session.nav.playService(ref)
+					aseaza = getattr(self, '_hdsAseazaCanalPornire', None)
+					if aseaza is not None:
+						aseaza(ref, radio)
 					# getattr: probele de pe PC copiaza numai unele metode pe o bara de proba
 					istoric = getattr(self, "_hdsIstoricPornire", None)
 					if istoric is not None:
@@ -1513,15 +1744,7 @@ class InfoBarChannelSelection:
 		import Components.HdsSageti as hds_sageti
 		pe_canal = getattr(hds_sageti, "cursor_pe_canal", None)
 		if pe_canal is not None and pe_canal():
-			# CUR6: lista se deschide cu cursorul pe canalul care merge, fara mutare. Referinta ceruta (pe un rand cu
-			# alternative grupa din buchet, nu copilul pornit, care nu e in lista), altfel cea redata
-			ceruta = getattr(self.session.nav, "getCurrentServiceReferenceOriginal", None)
-			ref = ceruta() if ceruta is not None else None
-			if ref is None or not ref.valid():
-				ref = self.session.nav.getCurrentlyPlayingServiceReference()
-			alege = getattr(self.servicelist, "hdsSelecteazaCanalul", None)
-			if ref is not None and alege is not None:
-				alege(ref)
+			self.servicelist.hdsCursorLaDeschidere()
 		elif sus:
 			self.servicelist.moveUp()
 		else:
@@ -1608,9 +1831,11 @@ class _HdsMeniuInPregatire(Screen):
 	def __init__(self, session, nod):
 		from xml.etree.ElementTree import Element, SubElement, tostring
 		import skin
-		nume = "MenuDale" if config.skin.layout_meniu.value == "dale" else "Menu"
+		aspect = config.skin.layout_meniu.value
+		# MCL1312A: cu aspectul coloane cadrul are latimea coloanelor (ecranul MenuColoane e scris in cod, Components/HdsMeniuColoane)
+		nume = {"dale": "MenuDale", "coloane": "MenuColoane"}.get(aspect, "Menu")
 		element, _cale = skin.lookupScreen(nume, 0)
-		atribute = dict(element.attrib) if element is not None else dict(position="72,40", size="1000,1000", flags="wfNoBorder", backgroundColor="hdsPanelDialog")
+		atribute = dict(element.attrib) if element is not None else dict(position="72,40", size="1776,1000" if aspect == "coloane" else "1000,1000", flags="wfNoBorder", backgroundColor="hdsPanelDialog")
 		atribute["name"] = "HdsMeniuInPregatire"
 		cadru = Element("screen", atribute)
 		SubElement(cadru, "widget", dict(source="Title", render="Label", position="32,24", size="900,56", font="HdsRegular;36", transparent="1"))
@@ -1671,6 +1896,10 @@ class InfoBarMenu:
 	def _hdsMeniuPorneste(self):
 		if not self._hdsMeniuOprit and not self._hdsMeniuEsec:
 			self._hdsMeniuCeas.start(1, True)
+			# VDU1412A: meniul cerut cat pregatirea astepta fereastra de dupa tasta (fundal=) o reia imediat.
+			lucrare = self._hdsMeniuLucrare
+			if self._hdsMeniuCerut and lucrare is not None:
+				lucrare["ceas"].start(1, True)
 
 	def _hdsMeniuConstruieste(self):
 		if self._hdsMeniuOprit or self._hdsMeniuLucrare is not None:
@@ -1690,7 +1919,8 @@ class InfoBarMenu:
 		try:
 			self._hdsMeniuCheie = self._hdsMeniuSemn()
 			meniu = MainMenu(self.session, self._hdsMeniuNod())
-			self._hdsMeniuLucrare = skin.pregatesteEcranInEtape(meniu, self.session.desktop, self._hdsMeniuGata, self._hdsMeniuEsuat)
+			self._hdsMeniuLucrare = skin.pregatesteEcranInEtape(meniu, self.session.desktop, self._hdsMeniuGata, self._hdsMeniuEsuat,
+				fundal=lambda: not self._hdsMeniuCerut)
 		except Exception as eroare:
 			self._hdsMeniuEsuat(None, eroare)
 
@@ -1726,7 +1956,8 @@ class InfoBarMenu:
 				meniu.onClose.append(inchideRezumat)
 				self._hdsMeniuParinte = meniu
 				self._hdsMeniuLucrare = skin.pregatesteEcranInEtape(rezumat, self.session.summary_desktop,
-					lambda gata: self._hdsMeniuRezumatGata(meniu), self._hdsMeniuRezumatEsuat)
+					lambda gata: self._hdsMeniuRezumatGata(meniu), self._hdsMeniuRezumatEsuat,
+					fundal=lambda: not self._hdsMeniuCerut)
 				return
 			except Exception as eroare:
 				self._hdsMeniuParinte = None
@@ -1809,16 +2040,89 @@ class InfoBarMenu:
 		if meniu is not None:
 			self.session.deleteDialog(meniu)
 
+	def _hdsMeniuTerminaPeTasta(self, eticheta="pe tasta"):
+		"""VDU1412A 18:25 (Eduard 10.12 13:01 „nici macar primele 2 minute”): MENU apasat inainte ca pregatirea in felii
+		sa fie gata nu mai arata cadrul gol _HdsMeniuInPregatire umplut dupa 1,5-2,8 s: pasii ramasi (meniul, apoi
+		rezumatul afisajului mic) merg pe loc. True = meniul pregatit e gata de aratat."""
+		from time import monotonic
+		inceput = monotonic()
+		self._hdsMeniuCerut = True
+		try:
+			for _i in range(4):
+				if self._hdsMeniuPregatit is not None and self._hdsMeniuCheie == self._hdsMeniuSemn():
+					print("[HdsTemaFelii] meniu %s: cale=termina ms=%.0f" % (eticheta, (monotonic() - inceput) * 1000))
+					return True
+				if self._hdsMeniuOprit or self._hdsMeniuEsec:
+					return False
+				lucrare = self._hdsMeniuLucrare
+				if lucrare is None and _i == 0:
+					# Pregatirea nepornita inca (amanata de fereastra tastei sau dupa o inchidere): porneste acum, ceruta.
+					# O tasta inca in coada amana o data pornirea (cedeaza_interfata); a doua oara nu.
+					for _j in range(2):
+						self._hdsMeniuCeas.stop()
+						self._hdsMeniuConstruieste()
+						lucrare = self._hdsMeniuLucrare
+						if lucrare is not None:
+							break
+					self._hdsMeniuCeas.stop()
+				if lucrare is None:
+					return False
+				# Si cu False (rezumatul esuat lasa totusi meniul gata) bucla verifica starea din nou.
+				lucrare["termina"]()
+			return False
+		except Exception as eroare:
+			print("[HdsTemaFelii] meniu %s: %s" % (eticheta, type(eroare).__name__))
+			return False
+		finally:
+			self._hdsMeniuCerut = False
+
+	def hdsEtapaMeniu(self):
+		"""VDU1412A 20:40 (Eduard 20:32, Components/HdsEtapaPornire.py): meniul principal, cu rezumatul afisajului mic
+		si indexul temei, se construieste tot inainte ca interfata sa fie aratata. True = meniul pregatit e gata."""
+		if self._hdsMeniuOprit or self._hdsMeniuEsec:
+			return False
+		self._hdsMeniuCeas.stop()
+		gata = self._hdsMeniuTerminaPeTasta(eticheta="in etapa pornirii")
+		if not gata and not self._hdsMeniuOprit and not self._hdsMeniuEsec and self._hdsMeniuLucrare is None:
+			# Rezerva: feliile de dupa interfata.
+			self._hdsMeniuCeas.start(1, True)
+		return gata
+
+	def _hdsMeniuDirect(self):
+		"""Nimic pornit inca (sau cheie veche, esec): meniul se construieste direct, ca pe a35. Pregatirea in felii nu se
+		scoate: se reia in fundal dupa inchiderea meniului (mainMenuClosed)."""
+		from time import monotonic
+		inceput = monotonic()
+		self._hdsMeniuCerut = False
+		self._hdsMeniuCeas.stop()
+		lucrare = self._hdsMeniuLucrare
+		if lucrare is not None:
+			# Lucrarea pornita (meniul sau rezumatul) se reia de la capat dupa inchidere.
+			self._hdsMeniuLucrare = None
+			parinte = self._hdsMeniuParinte
+			self._hdsMeniuParinte = None
+			ecran = lucrare["anuleaza"]()
+			if parinte is not None and getattr(parinte, "_hdsRezumat", None) is ecran:
+				parinte._hdsRezumat = None
+			try:
+				self.session.deleteDialog(ecran)
+				if parinte is not None:
+					self.session.deleteDialog(parinte)
+			except Exception:
+				pass
+		self.session.openWithCallback(self.mainMenuClosed, MainMenu, self._hdsMeniuNod())
+		print("[HdsTemaFelii] meniu pe tasta: cale=direct ms=%.0f" % ((monotonic() - inceput) * 1000))
+
 	def mainMenu(self):
 		import skin
 		if not skin.altSkinActiv() and not self._hdsMeniuEsec:
 			self.session.infobar = self
 			if self._hdsMeniuPregatit is not None and self._hdsMeniuCheie == self._hdsMeniuSemn():
 				self._hdsMeniuArata()
+			elif self._hdsMeniuTerminaPeTasta():
+				self._hdsMeniuArata()
 			else:
-				self._hdsMeniuCerut = True
-				self._hdsMeniuCadru = self.session.openWithCallback(self._hdsMeniuDupaCadru, _HdsMeniuInPregatire, self._hdsMeniuNod())
-				self._hdsMeniuPorneste()
+				self._hdsMeniuDirect()
 			return
 		print("loading mainmenu XML...")
 		menu = mdom.getroot()
@@ -2667,8 +2971,8 @@ class InfoBarSeek:
 			speed = self.seekstate[1]
 			if self.seekstate[2]:
 				speed //= self.seekstate[2]
-			speed = self.getHigher(speed, config.seek.speeds_forward.value) or config.seek.speeds_forward.value[-1]
-			self.setSeekState(self.makeStateForward(speed))
+			speed = self.getHigher(speed, config.seek.speeds_forward.value)
+			self.setSeekState(self.makeStateForward(speed) if speed else self.SEEK_STATE_PLAY)
 		elif self.isStateBackward(self.seekstate):
 			speed = -self.seekstate[1]
 			if self.seekstate[2]:
@@ -2713,8 +3017,8 @@ class InfoBarSeek:
 			speed = -seekstate[1]
 			if seekstate[2]:
 				speed //= seekstate[2]
-			speed = self.getHigher(speed, config.seek.speeds_backward.value) or config.seek.speeds_backward.value[-1]
-			self.setSeekState(self.makeStateBackward(speed))
+			speed = self.getHigher(speed, config.seek.speeds_backward.value)
+			self.setSeekState(self.makeStateBackward(speed) if speed else self.SEEK_STATE_PLAY)
 		elif self.isStateSlowMotion(seekstate):
 			speed = self.getHigher(seekstate[2], config.seek.speeds_slowmotion.value)
 			if speed:
@@ -3969,8 +4273,9 @@ class InfoBarCueSheetSupport:
 		return True
 
 	def playLastCB(self, answer):
-		if answer == True:
-			self.doSeek(self.resume_point)
+		punct = getattr(self, "resume_point", None)
+		if answer == True and punct is not None:
+			self.doSeek(punct)
 		self.hideAfterResume()
 
 	def hideAfterResume(self):
@@ -4566,7 +4871,8 @@ class InfoBarSubtitleSupport(object):
 		self.__semn_sunet = None
 		self.__semn_subtitrare = None
 		if self.__subtitles_enabled:
-			self.subtitle_window.hide()
+			if self.subtitle_window is not None:
+				self.subtitle_window.hide()
 			self.__subtitles_enabled = False
 			self.__selected_subtitle = None
 			if getattr(self, "hdsPistePornire", None):
@@ -4647,6 +4953,37 @@ class InfoBarSubtitleSupport(object):
 	def hdsTineMinteSubtitrarea(self, subtitle):
 		ref = self.session.nav.getCurrentlyPlayingServiceReference()
 		self.hdsUltimaSubtitrare = (ref.toString() if ref is not None else "", tuple(subtitle))
+
+	# HDSatelit (ACZ1512A): metodele OE-Alliance pe care le cheama pluginurile de filme (ArchivCZSK la pornirea
+	# filmului, dupa limba aleasa in el; SubsSupport, E2iPlayer si altele): enableSubtitle(pista) porneste sau schimba
+	# pista (None = opreste), restartSubtitle() o porneste din nou pe cea aleasa. Fara ele ArchivCZSK cadea cu
+	# AttributeError in setup_tracks si subtitrarea din limba aleasa in plugin nu pornea. Alegerea venita de la un plugin
+	# nu se tine minte pe canal ca alegere de mana (hdsNoteazaAlegerea ramane numai pentru tasta SUBT si meniu).
+	def enableSubtitle(self, selectedSubtitle):
+		if getattr(self.subtitle_window, "instance", None) is None:
+			return
+		subtitle = self.getCurrentServiceSubtitle()
+		if subtitle and selectedSubtitle:
+			try:
+				pista = tuple(selectedSubtitle)
+			except TypeError:
+				print("[InfoBarSubtitleSupport] enableSubtitle: pista nu e un tuplu: %r" % (selectedSubtitle,))
+				return
+			if self.__subtitles_enabled and self.__selected_subtitle and tuple(self.__selected_subtitle) == pista:
+				return
+			# setSubtitlesEnable porneste numai o subtitrare oprita; serviciul schimba singur pista pornita
+			self.__subtitles_enabled = False
+			self.setSelectedSubtitle(pista)
+			self.setSubtitlesEnable(True)
+		else:
+			self.setSubtitlesEnable(False)
+
+	def restartSubtitle(self):
+		pista = self.__selected_subtitle
+		if pista:
+			self.__subtitles_enabled = False
+			self.setSelectedSubtitle(pista)
+			self.setSubtitlesEnable(True)
 
 	subtitles_enabled = property(lambda self: self.__subtitles_enabled, setSubtitlesEnable)
 	selected_subtitle = property(lambda self: self.__selected_subtitle, setSelectedSubtitle)

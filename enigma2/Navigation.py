@@ -23,8 +23,10 @@ except Exception:
 # (Components/HdsJurnalZapFlux.py; TODO 12.11 20:36); fara modul (probele de pe PC), nimic
 try:
 	from Components.HdsJurnalZapFlux import eveniment as _jurnalFlux
+	from Components.HdsJurnalZapFlux import opreste as _opresteJurnalFlux
 except Exception:
 	_jurnalFlux = None
+	_opresteJurnalFlux = None
 
 # primul canal din tuner dupa un player (flux de pe internet, film) cu sunet si fara imagine: pornit din nou singur, o data
 # (Components/HdsImagineDupaPlayer.py; AX HD51, forum 676); fara modul (probele de pe PC), nimic
@@ -209,6 +211,15 @@ class Navigation:
 			stiva.pop()
 
 	def _dispatch(self, i):
+		# RSF1512A: numarul trimiterii; eAVControl (HdsEnigmaCompat) citeste decodorul o data pe trimitere, nu o data pe
+		# pictograma temei
+		try:
+			self.hdsNumarEveniment = getattr(self, "hdsNumarEveniment", 0) + 1
+		except AttributeError:
+			pass
+		generatie = getattr(self, "_hdsGeneratiePornita", 0)
+		if i == iPlayableService.evStart:
+			self._hdsGeneratiePornita = getattr(self, "hdsGeneratieZap", 0)
 		# hdsCazutLa dupa evenimentul serviciului redat. La un canal pornit pe un tuner ocupat (allocate Channel: res -6)
 		# evTuneFailed vine chiar din pnav.playService, dupa evStart; dupa o acordare buna vin evTunedIn si, cu PMT-ul,
 		# evUpdatedInfo
@@ -248,7 +259,7 @@ class Navigation:
 			_jurnalFlux(self, i)
 		if _imagineDupaPlayer is not None:
 			_imagineDupaPlayer(self, i)
-		if i == iPlayableService.evEnd:
+		if i == iPlayableService.evEnd and generatie == getattr(self, "_hdsGeneratiePornita", 0):
 			self.currentlyPlayingServiceReference = None
 			self.currentlyPlayingService = None
 
@@ -682,6 +693,9 @@ class Navigation:
 		return self.currentlyPlayingService
 
 	def stopService(self):
+		# Release diagnostic ownership even when the backend emits no evEnd.
+		if _opresteJurnalFlux is not None:
+			_opresteJurnalFlux(self)
 		self._hdsChannelZapCerere = None
 		runner = getattr(self, "_hdsChannelZapRunner", None)
 		if runner is not None:

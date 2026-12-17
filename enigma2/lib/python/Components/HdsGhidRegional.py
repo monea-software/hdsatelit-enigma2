@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Completeaza ghidul local din grilele publicate de posturi, fara ore inventate."""
+"""Completeaza ghidul local din grile publicate, fara ore inventate."""
 import datetime
+import os
 from html.parser import HTMLParser
 import re
 import threading
@@ -20,7 +21,18 @@ SOURCES = (
     ('Video Regione', 'https://www.vrsicilia.it/live/', '1:0:1:5A:A000:217C:EEEE0000:0:0:0:'),
     ('Tele One', 'https://www.teleone.it/chi-siamo/il-palinsesto-di-teleone/', '1:0:19:5F:A000:217C:EEEE0000:0:0:0:'),
     ('6 Sestarete TV', 'https://gruppormb.it/', '1:0:19:65:A000:217C:EEEE0000:0:0:0:'),
+    ('Man-ga', 'https://www.guidatv.uno/guida-tv/man-ga/', '1:0:16:42:204:1D:EEEE0000:0:0:0:'),
+    ('Italian Fishing TV', 'https://www.guidatv.uno/guida-tv/italian-fishing-tv/', '1:0:16:26:204:1D:EEEE0000:0:0:0:'),
+    ('Euro TV', 'https://www.guidatv.uno/guida-tv/euro-tv-italia/', ''),
+    ('Iunior TV', 'https://www.guidatv.uno/guida-tv/iunior/', ''),
 )
+REGIONAL = {
+    'Man-ga': ('man-ga', ('man-ga',), ('1:0:16:42:204:1D:5A0000:0:0:0:',)),
+    'Italian Fishing TV': ('italian-fishing-tv', ('italian fishing tv',), ('1:0:16:26:204:1D:5A0000:0:0:0:',)),
+    'Euro TV': ('euro-tv-italia', ('euro tv', 'euro tv italia'), ()),
+    'Iunior TV': ('iunior', ('iunior', 'iunior tv'), ()),
+}
+BOUQUETS = '/etc/enigma2'
 DAYS = ('lunedi', 'martedi', 'mercoledi', 'giovedi', 'venerdi', 'sabato', 'domenica')
 ENGLISH_DAYS = ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')
 MONTHS = ('gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre')
@@ -200,7 +212,94 @@ def parseWeeklyXML(text, today, zone):
     return result
 
 
-def collect(fetch=None, now=None):
+class PublishedGuide(HTMLParser):
+    """Datele absolute publicate pentru postul cerut, nu cardurile altor posturi."""
+    def __init__(self, slug):
+        super().__init__(convert_charrefs=True)
+        self.path = '/guida-tv/' + slug + '/'
+        self.entries = {}
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if 'xmltv-fg-item' not in a.get('class', '').split():
+            return
+        from urllib.parse import urlsplit
+        if urlsplit(a.get('data-ch-url', '')).path != self.path:
+            return
+        try:
+            start, end = int(a['data-start']), int(a['data-end'])
+            title = ' '.join(a.get('data-title', '').split())
+            if title and 0 < end - start <= 12 * 3600:
+                self.entries[start] = (start, end - start, title[:256], '', '', 0)
+        except (KeyError, ValueError):
+            pass
+
+
+def parsePublished(text, slug, now=None):
+    """HTML public ori XMLTV local cu fus explicit; fara refolosirea grilei expirate."""
+    now = time.time() if now is None else now
+    entries = {}
+    if text.lstrip().startswith('<tv') or text.lstrip().startswith('<?xml'):
+        root = ET.fromstring(text)
+        if root.tag != 'tv':
+            return []
+        aliases = next((v[1] for v in REGIONAL.values() if v[0] == slug), ())
+        names = {_fold(n).replace(' ', '').replace('-', '') for n in aliases}
+        channels = {c.get('id') for c in root.findall('channel')
+            if any(_fold(n.text or '').replace(' ', '').replace('-', '') in names for n in c.findall('display-name'))}
+        for event in root.findall('programme'):
+            if event.get('channel') not in channels:
+                continue
+            try:
+                def stamp(value):
+                    return int(datetime.datetime.strptime(value, '%Y%m%d%H%M%S %z').timestamp())
+                start, end = stamp(event.get('start', '')), stamp(event.get('stop', ''))
+                title = (event.findtext('title') or '').strip()
+                if title and 0 < end - start <= 12 * 3600:
+                    entries[start] = (start, end - start, title[:256], (event.findtext('sub-title') or '')[:256], (event.findtext('desc') or '')[:4096], 0)
+            except ValueError:
+                continue
+    else:
+        parser = PublishedGuide(slug)
+        parser.feed(text)
+        entries = parser.entries
+    return [event for _, event in sorted(entries.items()) if event[0] + event[1] > now - 86400 and event[0] < now + 8 * 86400]
+
+
+def regionalReferences(directory=None):
+    """Reciteste buchetele dupa regenerare. Nu schimba sursele ori listele externe."""
+    result = {name: [] for name in REGIONAL}
+    try:
+        files = sorted(os.listdir(directory or BOUQUETS))
+    except OSError:
+        return result
+    files = [f for f in files if f.startswith(('userbouquet.', 'subbouquet.')) and f.endswith('.tv')]
+    if not files:
+        return result
+    from Components import HdsIptvSurse as I
+    from Components.HdsIptvClient import citesteBuchet
+    aliases = {I.numeEpg(alias): name for name, (_, names, _) in REGIONAL.items() for alias in names}
+    for filename in files:
+        try:
+            with open(os.path.join(directory or BOUQUETS, filename), encoding='utf-8', errors='replace') as source:
+                lines = source.read().splitlines()
+        except OSError:
+            continue
+        for i, line in enumerate(lines):
+            if not line.startswith('#SERVICE '):
+                continue
+            ref = line[9:].strip()
+            if ref.split(':', 1)[0] not in I.PLAYERE or not I.identitateEpg(ref):
+                continue
+            fragment = line + '\n' + (lines[i + 1] if i + 1 < len(lines) and lines[i + 1].startswith('#DESCRIPTION ') else '')
+            channels = citesteBuchet(fragment)[0]
+            name = aliases.get(I.numeEpg(channels[0]['nume'])) if channels else None
+            if name and ref not in result[name]:
+                result[name].append(ref)
+    return result
+
+
+def collect(fetch=None, now=None, directory=None):
     if fetch is None:
         def fetch(url):
             with urlopen(Request(url, headers={'User-Agent': 'HD-Satelit-EPG/1.0'}), timeout=8) as response:
@@ -209,12 +308,18 @@ def collect(fetch=None, now=None):
                 raise ValueError('size')
             return data.decode('utf-8', 'replace')
     result, status = {}, {}
+    references = regionalReferences(directory)
     for name, url, reference in SOURCES:
         try:
-            events = parse(fetch(url), now)
+            text = fetch(url)
+            events = parsePublished(text, REGIONAL[name][0], now) if name in REGIONAL else parse(text, now)
             status[name] = len(events)
             if events:
-                result[reference] = events
+                refs = [reference] if reference else []
+                if name in REGIONAL:
+                    refs += list(REGIONAL[name][2]) + references[name]
+                for ref in refs:
+                    result[ref] = events
         except Exception:
             status[name] = 0
     return result, status
@@ -267,8 +372,13 @@ def _apply():
         from enigma import eEPGCache
         cache = eEPGCache.getInstance()
         for reference, events in result.items():
-            cache.importEvents(reference, events)
-        print('[HdsGhidRegional] sources=%d events=%d unavailable=%d' % (len(result), sum(map(len, result.values())), len(SOURCES) - len(result)))
+            # Calea externa accepta TSID ori ONID nenul. Cheia EPG a fluxului este
+            # cea DVB, indiferent de playerul folosit la redare.
+            parts = reference.split(':', 10)
+            if parts[0] in ('4097', '5001', '5002'):
+                reference = '1:' + ':'.join(parts[1:10]) + ':'
+            cache.importEvents([reference], events)
+        print('[HdsGhidRegional] sources=%d references=%d events=%d unavailable=%d' % (len(SOURCES), len(result), sum(map(len, result.values())), sum(v == 0 for v in _status.values())))
     except Exception:
         print('[HdsGhidRegional] cache_import_failed')
     finally:

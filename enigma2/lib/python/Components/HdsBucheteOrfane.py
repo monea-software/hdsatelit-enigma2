@@ -660,6 +660,7 @@ def pazeste(director=DIRECTOR, acum=None, omul=False):
 	vechi = citeste_paza(director)
 	urm = [r for r in (vechi.get("urmarite") or []) if isinstance(r, list) and len(r) == 3]
 	rezultat, puse = "", []
+	lista_straina = False
 	if urm and not any((r[0], r[1]) in legate for r in urm):
 		sing_lipsa = [r for r in (vechi.get("singure") or []) if isinstance(r, list) and len(r) == 3
 			and (r[0], r[1]) not in legate]
@@ -671,11 +672,214 @@ def pazeste(director=DIRECTOR, acum=None, omul=False):
 		elif not restul_schimbat:
 			rezultat = "unul"
 		else:
+			lista_straina = True
 			puse = _leaga_la_loc(director, urm + [r for r in sing_lipsa if r[1] not in FARA_COPIE])
 			rezultat = "pus" if puse else "unul"
 			legate = randuri_legate(director)
+	if rezultat != "pus":
+		_dvbiScoaseDeOm(director, legate, vechi)
+	# BTS1212J: Editorul extern nu cheama removeBouquet: retinem aceeasi alegere pentru
+	# DVB-I inainte de a inlocui fotografia, inclusiv cand lipseste numai TV. Unirea NEU1212A cu EDC1312A
+	# (_dvbiScoaseDeOm, mai sus): fara omul, randul scos cu fisierul ramas nu e stergere (alt drum, EDC1312A C2);
+	# cu omul (editorul sau importul au lucrat), si randul scos singur e alegerea omului (BTS1212J).
+	stiute = urm + [r for r in (vechi.get("singure") or []) if isinstance(r, list) and len(r) == 3]
+	lipsa_dvbi = [r[1] for r in stiute if r[1] in ("userbouquet.hdsdvbi.tv", "userbouquet.hdsdvbi.radio")
+		and (r[0], r[1]) not in legate and (omul or not os.path.exists(os.path.join(director, r[1])))]
+	if lipsa_dvbi:
+		locuri = _locuri_extensii(director)[0]
+		altele = sorted([i, f] for (i, f) in legate if not (urmarit(f) or f in SINGURE or f in locuri))
+		deliberat = omul or (not lista_straina and vechi.get("altele") == altele and (
+			rezultat == "unul" or any((r[0], r[1]) in legate for r in urm)))
+		if deliberat:
+			from Components import HdsDvbISetari
+			cale = os.path.join(director, "hdsdvbi.scoasa")
+			for fisier in lipsa_dvbi:
+				HdsDvbISetari.scoasaDeOm(fisier, cale=cale)
+				if HdsDvbISetari.felBuchet(fisier) not in HdsDvbISetari.listeScoase(cale):
+					raise IOError(_("Semnul listei DVB-I scoase nu s-a putut salva"))
+	try:
+		agatate(director, legate, omul=omul)
+	except (IOError, OSError, ValueError) as e:
+		_jurnal("canalele fara serviciu din buchetele omului: %s" % e)
 	_tine_minte(director, legate, vechi, acum)
 	return rezultat, puse
+
+
+def _dvbiScoaseDeOm(director, legate, vechi):
+	"""EDC1312A (13.12.2026, EDT0712A C2): DVB-I TV sau Radio sters dintr-un editor de pe PC (randul din bouquets.* si fisierul,
+	cum le scot dreamboxEDIT si E-Channelizer), fara sa fie o lista straina pusa peste toata lista: e alegerea omului, ca stergerea
+	din lista imaginii. Se tine minte in hdsdvbi.scoasa, altfel reincarcarea DVB-I (sau pornirea) il punea la loc. Numai cand
+	restul listei (buchetele omului, „altele”) e neschimbat fata de privirea trecuta: o lista pusa peste toata lista (alt program,
+	alta imagine) schimba si restul, iar atunci DVB-I se leaga singur la loc, ca pana acum. -> fisierele."""
+	scoase = []
+	if "altele" not in vechi:
+		return scoase
+	locuri = _locuri_extensii(director)[0]
+	if vechi.get("altele") != sorted([i, f] for (i, f) in legate if not (urmarit(f) or f in SINGURE or f in locuri)):
+		return scoase
+	for r in (vechi.get("urmarite") or []) + (vechi.get("singure") or []):
+		if not (isinstance(r, list) and len(r) == 3 and str(r[1]).startswith("userbouquet.hdsdvbi.")):
+			continue
+		if (r[0], r[1]) in legate or os.path.exists(os.path.join(director, r[1])):
+			continue
+		try:
+			from Components import HdsDvbISetari
+			if HdsDvbISetari.scoasaDeOm(r[1], os.path.join(director, "hdsdvbi.scoasa")):
+				scoase.append(r[1])
+		except Exception as e:
+			_jurnal("DVB-I scos de om: %s" % e)
+	if scoase:
+		_jurnal("DVB-I sters din lista pe calculator: nu se mai pune singur la loc: %s" % ", ".join(scoase))
+	return scoase
+
+
+FISIER_AGATATE = "agatate.json"
+
+
+def servicii_lamedb(director=DIRECTOR):
+	"""{(sid, ns, tsid, onid)} din sectiunea services a lamedb (forma 4, cea pe care o citeste nucleul), sau None fara fisier."""
+	text = _citeste(os.path.join(director, "lamedb"))
+	if text is None:
+		return None
+	rez = set()
+	in_servicii = False
+	randuri = text.split("\n")
+	i = 0
+	while i < len(randuri):
+		r = randuri[i].strip()
+		if r == "services":
+			in_servicii = True
+		elif r == "end":
+			in_servicii = False
+		elif in_servicii and r.count(":") >= 3:
+			try:
+				parti = r.split(":")
+				rez.add((int(parti[0], 16), int(parti[1], 16), int(parti[2], 16), int(parti[3], 16)))
+			except ValueError:
+				pass
+			i += 3
+			continue
+		i += 1
+	return rez
+
+
+def _cheie_dvb(rand):
+	"""Randul #SERVICE al unui canal DVB (1:0:tip:sid:tsid:onid:ns:..., fara adresa) -> (sid, ns, tsid, onid), altfel None."""
+	ref = rand[8:].lstrip(": ").strip() if rand.startswith("#SERVICE") else ""
+	parti = ref.split(":")
+	if len(parti) < 10 or parti[0] != "1" or parti[1] != "0" or ":".join(parti[10:]).strip():
+		return None
+	try:
+		return (int(parti[3], 16), int(parti[6], 16), int(parti[4], 16), int(parti[5], 16))
+	except ValueError:
+		return None
+
+
+def _ref_curat(rand):
+	return ":".join(rand[8:].lstrip(": ").strip().split(":")[:10]).upper()
+
+
+def _randuri_agatate(text, servicii):
+	"""[[referinta randului de dinainte sau "", randul SERVICE, randul DESCRIPTION sau ""]] pentru canalele DVB din buchet care
+	nu au serviciu in lamedb."""
+	randuri = [r.rstrip("\r") for r in text.split("\n")]
+	rez = []
+	inainte = ""
+	for i, r in enumerate(randuri):
+		if not r.startswith("#SERVICE"):
+			continue
+		k = _cheie_dvb(r)
+		if k is not None and k not in servicii:
+			desc = randuri[i + 1] if i + 1 < len(randuri) and randuri[i + 1].startswith("#DESCRIPTION") else ""
+			rez.append([inainte, r, desc])
+		inainte = _ref_curat(r)
+	return rez
+
+
+def _pune_agatate(text, lipsa):
+	"""Pune la loc randurile lipsa (cu DESCRIPTION) dupa randul de dinaintea lor, altfel dupa #NAME, cu sfarsitul de rand al
+	fisierului. -> textul nou."""
+	capat = "\r\n" if "\r\n" in text else "\n"
+	randuri = [r.rstrip("\r") for r in text.split("\n")]
+	if randuri and randuri[-1] == "":
+		randuri.pop()
+	for inainte, rand, desc in lipsa:
+		loc = None
+		if inainte:
+			for i, r in enumerate(randuri):
+				if r.startswith("#SERVICE") and _ref_curat(r) == inainte:
+					loc = i + 1
+					if loc < len(randuri) and randuri[loc].startswith("#DESCRIPTION"):
+						loc += 1
+					break
+		if loc is None:
+			loc = 1 if randuri and randuri[0].startswith("#NAME") else 0
+		randuri[loc:loc] = [rand] + ([desc] if desc else [])
+	return capat.join(randuri) + capat
+
+
+def agatate(director=DIRECTOR, legate=None, omul=False):
+	"""EDC1312A-3 (13.12.2026, proba cu dreamboxEDIT si E-Channelizer adevarate pe .133): un canal din favorite (sau din alt
+	buchet al omului) al carui serviciu lipseste din lamedb (cautarea DVB-T / cablu cu „sterge inainte” scoate serviciile,
+	nu si randurile din favorite: scan.cpp, ca in openATV) e aruncat de ambele editoare la salvare, chiar cu „Delete unknown
+	favorites” debifat in E-Channelizer; omul nici nu-l vede in editor, deci nu l-a sters el. Paza tine minte aceste randuri
+	si, cand un program de pe PC a rescris lista (buchetul s-a schimbat si odata cu el radacina lui, bouquets.tv/radio: o
+	stergere facuta de om pe receptor scrie numai buchetul), le pune la loc pe locul lor. Canalul revine cand o cautare
+	gaseste iar serviciul. omul: editorul sau importul imaginii au lucrat (acolo omul vede si sterge el randurile): nimic pus.
+	-> fisierele in care a pus ceva."""
+	legate = randuri_legate(director) if legate is None else legate
+	dosar = os.path.join(director, DOSAR_PAZA)
+	cale_stare = os.path.join(dosar, FISIER_AGATATE)
+	try:
+		vechi = json.loads(_citeste(cale_stare) or "{}")
+	except ValueError:
+		vechi = {}
+	if not isinstance(vechi, dict):
+		vechi = {}
+	locuri = _locuri_extensii(director)[0]
+	fisiere = sorted(set((i, f) for (i, f) in legate if not (urmarit(f) or f in SINGURE or f in locuri)))
+	semne_index = dict((i, _semn(os.path.join(director, i))) for i in INDEXURI)
+	vechi_buchete = vechi.get("buchete") or {}
+	vechi_index = vechi.get("index") or {}
+	nou = {"index": semne_index, "buchete": {}}
+	servicii = None
+	puse = []
+	for index, f in fisiere:
+		cale = os.path.join(director, f)
+		semn = _semn(cale)
+		if semn is None or semn[0] > MAX_COPIE:
+			continue
+		v = vechi_buchete.get(f)
+		if isinstance(v, dict) and v.get("semn") == semn:
+			nou["buchete"][f] = v
+			continue
+		try:
+			with open(cale, "rb") as g:
+				text = g.read().decode("utf-8", "surrogateescape")
+		except (IOError, OSError):
+			continue
+		if servicii is None:
+			servicii = servicii_lamedb(director)
+			if servicii is None:
+				return puse
+		if not omul and isinstance(v, dict) and v.get("randuri") and vechi_index.get(index) != semne_index.get(index):
+			are = set(_ref_curat(r) for r in text.split("\n") if r.startswith("#SERVICE"))
+			lipsa = [x for x in v["randuri"] if isinstance(x, list) and len(x) == 3 and _ref_curat(x[1]) not in are
+				and _cheie_dvb(x[1]) is not None and _cheie_dvb(x[1]) not in servicii]
+			if lipsa:
+				text = _pune_agatate(text, lipsa)
+				_scrie_atomic(cale, text.encode("utf-8", "surrogateescape"))
+				semn = _semn(cale)
+				puse.append(f)
+				_jurnal("%s rescris de un program de pe PC: %d canale fara serviciu in lamedb puse la loc" % (f, len(lipsa)))
+		randuri = _randuri_agatate(text, servicii)
+		nou["buchete"][f] = {"semn": semn, "randuri": randuri}
+	if nou != vechi:
+		os.makedirs(dosar, exist_ok=True)
+		_scrie_atomic(cale_stare, json.dumps(nou, sort_keys=True).encode("ascii"))
+	if puse:
+		_PAZA["locuri_puse"] = True
+	return puse
 
 
 def _ocupat():
@@ -705,6 +909,15 @@ def _ocupat():
 def _privirePaza(director, acum, ultima, omul):
 	omul = omul or editorul_a_salvat_dupa(ultima, director)
 	rezultat, puse = pazeste(director, acum, omul)
+	if rezultat != "asteapta":
+		try:
+			from Components import HdsLocuriLista
+			dosar = os.path.join(director, DOSAR_LOCURI)
+			if HdsLocuriLista.radaciniEditate(dosar=dosar, director=director, acum=acum):
+				_PAZA["locuri_puse"] = True
+			HdsLocuriLista.grupeLipsa(dosar=dosar, director=director)
+		except Exception as e:
+			_jurnal("grupele goale ale locurilor: %s" % e)
 	return acum, rezultat, puse
 
 
@@ -730,6 +943,12 @@ def _incheiePaza(privire):
 		_PAZA["omul"] = False
 		_PAZA["ultima"] = acum
 		_PAZA["la_rand"] = _PAZA["la_rand"] + 1 if rezultat == "pus" else 0
+		if _PAZA.pop("locuri_puse", False) and rezultat != "pus":
+			try:
+				from enigma import eDVBDB
+				eDVBDB.getInstance().reloadBouquets()
+			except ImportError:
+				pass
 		if rezultat == "pus":
 			_jurnal("lista de canale schimbata de alt program: buchetele imaginii legate la loc: %s" % ", ".join(puse))
 			try:

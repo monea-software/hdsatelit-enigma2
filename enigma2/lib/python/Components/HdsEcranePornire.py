@@ -596,10 +596,12 @@ def lista(limba=None, comunitate=False, rezolutie="1920x1080", contributor=None,
 			continue  # sters de om; fisierul poate fi inca pe disc pana la verificarea de la pornire
 		if caleEcran("galerie", e["id"]) is None and not _pachetFeed(e["id"]):
 			continue  # scris in lista, dar fisierul nu e instalat: nu-l aratam
+		# Keep local storage independent of authorship, including older catalogs.
+		autor = _autorEcran(e)
 		iesire.append({
 			"id": e["id"],
 			"sursa": "galerie",
-			"contributor": _autorEcran(e),
+			"contributor": autor,
 			"nume": _t(_ro(e)) if limba is None else _inLimba(e, limba),
 			"grup": e.get("grup", ""),
 			"are_poza": caleMic("galerie", e["id"]) is not None,
@@ -607,13 +609,17 @@ def lista(limba=None, comunitate=False, rezolutie="1920x1080", contributor=None,
 			# se poate sterge: nu ecranul din fabrica, nici cel pus sau ales acum (vezi sterge())
 			"se_sterge": e["id"] != date["implicit"] and not folosit("galerie", e["id"]),
 		})
-	stiute = set(g["id"] for g in date["grupe"])
+		if autor["id"] != CONTRIBUTOR_ECHIPA or e.get("galerie_id"):
+			item = iesire[-1]
+			item.update(grup="comunitate", autor=autor["nume"])
+			item["eticheta"] = _t("%s - din comunitate - Autor: %s") % (item["nume"], autor["nume"])
+	stiute = {"comunitate"} | set(g["id"] for g in date["grupe"])
 	for e in iesire:
 		if e["grup"] not in stiute:
 			e["grup"] = "altele"      # grupa lipsa din lista: ecranul nu dispare, sta la „Altele”
 	cu_ecrane = set(e["grup"] for e in iesire)
 	iesire_grupe = [{"id": g["id"], "nume": _t(_ro(g)) if limba is None else _inLimba(g, limba)}
-		for g in date["grupe"] if g["id"] in cu_ecrane]
+		for g in date["grupe"] if g["id"] in cu_ecrane and g["id"] != "comunitate"]
 	if "altele" in cu_ecrane and "altele" not in stiute:
 		iesire_grupe.append({"id": "altele", "nume": "Altele" if limba == "ro" else _t("Altele")})
 	mele = proprii()
@@ -623,7 +629,7 @@ def lista(limba=None, comunitate=False, rezolutie="1920x1080", contributor=None,
 	if mele:
 		iesire_grupe.append({"id": "proprii", "nume": "Pozele mele" if limba == "ro" else _t("Pozele mele")})
 	iesire.sort(key=lambda e: e["id"] != date["implicit"])
-	if sigle:
+	if sigle or "comunitate" in cu_ecrane:
 		iesire_grupe.append({"id": "comunitate", "nume": _t("Din comunitate")})
 	for e in iesire + sigle:
 		if numere is not None and not e.get("privata"):
@@ -638,7 +644,6 @@ def lista(limba=None, comunitate=False, rezolutie="1920x1080", contributor=None,
 			alegeri[om["id"]]["sigle"] += 1
 	if contributori is not None:
 		# Numarul serverului include si siglele mai vechi decat lista generala.
-		alegeri = {k: v for k, v in alegeri.items() if k == CONTRIBUTOR_ECHIPA}
 		for om in contributori:
 			alegeri[om["id"]] = {k: om[k] for k in ("id", "nume", "sigle")}
 	return {
@@ -704,14 +709,14 @@ def _listaComunitate(actualizeaza, rezolutie, contributor=None, privat=None):
 	for i in cat.get("items", []):
 		if i.get("variants", {}).get(rezolutie, {}).get("backdrop"):
 			rez[i["id"]] = {"id": i["id"], "nume": i["title"],
-				"autor": i["author"], "descarcat": False, "contributor": i.get("contributor")}
+				"autor": i["author"], "preview_tag": i.get("preview_tag"), "descarcat": False, "contributor": i.get("contributor")}
 	try:
 		privatele = M.privateCatalog(privat, online=bool(actualizeaza and privat))
 	except Exception:
 		privatele = []
 	for i in privatele:
 		if i["id"] not in rez and i.get("variants", {}).get(rezolutie, {}).get("backdrop"):
-			rez[i["id"]] = {"id": i["id"], "nume": i["title"], "autor": i["author"], "descarcat": False,
+			rez[i["id"]] = {"id": i["id"], "nume": i["title"], "autor": i["author"], "preview_tag": i.get("preview_tag"), "descarcat": False,
 				"contributor": i.get("contributor"), "privata": True, "motiv": i.get("motiv")}
 	try:
 		for i in M.downloaded():
@@ -723,7 +728,7 @@ def _listaComunitate(actualizeaza, rezolutie, contributor=None, privat=None):
 				privata = acum.get("privata", False) if acum is not None else i.get("privata") is True
 				motiv = acum.get("motiv") if acum is not None else i.get("motiv")
 				rez[i["id"]] = {"id": i["id"],
-					"nume": M._text(i.get("title"), 120) or i["id"],
+					"nume": M._text(i.get("title"), 120) or i["id"], "preview_tag": (acum or {}).get("preview_tag"),
 					"autor": M._text(i.get("author"), 80), "descarcat": True, "contributor": om}
 				if privata:
 					rez[i["id"]].update({"privata": True, "motiv": motiv})

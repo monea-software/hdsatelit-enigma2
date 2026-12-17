@@ -189,7 +189,15 @@ class picshow(Screen):
 
 	def KeyOk(self):
 		if self.filelist.canDescent():
+			curent = self.filelist.getCurrentDirectory()
 			self.filelist.descent()
+			if not hasattr(self, "hdsDosareInapoi"):
+				self.hdsDosareInapoi = []
+			nou = self.filelist.getCurrentDirectory()
+			if self.hdsDosareInapoi and self.hdsDosareInapoi[-1] == nou:
+				self.hdsDosareInapoi.pop()
+			elif nou != curent:
+				self.hdsDosareInapoi.append(curent)
 		elif self.filelist.getFilename() and self.hasPictures():
 			self.session.openWithCallback(self.callbackView, Pic_Full_View, self.filelist.getFileList(), self.filelist.getSelectionIndex(), self.filelist.getCurrentDirectory())
 
@@ -207,6 +215,10 @@ class picshow(Screen):
 			self.filelist.moveToIndex(val)
 
 	def KeyExit(self):
+		istoric = getattr(self, "hdsDosareInapoi", [])
+		if istoric:
+			self.filelist.changeDir(istoric.pop(), select=self.filelist.getCurrentDirectory())
+			return
 		self.renewTimer.stop()
 		self.ThumbTimer.stop()
 		del self.picload

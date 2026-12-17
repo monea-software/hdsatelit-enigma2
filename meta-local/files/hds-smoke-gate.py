@@ -7,6 +7,8 @@ import hashlib
 import importlib.util
 import io
 import json
+import gzip
+import lzma
 import marshal
 import os
 from pathlib import Path, PurePosixPath
@@ -196,12 +198,27 @@ def nfi_root_partition(archive, info, target):
     return root_kind
 
 
+def run_extractor(command):
+    """DNS1312A (13.12.2026): extractorii (jefferson, ubireader, unsquashfs) pornesc in afara lui pseudo. hds_smoke_final ruleaza in
+    do_image_complete, care e `fakeroot`; pseudo urmareste numai PSEUDO_INCLUDE_PATHS (/proc si dosarele imaginii din WORKDIR),
+    nu /tmp, dar raspunde geteuid() == 0. unsquashfs se credea root si facea chown real pe /tmp/hds-smoke-nfi-*/system ->
+    EPERM -> cod 2 (v081-dm800se-nand-r3, 11:17). Cu PSEUDO_UNLOAD=1 (ca rootfs-postcommands `PSEUDO_UNLOAD=1 id -u` si
+    emulatorul de mai jos) ruleaza ca utilizatorul real, ca pe PC; orice alta eroare de scriere ramane cadere, cu stderr-ul ei."""
+    try:
+        return subprocess.run(command, env=dict(os.environ, PSEUDO_UNLOAD='1'), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              timeout=EXTRACTOR_TIMEOUT, check=True)
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or b'').decode('utf-8', 'replace').strip().splitlines()
+        raise ValueError('%s a iesit cu codul %d (%d randuri de eroare): %s' % (
+            Path(str(command[0])).name, error.returncode, len(detail), ' | '.join(detail[:3])[:600])) from None
+
+
 def nand_root_entries(image, is_ubi, base, ubi_reader='ubireader_extract_files', jffs2_reader='jefferson'):
     """Radacina NAND (UBI sau JFFS2) despachetata in `base`/extras; exact o radacina cu marcajul sursei -> intrarile proprii."""
     output = base / 'extras'
     command = ([str(ubi_reader), '-o', str(output), str(image)] if is_ubi else
                [str(jffs2_reader), str(image), '-d', str(output)])
-    completed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=EXTRACTOR_TIMEOUT, check=True)
+    completed = run_extractor(command)
     # Erorile extractorului pot fi tiparite si cu iesire zero.
     diagnostics = completed.stdout + completed.stderr
     if is_ubi:
@@ -236,8 +253,7 @@ def nfi_entries(archive, info, jffs2_reader='jefferson', unsquashfs='unsquashfs'
             return nand_root_entries(image, True, base, ubi_reader, jffs2_reader)
         if magic[:2] not in (b'\x85\x19', b'\x19\x85'):
             raise ValueError('radacina NFI V1 nu este JFFS2')
-        completed = subprocess.run([str(jffs2_reader), str(image), '-d', str(output)],
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=EXTRACTOR_TIMEOUT, check=True)
+        completed = run_extractor([str(jffs2_reader), str(image), '-d', str(output)])
         if jffs2_diagnostics_fatal(completed):
             raise ValueError('extractorul JFFS2 a raportat date neconcludente')
         image.unlink()
@@ -245,16 +261,14 @@ def nfi_entries(archive, info, jffs2_reader='jefferson', unsquashfs='unsquashfs'
         if len(squashes) != 1 or squashes[0].is_symlink() or not squashes[0].resolve().is_relative_to(base):
             raise ValueError('radacina din NFI nu are un singur hds/sistem.sqsh')
         wanted = [SOURCE_MARK, PACKAGE_STATUS] + [PLUGIN_BASE + directory for directory in OWN_PLUGINS]
-        listed = subprocess.run([str(unsquashfs), '-no-progress', '-ll', str(squashes[0])],
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=EXTRACTOR_TIMEOUT, check=True).stdout
+        listed = run_extractor([str(unsquashfs), '-no-progress', '-ll', str(squashes[0])]).stdout
         names = {line.split(b' squashfs-root', 1)[1].decode().lstrip('/') for line in listed.splitlines()
                  if b' squashfs-root' in line}
         wanted = [name for name in wanted if name in names]
         if SOURCE_MARK not in wanted:
             raise ValueError('sistem.sqsh din NFI nu are marcajul sursei')
         # extractie fara root: nodurile de dispozitiv nu se creeaza, de aceea se cer numai caile cautate
-        subprocess.run([str(unsquashfs), '-no-progress', '-no-xattrs', '-f', '-d', str(system), str(squashes[0])] + wanted,
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=EXTRACTOR_TIMEOUT, check=True)
+        run_extractor([str(unsquashfs), '-no-progress', '-no-xattrs', '-f', '-d', str(system), str(squashes[0])] + wanted)
         return root_entries(system.resolve())
 
 
@@ -385,6 +399,45 @@ def check_plugins(root, artifact, revision, source_repo=None, pyc_python=None,
     return dict(result='BUN', payload=payload, entries=rows, source_checked=source_repo is not None)
 
 
+NOVALER_MACHINES = {'novaler4k': 'multibox', 'novaler4kpro': 'multiboxpro',
+                    'novaler4kse': 'multiboxse'}
+
+
+def check_novaler_kernel(root, model):
+    """NOK1212A: aceeasi versiune in toate modulele instalate, inclusiv Wi-Fi USB."""
+    if model not in NOVALER_MACHINES:
+        return None
+    root = Path(root).resolve()
+    base = root / 'lib/modules'
+    required = {NOVALER_MACHINES[model] + '_%d.ko' % i for i in range(1, 5)}
+    found, count = set(), 0
+    for path in sorted(base.rglob('*.ko*')):
+        if not path.resolve().is_relative_to(root):
+            raise ValueError('modul Novaler in afara radacinii: ' + path.name)
+        relative = path.relative_to(base)
+        if relative.parts[0] != '4.4.176':
+            raise ValueError('modul Novaler pentru alt nucleu: ' + relative.as_posix())
+        if path.name.startswith('tntfs.ko'):
+            raise ValueError('TNTFS prezent in imaginea Novaler')
+        raw = path.read_bytes()
+        if path.suffix == '.xz':
+            raw = lzma.decompress(raw)
+        elif path.suffix == '.gz':
+            raw = gzip.decompress(raw)
+        versions = re.findall(rb'vermagic=([^\x00]+)', raw)
+        if (not raw.startswith(b'\x7fELF') or not versions
+                or any(not v.startswith(b'4.4.176 ') for v in versions)):
+            raise ValueError('ABI Novaler incorect: ' + relative.as_posix())
+        count += 1
+        if relative.parent.as_posix() == '4.4.176/extra':
+            found.add(path.name.removesuffix('.xz').removesuffix('.gz'))
+    if not required <= found:
+        raise ValueError('module DVB Novaler lipsa: ' + ', '.join(sorted(required - found)))
+    if (root / 'etc/modules-load.d/tntfs.conf').exists():
+        raise ValueError('incarcare TNTFS prezenta in imaginea Novaler')
+    return dict(release='4.4.176', modules=count, result='BUN')
+
+
 def digest(path):
     h = hashlib.sha256()
     with Path(path).open('rb') as stream:
@@ -430,6 +483,8 @@ def verify(report, artifact, revision, model):
             or len(data.get('checks', [])) != 2 or any(c.get('exit') != 0 for c in data.get('checks', []))
             or {c.get('kind') for c in data.get('checks', [])} != {'pc', 'qemu'}):
         raise ValueError('smoke report does not attest this artifact')
+    if model in NOVALER_MACHINES and data.get('kernel', {}).get('release') != '4.4.176':
+        raise ValueError('smoke report does not attest the Novaler kernel ABI')
     return data
 
 
@@ -444,6 +499,9 @@ def run(root, artifact, pc_enigma, qemu, revision, model, report, timeout=90, so
             raise ValueError('lipseste depozitul comiterii exacte a sursei')
         if not re.fullmatch('[a-f0-9]{40}', revision) or not re.fullmatch('[a-zA-Z0-9_-]{1,64}', model):
             raise ValueError('invalid source revision or model')
+        kernel = check_novaler_kernel(root, model)
+        if kernel is not None:
+            result['kernel'] = kernel
         target = root / 'usr/bin/enigma2'
         if not target.resolve().is_relative_to(root):
             raise ValueError('target executable leaves the rootfs')

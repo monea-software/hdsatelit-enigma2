@@ -13,6 +13,54 @@ from threading import Thread, current_thread, main_thread
 MAXIM = 256 * 1024
 CHEI = ("PLUGIN_VERSION", "__version__")
 VERSIUNE = re.compile(r"[0-9]+(?:\.[0-9]+){1,4}(?:[-+~][a-zA-Z0-9._-]+)?\Z")
+# FIR1512A (15.12.2026): ast.parse pe tot plugin.py este un singur apel C care tine GIL-ul. Pe Zgemma H8.2H (HiSilicon,
+# ca SF8008) a tinut 0,5-1,5 s pe un plugin.py de 50-370 KB (OAWeather 549 ms, Levi45FreeServer 1229 ms, HdsWebControl
+# 1527 ms), iar firul catalogului Extensii il facea pentru fiecare plugin instalat: interfata si telecomanda stateau
+# atata. Versiunea este o atribuire din corpul modulului, deci incepe la marginea randului: se cauta numai randurile
+# acelea si ast citeste doar bucata lor (zeci de octeti). Ca inainte: numai atribuiri de text la nivelul modulului,
+# in ordinea din fisier, ultima castiga, PLUGIN_VERSION inaintea lui __version__. Diferit: un fisier care nu este
+# Python 3 valid (SyntaxError mai jos in el) isi arata acum versiunea declarata, in loc de nimic.
+_CANDIDAT = re.compile(rb"(?=[A-Za-z_])[^\n]*?\b(?:PLUGIN_VERSION|__version__)[ \t]*=")
+RANDURI_ATRIBUIRE = 8   # o valoare intre paranteze poate continua pe randurile urmatoare
+
+
+def _randuriCandidate(data):
+    """Inceputurile randurilor (in ordinea din fisier) care pornesc de la margine si atribuie una din CHEI. Cautarea
+    cheilor cu bytes.find (memchr): o expresie regulata pe tot fisierul tinea ~80 ms pe un fisier de 250 KB pe H8."""
+    inceputuri = set()
+    for cheie in CHEI:
+        cheie = cheie.encode("ascii")
+        i = data.find(cheie)
+        while i >= 0:
+            inceputuri.add(data.rfind(b"\n", 0, i) + 1)
+            i = data.find(cheie, i + len(cheie))
+    for inceput in sorted(inceputuri):
+        sfarsit = data.find(b"\n", inceput)
+        if _CANDIDAT.match(data, inceput, len(data) if sfarsit < 0 else sfarsit):
+            yield inceput
+
+
+def _atribuire(data, inceput):
+    """Nodul ast.Assign de la randul care incepe la `inceput` (cu randurile lui de continuare), sau None."""
+    sfarsit = inceput
+    for _rand in range(RANDURI_ATRIBUIRE):
+        urmator = data.find(b"\n", sfarsit)
+        sfarsit = len(data) if urmator < 0 else urmator + 1
+        try:
+            corp = ast.parse(data[inceput:sfarsit]).body
+        except (SyntaxError, ValueError, UnicodeError, RecursionError):
+            if urmator < 0:
+                return None
+            continue
+        if corp and isinstance(corp[0], ast.Assign) and corp[0].lineno == 1:
+            return corp[0]
+        return None
+    return None
+
+
+def _in_text_lung(data, inceput):
+    """Randul e in interiorul unui text cu ghilimele triple (o documentatie), dupa paritatea lor pana acolo."""
+    return data.count(b'"""', 0, inceput) % 2 == 1 or data.count(b"'''", 0, inceput) % 2 == 1
 
 
 @lru_cache(maxsize=128)
@@ -27,15 +75,20 @@ def _din_fisier(cale, timp, marime):
         if not cale.endswith(".py"):
             value = data.decode("utf-8-sig").strip()
             return value if VERSIUNE.fullmatch(value) else ""
-        tree = ast.parse(data)
+        if data.startswith(b"\xef\xbb\xbf"):
+            data = data[3:]
         found = {}
-        for node in tree.body:
-            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-                for target in node.targets:
-                    if isinstance(target, ast.Name) and target.id in CHEI:
-                        value = node.value.value.strip()
-                        if VERSIUNE.fullmatch(value):
-                            found[target.id] = value
+        for inceput in _randuriCandidate(data):
+            if _in_text_lung(data, inceput):
+                continue
+            node = _atribuire(data, inceput)
+            if node is None or not isinstance(node.value, ast.Constant) or not isinstance(node.value.value, str):
+                continue
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id in CHEI:
+                    value = node.value.value.strip()
+                    if VERSIUNE.fullmatch(value):
+                        found[target.id] = value
         return next((found[key] for key in CHEI if key in found), "")
     except (OSError, UnicodeError, ValueError, SyntaxError, RecursionError):
         return ""

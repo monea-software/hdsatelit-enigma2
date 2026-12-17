@@ -25,6 +25,7 @@
 #include <lib/dvb/csaengine.h>
 #include <lib/dvb/csasession.h>
 #include <lib/base/eerror.h>
+#include <lib/base/nconfig.h>
 #include <lib/base/init.h>
 #include <lib/base/init_num.h>
 #include <lib/python/python.h>
@@ -384,6 +385,13 @@ int ePMTClient::writeCAPMTObject(const char* capmt, int len, uint32_t service)
  */
 static bool isProtocol3CapableClient(int socket_fd)
 {
+#ifdef _WIN32
+	// This listener is the loopback transport of the bundled Protocol 3 modules.
+	struct sockaddr_in peer;
+	socklen_t peer_len = sizeof(peer);
+	return !getpeername(socket_fd, (struct sockaddr *)&peer, &peer_len) &&
+		peer.sin_family == AF_INET && peer.sin_addr.s_addr == htonl(INADDR_LOOPBACK);
+#else
 	struct ucred cred;
 	socklen_t len = sizeof(cred);
 	if (getsockopt(socket_fd, SOL_SOCKET, SO_PEERCRED, &cred, &len) != 0)
@@ -436,6 +444,7 @@ static bool isProtocol3CapableClient(int socket_fd)
 
 	eDebug("[eDVBCAHandler] Protocol 3 capable client: %s (pid %d)", basename, cred.pid);
 	return true;
+#endif
 }
 
 eDVBCAHandler *eDVBCAHandler::instance = NULL;
@@ -537,17 +546,38 @@ eDVBCAHandler::eDVBCAHandler()
 		g_csa_key_verdict.store(queueKeyVerdict, std::memory_order_release);
 	}
 
+#ifdef _WIN32
+	m_listen_fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+#else
 	::unlink(PMT_SERVER_SOCKET);
 	m_listen_fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+#endif
 	if (m_listen_fd < 0)
 	{
 		eWarning("[eDVBCAHandler] socket failed (%m)");
 		return;
 	}
+#ifdef _WIN32
+	// The native compatibility headers cannot express SOCK_NONBLOCK in socket().
+	if (fcntl(m_listen_fd, F_SETFL, O_NONBLOCK) < 0)
+	{
+		::close(m_listen_fd);
+		m_listen_fd = -1;
+		return;
+	}
+#endif
+#ifdef _WIN32
+	struct sockaddr_in addr;
+	memset(&addr, 0, sizeof(addr));
+	addr.sin_family = AF_INET;
+	addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	addr.sin_port = htons(19006);
+#else
 	struct sockaddr_un addr;
 	memset(&addr, 0, sizeof(addr));
 	addr.sun_family = AF_UNIX;
 	strncpy(addr.sun_path, PMT_SERVER_SOCKET, sizeof(addr.sun_path) - 1);
+#endif
 	if (::bind(m_listen_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0 || ::listen(m_listen_fd, 5) < 0)
 	{
 		eWarning("[eDVBCAHandler] cannot listen on %s (%m)", PMT_SERVER_SOCKET);
@@ -555,7 +585,9 @@ eDVBCAHandler::eDVBCAHandler()
 		m_listen_fd = -1;
 		return;
 	}
+#ifndef _WIN32
 	::chmod(PMT_SERVER_SOCKET, 0666);
+#endif
 	m_listen_sn = eSocketNotifier::create(eApp, m_listen_fd, eSocketNotifier::Read);
 	CONNECT(m_listen_sn->activated, eDVBCAHandler::listenActivated);
 	eDebug("[eDVBCAHandler] listening on %s", PMT_SERVER_SOCKET);
@@ -864,6 +896,9 @@ extern bool hdsSoftCsaInRecorder __attribute__((weak));
 
 static bool recorderCanDescramble()
 {
+	std::string setare;
+	if (!ePythonConfigQuery::getConfigValue("config.misc.hds_softcsa", setare) && setare == "False")
+		return false;
 	return &hdsSoftCsaInRecorder != 0 && hdsSoftCsaInRecorder;
 }
 

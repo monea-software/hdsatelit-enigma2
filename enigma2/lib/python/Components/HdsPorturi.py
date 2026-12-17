@@ -849,6 +849,7 @@ def porneste(session):
 def dupa_schimbare():
 	"""Un modul a pornit sau s-a instalat ceva (HdsModuleAcces, HdsExtensiiLucru): o verificare peste putin. Fara
 	sesiune (probele, alta imagine) nu face nimic."""
+	uita_analiza_web()
 	if _STARE['sesiune'] is not None:
 		_programeaza(INTARZIERE_SCHIMBARE_MS)
 
@@ -877,16 +878,20 @@ def _analiza_vie():
 
 
 def _verifica():
-	if _STARE['lucru']:
+	if _STARE['lucru'] or M.in_curs():
 		_programeaza(INTARZIERE_SCHIMBARE_MS)
 		return
 	_STARE['lucru'] = True
+	generatie = M.generatie()
 
 	def lucru():
 		return _analiza_vie(), citeste_amanat(_sistem())
 
 	def gata(date):
 		_STARE['lucru'] = False
+		if generatie != M.generatie() or M.in_curs():
+			_programeaza(INTARZIERE_SCHIMBARE_MS)
+			return
 		if date is not None:
 			a, amanat = date
 			_tine_minte_web(a)

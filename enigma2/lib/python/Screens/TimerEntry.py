@@ -40,8 +40,6 @@ from Components.SystemInfo import SystemInfo
 from Components.UsageConfig import defaultMoviePath
 from Components import HdsInregistrariProgramate as HIP
 from Components import HdsDecodare
-from Screens.MovieSelection import getPreferredTagEditor
-from Screens.LocationBox import MovieLocationBox
 from Screens.ChoiceBox import ChoiceBox
 from Screens.HelpMenu import HelpableScreen
 from Screens.MessageBox import MessageBox
@@ -58,6 +56,19 @@ CEAS_LOC_MS = 250
 ASTEPTARE_LOC_S = 15
 # distanta (px) dintre fereastra si ajutorul tastelor cu cifre mutat langa ea
 MARGINE_AJUTOR = 16
+
+
+def getPreferredTagEditor():
+	"""Editorul se cauta la folosire, nu la importul ghidului din bara."""
+	from Screens.MovieSelection import getPreferredTagEditor as editor
+	return editor()
+
+
+def __getattr__(nume):
+	if nume == "MovieLocationBox":
+		from Screens.LocationBox import MovieLocationBox
+		return MovieLocationBox
+	raise AttributeError(nume)
 
 
 def areEcran(nume):
@@ -593,6 +604,7 @@ class TimerEntry(Screen, ConfigListScreen, HelpableScreen):
 				_("Alege canalul")
 			)
 		elif cur == self.dirname:
+			from Screens.LocationBox import MovieLocationBox
 			self.session.openWithCallback(
 				self.pathSelected,
 				MovieLocationBox,
@@ -947,3 +959,6 @@ class TimerLog(Screen, HelpableScreen):
 			self["original"].setText("")
 			puneText(self["key_red"], "")
 			puneText(self["key_blue"], "")
+
+
+__all__ = [nume for nume in globals() if not nume.startswith('_')] + ['MovieLocationBox']

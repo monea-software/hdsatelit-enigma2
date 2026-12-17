@@ -106,10 +106,8 @@ class LocationBox(Screen, NumericalTextInput, HelpableScreen):
 
 		# Buttons
 		self["key_green"] = Button(_("OK"))
-		# the yellow key only when there is a file name to change (the skin draws its colored mark whenever the
-		# component exists, so a hidden text still left an empty yellow mark)
-		if filename:
-			self["key_yellow"] = Button(_("Rename"))
+		if filename or not userMode:
+			self["key_yellow"] = Button(_("Rename") if filename else "")
 		self["key_blue"] = Button(_("Remove Bookmark"))
 		self["key_red"] = Button(_("Cancel"))
 
@@ -154,7 +152,7 @@ class LocationBox(Screen, NumericalTextInput, HelpableScreen):
 			{
 				"red": self.cancel,
 				"green": self.select,
-				"yellow": self.changeName,
+				"yellow": self.yellow,
 				"blue": self.addRemoveBookmark,
 			}, -2)
 
@@ -238,10 +236,22 @@ class LocationBox(Screen, NumericalTextInput, HelpableScreen):
 		self.qs_timer.callback.remove(self.timeout)
 
 	def showHideRename(self):
-		# Don't allow renaming when filename is empty
-		if self.filename == "" and "key_yellow" in self:
-			self["key_yellow"].setText("")
-			self["key_yellow"].hide()
+		visible = bool(self.filename or (self.bookmarks and not self.userMode))
+		for name in ("key_yellow", "yellow"):
+			if name in self:
+				if visible:
+					self[name].show()
+				else:
+					self[name].hide()
+
+	def yellow(self):
+		if self.filename:
+			self.changeName()
+		elif not self.userMode:
+			if self.currList == "booklist":
+				self.switchToFileList()
+			else:
+				self.switchToBookList()
 
 	def switchToFileList(self):
 		if not self.userMode:
@@ -261,6 +271,9 @@ class LocationBox(Screen, NumericalTextInput, HelpableScreen):
 		self["filelist"].selectionEnabled(int(files))
 		self["booklist"].selectionEnabled(int(not files))
 		self["key_blue"].text = _("Add Bookmark") if files else _("Remove Bookmark")
+		if not self.filename and "key_yellow" in self:
+			self["key_yellow"].setText(_("Semne de carte") if files else _("Dosare"))
+		self.showHideRename()
 		active = _("Dosare (CH+)") if files else (_("Semne de carte") if self.userMode else _("Semne de carte (CH-)"))
 		self.setTitle("%s | %s" % (active, self.locationTitle))
 		self.updateTarget()
@@ -273,6 +286,7 @@ class LocationBox(Screen, NumericalTextInput, HelpableScreen):
 				self.bookmarks.append(folder)
 				self.bookmarks.sort()
 				self["booklist"].setList(self.bookmarkRows())
+				self.updateListFocus()
 		else:
 			# remove bookmark
 			if not self.userMode:

@@ -6,6 +6,12 @@
 #include <lib/dvb/demux.h>
 
 class eSocketNotifier;
+#if HAVE_HDS_PCDEC
+class eHdsPcSession;
+#endif
+#ifdef HAVE_HDS_AMLOGIC
+class eHdsAmlogicVideo;
+#endif
 
 class eDVBAudio: public iObject
 {
@@ -65,6 +71,10 @@ private:
 	bool m_hds_meson_marime_trimisa;
 	void hdsMesonMarime();
 #endif
+#ifdef HAVE_HDS_AMLOGIC
+	/* GT Media GT Combo / GTX Combo: the live picture of decoder 0 through the Amlogic frame device (hdsamlogicvideo) */
+	eHdsAmlogicVideo *m_hds_amlogic;
+#endif
 public:
 	/* numerotarea driverului (VIDEO_SET_STREAMTYPE), egala cu videoStream din pmt.h si cu valorile VIDEO_STREAMTYPE_* din decoder.cpp;
 	   singura exceptie: H265_HEVC ajunge la driverul Dreambox ca 22 (decoder.cpp, HAVE_DREAMBOX_AV) */
@@ -85,6 +95,9 @@ public:
 	int setSlowMotion(int repeat);
 	int setFastForward(int skip);
 	void unfreeze();
+#ifdef HAVE_DREAMBOX_MESON
+	void hdsMesonReiaDupaDerulare();
+#endif
 	int getPTS(pts_t &now);
 	virtual ~eDVBVideo();
 	RESULT connectEvent(const sigc::slot<void(struct iTSMPEGDecoder::videoEvent)> &event, ePtr<eConnection> &conn);
@@ -152,6 +165,12 @@ private:
 	};
 	int m_changed, m_decoder;
 	int m_state;
+#if HAVE_HDS_PCDEC
+	eHdsPcSession *m_hds_pc = nullptr; /* PCX1112A: decodorul software al calculatorului */
+#endif
+#ifdef HAVE_DREAMBOX_MESON
+	int m_hds_meson_state = -1;
+#endif
 	int m_ff_sm_ratio;
 	int setState();
 	ePtr<eConnection> m_demux_event_conn;

@@ -12,3 +12,5 @@ RDEPENDS:${PN}:append:libc-musl = " libexecinfo"
 #  0002: eEnv rezolva ${nume}/$nume fara wordexp (wordexp din musl refuza acoladele cu WRDE_NOCMD).
 FILESEXTRAPATHS:prepend:dm800 := "${THISDIR}/files:"
 SRC_URI:append:dm800 = " file://0001-libopen-sterge-dlerror-vechi-musl.patch file://0002-eenv-fara-wordexp-pe-musl.patch"
+# Peticele locale trebuie sa poata actualiza pachetul construit din acelasi commit.
+PR:append:dm800 = ".musl1"

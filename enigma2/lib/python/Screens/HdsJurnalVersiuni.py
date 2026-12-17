@@ -204,7 +204,11 @@ def arata_la_pornire(session):
 				_jurnal('pregatirea la pornire: %s' % eroare)
 				return
 			try:
-				notifica = J.numar_intrari_noi(lista=lista, vazut=J.ultima_vazuta(), curent=curent) != 0
+				meta = getattr(lista, 'meta', None)
+				if meta is None:
+					notifica = J.numar_intrari_noi(lista=lista, vazut=J.ultima_vazuta(), curent=curent) != 0
+				else:
+					notifica = any(v['intrari'] for v in J.versiuni_noi(meta, J.ultima_vazuta(), curent))
 				if notifica:
 					from Tools.Notifications import AddNotificationWithID
 					AddNotificationWithID(ID_NOTITA, HdsJurnalVersiuni)
@@ -217,7 +221,7 @@ def arata_la_pornire(session):
 				else:
 					_pornire.pop(cheie, None)
 
-		_pornire[cheie] = J.pregateste(gata)
+		_pornire[cheie] = J.pregateste(gata, limba=_limba(), curent=curent)
 		return True
 	except Exception as e:
 		_jurnal('aratarea la pornire: %s' % e)
@@ -349,7 +353,17 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		except Exception as e:
 			_jurnal('urmarirea cursorului: %s' % e)
 		self['stare'].setText(_('Se citește jurnalul versiunilor…'))
-		self._citire = J.pregateste(self._primeste)
+		self._citestePagina()
+
+	def _citestePagina(self, complet=False):
+		if self._citire is not None:
+			self._citire.inchide()
+		self._pauza = False
+		self._continua = False
+		self._inceput = time.monotonic()
+		self.limba = _limba()
+		self._citire = J.pregateste(self._primeste, limba=self.limba,
+			curent=J.build_curent(), complet=complet)
 
 	def _randuriIntregi(self, lista):
 		"""Lista se scurteaza la un numar intreg de randuri: altfel eListbox deseneaza si randul care nu mai
@@ -406,8 +420,12 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 	def _primeste(self, lista, eroare):
 		if self._inchis:
 			return
+		if self.limba != _limba():
+			self._citestePagina()
+			return
+		self._citit = time.monotonic()
 		self._snapshot = lista
-		self.limba = _limba()
+		self._continua = getattr(lista, 'partial', False)
 		self._construieste(lista if lista is not None else [], decalat=True)
 
 	def _laInchidere(self):
@@ -437,8 +455,9 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		self._desen = self._construiestePasi(versiuni)
 		if decalat:
 			from enigma import eTimer
-			self._ceasDesen = eTimer()
-			self._ceasDesen.callback.append(self._pasDesen)
+			if self._ceasDesen is None:
+				self._ceasDesen = eTimer()
+				self._ceasDesen.callback.append(self._pasDesen)
 			self._ceasDesen.start(1, True)
 		else:
 			for _pas in self._desen:
@@ -449,14 +468,18 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		curent = J.build_curent()
 		vazut = J.ultima_vazuta()
 		ruleaza = J.versiunea_care_ruleaza(versiuni, curent)
-		cateNoi = sum(len(v['intrari']) for v in J.versiuni_noi(versiuni, vazut, curent))
+		meta = getattr(versiuni, 'meta', None)
+		if meta is not None:
+			cateNoi = sum(v['intrari'] for v in J.versiuni_noi(meta, vazut, curent))
+		else:
+			cateNoi = sum(len(v['intrari']) for v in J.versiuni_noi(versiuni, vazut, curent))
 		sus, jos = J.sectiuni(versiuni, vazut, curent)
 		r = []
 		if not sus:
 			r.append(('titlu', _('Jurnalul versiunilor nu este disponibil.')))
 			r.append(('text', _('Fișierul cu ce s-a schimbat lipsește din această instalare.')))
 		else:
-			if len(sus) == 1:
+			if len(sus) == 1 and not (meta and len(J.sectiuni(meta, vazut, curent)[0]) > 1):
 				# titlul spune deja versiunea: data ei sta pe acelasi rand, fara un rand „0.1.6” dedesubt
 				r.append(('titlu', _('Ce e nou în versiunea %s') % sus[0]['versiune'], sus[0].get('data') or ''))
 				for x in sus[0]['intrari']:
@@ -483,42 +506,67 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		yield from self._deseneazaPasi(r, stare, bool(versiuni))
 
 	def _deseneazaPasi(self, randuri, stare, disponibil):
-		# Masuratorile fontului si obiectele native raman pe UI, cate o intrare.
-		self._latimeIntrare = None
-		self._latimeTitlu = None
-		for r in randuri:
+		# Stop at an entry boundary so headings stay attached to their first row.
+		self._latimeIntrare = self._latimeTitlu = None
+		start = 0
+		for i, r in enumerate(randuri):
 			if r[0] in ('intrare', 'text'):
 				t = J.text(r[1], self.limba) if r[0] == 'intrare' else r[1]
 				self._latimeIntrare = yield from self._masuraSemnelePasi([t], getattr(self, 'fontText', None))
 			elif r[0] == 'titlu':
 				self._latimeTitlu = yield from self._masuraSemnelePasi([r[1]], getattr(self, 'fontTitlu', None))
 			yield
-		yield from self._listaDesenataPasi(randuri)
-		snapshot = getattr(self, '_snapshot', None)
-		if hasattr(snapshot, 'actual') and not snapshot.actual():
-			self._citire.cere()
-			return
-		self._luminata = None
-		self['lista'].setList(self._randuri)
-		self._laSchimbareaCursorului()
-		self['stare'].setText(stare)
-		# Nu retinem versiunea daca EXIT inchide chiar in tic-ul care pune lista.
-		yield 'afisat'
-		self._aratat = disponibil
+			batch = 24 if not start and getattr(self, '_aratat', False) else 15
+			if i + 1 < len(randuri) and (i - start < batch or r[0] != 'intrare'):
+				continue
+			yield from self._listaDesenataPasi(randuri[start:i + 1], start > 0)
+			snapshot = getattr(self, '_snapshot', None)
+			if hasattr(snapshot, 'actual') and not snapshot.actual():
+				self._citire.cere()
+				return
+			lista = self['lista']
+			index = lista.getSelectionIndex() if getattr(self, '_ceasDesen', None) and self._aratat else 0
+			self._luminata = None
+			self._pauza = False
+			lista.setList(self._randuri)
+			if index > 0:
+				lista.moveToIndex(min(index, len(self._randuri) - 1))
+			self._laSchimbareaCursorului()
+			if not start:
+				self['stare'].setText(stare)
+				if hasattr(self, '_citit'):
+					now = time.monotonic()
+					_jurnal('read=%.1f ms layout=%.1f ms total=%.1f ms' % (
+						1000 * (self._citit - self._inceput), 1000 * (now - self._citit), 1000 * (now - self._inceput)))
+				yield 'afisat'
+				self._aratat = disponibil
+			start = i + 1
+			if getattr(self, '_ceasDesen', None) and (start < len(randuri) or self._continua):
+				while not self._aproapeDeFinal():
+					yield 'pauza'
+		if getattr(self, '_ceasDesen', None) and self._continua:
+			self._citestePagina(complet=True)
+
+	def _aproapeDeFinal(self):
+		return self['lista'].getSelectionIndex() + max(12, self.pePagina * 2) >= len(self._randuri)
 
 	def _pasDesen(self):
 		if self._inchis or self._desen is None:
 			return
 		if self.limba != _limba() and getattr(self, '_snapshot', None) is not None:
 			self._aratat = False
-			self._primeste(self._snapshot, None)
+			self._desen = None
+			self._citestePagina()
 			return
 		inceput = time.monotonic()
 		try:
-			# Limita dubla: pe aparatele lente se cedeaza dupa cel mult 8 ms;
-			# pe cele rapide nu se parcurge tot istoricul intr-un singur apel.
-			for _pas in range(8):
-				if next(self._desen) == 'afisat':
+			# Bound UI time without imposing a timer round trip per eight words.
+			for _pas in range(256):
+				rezultat = next(self._desen)
+				if rezultat == 'pauza':
+					self._pauza = True
+					return
+				if rezultat == 'afisat':
 					break
 				if time.monotonic() - inceput >= 0.008:
 					break
@@ -650,12 +698,12 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 			pass
 		return self._randuri
 
-	def _listaDesenataPasi(self, randuri):
+	def _listaDesenataPasi(self, randuri, continua=False):
 		"""Randurile listei; continuarile fiecarei intrari raman in self._continuari. Cu pagina cunoscuta, un bloc
 		care nu mai incape pe pagina incepe pe pagina urmatoare; randul gol dintre parti nu se pune la inceput de
 		pagina."""
-		rez = []
-		continuari = {}
+		rez = self._randuri[:] if continua else []
+		continuari = self._continuari if continua else {}
 		n = getattr(self, 'pePagina', 0)
 		for bloc in self._blocuriPasi(randuri):
 			if bloc is None:
@@ -741,6 +789,9 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 			ales = lista.getSelectionIndex()
 		except Exception:
 			return
+		if getattr(self, '_pauza', False) and self._aproapeDeFinal():
+			self._pauza = False
+			self._ceasDesen.start(1, True)
 		if ales == self._luminata:
 			return
 		schimbate = []

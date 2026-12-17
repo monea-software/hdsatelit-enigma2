@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """BlueZ input pairing, shared by TV and web. No device addresses leave this module."""
 import builtins
+from contextlib import contextmanager
 import fnmatch
 import glob
 import os
@@ -25,6 +26,52 @@ _DEVICE = re.compile(r"^Device (" + _ADDRESS + r") (.+)$", re.M)
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 _PROMPT = r"(?:^|[\r\n])(?:\[[^\r\n]*\]#[ \t]*)?"
 _HID = ("00001124-", "00001812-")
+OMISE = "/var/lib/hdsatelit/btreconnect-omise"
+
+
+def _omite(address, omis=True):
+	# Intentia de dezasociere se pastreaza separat de baza si cheile BlueZ.
+	path = os.path.join(OMISE, address.upper().replace(":", ""))
+	if omis:
+		os.makedirs(OMISE, mode=0o700, exist_ok=True)
+		with open(path, "w", encoding="ascii") as f:
+			f.write("")
+	else:
+		try:
+			os.unlink(path)
+		except FileNotFoundError:
+			pass
+
+
+@contextmanager
+def _radioMeniu(director="/run/hds-btreconnect", termen=6.0):
+	"""Meniul cere controlerul; helperul inchide clientul propriu inainte sa cedeze."""
+	import fcntl
+	os.makedirs(director, exist_ok=True)
+	cerere = radio = None
+	try:
+		cerere = os.open(os.path.join(director, "meniu.lock"), os.O_CREAT | os.O_RDWR, 0o600)
+		try:
+			fcntl.flock(cerere, fcntl.LOCK_EX | fcntl.LOCK_NB)
+		except BlockingIOError:
+			raise RuntimeError("radio_busy")
+		radio = os.open(os.path.join(director, "radio.lock"), os.O_CREAT | os.O_RDWR, 0o600)
+		pana = time.monotonic() + termen
+		while True:
+			try:
+				fcntl.flock(radio, fcntl.LOCK_EX | fcntl.LOCK_NB)
+				break
+			except BlockingIOError:
+				if time.monotonic() >= pana:
+					raise RuntimeError("radio_busy")
+				time.sleep(0.05)
+		yield
+	finally:
+		# Inchiderea descriptorilor elibereaza lacatele si la erori/oprirea procesului.
+		if radio is not None:
+			os.close(radio)
+		if cerere is not None:
+			os.close(cerere)
 
 
 def _usb_bluetooth(root="/sys/bus/usb/devices", alias_file=None):
@@ -113,7 +160,7 @@ def _input(info):
 	return any(uuid in info.lower() for uuid in _HID) or bool(re.search(r"Icon: input-", info))
 
 
-def _pair(program, args, timeout, env):
+def _pair(program, args, timeout, env, display=None):
 	# BlueZ skips --agent registration when pair is a command-line argument.
 	if len(args) != 2 or args[0] != "pair" or not re.fullmatch(_ADDRESS, args[1]):
 		raise ValueError("pair")
@@ -124,7 +171,10 @@ def _pair(program, args, timeout, env):
 	# Interactive bluetoothctl reads and writes history. Keep it out of user files.
 	with tempfile.TemporaryDirectory(prefix="hds-bluetooth-") as cache:
 		env = dict(env, XDG_CACHE_HOME=cache)
-		p = subprocess.Popen([program, "--agent", "NoInputNoOutput"],
+		command = [program, "--agent", "NoInputNoOutput"]
+		if display:
+			command[-1] = "DisplayOnly"
+		p = subprocess.Popen(command,
 			stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
 		reader = None
 		try:
@@ -136,6 +186,10 @@ def _pair(program, args, timeout, env):
 						if not chunk:
 							break
 						text = (text + _ANSI.sub("", chunk.decode("utf-8", "replace")))[-8192:]
+						if display:
+							code = re.search(r"\[agent\][ \t]+Passkey:[ \t]*([0-9]{6})\b", text)
+							if code:
+								display(code[1])
 						with condition:
 							state["registered"] |= bool(re.search(_PROMPT + r"Agent registered(?:\r?\n|$)", text))
 							state["paired"] |= state["sent"] and bool(re.search(_PROMPT + r"Pairing successful(?:\r?\n|$)", text))
@@ -191,7 +245,7 @@ def _run(args, timeout=8, agent=False):
 		raise RuntimeError("missing")
 	env = dict(os.environ, LC_ALL="C", LANG="C")
 	if agent:
-		return _pair(program, args, timeout, env)
+		return _pair(program, args, timeout, env, display=agent if callable(agent) else None)
 	cmd = [program, "--timeout", str(timeout)] + list(args)
 	# No shell, no output in the journal, and a hard limit independent of BlueZ.
 	p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -214,19 +268,19 @@ class Manager:
 			return {"result": True, "ocupat": self.busy, "message": self.message,
 				"gata": self.ready, "dispozitive": [dict(r) for r in self.rows]}
 
-	def porneste(self, actiune, ident=""):
+	def porneste(self, actiune, ident="", tip="telecomanda"):
 		with self.lock:
 			if self.busy:
 				return {"result": False, "message": _("Bluetooth lucrează acum. Așteaptă să termine.")}
-			if actiune not in ("citeste", "cauta", "asociaza"):
+			if actiune not in ("citeste", "cauta", "asociaza", "dezasociaza"):
 				return {"result": False, "message": _("Comandă Bluetooth necunoscută.")}
 			address = self.devices.get(ident)
-			if actiune == "asociaza" and not address:
-				return {"result": False, "message": _("Telecomanda nu mai este în listă. Caută din nou.")}
+			if actiune in ("asociaza", "dezasociaza") and not address:
+				return {"result": False, "message": _("Dispozitivul nu mai este în listă. Caută din nou.")}
 			self.busy = True
-			self.message = _("Se caută telecomenzi, cel mult 20 de secunde...") if actiune == "cauta" else _("Se verifică legătura Bluetooth...")
+			self.message = _("Se caută dispozitive Bluetooth, cel mult 20 de secunde...") if actiune == "cauta" else _("Se verifică legătura Bluetooth...")
 		try:
-			threading.Thread(target=self._lucreaza, args=(actiune, address), daemon=True).start()
+			threading.Thread(target=self._lucreaza, args=(actiune, address, tip), daemon=True).start()
 		except Exception:
 			with self.lock:
 				self.busy = False
@@ -295,7 +349,24 @@ class Manager:
 		if version and int(version.group(1), 16 if version.group(1).lower().startswith("0x") else 10) < 6:
 			raise RuntimeError("le_unavailable")
 
-	def _lucreaza(self, actiune, address):
+	def _arataCod(self, code):
+		with self.lock:
+			self.message = _("Tastează %s pe tastatura Bluetooth și apasă ENTER.") % code
+
+	def _lucreaza(self, actiune, address, tip="telecomanda"):
+		if actiune in ("cauta", "asociaza"):
+			try:
+				with _radioMeniu():
+					self._lucreazaRadio(actiune, address, tip)
+			except (OSError, RuntimeError) as error:
+				with self.lock:
+					self.message = _("Reconectarea Bluetooth nu a eliberat controlerul. Încearcă din nou după câteva secunde.")
+					self.busy = False
+				print("[HdsBluetooth] radio=%s" % type(error).__name__)
+		else:
+			self._lucreazaRadio(actiune, address, tip)
+
+	def _lucreazaRadio(self, actiune, address, tip="telecomanda"):
 		try:
 			self._controler()
 			if HdsBluetoothRestaurare is not None:
@@ -305,10 +376,11 @@ class Manager:
 				# The discovery session belongs to this short lived client only.
 				self._cere(["scan", "on"], timeout=20)
 			elif actiune == "asociaza":
+				_omite(address, False)
 				info = self._cere(["info", address], timeout=3)
 				self._verifica_hid(info)
 				if not re.search(r"Paired: yes", info):
-					self._cere(["pair", address], timeout=35, agent=True)
+					self._cere(["pair", address], timeout=35, agent=self._arataCod if tip == "tastatura" else True)
 					info = self._cere(["info", address], timeout=3)
 					if not re.search(r"Paired: yes", info):
 						raise RuntimeError("pair")
@@ -327,16 +399,37 @@ class Manager:
 				info = self._cere(["info", address], timeout=3)
 				if not re.search(r"Connected: yes", info):
 					raise RuntimeError("connect")
+			elif actiune == "dezasociaza":
+				_omite(address)
+				try:
+					self._cere(["remove", address])
+					if any(a.upper() == address.upper() for a, name in _DEVICE.findall(self._cere(["devices"]))):
+						raise RuntimeError("remove")
+				except Exception:
+					_omite(address, False)
+					raise
+				if HdsBluetoothRestaurare is not None:
+					HdsBluetoothRestaurare.perecheNoua()
 			self._lista()
 			if glob.glob("/sys/class/input/event*/device/name"):
 				from Components.HdsBluetoothTaste import aplica
 				aplica()
 			if actiune == "asociaza":
-				message = _("Telecomanda este asociată și conectată.")
+				if tip == "controler":
+					message = _("Controlerul este asociat și conectat. Butoanele lui merg acum ca o telecomandă (ALBASTRU: tastele lui).")
+				else:
+					message = _("Tastatura este asociată și conectată.") if tip == "tastatura" else _("Telecomanda este asociată și conectată.")
+			elif actiune == "dezasociaza":
+				message = _("Dispozitivul Bluetooth a fost dezasociat. Poți asocia altul.")
 			elif self.rows:
-				message = _("Alege telecomanda pentru asociere.")
+				if tip == "controler":
+					message = _("Alege controlerul pentru asociere.")
+				else:
+					message = _("Alege tastatura pentru asociere.") if tip == "tastatura" else _("Alege telecomanda pentru asociere.")
+			elif tip == "controler":
+				message = _("Nu am găsit niciun controler. PS4: SHARE + PS, PS5: CREATE + PS, ținute până clipește repede lumina; Xbox: butonul de asociere. Apoi caută din nou.")
 			else:
-				message = _("Nu am găsit nicio telecomandă. Pune telecomanda în modul de asociere și pornește căutarea.")
+				message = _("Nu am găsit nicio tastatură. Pune tastatura în modul de asociere și pornește căutarea.") if tip == "tastatura" else _("Nu am găsit nicio telecomandă. Pune telecomanda în modul de asociere și pornește căutarea.")
 		except Exception as error:
 			cause = str(error) if isinstance(error, RuntimeError) else "bluez"
 			messages = {

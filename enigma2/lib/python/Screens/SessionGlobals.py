@@ -8,6 +8,7 @@ from Components.Sources.TunerInfo import TunerInfo
 from Components.Sources.Boolean import Boolean
 from Components.Sources.RecordState import RecordState
 from Components.Sources.Clock import Clock
+from Components.Sources.HdsOAWeather import OAWeather as XWeather
 try:
 	from Components.Sources.OAWeather import OAWeather
 except Exception as _eroareOAWeather:
@@ -32,7 +33,15 @@ class SessionGlobals(Screen):
 		Screen.__init__(self, session)
 		self["CurrentService"] = CurrentService(session.nav)
 		self["OAWeather"] = OAWeather()
-		self["MSNWeather"] = MSNWeather()
+		self["XWeather"] = XWeather()
+		try:
+			self["MSNWeather"] = MSNWeather()
+		except Exception as eroare:
+			from Components.Sources.HdsMSNWeather import MSNWeather as SursaMeteoHds
+			if MSNWeather is SursaMeteoHds:
+				raise
+			print("[SessionGlobals] constructorul MSNWeather nu reuseste (%s): sursa meteo a imaginii" % type(eroare).__name__)
+			self["MSNWeather"] = SursaMeteoHds()
 		self["Event_Now"] = EventInfo(session.nav, EventInfo.NOW)
 		self["Event_Next"] = EventInfo(session.nav, EventInfo.NEXT)
 		self["FrontendStatus"] = FrontendStatus(service_source = session.nav.getCurrentService)

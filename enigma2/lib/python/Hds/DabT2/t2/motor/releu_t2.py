@@ -679,6 +679,23 @@ class ReleuT2(object):
         self._folosit_la = _monoton()
 
     # ------------------------------------------------------------ HTTP
+    def schimba_feed(self):
+        """Reface numai binarul; serverul de control si PID-ul Python raman.
+
+        Se executa intre ticuri, niciodata din handlerul unui semnal.
+        """
+        feed = citeste_feed(self.arg.feed)
+        nou = ReleuT2(feed, self.arg, self.jurnal)
+        nou.port_fluxuri, nou.port_control = self.port_fluxuri, self.port_control
+        if not self.mod_binar or not nou.mod_binar_posibil():
+            return False
+        server = self.server
+        self.opreste_binarul()
+        self.__dict__.update(nou.__dict__)
+        self.server = server
+        self.mod_binar = True
+        return self.porneste_binarul(asteapta_s=2.0)
+
     def handler(self, server, client, cale):
         parti = [p for p in cale.split('/') if p]
         if parti == ['stare']:
@@ -1187,11 +1204,6 @@ def main(argv=None):
         '--fisier-stat': (str, None), '--fisier-psi': (str, None), '--fisier-sesiuni': (str, None)},
         ('--iesi-fara-clienti', '--fara-binar'), ('feed',), 'Releul DVB-T2 din satelit (hdsatelit.com)')
     jurnal = Jurnal()
-    try:
-        if hasattr(os, 'nice') and os.nice(0) < 10:
-            os.nice(10 - os.nice(0))
-    except OSError:
-        pass
     feed = citeste_feed(arg.feed)
     port = arg.port if arg.port is not None else int(feed.get('http_port') or 8889)
     port_control = arg.port_control if arg.port_control is not None else _intreg(feed.get('port_control'))
@@ -1223,6 +1235,26 @@ def main(argv=None):
         releu.port_fluxuri = server.port
         releu.port_control = server.porturi_extra[0] if server.porturi_extra else None
         descriere = releu.binar or 't2mi.py'
+
+    reincarca = [False]
+    tic = server.la_tic
+    def la_tic(acum):
+        if reincarca[0]:
+            reincarca[0] = False
+            try:
+                if not releu.schimba_feed():
+                    # Calea Python cere terminarea firului de date: se reia
+                    # prin supraveghetor, fara a pastra doua surse simultan.
+                    return server.opreste(1)
+            except Exception as e:
+                jurnal('schimbarea feed-ului: %s' % e)
+                return server.opreste(1)
+        return tic(acum)
+    server.la_tic = la_tic
+    def cere_reincarcare(nr, cadru):
+        reincarca[0] = True
+    if hasattr(signal, 'SIGHUP'):
+        signal.signal(signal.SIGHUP, cere_reincarcare)
 
     def la_semnal(nr, cadru):
         server.opreste(0)

@@ -8,6 +8,7 @@
 # kcflags.inc, dat lui make prin mediu) atinge numai modulul. Pe celelalte masini reteta ramane neschimbata.
 KCFLAGS:append:u57 = " -mlong-calls"
 KCFLAGS:append:u571 = " -mlong-calls"
+KCFLAGS:append:u53 = " -mlong-calls"
 
 # ZER1: fara depanare in driverul Wi-Fi livrat.
 PR:append = ".hdszer1"
@@ -21,3 +22,8 @@ EXTRA_OEMAKE:append = " CONFIG_RTW_DEBUG=n"
 KERNEL_MODULE_PROBECONF += "88x2cu"
 module_conf_88x2cu = "options 88x2cu rtw_power_mgnt=0 rtw_ips_mode=0 rtw_enusbss=0"
 PR:append = ".wps6"
+
+# NOK1212A: module recompilate pentru ABI-ul Novaler 4.4.176.
+PR:append:multibox = ".nok44176"
+PR:append:multiboxpro = ".nok44176"
+PR:append:multiboxse = ".nok44176"

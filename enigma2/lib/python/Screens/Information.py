@@ -151,7 +151,9 @@ def _dinTotal(folosit, total):
 _CULORI = {"titlu": ("hdsBrandLight", 0x9FB4FF), "eticheta": ("hdsLabel", 0xAEB9CC), "valoare": ("hdsText", 0xF2F4F8),
 	"sina": ("hdsTrack", 0x2A3350), "umplere": ("hdsBrandLight", 0x9FB4FF), "linie": ("hdsTrack", 0x2A3350),
 	"albastru": ("hdsTesterTrimis", 0x0A5BC4), "albastru_fond": ("hdsTesterTrimisFond", 0xFFFFFF),
-	"caseta": ("hdsCell", 0x282D3F), "caseta_linie": ("hdsPanelSolid", 0x10162A)}
+	"caseta": ("hdsCell", 0x282D3F), "caseta_linie": ("hdsPanelSolid", 0x10162A),
+	# TAB1412A: randurile de tabel cu o problema (rosu) sau de urmarit (galben); bara de derulare din dreapta
+	"rau": ("hdsBad", 0xFF6B5E), "atentie": ("hdsWarn", 0xF1C40F)}
 
 
 def _detaliiPublicate():
@@ -197,7 +199,8 @@ def _randuriDetalii(d, cpu_model=""):
 		drivere = "%s (%s)" % (d["drivere"], d.get("drivere_pachet", ""))
 		l.append(_rand(_("Driverele receptorului"), drivere))
 	if len(l) == 2:
-		l.append(_("The receiver provides no additional hardware details."))
+		# TAB1412A: rand al sectiunii (fara spatii in fata tabelul il facea titlu de sectiune)
+		l.append("  • " + _("The receiver provides no additional hardware details."))
 	return l
 
 
@@ -245,6 +248,8 @@ class InformationBase(Screen):
 		<widget name="coloana1" position="21,69" size="560,504" itemHeight="28" foregroundColor="#00F2F4F8" backgroundColor="#0D10162A" transparent="1" selectionDisabled="1" scrollbarMode="showNever" zPosition="2" />
 		<widget name="despartitor" position="591,69" size="1,504" backgroundColor="#D9FFFFFF" zPosition="1" />
 		<widget name="coloana2" position="603,69" size="560,504" itemHeight="28" foregroundColor="#00F2F4F8" backgroundColor="#0D10162A" transparent="1" selectionDisabled="1" scrollbarMode="showNever" zPosition="2" />
+		<widget name="derulare" conditional="derulare" position="1169,69" size="4,504" backgroundColor="#002A3350" zPosition="2" />
+		<widget name="derulare_cursor" conditional="derulare_cursor" position="1169,69" size="4,67" backgroundColor="#009FB4FF" zPosition="3" />
 		<widget name="text" position="21,69" size="1141,504" font="Regular;19" foregroundColor="#00F2F4F8" backgroundColor="#0D10162A" transparent="1" scrollbarMode="showOnDemand" zPosition="3" />
 		<widget source="qr" render="Canvas" conditional="qr" position="21,69" size="140,140" zPosition="4" />
 		<widget name="HintText" position="21,579" size="1141,29" font="Regular;17" foregroundColor="#00AEB9CC" backgroundColor="#0D10162A" transparent="1" valign="center" noWrap="1" zPosition="2" />
@@ -272,6 +277,10 @@ class InformationBase(Screen):
 		self["coloana1"] = MenuList([], content=eListboxPythonMultiContent)
 		self["coloana2"] = MenuList([], content=eListboxPythonMultiContent)
 		self["despartitor"] = Label("")
+		# TAB1412A (Eduard 14.12.2026): bara de derulare din dreapta tabelului: sina si cursorul (cat din total se vede si
+		# unde), ca la listele de meniu; numai cand tabelul are mai multe pagini (un skin fara ele: numai textul de jos)
+		self["derulare"] = Label("")
+		self["derulare_cursor"] = Label("")
 		self["text"] = _TextBrut(self._deseneaza)
 		self["key_red"] = Label(_("Închide"))
 		self["key_blue"] = Label(_("Text brut"))
@@ -415,10 +424,11 @@ class InformationBase(Screen):
 		except Exception as e:
 			self.bucati = {}
 			print("[Information] albastrul: %r" % (e,))
-		coloane = self._coloane(T.coloane(T.sectiuni(text), self.COLOANE))
 		# DSG2: in caseta textele se rup la latimea dinauntru (fara marginile casetei); liniile dintre randuri
 		stil = getattr(self, "stilCaseta", None)
 		margine = T.margine_caseta(stil, self.inaltime)
+		coloane = self._alegeColoane(T.sectiuni(text), margine)
+		coloane = self._coloane(coloane)
 		for i in range(2):
 			col = self._incapute(coloane[i] if i < len(coloane) else [], self.latimi[i] - 2 * margine)
 			# pe pagini: titlul sectiunii sus pe o pagina care incepe in mijlocul ei, niciun titlu singur jos
@@ -436,6 +446,39 @@ class InformationBase(Screen):
 			if idx and col:
 				lista.moveToIndex(min(idx, len(col) - 1))
 		self._arataPagina()
+
+	def _alegeColoane(self, sect, margine):
+		"""TAB1412A: impartirea sectiunilor pe coloane: cea de pana acum (HdsInformatiiTabel.coloane), afara de cazul in
+		care alta, la granita altei sectiuni, are mai putine pagini dupa ruperea textelor, ca o pagina sa nu ramana aproape
+		goala (Memorie: notele flash singure pe pagina 2). Alegerea se tine minte pentru aceleasi sectiuni cu acelasi numar de randuri: improspatarea vie (Receptor,
+		la 2 s) nu mai rupe textele de atatea ori."""
+		from Components import HdsInformatiiTabel as T
+		if self.COLOANE != 2 or not self.perPagina:
+			return T.coloane(sect, self.COLOANE)
+		variante = T.variante_coloane(sect)
+		cheie = (tuple((s["titlu"], len(s["randuri"])) for s in sect), tuple(self.latimi), self.perPagina)
+		tinut = getattr(self, "taieturaTinuta", None)
+		if tinut and tinut[0] == cheie and tinut[1] < len(variante):
+			return variante[tinut[1]]
+		n = self.perPagina
+
+		def pagini(k):
+			lung = [len(T.pe_pagini(self._incapute(c, self.latimi[i] - 2 * margine), n)) for i, c in enumerate(variante[k])]
+			return max((x + n - 1) // n for x in lung), abs(lung[0] - lung[1])
+		ales = 0
+		try:
+			# impartirea de pana acum ramane, afara de cazul in care alta scapa de o pagina (la egalitate de pagini, cea
+			# mai echilibrata dintre cele cu mai putine pagini); pe o pagina nu se mai cauta nimic
+			vechi = pagini(0)
+			if vechi[0] > 1 and len(variante) > 1:
+				cel = min(range(1, len(variante)), key=lambda k: pagini(k) + (k,))
+				if pagini(cel)[0] < vechi[0]:
+					ales = cel
+		except Exception as e:
+			print("[Information] impartirea pe coloane: %r" % (e,))
+			ales = 0
+		self.taieturaTinuta = (cheie, ales)
+		return variante[ales]
 
 	def _intrare(self, r, w, linie=False):
 		# primul element e randul insusi, nu None: eListbox muta pagina numai pe randuri selectabile (antetul fisierului);
@@ -478,8 +521,10 @@ class InformationBase(Screen):
 				x = latura + gol
 			elif stil.get("patrat") and r[0] == "titlu_sus":
 				x = sum(T.patrat_caseta(h))
-			intrare.append(MultiContentEntryText(pos=(m + x, 0), size=(w - x, h), font=2 if r[0] == "subtitlu" else 0,
-				flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=self._s(r[1], w - x, 2 if r[0] == "subtitlu" else 0), color=culoare,
+			# TAB1412A: subtitlul (grupul din sectiune: un disc, o grupa de functii) cu fontul ingrosat al titlului, alb,
+			# ca sa se deosebeasca de randuri; titlul ramane cu patratel, culoarea marcii si linia de sub el
+			intrare.append(MultiContentEntryText(pos=(m + x, 0), size=(w - x, h), font=0,
+				flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=self._s(r[1], w - x, 0), color=culoare,
 				color_sel=culoare))
 			if r[0] == "titlu":
 				gros = max(2, h // 20)
@@ -508,6 +553,29 @@ class InformationBase(Screen):
 				intrare.append(MultiContentEntryText(pos=(m + x, 0), size=(max(1, cat), h), font=2,
 					flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=bucata, color=c["valoare"], color_sel=c["valoare"]))
 				x += lat
+			return intrare
+		if r[0] in ("cap", "tr"):
+			# TAB1412A: un rand de tabel: prima celula (numele) la stanga, celelalte (numere) la dreapta, fiecare cu golul
+			# ei; capul cu fontul si culoarea etichetelor; un rand cu problema rosu, unul de urmarit galben
+			culoare = c["eticheta"] if r[0] == "cap" else c.get(r[2], c["valoare"])
+			font = 1 if r[0] == "cap" else 2
+			x = 0
+			g = T.gol_celula(h)
+			latimi = r[5] if len(r) > 5 and len(r[5]) == len(r[1]) else T.latimi_tabel(w, len(r[1]))
+			for i, (text, lat) in enumerate(zip(r[1], latimi)):
+				if i == 0:
+					pos, marime, aliniere = (m + x, 0), (max(1, lat - g), h), RT_HALIGN_LEFT
+				else:
+					pos, marime, aliniere = (m + x + g, 0), (max(1, lat - g), h), al_valoare
+				if text:
+					intrare.append(MultiContentEntryText(pos=pos, size=marime, font=font, flags=aliniere | RT_VALIGN_CENTER,
+						text=text, color=culoare, color_sel=culoare))
+				x += lat
+			if r[0] == "cap" and len(r) > 4 and r[4]:
+				# o linie subtire sub cap (randurile au linia lor deasupra, linii_caseta)
+				gros = max(1, h // 28)
+				intrare.append(MultiContentEntryText(pos=(m, h - gros), size=(w, gros), font=0, text="", backcolor=cul_linie,
+					backcolor_sel=cul_linie))
 			return intrare
 		if r[0] == "urmare":
 			# continuarea unui text rupt (_incapute), putin mai la dreapta
@@ -559,10 +627,22 @@ class InformationBase(Screen):
 		rez = []
 		# DSG2: titlul casetei incepe dupa patratel, deci se rupe la latimea ramasa
 		patrat = sum(T.patrat_caseta(self.inaltime)) if (getattr(self, "stilCaseta", None) or {}).get("patrat") else 0
-		for r in col:
+		latimi_tab = None
+		for j, r in enumerate(col):
+			if r[0] not in ("cap", "tr"):
+				latimi_tab = None
 			if r[0] in ("titlu", "subtitlu") and len(r) == 2 and r[1]:
-				rez.extend(T.rupt_titlu(r[0], r[1], w - (patrat if r[0] == "titlu" else 0),
-					f_titlu if r[0] == "titlu" else (nume, marime)))
+				rez.extend(T.rupt_titlu(r[0], r[1], w - (patrat if r[0] == "titlu" else 0), f_titlu))
+				continue
+			if r[0] in ("cap", "tr") and len(r) == 3:
+				# TAB1412A: celulele unui rand de tabel, fiecare rupta pe randurile ei; capul cu fontul etichetei. Latimile
+				# se socotesc o data pe tabel (prima coloana cat cel mai lung nume) si merg in rand, ca _intrare sa deseneze la fel
+				if latimi_tab is None or len(latimi_tab) != len(r[1]):
+					latimi_tab = tuple(T.latimi_tabel(w, len(r[1]), T.latime_prima(col, j, (nume, marime), self.inaltime)))
+				bucati = T.rupt_celule(r[1], latimi_tab, f_eticheta if r[0] == "cap" else (nume, marime), self.inaltime)
+				for i, celule in enumerate(bucati):
+					# (fel, celule, culoare, continuare, ultimul rand al capului: linia de sub cap, latimile coloanelor)
+					rez.append((r[0], celule, r[2], 1 if i else 0, 1 if i == len(bucati) - 1 else 0, latimi_tab))
 				continue
 			if r[0] != "rand":
 				rez.append(r)
@@ -607,8 +687,22 @@ class InformationBase(Screen):
 				pass
 		return min(pagina, pagini), pagini
 
+	def _bara(self, pagina, pagini):
+		"""Bara de derulare din dreapta (TAB1412A, HdsInformatiiTabel.arata_bara); ascunsa in textul brut (acolo bara e
+		a textului) si cand totul incape pe o pagina."""
+		try:
+			sina, cursor = self["derulare"], self["derulare_cursor"]
+		except Exception:
+			return       # un ecran fara bara (probele de pe PC, un ecran urmas care n-o are)
+		from Components import HdsInformatiiTabel as T
+		T.arata_bara(sina, cursor, pagina, pagini, self.brutVizibil)
+
 	def _arataPagina(self):
 		pagina, pagini = self._pagina()
+		# getattr: probele de pe PC copiaza numai metodele tabelului pe un ecran fals, fara bara
+		bara = getattr(self, "_bara", None)
+		if bara is not None:
+			bara(pagina, pagini)
 		if pagini > 1:
 			text = _("Sus, Jos, CH+ și CH-: altă pagină (%s). Albastru: textul brut, apoi înapoi la tabel.") % (
 				_("page %d of %d") % (pagina, pagini))
@@ -1251,6 +1345,12 @@ class HdsMemoryInfo(InformationBase):
 			else:
 				l.append("  • " + _("Fără swap: memoria RAM ajunge."))
 
+		import sys
+		status = sys.modules.get("Components.HdsJurnalSistem")
+		notice = status.anuntSpatiu() if status is not None else ""
+		if notice:
+			l.append("  • " + notice.split(". ")[0])
+
 		# memoria decodorului (cea mai mare bucata libera din vmalloc, Components/HdsMemorieDriver.py): numai informatie,
 		# aceeasi valoare ca in ecranul si pagina paznicului; receptorul o elibereaza singur, in standby
 		try:
@@ -1281,7 +1381,8 @@ class HdsMemoryInfo(InformationBase):
 			from Components import HdsCacheMemorie as C
 			if C.stare()["mesaj"]:
 				l.append("")
-				l.append(_(C.stare()["mesaj"]))
+				# TAB1412A: cu spatii in fata, ca rand al sectiunii de deasupra (fara ele tabelul il facea titlu)
+				l.append("  • " + _(C.stare()["mesaj"]))
 		try:
 			from Components import HdsFlashDiagnostic
 			l.extend([""] + HdsFlashDiagnostic.randuri())
@@ -1486,7 +1587,8 @@ class HdsStorageInfo(InformationBase):
 			l.append("  " + _("Niciun disc sau stick montat."))
 		for mnt, dev, fs in monturi:
 			randuri_montate.append((len(l), mnt, dev, fs))
-			l.append("  %s  (%s, %s)" % (mnt, dev, _numeSistemFisiere(fs)))
+			# TAB1412A: numele discului e subtitlu (un spatiu in fata), ca grupul lui (Ocupat, liber) sa se vada de unde incepe
+			l.append(" %s  (%s, %s)" % (mnt, dev, _numeSistemFisiere(fs)))
 			m_tot, m_free, m_used = about.getStorageInfo(mnt)
 			if m_tot > 0:
 				l.append("    " + _("Ocupat: %s") % _ocupare(m_tot, m_used))
@@ -1503,7 +1605,7 @@ class HdsStorageInfo(InformationBase):
 			l.append("  " + _("Niciun disc sau stick conectat."))
 		for dev, nume, marime, _stick in sys_discuri:
 			nume_cunoscute[dev] = (nume, marime * 1000000)
-			l.append(("  %s: %s" % (nume, _marimeDisc(marime))) if marime > 0 else ("  %s" % nume))
+			l.append((" %s · %s" % (nume, _marimeDisc(marime))) if marime > 0 else (" %s" % nume))
 			puncte = sorted(set(mnt for mnt, d, _fs in monturi if d.startswith(dev)))
 			l.append("    " + (_("Montat în: %s") % ", ".join(puncte) if puncte else _("Nemontat.")))
 		try:
@@ -1514,7 +1616,7 @@ class HdsStorageInfo(InformationBase):
 			nume = _numeDisc(hdd)
 			marime = hdd.diskSize()
 			nume_cunoscute["/dev/" + hdd.device] = (nume, marime * 1000000)
-			l.append(("  %s: %s" % (nume, _marimeDisc(marime))) if marime > 0 else ("  %s" % nume))
+			l.append((" %s · %s" % (nume, _marimeDisc(marime))) if marime > 0 else (" %s" % nume))
 			puncte = sorted(set(p.mountpoint.rstrip("/") for p in partitii
 				if p.device and p.mountpoint and p.device.startswith(hdd.device)))
 			if puncte:
@@ -1529,7 +1631,7 @@ class HdsStorageInfo(InformationBase):
 			base = next((d for d in sorted(nume_cunoscute, key=len, reverse=True)
 				if dev == d or re.fullmatch(re.escape(d) + (r"p[0-9]+" if d.startswith(("/dev/mmcblk", "/dev/nvme")) else r"[0-9]+"), dev)), None)
 			text = storagePathName(mnt, detalii=nume_cunoscute[base]) if base else storagePathName(mnt)
-			l[index] = "  %s  (%s, %s)" % (text, dev, _numeSistemFisiere(fs))
+			l[index] = " %s  (%s, %s)" % (text, dev, _numeSistemFisiere(fs))
 		self["text"].setText("\n".join(l))
 
 

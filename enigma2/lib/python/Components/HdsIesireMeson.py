@@ -14,11 +14,15 @@ Raportul imaginii (4:3 / 16:9) il pune lib/driver/avswitch.cpp in /sys/class/vid
 din meniuri lib/gui/evideo.cpp, in /sys/class/video/axis si axis_pip.
 """
 import os
+import json
 
 DISPLAY_MODE = "/sys/class/display/mode"
 DISP_CAP = "/sys/class/amhdmitx/amhdmitx0/disp_cap"
 AXA = "/sys/class/video/axis"
 PROC_VIDEO = "/proc/stb/video/"
+PHY = "/sys/class/amhdmitx/amhdmitx0/phy"
+STANDBY = "/tmp/hds-meson-hdmi.json"
+DIGITAL_RAW = "/sys/class/audiodsp/digital_raw"
 # un mod fara frecventa in nume are frecventa aceasta (ca in VideoOutput.IMPLIED_RATES): 1080p = 1080p 60 Hz
 IMPLICIT = {"2160": "60", "1080": "60", "720": "60", "576": "50", "480": "60"}
 # modurile iesirii Amlogic pe Two/One, in numele imaginii (lista fixa: driverul nu are fisier cu ele)
@@ -31,6 +35,45 @@ MARIMI = {"480": (720, 480), "576": (720, 576), "720": (1280, 720), "1080": (192
 def activ(radacina=""):
 	"""True pe un receptor cu iesirea Amlogic (/sys/class/display/mode) si fara /proc/stb/video/videomode"""
 	return os.path.exists(radacina + DISPLAY_MODE) and not os.path.exists(radacina + PROC_VIDEO + "videomode")
+
+
+def audioRadacina():
+	return os.environ.get("HDS_PROBA_MESON") or ""
+
+
+def audioActiv():
+	radacina = audioRadacina()
+	return activ(radacina) and os.path.exists(radacina + DIGITAL_RAW)
+
+
+def audioCiteste():
+	valoare = (_citeste(audioRadacina() + DIGITAL_RAW) or "").strip()
+	return "downmix" if valoare == "0" else ("passthrough" if valoare in ("1", "2") else None)
+
+
+def audioScrie(valoare):
+	if not audioActiv() or valoare not in ("downmix", "passthrough"):
+		return False
+	return _scrie(audioRadacina() + DIGITAL_RAW, "0" if valoare == "downmix" else "1")
+
+
+def initAudioConfig():
+	"""Cheile citite de serviciul audio din settings, aplicate dupa salvarea setarilor."""
+	from Components.config import config, ConfigSelection
+	from Components.SystemInfo import SystemInfo
+	SystemInfo["HdsSunetMeson"] = audioActiv()
+	if not SystemInfo["HdsSunetMeson"]:
+		return
+	for cheie, implicit, valori in (
+		("transcodeac3plus", "force_ac3", ("downmix", "passthrough", "force_ac3")),
+		("dtshd", "downmix", ("downmix", "passthrough")),
+		("truehd", "downmix", ("downmix", "passthrough")),
+		("ac4", "hdmi_best", ("downmix", "hdmi_best")),
+		("transcodeaac", "off", ("off", "force_ac3"))):
+		if cheie not in config.av.dict():
+			etichete = {"downmix": _("Stereo"), "passthrough": _("Neschimbat"),
+				"force_ac3": _("Recodat în AC3"), "hdmi_best": _("După televizor"), "off": _("Oprit")}
+			setattr(config.av, cheie, ConfigSelection(default=implicit, choices=[(v, etichete[v]) for v in valori]))
 
 
 def _desparte(mod):
@@ -95,6 +138,78 @@ def _scrie(cale, text):
 		return False
 
 
+def _stareStandby(radacina):
+	try:
+		with open(radacina + STANDBY) as stream:
+			stare = json.load(stream)
+		if stare.get("nod") == PHY and stare.get("valoare") in ("0", "1"):
+			return stare
+		if stare.get("nod") == DISPLAY_MODE and laDriver(stare.get("valoare")):
+			return stare
+	except (IOError, OSError, ValueError, TypeError, AttributeError):
+		pass
+	return None
+
+
+def _salveazaStandby(stare, radacina):
+	cale = radacina + STANDBY
+	try:
+		with open(cale + ".nou", "w") as stream:
+			json.dump(stare, stream)
+		os.replace(cale + ".nou", cale)
+		return True
+	except (IOError, OSError):
+		return False
+
+
+def iesirePornita(radacina=""):
+	if not activ(radacina):
+		return None
+	phy = _citeste(radacina + PHY)
+	if phy is not None and phy.strip() in ("0", "1"):
+		return phy.strip() == "1"
+	mod = (_citeste(radacina + DISPLAY_MODE) or "").strip()
+	return False if mod == "null" else (True if laDriver(mod) else None)
+
+
+def opreste(radacina=""):
+	"""Pastreaza starea peste restartul GUI; PHY nu opreste ceasul intern al decodorului."""
+	if not activ(radacina):
+		return False
+	stare = _stareStandby(radacina)
+	if stare is None or iesirePornita(radacina) is True:
+		nod = PHY if os.path.exists(radacina + PHY) else DISPLAY_MODE
+		valoare = (_citeste(radacina + nod) or "").strip()
+		if (nod == PHY and valoare not in ("0", "1")) or (nod == DISPLAY_MODE and not laDriver(valoare)):
+			return False
+		stare = {"nod": nod, "valoare": valoare}
+		if not _salveazaStandby(stare, radacina):
+			return False
+	return _scrie(radacina + stare["nod"], "0" if stare["nod"] == PHY else "null")
+
+
+def porneste(radacina=""):
+	if not activ(radacina):
+		return False
+	stare = _stareStandby(radacina)
+	if stare is None:
+		return False
+	# O configurare mai noua a reaprins deja iesirea; nu restauram peste ea modul vechi.
+	if iesirePornita(radacina) is True:
+		try:
+			os.remove(radacina + STANDBY)
+			return True
+		except OSError:
+			return False
+	if not _scrie(radacina + stare["nod"], stare["valoare"]):
+		return False
+	try:
+		os.remove(radacina + STANDBY)
+	except OSError:
+		return False
+	return True
+
+
 def moduriTelevizor(radacina=""):
 	"""modurile pe care le ia televizorul (disp_cap), in numele imaginii, cel preferat ("*") primul; [] fara televizor"""
 	text = _citeste(radacina + DISP_CAP) or ""
@@ -115,6 +230,11 @@ def moduriTelevizor(radacina=""):
 
 def citeste(nume, radacina=""):
 	"""textul pe care VideoOutput l-ar citi din /proc/stb/video/<nume>; None pentru un fisier care nu exista aici"""
+	if nume in ("zapmode", "zapmode_choices"):
+		valoare = (_citeste(radacina + "/sys/class/video/blackout_policy") or "").strip()
+		if valoare not in ("0", "1"):
+			return None
+		return "mute hold" if nume.endswith("_choices") else ("mute" if valoare == "1" else "hold")
 	if nume == "videomode":
 		return laNoi(_citeste(radacina + DISPLAY_MODE))
 	if nume == "videomode_choices":
@@ -127,6 +247,12 @@ def citeste(nume, radacina=""):
 
 def scrie(nume, valoare, radacina=""):
 	"""ce VideoOutput ar scrie in /proc/stb/video/<nume>; True cand a ajuns la driver"""
+	if nume == "zapmode":
+		scris = {"mute": "1", "hold": "0"}.get(valoare)
+		if scris is not None:
+			if citeste("zapmode", radacina) is not None:
+				return _scrie(radacina + "/sys/class/video/blackout_policy", scris)
+		return False
 	if nume != "videomode":
 		print("[HdsIesireMeson] %s nu exista pe acest receptor, nescris" % nume)
 		return False
@@ -134,6 +260,10 @@ def scrie(nume, valoare, radacina=""):
 	if not mod:
 		print("[HdsIesireMeson] modul %s nu se cunoaste, nescris" % valoare)
 		return False
+	stare = _stareStandby(radacina)
+	if stare and stare["nod"] == DISPLAY_MODE and iesirePornita(radacina) is False:
+		# O schimbare de rezolutie in standby va fi aplicata la trezire, fara a reaprinde HDMI acum.
+		return _salveazaStandby({"nod": DISPLAY_MODE, "valoare": mod}, radacina)
 	if not _scrie(radacina + DISPLAY_MODE, mod):
 		return False
 	# stratul video pe tot ecranul noului mod

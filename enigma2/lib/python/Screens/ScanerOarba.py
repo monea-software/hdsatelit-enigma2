@@ -149,6 +149,8 @@ class ScanerOarba(Screen):
             rez.append(('banda', _('Banda'), O.alegeri_traduse('banda')))
         # BSC0512A: pe un satelit circular (banda C pe 3,0E) randul spune stanga/dreapta, cu aceleasi valori
         rez += [('polarizari', _('Polarizările'), O.alegeri_polarizari(self._antena)),
+                ('manual', _('Intervale manuale'), O.alegeri_traduse('manual')),
+                ('intervale', _('Frecvențe start-stop (MHz)'), None),
                 ('curata', _('Căutare oarbă curată, fără catalog'), O.alegeri_traduse('curata')),
                 ('trepte', _('Treptele căutării'), O.alegeri_traduse('trepte')),
                 ('rata_min', _('Rata minimă'), O.alegeri_traduse('rata_min')),
@@ -161,7 +163,9 @@ class ScanerOarba(Screen):
     def _arata_alegerile(self):
         randuri = []
         for cheie, eticheta, lista in self._campuri():
-            valoare = self._text_satelit() if cheie == 'pozitie' else _nume_valoare(lista, self._config.get(cheie))
+            valoare = (self._text_satelit() if cheie == 'pozitie' else
+                       self._config.get('intervale', '') if cheie == 'intervale' else
+                       _nume_valoare(lista, self._config.get(cheie)))
             randuri.append((eticheta, cheie, valoare, self._culoare_valorii))
         randuri.append((_(SB.TEXT_BIFA), RAND_SATBASE, _('Da') if SB.trimite_pornit() else _('Nu'), self._culoare_valorii))
         randuri.append((_(SB.TEXT_CONTRIBUTII), RAND_CONTRIBUTII, '', self._culoare_valorii))
@@ -174,7 +178,7 @@ class ScanerOarba(Screen):
         self['key_red'].setText(_('Înapoi'))
         self['key_green'].setText(_('Caută acum') if not self._antena.get('motiv') else '')
         self['key_yellow'].setText(_('Schimbă'))
-        self['key_blue'].setText('')
+        self['key_blue'].setText(_('Plaje și filtre'))
 
     def _text_alegeri(self):
         """Randul de stare de sub alegeri: aducerea programului Vu+ (pasul sau esecul), refuzul ultimei porniri sau ajutorul."""
@@ -296,6 +300,9 @@ class ScanerOarba(Screen):
         return self._noi.get(cheie) if cheie else None
 
     def _eticheta_albastra(self):
+        if not self._fata_lista():
+            self['key_blue'].setText(_('Plaje și filtre'))
+            return
         r = self._rand_ales()
         self['key_blue'].setText('' if r is None else (_('Nu păstra') if r['pastrat'] else _('Păstrează')))
 
@@ -426,6 +433,11 @@ class ScanerOarba(Screen):
                 self.verde()
             return
         rand = self._rand()
+        if rand and rand[1] == 'intervale':
+            from Screens.VirtualKeyBoard import VirtualKeyBoard
+            self.session.openWithCallback(self._intervale_alese, VirtualKeyBoard,
+                title=_('Intervale (MHz, start-stop; start-stop)'), text=self._config.get('intervale', ''))
+            return
         if rand and rand[1] == RAND_CAUTA:
             self.cauta()
         elif rand and rand[1] in (RAND_CONTRIBUTII, RAND_NAVIGATOR):
@@ -434,6 +446,12 @@ class ScanerOarba(Screen):
             self._lista_satelitilor()
         else:
             self._cicleaza(1)
+
+    def _intervale_alese(self, text):
+        if text is not None and not self._fata_lista() and O.valoare_buna('intervale', text):
+            self._config['intervale'] = text
+            O.ULTIMELE.update(self._config)
+            self._arata_alegerile()
 
     def _lista_satelitilor(self):
         """0.7.7 (M30): OK pe randul "Satelit" cu multe alegeri (antena cu motor): lista satelitilor, cursorul pe cel de
@@ -484,6 +502,10 @@ class ScanerOarba(Screen):
     def albastru(self):
         """0.8.0 (AMR4): pe o purtatoare noua din raport, o lasa deoparte sau o pune la loc (nu merge la „Scanează
         canalele”); alegerea e a cautarii, deci se vede si in pagina web."""
+        if not self._fata_lista():
+            from Screens.ScanerOarbaAvansata import ScanerOarbaAvansata
+            self.session.open(ScanerOarbaAvansata)
+            return
         r = self._rand_ales()
         if r is not None:
             self._c.pastreaza(r['cheie'])

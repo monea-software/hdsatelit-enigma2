@@ -217,7 +217,7 @@ class MediaPlayer(Screen, InfoBarBase, InfoBarSeek, InfoBarAudioSelection, InfoB
 		self["OkCancelActions"] = HelpableActionMap(self, "OkCancelActions", 
 			{
 				"ok": (self.ok, _("Adaugă fișierul; deschide dosarul; redă din lista de redare.")),
-				"cancel": (self.exit, _("exit mediaplayer")),
+				"cancel": (self.hdsInapoi, _("EXIT: Înapoi")),
 			}, -2)
 
 		self["MediaPlayerActions"] = HelpableActionMap(self, "MediaPlayerActions", 
@@ -383,6 +383,20 @@ class MediaPlayer(Screen, InfoBarBase, InfoBarSeek, InfoBarAudioSelection, InfoB
 
 	def createSummary(self):
 		return MediaPlayerLCDScreen
+
+	def hdsInapoi(self):
+		if not self.shown:
+			self.show()
+			return
+		if self.currList == "playlist":
+			self.switchToFileList()
+			return
+		istoric = getattr(self, "hdsDosareInapoi", [])
+		if istoric:
+			self.filelist.changeDir(istoric.pop(), select=self.filelist.getCurrentDirectory())
+			self.updateCurrentInfo()
+			return
+		self.exit()
 
 	def exit(self):
 		self.playlistIOInternal.clear()
@@ -710,6 +724,11 @@ class MediaPlayer(Screen, InfoBarBase, InfoBarSeek, InfoBarAudioSelection, InfoB
 		moved there with the remote; True when the row is there"""
 		folder = os_path.dirname(path.rstrip("/")) + "/"
 		self.switchToFileList()
+		curent = self.filelist.getCurrentDirectory()
+		if curent != folder:
+			if not hasattr(self, "hdsDosareInapoi"):
+				self.hdsDosareInapoi = []
+			self.hdsDosareInapoi.append(curent)
 		# through the list of devices, so the list knows the device of the folder (the row that leads back to it)
 		self.filelist.changeDir(None)
 		self.filelist.changeDir(folder, select = path)
@@ -734,7 +753,15 @@ class MediaPlayer(Screen, InfoBarBase, InfoBarSeek, InfoBarAudioSelection, InfoB
 	def ok(self):
 		if self.currList == "filelist":
 			if self.filelist.canDescent():
+				curent = self.filelist.getCurrentDirectory()
 				self.filelist.descent()
+				if not hasattr(self, "hdsDosareInapoi"):
+					self.hdsDosareInapoi = []
+				nou = self.filelist.getCurrentDirectory()
+				if self.hdsDosareInapoi and self.hdsDosareInapoi[-1] == nou:
+					self.hdsDosareInapoi.pop()
+				elif nou != curent:
+					self.hdsDosareInapoi.append(curent)
 				self.updateCurrentInfo()
 			elif self.filelist.getServiceRef() is not None:
 				# not on the "nothing connected" row, which has no file

@@ -260,6 +260,13 @@ TEXTE_PLAYER = {
 	"m3u_gata": N_("Playlistul s-a descărcat (%s). Deschide-l într-un player din casă."),
 	"m3u_rau": N_("Playlistul nu s-a putut descărca."),
 	"m3u_http": N_("Playlistul nu s-a putut face (HTTP %s)."),
+	# HTC0812A: canalul HEVC intr-un browser fara HEVC: panoul cu butonul VLC si pasii (player.js, mesajHevc)
+	"vlc": N_("Deschide în VLC"),
+	"hevc_titlu": N_("Acest browser nu poate reda imaginea HEVC (H.265) a acestui canal, de obicei 4K. Ce poți face:"),
+	"hevc_pas_vlc": N_("Apasă Deschide în VLC: se descarcă lista acestui canal (M3U). Deschide-o cu VLC sau Kodi, pe un aparat din rețeaua de acasă."),
+	"hevc_pas_chrome": N_("Sau deschide pagina în Chrome la zi, pe un calculator cu placă video care decodează HEVC."),
+	"hevc_pas_edge": N_("În Edge pe Windows, instalează din Microsoft Store HEVC Video Extensions, apoi redeschide pagina."),
+	"hevc_pas_safari": N_("Pe Mac, iPhone sau iPad, Safari redă HEVC."),
 }
 SEMN_TEXTE = b"/*__TEXTE__*/null"
 EXTERN_REPEDE_S = 6            # cat asteapta cererea unui player extern care a schimbat canalul prea repede
@@ -314,6 +321,33 @@ def peWasm(T, video, wasm, h264):
 	HdsTransmisie.peWasm). player.js alege dupa el playerul (mpegts.js sau wasm)."""
 	f = getattr(T, "peWasm", None)
 	return bool(f(video, wasm, h264)) if f else False
+
+
+def hevcFaraBrowser(video, hevc):
+	"""`hevc_vlc` in raspunsul lui tv-verifica / tv-porneste / tv-canale (HTC0812A): imaginea canalului e HEVC, iar browserul
+	nu o decodeaza (pagina a trimis hevc=0). player.js arata atunci panoul cu butonul Deschide in VLC (playlistul M3U al
+	canalului) si pasii (Chrome la zi, Edge cu HEVC Video Extensions, Safari), nu numai motivul."""
+	return (video or "").lower() == "h265" and not hevc
+
+
+def codorPentru(T, video, hevc, h264=True):
+	"""TRANSCODAREA PENTRU BROWSER (HTC0812A, Components/HdsTransmisie.py): portul pe care receptorul recodeaza canalul in
+	H.264 pentru acest browser, numai cand imaginea e HEVC, browserul nu o decodeaza dar decodeaza H.264, iar receptorul
+	are codorul folosit si de celelalte imagini (transtreamproxy pe Broadcom; pe Dreambox DM900 / DM920 programul nostru
+	hds-recodor-dm, DMS0812A); altfel None (pagina arata panoul VLC)."""
+	if not hevcFaraBrowser(video, hevc) or not h264:
+		return None
+	f = getattr(T, "transcodareBrowser", None)
+	try:
+		return f() if f else None
+	except Exception as e:
+		print("[tv_web] transcodarea: %r" % (e,))
+		return None
+
+
+def _cuCodor(codor):
+	"""Argumentul codor= al lui potrivire numai cand e cazul (probele dau un potrivire fara el)."""
+	return {"codor": True} if codor else {}
 
 
 def argumente(request, chei=("ref", "id", "hevc", "h264", "ac3", "wasm", "permis", "standby", "sesiuni_max", "asteptare", "preia",
@@ -486,11 +520,13 @@ def canale(H=None, M=None, ref_tv=None, continut=None, radacina=None, hevc=False
 		ok, motiv = m.verificaCanal(c["ref"]) if c["sursa"] != "frecventa" else (True, None)
 		if ok:
 			info = T.infoCanal(c["ref"], serviciu, ref_tv, baza=baza)
-			merge, text = T.potrivire(info["video"], info["audio"], hevc, ac3, wasm, h264)
+			codor = codorPentru(T, info["video"], hevc, h264)
+			merge, text = T.potrivire(info["video"], info["audio"], hevc, ac3, wasm, h264, **_cuCodor(codor))
 			if c["radio"] and not info["video"]:
 				merge, text = True, ""
 			c.update({"merge": bool(merge), "motiv": "" if merge else text, "avertizare": text if merge else "",
-				"video": info["video"], "audio": info["audio"]})
+				"video": info["video"], "audio": info["audio"],
+				"hevc_vlc": not merge and hevcFaraBrowser(info["video"], hevc), "transcodat": bool(merge and codor)})
 		else:
 			c.update({"merge": False, "motiv": motiv, "avertizare": "", "video": "", "audio": []})
 		c["pe_tv"] = bool(ref_tv) and T.refCurata(ref_tv) == c["ref"]
@@ -528,14 +564,18 @@ def porneste(argumente_, cine, browser_nume, adresa, H=None, M=None, ref_tv=None
 	if serviciu is None:
 		serviciu = T.serviciuTv()
 	info = T.infoCanal(ref, serviciu, ref_tv, baza=baza)
-	merge, text = T.potrivire(info["video"], info["audio"], hevc, ac3, wasm, h264)
+	codor = codorPentru(T, info["video"], hevc, h264)
+	merge, text = T.potrivire(info["video"], info["audio"], hevc, ac3, wasm, h264, **_cuCodor(codor))
 	nume = numeCanal(ref) or ref
 	if not merge:
-		return {"result": False, "message": text, "nume": nume, "ref": ref}
+		return {"result": False, "message": text, "nume": nume, "ref": ref,
+			"hevc_vlc": hevcFaraBrowser(info["video"], hevc)}
 	# h264=False numai cand pagina a trimis h264=0 (sesiunea pune atunci H.264 pe playerul wasm, daca decodorul il are)
 	# ZAP1: urmeaza = pagina care urmeaza televizorul (la zap transmisia ei lasa tunerul inaintea canalului nou)
+	# HTC0812A: canalul HEVC recodat de codorul receptorului (codorPentru): sursa sesiunii e transtreamproxy
 	ses, motiv = m.porneste(ref, nume, cine, browser_nume, adresa, ac3=ac3, fereastra=fereastra,
-		preia=argumente_.get("preia") == "1", wasm=wasm, urmeaza=urmeaza, **({} if h264 else {"h264": False}))
+		preia=argumente_.get("preia") == "1", wasm=wasm, urmeaza=urmeaza, **dict(({} if h264 else {"h264": False}),
+		**({"transcodare": {"port": codor}} if codor else {})))
 	if ses is None:
 		if motiv == T.ALTA_FEREASTRA:
 			return {"result": False, "alta_fereastra": True,
@@ -551,14 +591,23 @@ def porneste(argumente_, cine, browser_nume, adresa, H=None, M=None, ref_tv=None
 			# player.js intreaba din nou singur dupa `secunde`, numai pentru canalul ales ultimul
 			return {"result": False, "asteapta": True, "secunde": max(1, m.secundeCriptat()), "nume": nume, "ref": ref,
 				"message": _t("Canalul pornește în câteva secunde.")}
-		return {"result": False, "message": motiv, "nume": nume, "ref": ref}
+		# recodarea nu porneste (serviciul oprit, codorul ocupat): pagina arata panoul VLC; alt refuz (standby, limita
+		# sesiunilor, memoria) ramane mesajul lui
+		nu_porneste = getattr(T, "TEXT_TRANSCODARE_NU", None)
+		hevc_vlc = bool(codor) and nu_porneste is not None and motiv in (nu_porneste, _t(nu_porneste))
+		return {"result": False, "message": motiv, "nume": nume, "ref": ref, "hevc_vlc": hevc_vlc}
 	# AVERTIZAREA SUNETULUI (sus): din PMT cand sesiunea l-a citit deja (sesiune reluata), altfel numai a imaginii
-	if getattr(ses, "pmt_citit", False) and hasattr(T, "avertizarePmt"):
+	if codor:
+		avertizare = text
+	elif getattr(ses, "pmt_citit", False) and hasattr(T, "avertizarePmt"):
 		avertizare = T.avertizarePmt(ses.video, ses.piste, ses.ac3, ses.wasm, *([] if h264 else [False]))
 	else:
 		avertizare = T.potrivire(info["video"], [], hevc, ac3, wasm, h264)[1]
+	# recodat: browserul primeste H.264 + AAC (player.js alege mpegts.js dupa "video")
+	video = "h264" if codor else info["video"]
 	rez = {"result": True, "id": ses.id, "ref": ses.ref, "nume": ses.nume, "avertizare": avertizare,
-		"video": info["video"], "audio": info["audio"], "urmeaza": urmeaza, "pe_wasm": peWasm(T, info["video"], wasm, h264),
+		"video": video, "audio": ["AAC"] if codor else info["audio"], "urmeaza": urmeaza, "transcodat": bool(codor),
+		"pe_wasm": peWasm(T, video, wasm, h264),
 		"pe_tv": bool(ref_tv) and T.refCurata(ref_tv) == ses.ref, "decriptare": getattr(ses, "decriptare", None)}
 	rez.update(dateRadio(ses.ref, ses.nume, ses, T, ref_tv))
 	return rez
@@ -632,9 +681,14 @@ def verifica(argumente_, cine, H=None, M=None, ref_tv=None, serviciu=None, baza=
 	# trece pe el? (None = nu e cazul)
 	mutare = m.mutareTv(ref, cine) if (not ok and hasattr(m, "mutareTv")) else None
 	info = T.infoCanal(ref, serviciu, ref_tv, baza=baza)
+	codor = codorPentru(T, info["video"], argumente_.get("hevc") == "1", argumente_.get("h264") != "0")
 	merge, text = T.potrivire(info["video"], info["audio"], argumente_.get("hevc") == "1", argumente_.get("ac3") == "1",
-		argumente_.get("wasm") == "1", argumente_.get("h264") != "0")
+		argumente_.get("wasm") == "1", argumente_.get("h264") != "0", **_cuCodor(codor))
+	if codor and merge:
+		# recodat de receptor: browserul primeste H.264 + AAC
+		info = dict(info, video="h264", audio=["AAC"])
 	rez = {"result": True, "ref": ref, "nume": numeCanal(ref) or ref, "video": info["video"], "audio": info["audio"],
+		"transcodat": bool(codor and merge),
 		"pe_tv": bool(ref_tv) and T.refCurata(ref_tv) == ref, "extern": bool(ok), "extern_motiv": "" if ok else motiv,
 		"pe_wasm": peWasm(T, info["video"], argumente_.get("wasm") == "1", argumente_.get("h264") != "0")}
 	if not ok and mutare is not None and not mutare[0]:
@@ -642,11 +696,13 @@ def verifica(argumente_, cine, H=None, M=None, ref_tv=None, serviciu=None, baza=
 	elif not ok and mutare is not None and merge:
 		rez.update({"merge": False, "muta_tv": True, "motiv": motiv, "avertizare": text})
 	elif not ok and mutare is not None:
-		rez.update({"merge": False, "motiv": text, "avertizare": ""})
+		rez.update({"merge": False, "motiv": text, "avertizare": "",
+			"hevc_vlc": hevcFaraBrowser(info["video"], argumente_.get("hevc") == "1")})
 	elif not ok:
 		rez.update({"merge": False, "motiv": motiv, "avertizare": ""})
 	elif not merge:
-		rez.update({"merge": False, "motiv": text, "avertizare": ""})
+		rez.update({"merge": False, "motiv": text, "avertizare": "",
+			"hevc_vlc": hevcFaraBrowser(info["video"], argumente_.get("hevc") == "1")})
 	else:
 		rez.update({"merge": True, "motiv": "", "avertizare": text})
 	rez.update(dateRadio(ref, rez["nume"], T=T, ref_tv=ref_tv))
@@ -1790,6 +1846,15 @@ function randCanal(c){
   li.appendChild(st);
   if(c.merge){
     var b = document.createElement("button"); b.textContent = "Pornește"; b.addEventListener("click", function(){ porneste(c.ref, c.nume); }); li.appendChild(b);
+  } else if(c.hevc_vlc && window.HdsPlayer && HdsPlayer.descarcaPlaylist){
+    // canal HEVC intr-un browser fara HEVC (HTC0812A): playlistul canalului pentru VLC, direct din lista
+    var v = document.createElement("button"); v.textContent = "Deschide în VLC";
+    v.addEventListener("click", function(){
+      var q = new URLSearchParams(); q.set("ref", c.ref);
+      HdsPlayer.descarcaPlaylist(q, CFG.csrf).then(function(nume){ mesaj(HdsPlayer.txs("m3u_gata", nume)); })
+        .catch(function(e){ mesaj(e.message || HdsPlayer.tx("m3u_rau"), true); });
+    });
+    li.appendChild(v);
   }
   return li;
 }
@@ -2107,6 +2172,7 @@ TEXTE_PAGINA = {
 		N_("Receptorul nu răspunde."),
 		N_("(pe televizor)"),
 		N_("Pornește"),
+		N_("Deschide în VLC"),
 		N_("Niciun canal nu se poate porni acum."),
 		N_(", spre"),
 		N_(", fără spectator acum"),

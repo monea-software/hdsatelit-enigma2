@@ -46,6 +46,7 @@ std::map<std::string, std::string> eDVBCIHostLanguageAndCountrySession::createLa
 	std::map<std::string, std::string> m;
 	m["ar_AE"] = "ara";
 	m["bg_BG"] = "bul";
+	m["ka_GE"] = "kat";
 	m["ca_AD"] = "cat";
 	m["cs_CZ"] = "ces";
 	m["da_DK"] = "dan";

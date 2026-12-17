@@ -1,0 +1,4 @@
+# Adaptoare combinate: numai interfata Bluetooth, nu interfata Wi-Fi.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ATTR{bInterfaceClass}=="e0", ATTR{bInterfaceSubClass}=="01", ATTR{bInterfaceProtocol}=="01", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="c820", RUN+="/usr/lib/udev/hds-btusb-realtek c820"
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ATTR{bInterfaceClass}=="e0", ATTR{bInterfaceSubClass}=="01", ATTR{bInterfaceProtocol}=="01", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="c821", RUN+="/usr/lib/udev/hds-btusb-realtek c821"
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ATTR{bInterfaceClass}=="e0", ATTR{bInterfaceSubClass}=="01", ATTR{bInterfaceProtocol}=="01", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="b82c", RUN+="/usr/lib/udev/hds-btusb-realtek b82c"

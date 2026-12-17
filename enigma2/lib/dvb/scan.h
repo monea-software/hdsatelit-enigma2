@@ -276,6 +276,7 @@ class eDVBScan: public sigc::trackable, public iObject
 	hdsvct::Colector m_hds_vct;
 	/* serviciile numite din VCT -> transponderul lor n-a avut SDT la aceasta cautare (hdsvct::vctInlocuiesteInLista) */
 	std::map<eServiceReferenceDVB, bool> m_hds_nume_vct;
+	std::map<eServiceReferenceDVB, std::pair<int, int> > m_hds_numere_vct;
 	bool m_hds_tp_cu_sdt; /* transponderul de acum a dat SDT-ul (processSDT) */
 	void hdsPornestePsip();
 	void hdsOpresteVct();
@@ -377,6 +378,8 @@ public:
 		   channel list)], [(tsid, onid, tag, private data specifier, bytes)], truncated)]. Nothing is written to the
 		   channel list. */
 	PyObject *getFoundServices();
+		/* Keys of services marked scrambled by SDT or PMT, matching fields 0..4 of getFoundServices. */
+	PyObject *getScrambledServiceKeys();
 	PyObject *getScannedTransponders();
 	PyObject *getNetworks();
 	RESULT getFrontend(ePtr<iDVBFrontend> &);

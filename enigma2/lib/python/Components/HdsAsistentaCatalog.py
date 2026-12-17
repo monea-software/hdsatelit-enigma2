@@ -47,6 +47,7 @@ def N_(text):
 
 # aceleasi texte ca in catalog.json (grupuri si descrierea fiecarei operatii), ca sa fie traduse in cele 13 limbi
 TEXTE_CATALOG = (
+	N_("starea aplicației HbbTV: vizibilitate, taste și redare"),
 	N_("Observe video PTS for a few seconds and report pauses longer than 150 ms"),
 	N_("legăturile tunerelor, valorile și alegerile driverului, numai citire"),
 	N_('pune la loc buchetele care lipsesc din listă și curăță descrierile orfane, cu copie de siguranță'),
@@ -70,6 +71,7 @@ TEXTE_CATALOG = (
 	N_("concluziile echipei (ce am găsit și ce am făcut), arătate pe receptor până apeși OK"),
 	N_("Ecran"), N_("Control"),
 	N_("textul integral al ecranului"),
+	N_("ultimele 50 de taste apăsate de utilizator, cu ora, codul, numele și ecranul activ"),
 	N_("tastele telecomenzii, ca și cum echipa ar ține telecomanda"),
 	N_("un text scris în câmpul deschis pe ecran"),
 	N_("canalul deschis: serviciul, transponderul, tunerul, semnalul și modulul de acces"),

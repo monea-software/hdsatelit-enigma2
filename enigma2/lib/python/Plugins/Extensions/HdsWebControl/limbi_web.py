@@ -186,7 +186,29 @@ def stare(L=None, sesiune=None):
 		"acum": _canalulDeAcum(L, sesiune),
 		"canale": canale,
 		"numar_canale": numar,
+		"subtitrare_nativa": stareNativa(sesiune),
 	}
+
+
+def stareNativa(sesiune):
+	from Components import HdsSubtitrariCanal as C
+	rez = C.stare(sesiune)
+	rez.update({"eticheta": _t("Întârzierea subtitrării"),
+		"ajutor": _t("DVB/teletext, pe acest canal. Plus întârzie, minus grăbește cât permite sosirea subtitrării. Se ține minte. Filmul, traducerea și sunetul au reglaje separate.")})
+	return rez
+
+
+def intarziereNativa(argumente, L=None, sesiune=None):
+	from Components import HdsSubtitrariCanal as C
+	try:
+		ms = int(argumente.get("ms", ""))
+	except (ValueError, TypeError):
+		ms = None
+	ok = bool(argumente.get("cheie")) and C.alege(sesiune, ms, argumente["cheie"])
+	rez = stare(L, sesiune)
+	rez.update({"result": ok, "message": _t("Întârzierea subtitrării s-a salvat pe canal.") if ok else
+		_t("Întârzierea nu s-a salvat. Verifică dacă este același canal și alege între -10000 și 10000 ms.")})
+	return rez
 
 
 def _valoareAleasa(element, text):
@@ -201,6 +223,8 @@ def _valoareAleasa(element, text):
 def seteaza(argumente, L=None, sesiune=None, configfile=None):
 	"""POST /api/languages-set: toate valorile primite trebuie sa fie printre alegeri, altfel nu se schimba nimic
 	(ConfigSelection ar pune in tacere valoarea implicita). Se salveaza si se aplica pe loc, ca Verde pe televizor."""
+	if "ms" in argumente:
+		return intarziereNativa(argumente, L, sesiune)
 	L = _l(L)
 	c = L.initConfig()
 	noi = {}
@@ -280,7 +304,7 @@ def uitaToate(argumente, L=None, sesiune=None):
 
 def argumente(request):
 	"""Argumentele cererii ca text: {cheie: text}, fara token; numai cheile cunoscute."""
-	permise = set(SETARI) | set(("cheie", "confirmat"))
+	permise = set(SETARI) | set(("cheie", "confirmat", "ms"))
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -432,6 +456,12 @@ PAGINA = """<!DOCTYPE html>
   <section class="card">
     <h2>Canalul de acum</h2>
     <p class="acum" id="acum"></p>
+    <div id="nativ" class="ascuns">
+      <label id="nativEticheta" for="nativMs"></label>
+      <input id="nativMs" type="number" min="-10000" max="10000" step="100"> ms
+      <button type="button" id="nativSalveaza">Salvează</button>
+      <p class="nota" id="nativAjutor"></p>
+    </div>
   </section>
   <section class="card">
     <h2>Canale cu alegeri ținute minte</h2>
@@ -492,6 +522,14 @@ function arataSetari(d){
   $("ajutor").textContent = "La fiecare canal pornește prima alegere care există pe canal. Dacă nu există subtitrare în limbile alese, nu pornește nicio subtitrare. Limba receptorului acum: " + d.limba_receptor + ". Ce alegi de mână pe un canal, din ecranul sunetului sau al subtitrărilor, se ține minte pentru canalul acela și are întâietate față de aceste alegeri. " + (d.traducere || "");
 }
 function arataCanale(d){
+  var nativ = d.subtitrare_nativa || {};
+  $("nativ").classList.toggle("ascuns", !nativ.disponibil);
+  $("nativEticheta").textContent = nativ.eticheta || "";
+  $("nativAjutor").textContent = nativ.ajutor || "";
+  if(document.activeElement !== $("nativMs")){
+    $("nativMs").value = nativ.ms || 0;
+    $("nativMs").dataset.cheie = nativ.cheie || "";
+  }
   var a = d.acum || {};
   $("acum").textContent = (a.nume ? a.nume + ": " : "") + (a.text || "");
   $("numar").textContent = d.numar_canale ? ("Canale cu alegeri ținute minte: " + d.numar_canale + ".") : "Niciun canal nu are alegeri ținute minte.";
@@ -533,6 +571,9 @@ $("salveaza").addEventListener("click", function(){
   var v = {};
   (DATE.ordine || []).forEach(function(n){ var s = $("s_" + n); if(s){ v[n] = s.value; } });
   trimite("/api/languages-set", v);
+});
+$("nativSalveaza").addEventListener("click", function(){
+  trimite("/api/languages-set", {ms: $("nativMs").value, cheie: $("nativMs").dataset.cheie});
 });
 $("uitaToate").addEventListener("click", function(){
   if(!DATE || !DATE.numar_canale){ return; }

@@ -107,6 +107,14 @@ def are_motor(cfg_a):
 					return True
 		except Exception:
 			pass
+		# Satelitii individuali pot avea un LNB1.2 fara niciuna dintre pozitiile generale.
+		for sat in cfg_a.advanced.sat.values():
+			try:
+				lnb = int(sat.lnb.value)
+				if lnb and cfg_a.advanced.lnb[lnb].diseqcMode.value == "1_2":
+					return True
+			except (AttributeError, KeyError, TypeError, ValueError):
+				continue
 	return False
 
 

@@ -29,6 +29,9 @@ def aspectFereastra(latime, inaltime, aspect):
 		latime, inaltime, aspect = int(latime), int(inaltime), int(aspect)
 	except (TypeError, ValueError):
 		return None
+	if inaltime == 1088:
+		# FLK1312A: H.264 codes 1080 lines as 1088 (8 filler lines); a size told once 1088 and once 1080 must not move the window
+		inaltime = 1080
 	if latime <= 0 or inaltime <= 0 or aspect >= 2 or latime * 9 < inaltime * 14:
 		return None
 	if latime * 9 >= inaltime * 16:
@@ -41,11 +44,28 @@ def aspectFereastra(latime, inaltime, aspect):
 class AspectFilm(object):
 	"""Keeps the video window on the real ratio of a wide film (aspectFereastra) and puts back what was there. rad: a test root."""
 
+	@staticmethod
+	def numarDriver(valoare):
+		"""FLK1312A: a /proc/stb/vmpeg/0/dst_* value as a number, whatever form the driver reads it back in ("000002d0", "2d0",
+		"2D0", "0x2d0", " 2d0\\n"); a text that is not hex stays as cleaned text."""
+		t = (valoare or "").strip().lower().replace(" ", "")
+		if t.startswith("0x"):
+			t = t[2:]
+		try:
+			return int(t, 16) & 0xffffffff
+		except ValueError:
+			return t
+
 	def __init__(self, rad="/"):
 		self.rad = rad or "/"
 		self.ultim = None
 		self.politica0 = None
 		self.merge = None
+		# FLK1312A (forum 530, mudo, DM900): what the driver reads back right after our own write, and the state we already
+		# wrote over once; a driver that keeps its own form (Dreambox: "2d0", 0 0 0 0 read as the whole screen) is then
+		# not written again every second (the flicker at the bottom of the picture on IP channels)
+		self.semn = None
+		self.rescris = None
 
 	def _cale(self, rel):
 		import os
@@ -78,11 +98,24 @@ class AspectFilm(object):
 		geometry = _geometrie()
 		if geometry is not None:
 			fereastra = geometry.compose(fereastra)
-		for nume, v in zip(("left", "top", "width", "height"), fereastra):
-			self._scrie("proc/stb/vmpeg/0/dst_" + nume, "%08x" % (v & 0xffffffff))
-		self._scrie("proc/stb/vmpeg/0/dst_apply", "1")
+		tinta = tuple(v & 0xffffffff for v in fereastra)
+		for incercare in (0, 1):
+			for nume, v in zip(("left", "top", "width", "height"), tinta):
+				self._scrie("proc/stb/vmpeg/0/dst_" + nume, "%08x" % v)
+			self._scrie("proc/stb/vmpeg/0/dst_apply", "1")
+			# FLK1312A: a driver may refuse a value on the first pass (DM920, AS568: top while the old height still fills the
+			# screen) and take it on the second; one more pass, never more. 0 0 0 0 is the whole screen in the driver's own form.
+			if incercare or tinta == (0, 0, 0, 0) or self._stare()[0] == tinta:
+				break
 		if politica:
 			self._scrie("proc/stb/video/policy", politica)
+		self.semn = (tinta, self._stare())
+		self.rescris = None
+
+	def _stare(self):
+		"""(dst_left, dst_top, dst_width, dst_height as numbers, policy) as the driver reads them now"""
+		return (tuple(self.numarDriver(self._citeste("proc/stb/vmpeg/0/dst_" + n)) for n in ("left", "top", "width", "height")),
+			self._citeste("proc/stb/video/policy").lower())
 
 	def pas(self, film, latime, inaltime, aspect):
 		"""film: the service is a 4097 one; called on every tick, writes only when the window has to change"""
@@ -112,23 +145,38 @@ class AspectFilm(object):
 			self._pune((0, 0, 0, 0), self.politica0)
 			print("[HdsAspectFilm] aspect: whole screen, policy %s" % self.politica0)
 		self.ultim = None
+		self.semn = self.rescris = None
 
 	def verifica(self):
 		"""AIP0: while the window is ours, put it back when something else wrote over it (the picture of a channel list
-		closed: the full screen; a policy chosen in the video settings becomes the one put back at the end)."""
+		closed: the full screen; a policy chosen in the video settings becomes the one put back at the end).
+		FLK1312A: the values are compared as numbers, and what the driver read right after our write of the same target
+		counts as ours, so a driver with its own form never gets the window written again every second; a state already
+		written over once for the same target and read again unchanged is taken as the driver's form too (at most one more
+		write, no loop). A new target (the video window adjusted in the settings) is always written."""
 		if self.ultim is None:
 			return
-		acum = tuple(self._citeste("proc/stb/vmpeg/0/dst_" + n) for n in ("left", "top", "width", "height"))
-		p = self._citeste("proc/stb/video/policy")
+		acum = self._stare()
+		fereastra, p = acum
 		geometry = _geometrie()
 		expected = geometry.compose(self.ultim) if geometry is not None else self.ultim
-		if acum == tuple("%08x" % (v & 0xffffffff) for v in expected) and p == "bestfit":
+		tinta = tuple(v & 0xffffffff for v in expected)
+		if (tinta, acum) == self.semn or (fereastra == tinta and p == "bestfit"):
+			self.rescris = None
+			return
+		if (tinta, acum) == self.rescris:
+			# our write did not stick in this form: the driver reads it so; keep it as ours
+			self.semn, self.rescris = (tinta, acum), None
+			print("[HdsAspectFilm] aspect: the driver keeps its own form %s, not written again" % (acum,))
 			return
 		if p and p != "bestfit":
-			self.politica0 = p
+			self.politica0 = self._citeste("proc/stb/video/policy")
 		self._pune(self.ultim, "bestfit")
+		self.rescris = (tinta, acum)
 		print("[HdsAspectFilm] aspect: window written again %s" % (self.ultim,))
 
+
+numarDriver = AspectFilm.numarDriver
 
 _comun = []
 

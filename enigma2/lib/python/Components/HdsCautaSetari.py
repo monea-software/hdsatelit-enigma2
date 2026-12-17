@@ -189,6 +189,7 @@ REGISTRU = {
 
 # Cuvinte de cautare pentru intrari de meniu care se cauta des cu alt nume decat cel din meniu (entryID -> cuvinte).
 CUVINTE = {
+	"hds_ceas_ecran": N_("ceas clock ساعة oră 12 24"),
 	"hds_scanare": N_("căutare canale noi"),
 	"hds_antena_rotire": N_("motor DiSEqC USALS"),
 	"hds_ipv6": N_("adresa IPv6 odhcp6c DHCPv6"),
@@ -273,6 +274,16 @@ def registru():
 # ------------------------------------------------------------------ texte
 
 _NU_LITERE = re.compile(r"[\W_]+", re.UNICODE)
+
+
+def arataCamp(config=None):
+	"""Snapshot the global menu preference on the UI thread, including web requests."""
+	if config is None:
+		try:
+			from Components.config import config
+		except ImportError:
+			return True
+	return getattr(getattr(getattr(config, "usage", None), "hds_arata_cautare", None), "value", True)
 
 
 def normalizeaza(text):
@@ -1781,6 +1792,29 @@ def _cuPluginuri(baza, config, SystemInfo, tr, trRo, trEn=None, ecranePregatite=
 	return baza
 
 
+def serviceAppDisponibil(catalog=None):
+	"""Numai catalogul local opkg; nu descarca si nu instaleaza nimic."""
+	if catalog is None:
+		from Components import HdsPachete
+		catalog = HdsPachete.incarca()
+	pachet = catalog.pachete.get("enigma2-plugin-systemplugins-serviceapp")
+	return bool(pachet is not None and pachet.disponibil and not pachet.instalat)
+
+
+def _includeServiceApp(idx, disponibil, tr=None):
+	if not disponibil:
+		return idx
+	tr = tr or _tr
+	titlu = "ServiceApp: %s" % tr(N_("Instalează"))
+	nod = ET.Element("item")
+	ET.SubElement(nod, "screen", {"module": "HdsExtensii", "screen": "HdsExtensii"}).text = '"cautare", "ServiceApp"'
+	intrare = Intrare("d:serviceapp", "intrare", titlu, titlu, [tr(N_("Extensii"))], "hds_serviceapp_descarcare",
+		nod, [], len(idx.intrari) + 1, web="/extensions?cauta=ServiceApp", variante=(titlu, "ServiceApp"))
+	idx.intrari.append(intrare)
+	idx._chei[intrare.cheie] = intrare
+	return idx
+
+
 def index(config=None, SystemInfo=None, limba=None, tr=None, trRo=None, fortat=False, trEn=None):
 	"""Indexul de acum, refacut numai cand s-a schimbat ceva din ce il face (vezi capul fisierului)."""
 	if config is None:
@@ -1796,13 +1830,15 @@ def index(config=None, SystemInfo=None, limba=None, tr=None, trRo=None, fortat=F
 	if limba is None:
 		limba = limbaMeniului()
 	dictionar = citesteDictionar(limba=limba)
+	descarcareServiceApp = serviceAppDisponibil()
 	semn = (caleMeniu(), caleSetup(), limba, nivel, semnM, semnS, _instantaneu(radM, radS, SystemInfo, config),
-		_VERSIUNE[0], generatieDictionar(dictionar), trEn or traducereEn())
+		_VERSIUNE[0], generatieDictionar(dictionar), trEn or traducereEn(), descarcareServiceApp)
 	if not fortat and _INDEX["index"] is not None and _INDEX["semn"] == semn:
 		idx = _INDEX["index"]
 	else:
 		idx = construieste(radM, radS, nivel, SystemInfo, config, tr=tr, trRo=trRo or traducereRo(),
 			dictionar=dictionar, trEn=trEn or traducereEn())
+		_includeServiceApp(idx, descarcareServiceApp, tr)
 		_INDEX.update(semn=semn, index=idx)
 	global _CONTEXT_PLUGIN
 	_actualizeazaPluginuri(fortat=fortat)
@@ -1859,7 +1895,7 @@ def _citesteIndexXml(cai, limba):
 	for cale in list(_XML_PREGATIT):
 		if cale not in cai[:2]:
 			del _XML_PREGATIT[cale]
-	return tuple(radacini), tuple(semne), pluginuri, dictionar
+	return tuple(radacini), tuple(semne), pluginuri, dictionar, serviceAppDisponibil()
 
 
 def _contextIndex(cerere):
@@ -1903,6 +1939,7 @@ def _pornesteIndex():
 def _indexDinXml(date, cerere):
 	radacini, semne, pluginuri = date[:3]
 	dictionar = date[3] if len(date) > 3 else {}
+	descarcareServiceApp = date[4] if len(date) > 4 else False
 	config, si, limba, tr, trRo, trEn = _contextIndex(cerere)
 	radM, radS = radacini
 	if radM.find("menu") is None:
@@ -1917,11 +1954,12 @@ def _indexDinXml(date, cerere):
 		_instantaneu(None, n.nod, si, config), eligibile(n.nod)) for ident, plugin, n in pluginuri)
 	semn = (_EPOCA_INDEX, _caiIndex(), semne, id(config), limba, nivelUtilizator(config),
 		_instantaneu(radM, radS, si, config), eligibile(radS), _VERSIUNE[0], semnPlugin,
-		tuple(extensii.items()), tr, trRo, trEn, generatieDictionar(dictionar))
+		tuple(extensii.items()), tr, trRo, trEn, generatieDictionar(dictionar), descarcareServiceApp)
 	if _INDEX_PREGATIT["semn"] == semn:
 		return _INDEX_PREGATIT["index"]
 	idx = construieste(radM, radS, nivelUtilizator(config), si, config, tr=tr, trRo=trRo,
 		extensii=lambda nod: extensii.get(id(nod), ()), dictionar=dictionar, trEn=trEn)
+	_includeServiceApp(idx, descarcareServiceApp, tr)
 	_cuPluginuri(idx, config, si, tr, trRo, trEn, ecranePregatite=pluginuri)
 	# Un index predat este complet si nu se mai modifica din cauta/dupaCheie.
 	idx._pluginuri = False

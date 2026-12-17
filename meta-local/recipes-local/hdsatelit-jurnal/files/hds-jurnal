@@ -110,11 +110,15 @@ rand_oprire_brusca() {
 			if ($4 == "cod") { if (r != "" && cod == "") cod = $5 }
 			else { r = substr($0, 1, 160); cod = "" }
 		} END { if (r != "") print r (cod == "" ? " (neterminata)" : " (cod " cod ")") }' | curata)
-	r="$(date '+%Y-%m-%d %H:%M:%S') pornire dupa oprire brusca (oprirea de dinainte n-a fost curata: curentul, o repornire dura sau nucleul; ora salvata, poate fi inca nepotrivita; boot=$boot; jurnalul sistemului de dinainte in messages.cadere)"
+	r="$(date '+%Y-%m-%d %H:%M:%S') pornire dupa oprire brusca (oprirea de dinainte n-a fost curata: curentul, o repornire dura sau nucleul; ora salvata, poate fi inca nepotrivita; boot=$boot; $([ -n "${FARA_MESSAGES:-}" ] && echo "jurnalul sistemului de dinainte lipsea, n-a ramas copie" || echo "jurnalul sistemului de dinainte in messages.cadere"))"
 	[ -n "$m" ] && r="$r; ultimul rand din messages: $m"
 	[ -n "$i" ] && r="$r; ultimul rand al interfetei: $i"
 	[ -n "$c" ] && r="$r; ultima comanda opkg/Console: $c"
 	[ -n "$e" ] && r="$r; ultima lucrare din Extensii: $e"
+	s=$(head -c 16384 "${HDS_JURNAL_URMA:-$D/.hds-inainte-oprire}" 2>/dev/null |
+		sed -n '/^boot=/p; /^uptime=/p; /^temperatura_mC=/p; /^tensiune_mV=/p; /^ultimul_serviciu_jurnal=/p' |
+		curata | tr '\n' ' ')
+	[ -n "$s" ] && r="$r; ultima mostra (nu cauza resetului): $s"
 	echo "$r" >> "$CADERI"
 	# semnul pentru HdsCeas: numai orele, numai cand au forma asteptata
 	ti=$(printf '%s\n' "$i" | cut -c1-20)
@@ -167,7 +171,16 @@ start)
 		rm -f "${HDS_JURNAL_URMA:-$D/.hds-inainte-oprire}"
 		exit 0
 	fi
-	if [ "$prima" = 0 ] && { [ -s "$D/messages" ] || [ -s "$D/messages.0" ] || [ -s "${HDS_JURNAL_URMA:-$D/.hds-inainte-oprire}" ]; }; then
+	# r9 (BTS1212N, AS546, Novaler 4K SE 0.8.0): o repornire dura fara jurnalul sistemului (messages gol sau lipsa) nu
+	# lasa niciun rand in hds-caderi.log. Randul se scrie acum si atunci, daca interfata a scris inainte (hds-interfata.log
+	# sau .1 nevid: dosarul jurnalelor nu e abia sters); copia lui messages ramane numai cand e ce copia.
+	cu_jurnal=0
+	{ [ -s "$D/messages" ] || [ -s "$D/messages.0" ] || [ -s "${HDS_JURNAL_URMA:-$D/.hds-inainte-oprire}" ]; } && cu_jurnal=1
+	if [ "$prima" = 0 ] && [ "$cu_jurnal" = 0 ] && { [ -s "$D/hds-interfata.log" ] || [ -s "$D/hds-interfata.log.1" ]; }; then
+		FARA_MESSAGES=1 rand_oprire_brusca 2> /dev/null
+		sync -f "$D" 2> /dev/null || sync
+	fi
+	if [ "$prima" = 0 ] && [ "$cu_jurnal" = 1 ]; then
 		if copia_urme_oprire; then
 			rm -f "${HDS_JURNAL_URMA:-$D/.hds-inainte-oprire}"
 		fi

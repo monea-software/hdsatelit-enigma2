@@ -1,6 +1,26 @@
 #!/bin/sh
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
 
+# HDS_TMP_BEGIN
+hds_reface_tmp() {
+	hds_tmp_rad=${1:-}
+	[ -d "$hds_tmp_rad/tmp" ] && return 0
+	if [ -L "$hds_tmp_rad/tmp" ]; then
+		case $(readlink "$hds_tmp_rad/tmp") in
+			var/volatile/tmp|/var/volatile/tmp) ;;
+			*) return 1 ;;
+		esac
+	elif [ -e "$hds_tmp_rad/tmp" ]; then
+		return 1
+	fi
+	mkdir -p "$hds_tmp_rad/var/volatile/tmp" || return 1
+	chmod 1777 "$hds_tmp_rad/var/volatile/tmp" || return 1
+	[ -L "$hds_tmp_rad/tmp" ] || ln -s var/volatile/tmp "$hds_tmp_rad/tmp" || return 1
+	[ -d "$hds_tmp_rad/tmp" ]
+}
+hds_reface_tmp "${HDS_TMP_RADACINA:-}" || echo '[hds-pornire] /tmp nu se poate reface' >&2
+# HDS_TMP_END
+
 # HDS_RUNLEVEL_BEGIN
 # The gui entry stays in levels 3 and 4. Otherwise init sends TERM and then KILL
 # to its whole process group before running rc4, interrupting DVB teardown.
@@ -42,6 +62,17 @@ prefix=@prefix@
 exec_prefix=@exec_prefix@
 datarootdir=@datarootdir@
 
+# Monotonic checkpoints also enter the existing startup report's init timings.
+HDS_ETAPE_PROC=${HDS_ETAPE_PROC:-/proc}
+HDS_ETAPE_JURNAL=${HDS_ETAPE_JURNAL:-/dev/.hds-init-timpi.log}
+hds_etapa() {
+	hds_et_t=""; hds_et_rest=""
+	read -r hds_et_t hds_et_rest 2>/dev/null < "$HDS_ETAPE_PROC/uptime"
+	[ -n "$hds_et_t" ] && printf 'e2sh pid=%s up=%s pas=%s\n' "$$" "$hds_et_t" "$1" >> "$HDS_ETAPE_JURNAL" 2>/dev/null
+	return 0
+}
+hds_etapa inceput
+
 # showiframe (Dinobot) sends the chip id and MAC to 117.78.33.205. The null route from hds-netguard
 # does not apply through a proxy set in the environment, so that address stays out of any proxy for
 # showiframe, enigma2 and their children (libcurl reads no_proxy, then NO_PROXY; an empty value counts as
@@ -56,6 +87,15 @@ case ",$NO_PROXY," in
 	*) NO_PROXY="${NO_PROXY:+$NO_PROXY,}117.78.33.205" ;;
 esac
 export no_proxy NO_PROXY
+
+# A text front panel can show life before Python is ready, also after a crash.
+# Write once per launch; the running interface owns the next channel/clock text.
+hds_panou_pornire() {
+	hds_pp=${HDS_REZERVA_AFISAJ:-${HDS_PAZA_RADACINA:-}/dev/vfd}
+	[ -c "$hds_pp" ] || [ -f "$hds_pp" ] || return 0
+	printf 'boot' > "$hds_pp" 2>/dev/null || :
+}
+hds_panou_pornire
 
 # HD Satelit 0.8.x (BOOT1, Eduard 27.11.2026): the start progress bar (Components/HdsBaraPornire.py) begins here, at the
 # start of this script: on a restart of the interface the ~10 s before enigma2 (the old one stopping, the logo, the model
@@ -72,6 +112,20 @@ if [ -f "$hds_bara" ] && [ ! -e /etc/enigma2/hds-bara-pornire.oprita ] && mkdir 
 		echo "$(cut -d' ' -f1 /proc/uptime 2>/dev/null) sh" > "$hds_bara_d/pasi" 2>/dev/null
 		nice -n 10 python3 -I -S -B "$hds_bara" porneste interfata < /dev/null > /dev/null 2>&1 &
 	fi
+fi
+
+# PRN0712A (07.12.2026): the files the interface imported at its previous start (the list written after the start gate by
+# Tools/HdsPreincarcare.py) are read in the background, by a separate low-priority process, while this script and the C++
+# part still work; after a power cut the interface thread no longer waits for ~1100 modules from the flash one by one
+# (SF8008 with the page cache dropped: the web API answered 33.7 s after the process started, 16-21 s with it warm).
+# No list, a broken list or missing files: nothing else happens; never blocks the start.
+# Only in the first 300 s after the receiver started (power cut, reboot): on .134 a restart of the interface on a running
+# receiver (files already in memory) was 25-28 s with the read in the background and 16-28 s without it (median 22.4),
+# so the warm restart keeps the old way.
+hds_prei=@libdir@/enigma2/python/Tools/HdsPreincarcare.py
+hds_prei_up=$(cut -d. -f1 /proc/uptime 2>/dev/null)
+if [ -f "$hds_prei" ] && [ -s /etc/enigma2/hds-pornire-fisiere.txt ] && [ "${hds_prei_up:-0}" -lt 300 ]; then
+	nice -n 10 python3 -I -S -B "$hds_prei" < /dev/null > /dev/null 2>&1 &
 fi
 
 # SysRq off: a USB keyboard plugged into the receiver is not taken by enigma2 (its letters reach the text fields
@@ -505,6 +559,26 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 	fi
 fi
 
+# HDS_SWAP_TIMPURIU_BEGIN
+# Small-memory boxes need swap while importing Python, before the GUI can start its worker.
+HDS_SWAP_MODUL=${HDS_SWAP_MODUL:-@libdir@/enigma2/python/Components/HdsSwap.py}
+[ -f "$HDS_SWAP_MODUL" ] || HDS_SWAP_MODUL=${HDS_SWAP_MODUL}c
+HDS_SWAP_MEMINFO=${HDS_SWAP_MEMINFO:-/proc/meminfo}
+HDS_SWAP_STB=${HDS_SWAP_STB:-/proc/stb}
+if [ "$hds_paza" = potrivit ] && [ -d "$HDS_SWAP_STB" ] && [ -f "$HDS_SWAP_MODUL" ]; then
+	hds_sw_kb=$(sed -n 's/^MemTotal:[ \t]*\([0-9]*\).*/\1/p' "$HDS_SWAP_MEMINFO" 2>/dev/null)
+	case $hds_sw_kb in
+		''|*[!0-9]*) ;;
+		*) if [ "$hds_sw_kb" -lt 262144 ]; then
+			hds_etapa swap-inainte
+			python3 -E -s -B "$HDS_SWAP_MODUL" inainte "${HDS_SETARI:-/etc/enigma2/settings}"
+			hds_etapa swap-dupa
+		fi ;;
+	esac
+fi
+# HDS_SWAP_TIMPURIU_END
+hds_etapa model
+
 # Recovery folder: on the right receiver (or an unconfirmed model that passed the guard) the folder in which
 # Maintenance Mode looks for the image on the stick comes from the rules (upd_path= in /etc/hdsatelit-model) and goes
 # into /proc/stb/info/upd_path before showiframe starts: showiframe takes that buffer when it holds more than one byte
@@ -927,6 +1001,20 @@ fi
 # built-ins and runs one awk on the opkg status (about 40 ms on a receiver). On another receiver (model guard) nothing
 # runs. The variables are only for the tests on the PC; init sets none of them.
 HDS_ACT_PROGRAM=${HDS_ACT_PROGRAM:-@bindir@/hds-actualizare-intrerupta.py}
+# HDS_PYC_GUEST_BEGIN
+HDS_PYC_REGULI=${HDS_PYC_REGULI:-@sysconfdir@/hdsatelit-model}
+HDS_PYC_MONTARI=${HDS_PYC_MONTARI:-/proc/self/mountinfo}
+HDS_PYC_MARCAJ=${HDS_PYC_MARCAJ:-/var/lib/hdsatelit/pyc-verificate.json}
+HDS_PYC_INCERCAT=${HDS_PYC_INCERCAT:-/tmp/hds-pyc-verificate}
+HDS_PYC_STATUS=${HDS_PYC_STATUS:-/var/lib/opkg/status}
+if [ "$hds_paza" = potrivit ] && [ ! -e "$HDS_PYC_INCERCAT" ] &&
+	{ [ ! -e "$HDS_PYC_MARCAJ" ] || [ "$HDS_PYC_STATUS" -nt "$HDS_PYC_MARCAJ" ]; } &&
+	grep -Eq '^machinebuild=dreamtwo[[:space:]]*$' "$HDS_PYC_REGULI" 2>/dev/null &&
+	awk '$5 == "/" && $3 ~ /^(8|65|66|67|68|69|70|71):/ { disc=1 } END { exit !disc }' "$HDS_PYC_MONTARI" &&
+	[ -f "$HDS_ACT_PROGRAM" ] && command -v python3 > /dev/null 2>&1; then
+	python3 -I -S -B "$HDS_ACT_PROGRAM" verifica-pyc > /dev/null 2>&1
+fi
+# HDS_PYC_GUEST_END
 HDS_ACT_SEMN=${HDS_ACT_SEMN:-/etc/enigma2/hds-actualizare.in-curs}
 HDS_ACT_DOSAR=${HDS_ACT_DOSAR:-/tmp/hds-actualizare}
 HDS_ACT_IMAGINE=${HDS_ACT_IMAGINE:-/etc/image-version}
@@ -969,6 +1057,7 @@ fi
 # another receiver (model guard), on the PC or in the enigma2 emulator (no /proc/stb: ifup would touch the network of the
 # computer) nothing runs. The variables are only for the tests on the PC; init sets none of them.
 HDS_PAZA_RETEA_PROGRAM=${HDS_PAZA_RETEA_PROGRAM:-@libdir@/enigma2/python/Components/HdsPazaWifi.py}
+hds_etapa sigla-si-actualizare
 HDS_PAZA_RETEA_PID=${HDS_PAZA_RETEA_PID:-/var/run/hds-paza-retea.pid}
 hds_pz=""
 [ -f "$HDS_PAZA_RETEA_PID" ] && read -r hds_pz < "$HDS_PAZA_RETEA_PID"
@@ -1327,6 +1416,7 @@ fi
 # writes only names and numbers to its log; it always exits 0, so the start never depends on it. The variables are
 # only for the tests on the PC; init sets none of them.
 HDS_RESTAURARE=${HDS_RESTAURARE:-/home/root/hds-restaurare}
+hds_etapa setari
 HDS_COPIE_MODUL=${HDS_COPIE_MODUL:-@libdir@/enigma2/python/Components/HdsCopieSetari.py}
 HDS_COPIE_JURNAL=${HDS_COPIE_JURNAL:-/home/root/logs/hds-restaurare.log}
 if [ "$hds_paza" = potrivit ] && { [ -f "$HDS_RESTAURARE/inceputa.json" ] || [ -f "$HDS_RESTAURARE/cerere" ] || [ ! -e "$HDS_RESTAURARE/prima-pornire" ]; } &&
@@ -1336,6 +1426,24 @@ if [ "$hds_paza" = potrivit ] && { [ -f "$HDS_RESTAURARE/inceputa.json" ] || [ -
 fi
 
 # hook to execute scripts always before enigma2 start (not on another receiver: see the model guard above)
+# HDS_TMP_DIRECTOR_BEGIN
+# Before enigma2 creates its socket, reuse the opkg merge and mount checks.
+hds_tmp_director=${HDS_TMP_DIRECTOR:-/tmp}
+hds_tmp_tinta=${HDS_TMP_TINTA:-/var/volatile/tmp}
+if [ -d "$hds_tmp_director" ] && [ ! -L "$hds_tmp_director" ] && [ -d "$hds_tmp_tinta" ]; then
+	@bindir@/python3 - "${HDS_TMP_LIB:-@libdir@/enigma2/python}" "$hds_tmp_director" "$hds_tmp_tinta" "${HDS_TMP_MONTARI:-/proc/self/mountinfo}" <<'HDS_TMP_PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from Components import Ipkg
+Ipkg._TMP, Ipkg._TMP_IMPLICIT, Ipkg._MONTARI = sys.argv[2:5]
+if hasattr(Ipkg, '_legaturaTmp'):
+    Ipkg._legaturaTmp()
+else:
+    print('[hds-tmp] lipseste unirea directoarelor din Ipkg')
+HDS_TMP_PY
+fi
+# HDS_TMP_DIRECTOR_END
+
 if [ "$hds_paza" = potrivit ] && [ -x @bindir@/enigma2_pre_start.sh ]; then
 	@bindir@/enigma2_pre_start.sh
 fi
@@ -1384,6 +1492,7 @@ if [ -d /home/root ]; then
 fi
 
 LIBS=@libdir@/libopen.so.0.0.0
+hds_etapa biblioteci
 
 # Dreambox One and Two (meson64; MES0412A, 04.12.2026): the BSP puts the modules-load.d file of the front display driver
 # (lcd.ko) in its -src package, so nothing loads it, and the fp driver decodes the NEC infrared remote only after
@@ -1421,6 +1530,10 @@ hds_arhiveaza_cauza() {
 			printf 'validare=%s\nparinte=%s\ncod=%s\nuptime=%s\ncauza=%s\npaznic=%s\n' \
 				"$1" "$$" "${ret:-necunoscut}" "${acum:-necunoscut}" "${cauza_rand:-$cauza}" "${paznic_validare:-absent}"
 			printf 'boot=%s\n' "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)"
+			if [ "$1" = oprire ]; then
+				printf 'pid=%s\ninceput_ticuri=%s\ninceput_uptime=%s\n' \
+					"${hds_gui_pid:-necunoscut}" "${hds_gui_identitate:-necunoscut}" "${hds_e2_up:-necunoscut}"
+			fi
 			for hds_ca_m in "$HDS_CADERE_MOTIV" "$HDS_PAZNIC_OPRIRE"; do
 				[ -f "$hds_ca_m" ] || continue
 				echo "-- ${hds_ca_m##*/}"
@@ -1465,12 +1578,15 @@ hds_arhiveaza_cauza() {
 
 # Citim tot inelul, dar un OOM dinaintea acestei lansari nu explica oprirea ei.
 hds_oom_acum() {
-	dmesg 2>/dev/null | awk -v inceput="${hds_e2_up:-0}" '
+	# Numele singur nu identifica victima: alt enigma2 ori un PID dinaintea lansarii nu explica aceasta iesire.
+	[ -n "$hds_gui_pid" ] && [ -n "$hds_e2_up" ] && [ -n "$acum" ] || return 1
+	dmesg 2>/dev/null | awk -v pid="$hds_gui_pid" -v inceput="$hds_e2_up" -v sfarsit="$acum" '
 		/Killed process [0-9]* \(enigma2\)/ {
-			if (match($0, /^\[[ ]*[0-9.]+\]/)) {
-				t = substr($0, RSTART, RLENGTH); gsub(/[^0-9.]/, "", t)
-				if (t + 0 < inceput + 0) next
-			}
+			if (!match($0, /^\[[ ]*[0-9.]+\]/)) next
+			t = substr($0, RSTART, RLENGTH); gsub(/[^0-9.]/, "", t)
+			if (t + 0 < inceput + 0 || t + 0 >= sfarsit + 1) next
+			victima = $0; sub(/^.*Killed process /, "", victima); sub(/ .*/, "", victima)
+			if (victima != pid) next
 			gasit = 1
 		}
 		END { exit !gasit }'
@@ -1520,6 +1636,7 @@ fi
 # not pass, or a start that failed earlier in this boot. Usually it already runs from rcS (hds-jurnal); one watcher per
 # boot. The variables are only for the tests on the PC; init sets none of them.
 HDS_REZERVA=${HDS_REZERVA:-@bindir@/hds-rezerva.sh}
+hds_etapa rezerva
 HDS_REZERVA_DOSAR=${HDS_REZERVA_DOSAR:-/tmp/hds-rezerva}
 HDS_REZERVA_SEMN=${HDS_REZERVA_SEMN:-$HDS_PAZA_RADACINA/etc/hds-interfata-pornita}
 hds_rz_t0=""
@@ -1579,7 +1696,7 @@ if [ -f "$hds_bara" ] && [ ! -e /etc/enigma2/hds-bara-pornire.oprita ] && mkdir 
 	fi
 	flock -w 1 "$hds_bara_d/lock" true < /dev/null > /dev/null 2>&1
 fi
-hds_e2_up=$(cut -d. -f1 /proc/uptime 2>/dev/null)
+hds_e2_up=$(cut -d' ' -f1 /proc/uptime 2>/dev/null)
 # HDS_GUI_ASTEAPTA_BEGIN
 # A stop during startup must not start a decoder in level 4. A stop request is
 # latched independently of pause, so a quick 4 -> 3 still stops the old child.
@@ -1591,6 +1708,14 @@ hds_gui_term=0
 hds_gui_trimis=0
 trap 'hds_gui_term=1' TERM
 : > "$HDS_GUI_NIVEL/activ" || exit 1
+hds_etapa enigma2
+# Limit retained per-thread heaps on small receivers. Preserve explicit overrides.
+case ${hds_sw_kb:-} in
+	''|*[!0-9]*) ;;
+	*) if [ "$hds_sw_kb" -gt 0 ] && [ "$hds_sw_kb" -lt 524288 ]; then
+		export MALLOC_ARENA_MAX=${MALLOC_ARENA_MAX:-2}
+	fi ;;
+esac
 if [ -n "$hds_dep" ]; then
 	mkdir -p /home/root/logs
 	ENIGMA_DEBUG_LVL=4 ENIGMA_DEBUG_TIME=2 LD_PRELOAD=$LIBS @bindir@/enigma2 >> /home/root/logs/enigma2-debug.log 2>&1 &
@@ -1627,6 +1752,12 @@ while hds_gui_viu; do
 done
 wait "$hds_gui_pid"
 ret=$?
+# HDS_PANOU_REPORNIRE_BEGIN
+case $ret in
+	1|2|4|15) ;;  # halt, receiver reboot or another full-screen application
+	*) hds_panou_pornire ;;
+esac
+# HDS_PANOU_REPORNIRE_END
 trap - TERM
 rm -f "$HDS_GUI_NIVEL/activ" "$HDS_GUI_NIVEL/stop"
 # HDS_GUI_ASTEAPTA_END
@@ -1948,7 +2079,7 @@ if [ "$ret" -gt 128 ] || [ "$ret" -eq 5 ]; then
 		cauza="oprire"
 		ceruta=" la cerere"
 		hds_ceruta_semn
-	elif hds_oom_acum; then
+	elif [ "$ret" -eq 137 ] && hds_oom_acum; then
 		cauza="memorie"
 	elif [ "$ret" -eq 137 ]; then
 		# Un semn vechi sau nepotrivit nu dovedeste interventia paznicului.
@@ -1960,7 +2091,7 @@ if [ "$ret" -gt 128 ] || [ "$ret" -eq 5 ]; then
 			# "; cauza: <word>[: ...]" and HdsTemaExterna.cauzaCaderii takes anything but "oprire" for a crash of the theme
 			cauza_rand=""
 		else
-			cauza_rand="oprita cu SIGKILL din afara (de obicei un plugin sau o comanda care reporneste interfata)"
+			cauza_rand="oprita cu SIGKILL din afara (emitent neidentificat)"
 			# JS2: a package script (postinst) or a panel that installs and then restarts with killall -9: opkg wrote its
 			# status in the last 2 minutes; the line says so, with the last package it touched
 			hds_opkg_t=$(stat -c %Y "$HDS_OPKG_STARE" 2>/dev/null | tr -cd 0-9 | cut -c1-12 | sed 's/^0*//')
@@ -2271,6 +2402,10 @@ HDS_KODI_VIDEO_ALEGERI=${HDS_KODI_VIDEO_ALEGERI:-/proc/stb/video/videomode_choic
 
 case $ret in
 	1)
+		# Persist the clean exit before the receiver's halt path can cut power.
+		if grep -qx 'machinebuild=sf8008' "$HDS_PAZA_REGULI" 2>/dev/null; then
+			"${HDS_JURNAL_INIT:-/etc/init.d/hds-jurnal}" stop
+		fi
 		/sbin/halt
 		;;
 	2)

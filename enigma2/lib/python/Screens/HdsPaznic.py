@@ -33,9 +33,10 @@ RAND_JURNAL_MAXIM = 240
 
 
 def textEcran(s, randuri_jurnal):
-	"""Textul de sub setari: memoria pozelor si a filmelor (cand lipseste), starea, memoria decodorului, ce
-	asteapta, ultima repornire si ultimele randuri din jurnal. Numai informatie."""
-	randuri = [s.get("avertisment", ""), s.get("text", ""), (s.get("memorie_driver") or {}).get("text", "")]
+	"""Textul de sub setari: memoria pozelor si a filmelor (cand lipseste), starea, memoria decodorului, ultima blocare
+	de la un plugin extern (PZI0612A), ce asteapta, ultima repornire si ultimele randuri din jurnal. Numai informatie."""
+	randuri = [s.get("avertisment", ""), s.get("text", ""), (s.get("memorie_driver") or {}).get("text", ""),
+		s.get("plugin_tinut", "")]
 	if s.get("reporniri"):
 		randuri.append(_("Reporniri ale interfeței de la pornirea receptorului: %d.") % s["reporniri"])
 	if s.get("ultima_actiune_ora"):

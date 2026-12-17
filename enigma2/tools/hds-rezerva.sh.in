@@ -14,12 +14,15 @@
 #                      guard did not pass or a start failed earlier in this boot. Every second it looks at the boot:
 #                      before enigma2, the script of init.d that runs (rcS.d/S41... -> "S41", rc3.d/S50... -> "3S50",
 #                      enigma2.sh -> "E2SH"), shown on the front display and, as "HD Satelit porneste..." with the
-#                      step, on the television; once enigma2 runs, "E2" on the display and the screen is left to it.
+#                      step, on the television (only when the boot bar does not show the start); once enigma2 runs,
+#                      "E2" on the display and the screen is left to it (nothing drawn over it, RZP1312A).
 #                      A step of init.d that lasts HDS_REZERVA_INIT_LENT seconds: "the start takes longer than usual";
-#                      HDS_REZERVA_INIT_COD seconds: the diagnosis with E306 and the step, the page on port 80. An
-#                      enigma2 without its interface HDS_REZERVA_LENT seconds after its start: "takes longer";
-#                      HDS_REZERVA_COD seconds: the diagnosis with E305 (the page on port 80 only when nothing listens
-#                      there); HDS_REZERVA_ASTEPTARE seconds: it is stopped (TERM, then KILL after HDS_REZERVA_OPRIRE
+#                      HDS_REZERVA_INIT_COD seconds: the diagnosis with E306 and the step, the page on port 80 (the
+#                      boot bar is put on pause before these pages). An enigma2 without its interface
+#                      HDS_REZERVA_LENT seconds after its start: "LENT" on the front display;
+#                      HDS_REZERVA_COD seconds: the diagnosis with E305 on the front display, in the log and on port 80
+#                      (only when nothing listens there), not on the television, which stays enigma2's;
+#                      HDS_REZERVA_ASTEPTARE seconds: it is stopped (TERM, then KILL after HDS_REZERVA_OPRIRE
 #                      seconds) and its end counts as stuck at start (E305: the window of enigma2.sh). When the
 #                      interface is up it writes the mark (once, only when the guard passed), ends the run of failed
 #                      starts, stops its page and ends;
@@ -49,6 +52,11 @@
 # The variables are only for the tests on the PC; enigma2.sh sets none of them.
 
 HDS_PAZA_RADACINA=${HDS_PAZA_RADACINA:-}
+# Diagnosticul si oprirea E305 apartin pornirii receptorului.
+case "${HDS_PROGRAM:-}" in windows|linux|/*|[A-Za-z]:[\\/]*) exit 0 ;; esac
+if [ "${HDS_PC:-}" = 1 ] || [ -e "$HDS_PAZA_RADACINA/etc/hdsatelit-os" ]; then
+	exit 0
+fi
 HDS_PAZA_REGULI=${HDS_PAZA_REGULI:-$HDS_PAZA_RADACINA/etc/hdsatelit-model}
 HDS_PAZA_STARE=${HDS_PAZA_STARE:-/tmp/hds-paza-model.stare}
 HDS_REZERVA_DOSAR=${HDS_REZERVA_DOSAR:-/tmp/hds-rezerva}
@@ -92,9 +100,38 @@ if [ "$rz_mem_kb" -gt 0 ] && [ "$rz_mem_kb" -lt $((HDS_REZERVA_MEMORIE_MICA_MB *
 	[ "$HDS_REZERVA_INIT_LENT" = 40 ] && HDS_REZERVA_INIT_LENT=$((40 * rz_x))
 	[ "$HDS_REZERVA_INIT_COD" = 90 ] && HDS_REZERVA_INIT_COD=$((90 * rz_x))
 fi
+# RPC1312A (13.12.2026, rapoartele QR E305 si "pornire-lenta" de pe Vu+ Solo2, Vu+ Zero, Vu+ Solo SE, Xtrend/xcyber,
+# DM800SE: enigma2 era in starea R sau D sleep_on_page, adica lucra): un enigma2 care inca foloseste procesorul nu e
+# blocat. Termenele E305 (HDS_REZERVA_COD) si oprirea (HDS_REZERVA_ASTEPTARE) se numara de la ultimul progres (cel putin
+# HDS_REZERVA_PROGRES_TICS sutimi de secunda de procesor in plus), pana la de HDS_REZERVA_PROGRES_X ori termenul de la
+# pornirea lui enigma2 (o bucla fara sfarsit tot se opreste). Fara progres de la pornire: exact ca inainte.
+HDS_REZERVA_PROGRES_X=${HDS_REZERVA_PROGRES_X:-4}
+HDS_REZERVA_PROGRES_TICS=${HDS_REZERVA_PROGRES_TICS:-50}
+# the most an enigma2 that still works may take (seconds), also on the receivers with little memory (x4 above)
+HDS_REZERVA_PROGRES_MAX=${HDS_REZERVA_PROGRES_MAX:-1200}
+# GAU1312A (13.12.2026, Octagon SF8008, HD Satelit 0.8.1 finala scrisa curat): la prima pornire dupa scriere (fara semnul
+# $HDS_REZERVA_SEMN) enigma2 face mai mult (interfata la 82 s dupa pornirea lui, raportul 226156), iar E305 aparea degeaba
+# la 75 s: ecranul de diagnostic peste OSD (resturile lui ramaneau in jurul asistentului) si inetd pe portul 80
+# (HdsWebControl trecea pe 8080). Fara semn asteptarile lui enigma2 se dubleaza (75 -> 150 s, 40 -> 80 s, 300 -> 600 s);
+# valorile date din mediu si cele marite pentru memoria mica raman cum sunt.
+if [ ! -f "$HDS_REZERVA_SEMN" ]; then
+	[ "$HDS_REZERVA_COD" = 75 ] && HDS_REZERVA_COD=150
+	[ "$HDS_REZERVA_LENT" = 40 ] && HDS_REZERVA_LENT=80
+	[ "$HDS_REZERVA_ASTEPTARE" = 300 ] && HDS_REZERVA_ASTEPTARE=600
+fi
 HDS_REZERVA_LOAD=${HDS_REZERVA_LOAD:-}
 # the pid of tools/hds-actualizare-intrerupta.py while it finishes an update cut in the middle, before enigma2 (0.7.4)
 HDS_REZERVA_ACTUALIZARE=${HDS_REZERVA_ACTUALIZARE:-/tmp/hds-actualizare-intrerupta.ruleaza}
+# RZP1312A (13.12.2026, first start of 0.8.1 on the Supreme, photos of Eduard): the watcher drew its pages on the
+# television over the picture of enigma2 ("slow" at 40 s, E305 at 75 s, the interface came at 80 s; "enigma2: R 0" stayed
+# on the setup wizard) and, before enigma2, the page of the step over the background of the boot bar. Now: while an
+# enigma2 runs the television is its own (the E305 of a stuck one comes through the window of enigma2.sh after the
+# stop); before enigma2 the page of the step is not drawn while the boot bar (Components/HdsBaraPornire.py, started from
+# rcS) shows the start, and the bar is put on pause (its pause file, then its lock once, as enigma2.sh does) before a
+# page of a slow or failed step.
+HDS_BARA=${HDS_BARA:-@libdir@/enigma2/python/Components/HdsBaraPornire.py}
+HDS_BARA_DOSAR=${HDS_BARA_DOSAR:-$HDS_PAZA_RADACINA/run/hds-bara-pornire}
+HDS_BARA_OPRITA=${HDS_BARA_OPRITA:-$HDS_PAZA_RADACINA/etc/enigma2/hds-bara-pornire.oprita}
 
 D=$HDS_REZERVA_DOSAR
 FORUM=https://stb.hdsatelit.com/forum/
@@ -191,9 +228,15 @@ rz_module_lipsa() {
 	rz_ld=$HDS_REZERVA_LOAD
 	[ -n "$rz_ld" ] || rz_ld=$HDS_PAZA_RADACINA/lib/modules/$(uname -r 2>/dev/null)/extra/load
 	[ -f "$rz_ld" ] || return 0
+	# RZP1312A (Supreme .134, 0.8.1): the load script of the maker insmods libahci and libahci_platform, which our kernel
+	# has built in (modules.builtin): they never show in /proc/modules, so the page said "module lipsa" for drivers that
+	# are there. A module built into the kernel is not missing.
+	rz_bi=${HDS_REZERVA_BUILTIN:-${rz_ld%/extra/load}/modules.builtin}
 	sed -n 's/^[[:space:]]*insmod[[:space:]][[:space:]]*\([A-Za-z0-9_-]*\)\.ko.*/\1/p' "$rz_ld" | tr '-' '_' |
 		while read -r rz_m; do
-			grep -q "^$rz_m " "$HDS_PAZA_RADACINA/proc/modules" 2>/dev/null || printf '%s ' "$rz_m"
+			grep -q "^$rz_m " "$HDS_PAZA_RADACINA/proc/modules" 2>/dev/null && continue
+			[ -f "$rz_bi" ] && tr '-' '_' < "$rz_bi" | grep -q "/$rz_m\.ko\$" && continue
+			printf '%s ' "$rz_m"
 		done | cut -c1-300
 }
 
@@ -266,8 +309,12 @@ rz_pagina_simpla() {
 
 # the front display: 4 bytes per write, always (a position not written keeps the default of the driver), never ":"
 rz_afisaj() {
-	[ -c "$HDS_REZERVA_AFISAJ" ] || [ -f "$HDS_REZERVA_AFISAJ" ] || return 0
-	printf '%-4.4s' "$1" > "$HDS_REZERVA_AFISAJ" 2>/dev/null
+	rz_fp_cale=${HDS_REZERVA_AFISAJ:-$HDS_PAZA_RADACINA/dev/dbox/oled0}
+	if [ "$rz_fp_cale" = "$HDS_PAZA_RADACINA/dev/dbox/oled0" ] && [ ! -e "$rz_fp_cale" ]; then
+		rz_fp_cale=$HDS_PAZA_RADACINA/dev/vfd
+	fi
+	[ -c "$rz_fp_cale" ] || [ -f "$rz_fp_cale" ] || return 0
+	printf '%-4.4s' "$1" > "$rz_fp_cale" 2>/dev/null || :
 }
 
 # the picture and the page in the 13 languages, in the background (bounded by timeout)
@@ -324,6 +371,8 @@ rz_fereastra() {
 	echo "$(date '+%Y-%m-%d %H:%M:%S') interfata nu a pornit: cod $rz_cod (toate: $*); pagina de rezerva pe" \
 		"${rz_ipa:-?}, portul $HDS_REZERVA_PORT, timp de $HDS_REZERVA_DURATA s" >> "$HDS_CADERI_JURNAL" 2>/dev/null
 	: > "$D/ecran.log"
+	# RZP1312A: the boot bar (started again by enigma2.sh for the next start) does not draw over the window
+	rz_bara_pauza
 	rz_ecran
 	# the page: busybox inetd in the foreground (of its own), on IPv4 and, when the kernel has it, on IPv6
 	{
@@ -382,6 +431,18 @@ rz_enigma2() {
 	return 1
 }
 
+# the processor time of the enigma2 $1 (utime + stime from /proc/<pid>/stat, fields 14 and 15, in 1/100 s); nothing when
+# it cannot be read
+rz_e2_cpu() {
+	rz_l=""
+	read -r rz_l 2>/dev/null < "$HDS_PAZA_RADACINA/proc/$1/stat" || return 0
+	set -- ${rz_l##*) }
+	[ "$#" -ge 13 ] || return 0
+	eval "rz_ut=\${12} rz_sy=\${13}"
+	case "$rz_ut$rz_sy" in ''|*[!0-9]*) return 0 ;; esac
+	echo $((rz_ut + rz_sy))
+}
+
 # the state of the enigma2 $1 that does not reach its interface: "D __lock_page_killable" (the letter of the state from
 # /proc/<pid>/stat and the kernel function it waits in, /proc/<pid>/wchan); nothing when it cannot be read
 rz_e2_stare() {
@@ -421,12 +482,37 @@ rz_pas_acum() {
 		}'
 }
 
-# a picture on the television in the background (python); one that is still being drawn gives way to the new one
+# 0 when the boot bar shows the start: installed, not turned off, not on pause (put by the watcher before its page of a
+# slow step, then the next steps are drawn by the watcher again) and not dead (not started yet counts as showing: it is
+# started from rcS, before most steps)
+rz_bara_activa() {
+	[ -f "$HDS_BARA" ] || return 1
+	[ -e "$HDS_BARA_OPRITA" ] && return 1
+	[ -e "$HDS_BARA_DOSAR/pauza" ] && return 1
+	rz_bp=""
+	read rz_bp 2>/dev/null < "$HDS_BARA_DOSAR/pid"
+	case $rz_bp in ''|*[!0-9]*) return 0 ;; esac
+	[ -d "$HDS_PAZA_RADACINA/proc/$rz_bp" ]
+}
+
+# the boot bar stops drawing before a picture of the watcher: its pause file, then its lock once (after that it writes
+# nothing more until the pause is taken away); enigma2.sh does the same before enigma2
+rz_bara_pauza() {
+	rz_bara_activa || return 0
+	mkdir -p "$HDS_BARA_DOSAR" 2>/dev/null
+	: > "$HDS_BARA_DOSAR/pauza" 2>/dev/null
+	command -v flock > /dev/null 2>&1 && flock -w 1 "$HDS_BARA_DOSAR/lock" true < /dev/null > /dev/null 2>&1
+	return 0
+}
+
+# a picture on the television in the background (python); one that is still being drawn gives way to the new one.
+# Only before enigma2 (RZP1312A): the boot bar is put on pause first.
 rz_desen() {
 	[ -n "$rz_py" ] && kill "$rz_py" 2>/dev/null
 	rz_py=""
 	rz_faza=$1
 	rz_date ""
+	rz_bara_pauza
 	rz_ecran
 }
 
@@ -462,7 +548,12 @@ rz_urm_cod() {
 	rz_pagina_simpla
 	[ -n "$rz_py" ] && kill "$rz_py" 2>/dev/null
 	rz_py=""
-	rz_ecran
+	# RZP1312A: no picture over a running enigma2 (it may reach its first screen a second later and the page would stay
+	# under it); the E305 of a stuck one reaches the television through the window of enigma2.sh after the stop
+	if [ -z "$rz_e2" ]; then
+		rz_bara_pauza
+		rz_ecran
+	fi
 	rz_urm_web
 	rz_ipa=$(sed -n 's/^ip=//p' "$D/date.txt" 2>/dev/null | head -n 1)
 	# the front display: the code (3 s), the address in pieces, the step
@@ -520,6 +611,7 @@ rz_opreste_enigma2() {
 
 rz_urmareste() {
 	rz_faza=pornire; rz_pas=""; rz_pas_t=$(rz_acum); rz_e2=""; rz_e2_pp=""; rz_e2_t0=0; rz_inetd=""; rz_py=""
+	rz_cpu_ref=""; rz_prog_t=0
 	rz_desenat=""; rz_rot=0
 	trap 'rz_urm_curata; exit 0' TERM INT HUP
 	while :; do
@@ -537,6 +629,7 @@ rz_urmareste() {
 			if [ "$1" != "$rz_e2" ]; then
 				# a new enigma2: its own count; the picture of the boot is not drawn over its screen
 				rz_e2=$1; rz_e2_pp=$2; rz_e2_t0=$3; rz_faza=e2; rz_pas="E2 enigma2"
+				rz_cpu_ref=$(rz_e2_cpu "$rz_e2"); rz_prog_t=$rz_e2_t0
 				: > "$D/ceas.$rz_e2_pp"
 				rm -f "$D/e2stare"
 				[ -n "$rz_py" ] && kill "$rz_py" 2>/dev/null
@@ -551,15 +644,32 @@ rz_urmareste() {
 				exit 0
 			fi
 			rz_dt=$((rz_a - rz_e2_t0))
-			if [ "$rz_dt" -ge "$HDS_REZERVA_ASTEPTARE" ]; then
+			# RPC1312A: the seconds since the last progress of enigma2 (processor time); without progress, since its start
+			rz_c=$(rz_e2_cpu "$rz_e2")
+			if [ -n "$rz_c" ] && [ -n "$rz_cpu_ref" ] && [ $((rz_c - rz_cpu_ref)) -ge "$HDS_REZERVA_PROGRES_TICS" ]; then
+				rz_prog_t=$rz_a; rz_cpu_ref=$rz_c
+			fi
+			[ -n "$rz_cpu_ref" ] || rz_cpu_ref=$rz_c
+			rz_st=$((rz_a - rz_prog_t))
+			[ "$rz_st" -le "$rz_dt" ] || rz_st=$rz_dt
+			rz_max=$((HDS_REZERVA_ASTEPTARE * HDS_REZERVA_PROGRES_X))
+			[ "$rz_max" -le "$HDS_REZERVA_PROGRES_MAX" ] || rz_max=$HDS_REZERVA_PROGRES_MAX
+			[ "$rz_max" -ge "$HDS_REZERVA_ASTEPTARE" ] || rz_max=$HDS_REZERVA_ASTEPTARE
+			rz_cod_max=$((rz_max - HDS_REZERVA_ASTEPTARE + HDS_REZERVA_COD))
+			if [ "$rz_dt" -ge "$HDS_REZERVA_ASTEPTARE" ] &&
+				{ [ "$rz_st" -ge "$HDS_REZERVA_ASTEPTARE" ] || [ "$rz_dt" -ge "$rz_max" ]; }; then
 				rz_urm_web_opreste
 				rz_opreste_enigma2 "$rz_e2" "$rz_e2_pp"
 				rz_e2=""
-			elif [ "$rz_dt" -ge "$HDS_REZERVA_COD" ]; then
+			elif [ "$rz_dt" -ge "$HDS_REZERVA_COD" ] &&
+				{ [ "$rz_st" -ge "$HDS_REZERVA_COD" ] || [ "$rz_dt" -ge "$rz_cod_max" ]; }; then
 				[ "$rz_faza" = cod ] || { rz_e2_stare "$rz_e2" > "$D/e2stare"; rz_urm_cod E305; }
 				rz_urm_afisaj_cod
 			elif [ "$rz_dt" -ge "$HDS_REZERVA_LENT" ]; then
-				[ "$rz_faza" = lent ] || { rz_desen lent; rz_rot=0; }
+				# enigma2 works again after the diagnosis: the page of the watcher goes away, "slow" again
+				[ "$rz_faza" = cod ] && rz_urm_web_opreste
+				# RZP1312A: only the front display says it is slow; the television stays the picture of enigma2
+				[ "$rz_faza" = lent ] || { rz_faza=lent; rz_rot=0; }
 				if [ $((rz_rot % 2)) = 0 ]; then rz_afisaj LENT; else rz_afisaj E2; fi
 				rz_rot=$((rz_rot + 1))
 			fi
@@ -597,10 +707,16 @@ rz_urmareste() {
 			if [ $((rz_rot % 2)) = 0 ]; then rz_afisaj LENT; else rz_afisaj "${rz_pas%% *}"; fi
 			rz_rot=$((rz_rot + 1))
 		elif [ "$rz_desenat" != "$rz_pas" ]; then
-			# the picture of the step, not for enigma2.sh (enigma2 takes the screen right after it)
+			# the picture of the step, not for enigma2.sh (enigma2 takes the screen right after it) and not while the boot
+			# bar shows the start (RZP1312A: the page covered its background and left the bar alone on a plain screen)
 			case $rz_pas in
 				E2SH*) rz_desenat=$rz_pas ;;
-				*) { [ -z "$rz_py" ] || ! kill -0 "$rz_py" 2>/dev/null; } && { rz_desen pornire; rz_desenat=$rz_pas; } ;;
+				*)
+					if rz_bara_activa; then
+						rz_desenat=$rz_pas
+					elif [ -z "$rz_py" ] || ! kill -0 "$rz_py" 2>/dev/null; then
+						rz_desen pornire; rz_desenat=$rz_pas
+					fi ;;
 			esac
 		fi
 	done

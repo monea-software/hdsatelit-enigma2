@@ -127,10 +127,20 @@ class Client:
 
 
 class System:
-    def __init__(self):
+    def __init__(self, runtime="/run/hds-btreconnect"):
         self.client = None
+        self.runtime = Path(runtime)
+        self.radio_lock = None
         self.watches = {}
         self.pending_file = Path("/var/lib/hdsatelit/btreconnect-pending")
+
+    def omitted(self):
+        directory = Path("/var/lib/hdsatelit/btreconnect-omise")
+        try:
+            return {":".join(p.name.upper()[i:i+2] for i in range(0, 12, 2))
+                    for p in directory.iterdir() if re.fullmatch(r"[0-9A-Fa-f]{12}", p.name)}
+        except FileNotFoundError:
+            return set()
 
     def saved(self):
         try:
@@ -154,15 +164,37 @@ class System:
         temporary.replace(self.pending_file)
 
     def manual(self):
+        # Fisierul ramane pe disc; numai lacatul tinut indica un meniu activ.
+        menu = singleton(str(self.runtime / "meniu.lock"))
+        if menu is None:
+            return True
+        os.close(menu)
         return external_client(self.client.pid if self.client else 0)
 
     def scan(self, enabled):
-        if not enabled and self.client:
-            self.client.close()
-            self.client = None
+        if not enabled:
+            try:
+                if self.client:
+                    self.client.close()
+            finally:
+                self.client = None
+                if self.radio_lock is not None:
+                    os.close(self.radio_lock)
+                    self.radio_lock = None
         elif enabled and (not self.client or self.client.process.poll() is not None):
             self.scan(False)
-            self.client = Client()
+            self.radio_lock = singleton(str(self.runtime / "radio.lock"))
+            if self.radio_lock is None:
+                return
+            try:
+                # Cererea meniului poate sosi intre manual() si luarea radioului.
+                if self.manual():
+                    self.scan(False)
+                    return
+                self.client = Client()
+            except BaseException:
+                self.scan(False)
+                raise
 
     def events(self):
         return self.client.drain() if self.client else []
@@ -170,7 +202,7 @@ class System:
     def command(self, command, address):
         if not re.fullmatch(ADDRESS, address):
             raise ValueError("address")
-        if self.manual():
+        if self.manual() or self.client is None:
             return False
         self.client.send(command + " " + address)
         return True
@@ -266,6 +298,11 @@ class Recovery:
 
     def step(self):
         now = self.clock()
+        omitted = getattr(self.io, "omitted", lambda: set())()
+        for address in omitted:
+            self.targets.pop(address, None)
+            self.mapped.pop(address, None)
+            self.io.remember(address, False)
         if self.io.manual():
             self.io.scan(False)
             self.yield_until = now + 2
@@ -295,6 +332,8 @@ class Recovery:
                 state["saw_connected"] = True
         evdev = self.io.evdev()
         for address, state in self.targets.items():
+            if address in omitted:
+                continue
             info = self.io.info(address)
             paired = "Paired: yes" in info
             connected = "Connected: yes" in info

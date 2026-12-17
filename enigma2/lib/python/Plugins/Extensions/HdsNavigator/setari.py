@@ -69,6 +69,7 @@ def N_(text):
 
 
 ETICHETE = {
+	"youtube_reluare_derulare": N_("Pornește singur după derulare"),
 	"hbbtv_cadre_reduse": N_("Mai puține cadre HbbTV pe procesor"),
 	"bara_fara_animatie": N_("Bara de derulare fără animație"),
 	"spatial_ecran": N_("Caută legăturile din apropierea ecranului"),
@@ -95,6 +96,7 @@ ETICHETE = {
 }
 
 DESCRIERI = {
+	"youtube_reluare_derulare": N_("Da: filmul pornește după 1,5 secunde fără săgeți. Nu: confirmi cu OK. În ambele cazuri, după treapta de 60 de secunde, încă o apăsare reia redarea. Se aplică la redeschiderea YouTube."),
 	"pastreaza_youtube": N_("Da: după EXIT, pagina YouTube rămâne ascunsă cel mult 5 minute, cu filmul oprit, dacă sunt liberi cel puțin 128 MB de memorie. Se închide la standby, la deschiderea altui navigator sau când memoria scade. Nu: pagina se închide la fiecare ieșire."),
 	"hbbtv_cadre_reduse": N_("Da: aplicațiile HbbTV desenate pe procesor au cel mult 25 de cadre pe secundă. Reduce lucrul procesorului, dar animațiile pot fi mai puțin line. Nu: păstrează 60 de cadre. Se aplică la următoarea pornire a aplicației."),
 	"bara_fara_animatie": N_("Da: pe procesor, bara apare și se stinge fără cadre intermediare. Poate ajuta paginile lungi. Nu: păstrează animația barei. Se aplică la redeschiderea navigatorului și a aplicațiilor HbbTV."),
@@ -214,6 +216,7 @@ def initConfig(config=None):
 	c.desen = ConfigSelection(choices=alegeriDesen(), default="auto")
 	c.cache_disc = ConfigYesNo(default=False)
 	c.pastreaza_youtube = ConfigYesNo(default=False)
+	c.youtube_reluare_derulare = ConfigYesNo(default=True)
 	c.spatial_ecran = ConfigYesNo(default=False)
 	c.bara_fara_animatie = ConfigYesNo(default=True)
 	# 0.7.5 (APL): agentul televizorului pentru aplicatiile din meniul „Aplicații” (Components/HdsAplicatii)

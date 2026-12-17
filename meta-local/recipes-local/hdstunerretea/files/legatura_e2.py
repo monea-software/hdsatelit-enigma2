@@ -298,9 +298,19 @@ class LegaturaE2(object):
                     motor = len(nimmanager.getRotorSatListForNim(nim.slot)) > 0
             except Exception:
                 pass
+            # TRD1212A: pozitiile orbitale setate pe tuner (zecimi de grad, cum le are enigma2: 192 = 19,2E, 3245 = 35,5W (3600 minus gradele)),
+            # ca un alt receptor sa stie daca tunerul poate primi un satelit (cautarea tunerelor din retea)
+            sateliti = []
+            try:
+                if nim.isCompatible('DVB-S'):
+                    for poz in nimmanager.getSatListForNim(nim.slot):
+                        sateliti.append(int(poz[0]))
+            except Exception:
+                pass
             rez.append({'slot': nim.slot, 'tip': str(tip) if tip else None,
                         'nume': str(getattr(nim, 'description', '') or ''), 'adaptor': 0,
-                        'frontend': int(nim.frontend_id), 'multi_tip': multi, 'moduri': moduri, 'motor': motor})
+                        'frontend': int(nim.frontend_id), 'multi_tip': multi, 'moduri': moduri, 'motor': motor,
+                        'sateliti': sateliti})
         return rez
 
     def stare_tunere(self):

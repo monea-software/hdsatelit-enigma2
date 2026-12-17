@@ -482,6 +482,12 @@ class Server(object):
 			c.close()
 			return
 		if self._c is not None:
+			# YTF0612A: la trecerea de la un film la altul (reclama -> film: alt pipeline, deci "gata" pe legatura veche si
+			# imediat o legatura noua cu "cere") ambele pot fi gata in acelasi poll al enigma2, iar notificatoarele se cheama
+			# in ordinea descriptorilor (eMainloop: std::map), deci intai socketul de ascultare: legatura noua era refuzata cu
+			# "nu ocupat" (filmul primea eroare de decodare) desi cea veche se terminase. Intai se citeste ce a ramas pe ea.
+			self.citeste_ramase()
+		if self._c is not None:
 			self._refuz("ocupat", "alt proces web tine legatura")
 			self._scrie(c, "nu ocupat")
 			c.close()

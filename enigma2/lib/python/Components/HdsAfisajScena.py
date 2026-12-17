@@ -346,11 +346,11 @@ def scena(ctx, id_data="ceas.ora", text="", pereche=None, acum=None, detalii=Non
 
 
 # Temele mari de la „Tema afișajului” (randarea: HdsAfisajRandare._temaMare).
-TEME_MARI = ("picon_mare", "text_mare", "ora_urmatoarea", "picon_ora", "picon_emisiune", "picon_ora_emisiune")
+TEME_MARI = ("picon_mare", "text_mare", "ora_urmatoarea", "picon_ora", "picon_emisiune", "picon_ora_emisiune", "canal_progres_ora")
 # temele mari care arata piconul canalului; cele cu emisiunea de acum si cu bara ei de progres (rotunjita la 1%, ca
 # cadrul sa nu se refaca la fiecare secunda; se vede dupa „Bara de progres colorată”)
 TEME_CU_PICON = ("picon_mare", "picon_ora", "picon_emisiune", "picon_ora_emisiune")
-TEME_CU_BARA = ("picon_emisiune", "picon_ora_emisiune")
+TEME_CU_BARA = ("picon_emisiune", "picon_ora_emisiune", "canal_progres_ora")
 
 
 def scenaTema(ctx, tema, acum=None, detalii=None):
@@ -372,4 +372,8 @@ def scenaTema(ctx, tema, acum=None, detalii=None):
 	progres = (canal.get("emisiune") or {}).get("progres") if tema in TEME_CU_BARA else None
 	rez.update(pagina="tema_mare", tema=tema, canal=canal, progres=progres,
 		titlu=canal.get("nume", ""), valoare=canal.get("nume") or rez["ceas"])
+	if tema == "canal_progres_ora":
+		fe = _apel(ctx, "fe", ("number",)) or {}
+		n = fe.get("number")
+		rez["tuner"] = "T %d" % (n + 1) if type(n) is int and 0 <= n < 26 else ""
 	return rez

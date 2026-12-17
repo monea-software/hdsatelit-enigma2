@@ -57,6 +57,9 @@ T_SCOATE_SERVER = N_("Scoate serverul %s")
 T_SCHIMBA_SERVER = N_("Schimbă utilizatorul sau parola")
 T_CAUTA_DIN_NOU = N_("Caută din nou pe discuri")
 T_SURSA = N_("Sursa")
+T_CONFIGUREAZA = N_("Configurează sursa")
+T_FARA_FILME = N_("Nu am găsit filme în această sursă.")
+T_FARA_SERIALE = N_("Nu am găsit seriale în această sursă.")
 
 C_FOND = 0x0B1020
 C_PANOU = 0x1A2340
@@ -248,6 +251,11 @@ class _Postere(object):
 			self.cuPoza.add(id(t))
 		return e
 
+	def rezerva(self):
+		# Fill only the visible slots. No fake movie IDs, artwork requests or focus.
+		count = max(1, self.lista.instance.size().width() // max(1, self.l))
+		self.pune([{} for _ in range(count)], 0)
+
 	def _gol(self):
 		"""Intrarea din afara ferestrei: numai fondul, fara text si fara poza (nu se vede; fereastra trece de marginile randului
 		vazut). Un rand de 3.000 de titluri nu mai cere 6.000 de masuratori de text la fiecare tasta."""
@@ -301,11 +309,15 @@ class _Postere(object):
 
 
 class HdsFilmeSeriale(Screen):
+	def hdsTraducereEpg(self):
+		if self.execing:
+			self._info()
+
 	skin = """
 	<screen name="HdsFilmeSeriale" position="0,0" size="1920,1080" resolution="1920,1080" flags="wfNoBorder" backgroundColor="#000b1020" title="Filme și seriale">
 		<widget name="fundal" position="0,0" size="1920,1080" scale="1" zPosition="0" />
 		<widget name="cale" position="96,40" size="520,50" font="Bold;32" noWrap="1" foregroundColor="#00f2f4f8" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="2" />
-		<widget name="surse" position="624,38" size="940,54" zPosition="2" listOrientation="horizontal" itemWidth="235" backgroundColor="#ff000000" transparent="1" scrollbarMode="showNever" />
+		<widget name="surse" position="624,38" size="940,54" zPosition="2" listOrientation="horizontal" itemWidth="235" backgroundColor="#000b1020" scrollbarMode="showNever" />
 		<widget name="sursa" position="96,92" size="1500,28" font="Regular;22" noWrap="1" foregroundColor="#00aeb9cc" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="2" />
 		<widget source="global.CurrentTime" render="Label" position="1580,36" size="244,58" font="Bold;40" halign="right" valign="center" foregroundColor="#00f2f4f8" backgroundColor="#0010162a" zPosition="2">
 			<convert type="ClockToText">Default</convert>
@@ -313,12 +325,14 @@ class HdsFilmeSeriale(Screen):
 		<widget name="titlu" position="96,120" size="1500,72" font="Bold;56" noWrap="1" foregroundColor="#00f2f4f8" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="2" />
 		<widget name="meta" position="96,196" size="1500,40" font="Regular;28" noWrap="1" foregroundColor="#00c9d2e3" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="2" />
 		<widget name="descriere" position="96,240" size="1180,76" font="Regular;26" foregroundColor="#00c9d2e3" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="2" />
-		<widget name="file" position="96,326" size="880,56" zPosition="2" listOrientation="horizontal" itemWidth="220" backgroundColor="#ff000000" transparent="1" scrollbarMode="showNever" />
+		<widget name="file" position="96,326" size="880,56" zPosition="2" listOrientation="horizontal" itemWidth="220" backgroundColor="#000b1020" scrollbarMode="showNever" />
 		<widget name="stare" position="1000,334" size="824,40" font="Regular;24" halign="right" foregroundColor="#00f1c40f" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="3" />
+		<widget name="mesajGol" position="180,528" size="1560,100" font="Bold;36" foregroundColor="#00f2f4f8" backgroundColor="#000b1020" halign="center" valign="center" zPosition="4" />
+		<widget name="configurare" position="590,650" size="740,80" font="Bold;30" foregroundColor="#00ffffff" backgroundColor="#00374ea1" halign="center" valign="center" zPosition="4" />
 		<widget name="eticheta0" position="96,396" size="1500,38" font="Bold;28" foregroundColor="#00f2f4f8" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="2" />
-		<widget name="rand0" position="88,438" size="1744,300" zPosition="2" listOrientation="horizontal" itemWidth="170" backgroundColor="#ff000000" transparent="1" scrollbarMode="showNever" />
+		<widget name="rand0" position="88,438" size="1744,300" zPosition="2" listOrientation="horizontal" itemWidth="170" backgroundColor="#000b1020" scrollbarMode="showNever" />
 		<widget name="eticheta1" position="96,744" size="1500,38" font="Bold;28" foregroundColor="#00f2f4f8" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="2" />
-		<widget name="rand1" position="88,786" size="1744,244" zPosition="2" listOrientation="horizontal" itemWidth="170" backgroundColor="#ff000000" transparent="1" scrollbarMode="showNever" />
+		<widget name="rand1" position="88,786" size="1744,244" zPosition="2" listOrientation="horizontal" itemWidth="170" backgroundColor="#000b1020" scrollbarMode="showNever" />
 		<widget name="legenda" position="96,1034" size="1728,38" font="Regular;24" foregroundColor="#00aeb9cc" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="3" />	</screen>
 	"""
 
@@ -347,9 +361,13 @@ class HdsFilmeSeriale(Screen):
 		for n in ("sursa", "titlu", "meta", "descriere", "eticheta0", "eticheta1", "stare", "legenda"):
 			self[n] = Label("")
 		self["cale"] = Label(textCale())
+		self["mesajGol"] = Label("")
+		self["configurare"] = Label("")
+		self._gol = False
 		self["rand0"] = MenuList([], content=eListboxPythonMultiContent)
 		self["rand1"] = MenuList([], content=eListboxPythonMultiContent)
-		self["legenda"].setText(_("OK Deschide   ·   Verde Redă   ·   Galben Caută   ·   Albastru Favorite   ·   MENU Sursa   ·   EXIT Ieșire"))
+		self._legenda = _("OK Deschide   ·   Verde Redă   ·   Galben Caută   ·   Albastru Favorite   ·   MENU Sursa   ·   EXIT Ieșire")
+		self["legenda"].setText(self._legenda)
 		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions", "MenuActions"], {
 			"ok": self._ok, "cancel": self._iesi, "red": self._iesi, "green": self._reda, "yellow": self._cauta,
 			"blue": self._favorit, "left": self._stanga, "right": self._dreapta, "up": self._sus, "down": self._jos,
@@ -415,7 +433,9 @@ class HdsFilmeSeriale(Screen):
 	def _surseRand(self):
 		"""Randul de sus: Furnizor IPTV / Pe disc / Emby / Jellyfin (SUS din file il alege, STANGA/DREAPTA schimba sursa)."""
 		s = self.scara
-		lat = int(235 * s)
+		# Use the actual width: rounding four 235px items separately loses the last one at 720p.
+		lat = self["surse"].instance.size().width() // len(V.GRUPE)
+		self["surse"].instance.setItemWidth(lat)
 		intrari = []
 		for grupa, text in V.GRUPE:
 			intrari.append([grupa, MultiContentEntryText(pos=(0, 0), size=(lat - int(10 * s), self._hSurse), font=0,
@@ -456,10 +476,13 @@ class HdsFilmeSeriale(Screen):
 		nume = dict(V.GRUPE).get(self.grupa, "")
 		self["titlu"].setText(_(nume))
 		self["meta"].setText("")
-		if self.grupa in ("emby", "jellyfin"):
+		if self.grupa == "disc":
+			self["descriere"].setText("")
+		elif self.grupa in ("emby", "jellyfin"):
 			self["descriere"].setText(_(T_FARA_SERVER) % _(nume))
 		else:
 			self["descriere"].setText(_(V.E_FARA_SURSA))
+		self._caleFundal = None
 		self["fundal"].hide()
 
 	def _pornesteTip(self):
@@ -526,9 +549,6 @@ class HdsFilmeSeriale(Screen):
 				if rez.get("result"):
 					for c in rez.get("categorii", []):
 						self.randuri.append(_Rand("categorie", c["nume"], cat=c["id"]))
-					if not rez.get("categorii") and self.src.grupa == "disc":
-						from Components import HdsVodDisc
-						self["stare"].setText(_(HdsVodDisc.E_GOL))
 				else:
 					self["stare"].setText(_(rez.get("message") or V.E_NU_RASPUNDE))
 				schimbat = True
@@ -536,10 +556,10 @@ class HdsFilmeSeriale(Screen):
 			rez = V.rezultat(self._recente)
 			if not rez.get("lucreaza"):
 				self._recente = ""
+				schimbat = True
 				if rez.get("result") and rez.get("titluri"):
 					self._masura("randul recente")
 					self._puneRecente(rez["titluri"])
-					schimbat = True
 				elif rez.get("aduce"):
 					self._recente = rez["aduce"]      # fisierul lipseste: lista intreaga se citeste in fundal
 		for r in self.randuri:
@@ -566,6 +586,8 @@ class HdsFilmeSeriale(Screen):
 						self._detalii.pop(next(iter(self._detalii)))
 					self._info()
 		if schimbat:
+			if self.randuri and self.randuri[0].fel == "cautare" and not any(r.lucrare for r in self.randuri if r.fel == "cautare"):
+				self["stare"].setText("")
 			self._arata()
 		elif P.generatie() != self._gen:
 			self._gen = P.generatie()
@@ -598,6 +620,30 @@ class HdsFilmeSeriale(Screen):
 		k = t.get("k") or (Z.cheie(self.src.id, t["cheie"]) if t.get("cheie") else "")
 		return Z.progres(k) if k else 0.0
 
+	def _stareCatalog(self):
+		# A category that has not been opened yet is not an empty catalog.
+		loading = not self.randuri and bool(self._categorii.lucrare or self._recente)
+		self._gol = not loading and not any(r.titluri is None or r.titluri or r.lucrare or r.fel == "cautare"
+			for r in self.randuri)
+		if self._gol:
+			legend = _("SUS Alege sursa sau fila   ·   MENU Configurează sursa   ·   EXIT Ieșire")
+			msg = _(T_FARA_FILME if self.tip == V.FILME else T_FARA_SERIALE)
+			if self.src is None:
+				legend = _("Stânga și dreapta Alegi sursa   ·   MENU Toate sursele   ·   EXIT Ieșire")
+				msg = _("Nu ai configurat această sursă.")
+			elif self.randuri and self.randuri[0].mesaj:
+				msg = self.randuri[0].mesaj
+			self["legenda"].setText(legend)
+			self["mesajGol"].setText(msg)
+			self["configurare"].setText(("MENU" if self.ales == -1 else "OK") + "   " + _(T_CONFIGUREAZA))
+			self["mesajGol"].show()
+			self["configurare"].show()
+		else:
+			self["legenda"].setText(self._legenda)
+			self["mesajGol"].hide()
+			self["configurare"].hide()
+		return loading
+
 	def _arata(self):
 		for n in range(2):
 			r = self._randVazut(n)
@@ -606,21 +652,24 @@ class HdsFilmeSeriale(Screen):
 		r2 = self._randVazut(2)
 		if r2 is not None:
 			self._cereRand(r2)
+		loading = self._stareCatalog()
 		for n, d in enumerate(self.desen):
 			if n and getattr(self, "_postereMari", False):
 				continue
 			r = self._randVazut(n)
-			self["eticheta%d" % n].setText(r.titlu if r else "")
+			pending = loading or (r is not None and not r.titluri and bool(r.lucrare))
+			label = r.titlu if r else (_(T_INCARCA) if loading and n == 0 else "")
+			self["eticheta%d" % n].setText("" if self._gol else label)
 			self._forma(n, d, r is not None and r.fel == "continua")
-			if r is None:
+			if pending:
+				d.rezerva()
+			elif self._gol or r is None:
 				d.pune([], 0)
-			elif r.titluri is None:
-				d.pune([{"nume": _(T_INCARCA)}], 0)
 			elif not r.titluri:
 				d.pune([{"nume": r.mesaj or _(T_GOL)}], 0)
 			else:
 				d.pune(r.titluri, r.i, self._progres if r.fel in ("continua", "favorite", "recente", "categorie", "cautare") else None)
-			self["rand%d" % n].instance.setSelectionEnable(self.ales >= 0 and self.sus + n == self.ales)
+			self["rand%d" % n].instance.setSelectionEnable(not pending and self.ales >= 0 and self.sus + n == self.ales)
 		self["file"].instance.setSelectionEnable(self.ales == -1)
 		self["surse"].instance.setSelectionEnable(self.ales == -2)
 		if self.src is not None:
@@ -653,11 +702,12 @@ class HdsFilmeSeriale(Screen):
 			self["titlu"].setText(_("Filme") if self.tip == V.FILME else _("Seriale"))
 			self["meta"].setText("")
 			self["descriere"].setText("")
+			self._fundal()
 			return
 		d = self._detalii.get((t["tip"], t["id"]))
 		self["titlu"].setText((d or {}).get("nume") or t["nume"])
 		self["meta"].setText(randMeta(d) if d else "  ·  ".join(x for x in (t.get("an", ""), textNota(t.get("nota", ""))) if x))
-		self["descriere"].setText((d or {}).get("descriere") or "")
+		self["descriere"].setText(V.descriereTradusa((d or {}).get("descriere") or "", self)[0])
 		if d is None:
 			self._deDetaliat = t
 			self._ceasDetalii.start(500, True)       # numai dupa ce omul se opreste pe titlu
@@ -688,6 +738,66 @@ class HdsFilmeSeriale(Screen):
 				self["fundal"].hide()
 
 	# ------------------------------------------------------------ tastele
+
+	def hdsGestMouse(self, fel, x=None, y=None, clicuri=1, pasi=0, **kwargs):
+		"""Use the visible horizontal page and the same actions as the remote."""
+		result = {"facut": "nimic", "ecran": self.__class__.__name__}
+		if fel == "rotita":
+			for _ in range(min(abs(pasi), 5)):
+				(self._jos if pasi > 0 else self._sus)()
+			result["facut"] = "derulare"
+			return result
+		if fel not in ("clic", "dublu") or x is None or y is None:
+			return None
+		for name in ("configurare", "surse", "file", "rand0", "rand1"):
+			if (name == "configurare" and not self._gol) or (name == "rand1" and self._postereMari):
+				continue
+			inst = self[name].instance
+			pos, size = inst.getAbsolutePosition(), inst.size()
+			dx = x - pos.x()
+			if not (0 <= dx < size.width() and 0 <= y - pos.y() < size.height()):
+				continue
+			if name == "configurare":
+				if self.src is None:
+					self._ok()
+				else:
+					self._configureaza()
+				result["facut"] = "ok"
+				return result
+			width = inst.getItemWidth()
+			if width <= 0 or dx // width >= inst.getItemsPerPage():
+				return result
+			index = inst.getTopIndex() + dx // width
+			if name == "surse" and index < len(V.GRUPE):
+				self.ales, self.sus = -2, 0
+				self[name].moveToIndex(index)
+				self._schimbaGrupa()
+				self._arata()
+			elif name == "file" and self.src and index < 3:
+				self.ales, self.sus = -1, 0
+				self[name].moveToIndex(index)
+				if index == 2:
+					self._cauta()
+				else:
+					self._schimbaFila()
+				self._arata()
+			elif name in ("rand0", "rand1"):
+				n = int(name[-1])
+				row = self._randVazut(n)
+				if not row or not row.titluri or index >= len(row.titluri):
+					return result
+				selected = self.ales == self.sus + n and row.i == index
+				self.ales, row.i, self._miscat = self.sus + n, index, True
+				self._arata()
+				if selected or fel == "dublu" or clicuri >= 2:
+					self._ok()
+					result["facut"] = "ok"
+					return result
+			else:
+				return result
+			result.update(facut="selectie", lista=name, rand=index)
+			return result
+		return result
 
 	def _stanga(self):
 		if self.ales == -2:
@@ -745,7 +855,7 @@ class HdsFilmeSeriale(Screen):
 	def _jos(self):
 		if self.src is None:
 			return
-		if self.ales + 1 >= len(self.randuri):
+		if self.ales + 1 >= len(self.randuri) and not (self.ales == -1 and self._gol):
 			return
 		self.ales += 1
 		self.sus = max(0, self.ales)    # randul ales sta sus, ca in bibliotecile media; dedesubt se vede urmatorul
@@ -759,6 +869,8 @@ class HdsFilmeSeriale(Screen):
 			elif self.src is None and self.grupa == "iptv":
 				from Screens.IptvSetup import IptvAlege
 				self.session.openWithCallback(self._iptvFel, IptvAlege)
+			elif self._gol:
+				self._configureaza()
 			elif self.src is not None:
 				self.ales = 0 if self.randuri else -1
 				self._arata()
@@ -769,6 +881,9 @@ class HdsFilmeSeriale(Screen):
 			else:
 				self.ales = 0
 				self._arata()
+			return
+		if self._gol:
+			self._configureaza()
 			return
 		t = self._titluAles()
 		if t is None:
@@ -854,7 +969,46 @@ class HdsFilmeSeriale(Screen):
 		self["stare"].setText(_("Adăugat la favorite.") if acum else _("Scos de la favorite."))
 		self._dupaPagina()
 
+	def _configureaza(self):
+		from Screens.ChoiceBox import ChoiceBox
+		options = [(_(name), group) for group, name in V.GRUPE]
+		if self.src and self.grupa == "disc":
+			options.append((_(T_CAUTA_DIN_NOU), "rescan"))
+		self.session.openWithCallback(self._configurareAleasa, ChoiceBox, title=_(T_CONFIGUREAZA), list=options)
+
+	def _configurareAleasa(self, choice=None):
+		if not choice:
+			return
+		group = choice[1]
+		if group == "rescan":
+			self._sursaAleasa((None, "disc"))
+			return
+		self["surse"].moveToIndex(next(i for i, g in enumerate(V.GRUPE) if g[0] == group))
+		self._schimbaGrupa()
+		if group == "disc":
+			from Screens.HdsMontareDiscuri import HdsMontareDiscuri
+			self.session.openWithCallback(self._dupaMontare, HdsMontareDiscuri)
+		elif group == "iptv":
+			from Screens.IptvSetup import IptvAlege
+			self.session.openWithCallback(self._iptvFel, IptvAlege)
+		elif self.src:
+			self._optiuniSursa()
+		else:
+			self._adaugaServer(group)
+
+	def _dupaMontare(self, *args):
+		if self.src:
+			self._sursaAleasa((None, "disc"))
+		else:
+			self._reiaSursele()
+
 	def _alegeSursa(self):
+		if self._gol:
+			self._configureaza()
+		else:
+			self._optiuniSursa()
+
+	def _optiuniSursa(self):
 		lista = [(s.nume, s) for s in V.surseGrupa(self.grupa, self.surse)] if len(V.surseGrupa(self.grupa, self.surse)) > 1 else []
 		nume = _(dict(V.GRUPE).get(self.grupa, ""))
 		if self.grupa in ("emby", "jellyfin"):
@@ -888,6 +1042,7 @@ class HdsFilmeSeriale(Screen):
 			self._reiaSursele()
 		elif ales[1] == "disc":
 			# indexul se reface pe firul de lucru, la cererea categoriilor (ecranul nu asteapta)
+			self["stare"].setText("")
 			self.src._index = None
 			V.golesteMemoria()
 			self._pornesteTip()
@@ -1041,6 +1196,10 @@ def deschide(session, **kwargs):
 
 
 class HdsFilmPagina(Screen):
+	def hdsTraducereEpg(self):
+		if self.execing:
+			self["descriere"].setText(V.descriereTradusa((self.d or {}).get("descriere", ""), self)[0])
+
 	skin = """
 	<screen name="HdsFilmPagina" position="0,0" size="1920,1080" resolution="1920,1080" flags="wfNoBorder" backgroundColor="#000b1020" title="Film">
 		<widget name="fundal" position="0,0" size="1920,1080" scale="1" zPosition="0" />
@@ -1054,7 +1213,7 @@ class HdsFilmPagina(Screen):
 		<widget name="descriere" position="396,384" size="1260,170" font="Regular;28" foregroundColor="#00c9d2e3" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="2" />
 		<widget name="oameni" position="396,562" size="1260,84" font="Regular;26" foregroundColor="#00aeb9cc" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="2" />
 		<widget name="piste" position="396,652" size="1430,40" font="Regular;26" noWrap="1" foregroundColor="#00f2f4f8" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="2" />
-		<widget name="butoane" position="396,712" size="1430,84" zPosition="2" listOrientation="horizontal" itemWidth="430" backgroundColor="#ff000000" transparent="1" scrollbarMode="showNever" />
+		<widget name="butoane" position="396,712" size="1430,84" zPosition="2" listOrientation="horizontal" itemWidth="430" backgroundColor="#000b1020" scrollbarMode="showNever" />
 		<widget name="stare" position="396,812" size="1430,40" font="Regular;24" foregroundColor="#00f1c40f" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="2" />
 		<widget name="legenda" position="96,1034" size="1728,38" font="Regular;24" foregroundColor="#00aeb9cc" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="3" />
 	</screen>
@@ -1130,7 +1289,7 @@ class HdsFilmPagina(Screen):
 		d = self.d or {}
 		self["titlu"].setText(d.get("nume") or self.t.get("nume", ""))
 		self["meta"].setText(randMeta(d) if d else "")
-		self["descriere"].setText(d.get("descriere", ""))
+		self["descriere"].setText(V.descriereTradusa(d.get("descriere", ""), self)[0])
 		oameni = []
 		if d.get("regia"):
 			oameni.append(_("Regia: %s") % d["regia"])
@@ -1214,6 +1373,10 @@ class HdsFilmPagina(Screen):
 
 
 class HdsSerialPagina(Screen):
+	def hdsTraducereEpg(self):
+		if self.execing:
+			self["descriere"].setText(V.descriereTradusa((self.d or {}).get("descriere", ""), self)[0])
+
 	skin = """
 	<screen name="HdsSerialPagina" position="0,0" size="1920,1080" resolution="1920,1080" flags="wfNoBorder" backgroundColor="#000b1020" title="Serial">
 		<widget name="fundal" position="0,0" size="1920,1080" scale="1" zPosition="0" />
@@ -1224,8 +1387,8 @@ class HdsSerialPagina(Screen):
 		<widget name="titlu" position="60,110" size="1400,70" font="Bold;52" noWrap="1" foregroundColor="#00f2f4f8" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="2" />
 		<widget name="meta" position="60,184" size="1400,40" font="Regular;28" noWrap="1" foregroundColor="#00c9d2e3" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="2" />
 		<widget name="descriere" position="60,230" size="1300,120" font="Regular;26" foregroundColor="#00c9d2e3" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="2" />
-		<widget name="sezoane" position="52,360" size="1816,56" zPosition="2" listOrientation="horizontal" itemWidth="200" backgroundColor="#ff000000" transparent="1" scrollbarMode="showNever" />
-		<widget name="episoade" position="52,440" size="1816,330" zPosition="2" listOrientation="horizontal" itemWidth="360" backgroundColor="#ff000000" transparent="1" scrollbarMode="showNever" />
+		<widget name="sezoane" position="52,360" size="1816,56" zPosition="2" listOrientation="horizontal" itemWidth="200" backgroundColor="#000b1020" scrollbarMode="showNever" />
+		<widget name="episoade" position="52,440" size="1816,330" zPosition="2" listOrientation="horizontal" itemWidth="360" backgroundColor="#000b1020" scrollbarMode="showNever" />
 		<widget name="episod" position="60,790" size="1500,40" font="Bold;30" noWrap="1" foregroundColor="#00f2f4f8" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="2" />
 		<widget name="episodText" position="60,836" size="1500,150" font="Regular;26" foregroundColor="#00c9d2e3" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="2" />
 		<widget name="stare" position="1240,790" size="620,40" font="Regular;24" halign="right" foregroundColor="#00f1c40f" transparent="1" shadowColor="#000b1020" shadowOffset="-2,-2" zPosition="3" />
@@ -1267,6 +1430,8 @@ class HdsSerialPagina(Screen):
 		z.setItemHeight(self._hSezoane)
 		self.desen = _Postere(self["episoade"], int(360 * s), int(330 * s), s, lat=True)
 		self["titlu"].setText(self.t.get("nume", ""))
+		self.desen.rezerva()
+		self["episoade"].instance.setSelectionEnable(False)
 		self["stare"].setText(_(T_INCARCA))
 		self._lucrare = V.cere("detalii", self.src.id, V.SERIALE, self.t["id"])
 		self._ceas.start(300, False)
@@ -1278,6 +1443,7 @@ class HdsSerialPagina(Screen):
 				return
 			self._lucrare = ""
 			if not rez.get("result"):
+				self.desen.pune([], 0)
 				self["stare"].setText(_(rez.get("message") or V.E_NU_RASPUNDE))
 				return
 			self["stare"].setText("")
@@ -1319,7 +1485,7 @@ class HdsSerialPagina(Screen):
 		sezoane = d.get("sezoane") or []
 		meta = [d.get("an") or "", (_("%d sezoane") % len(sezoane)) if len(sezoane) != 1 else _("1 sezon"), textNota(d.get("nota") or ""), d.get("gen") or ""]
 		self["meta"].setText("  ·  ".join(x for x in meta if x))
-		self["descriere"].setText(d.get("descriere", ""))
+		self["descriere"].setText(V.descriereTradusa(d.get("descriere", ""), self)[0])
 		lat = int(200 * s)
 		self["sezoane"].setList([[i, MultiContentEntryText(pos=(0, 0), size=(lat - int(12 * s), self._hSezoane), font=0,
 			flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER, text=_("Sezonul %s") % sz["numar"], color=C_ETICHETA, color_sel=C_TEXT,

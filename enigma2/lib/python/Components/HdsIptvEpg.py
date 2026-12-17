@@ -34,6 +34,7 @@ from Components import HdsIptvSurse as I
 from Components import HdsIptvClient as C
 from Components import HdsEpgSalvare as S
 from Components.HdsIptvSurse import N_
+from Components.HdsListeText import repair_label
 
 MAX_COMPRIMAT = 192 * 1024 * 1024  # intrarea se analizeaza din mers (SAX), deci marimea costa timp, nu memorie; termenul o margineste
 MAX_XML = 384 * 1024 * 1024
@@ -671,6 +672,8 @@ class _Xmltv:
 	def _termina(self, tag):
 		n = len(self.stiva)
 		if n == 3 and self.camp == tag:
+			# Wait for the complete XML field: Expat can split a damaged pair.
+			self.text = repair_label(self.text)
 			if self.canal is not None:
 				ref = self.nume.get(_nume(self.text))
 				if ref and self.canal["ref"] is None:

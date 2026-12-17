@@ -37,7 +37,7 @@ SUMMARY = "Driverele USB din feedul imaginii HDSatelit"
 DESCRIPTION = "Metapachet gol pentru constructia si culegerea driverelor USB care nu sunt in imagine; receptorul le instaleaza singur cand omul baga stickul."
 LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
-PV = "0.1.7"
+PV = "0.1.9"
 
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 inherit packagegroup
@@ -78,6 +78,7 @@ RDEPENDS:${PN}:append:multibox = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} ax8
 # din afara); modulele din afara cu -mlong-calls (bbappend-urile din recipes-local/<reteta>)
 RDEPENDS:${PN}:append:u57 = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} mt7601u kernel-module-r8723au"
 RDEPENDS:${PN}:append:u571 = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} mt7601u kernel-module-r8723au"
+RDEPENDS:${PN}:append:u53 = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} mt7601u kernel-module-r8723au"
 # Vu+ Solo4K (3.14.28), Uno4K SE (4.1.20), Duo4K (4.1.45): fara MT7601U si R8723AU in nucleu
 # tunerele DVB-C/T2 pe USB VU+ Turbo (2b19:a111) si Turbo2 (b711:1211), pe toate Vu+ (12.11.2026, dorinelu, forumul 795;
 # Gpiupiu, 801): invelisurile OE-A (meta-oe enigma2-dvb-drivers), pachete goale pe masina care trag prin Recommends driverul
@@ -117,6 +118,8 @@ RDEPENDS:${PN}:append:osmio4k = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} rt87
 # Novaler Multibox 4K PRO (MNP, linux-maxytec 4.4.35, multiboxpro/defconfig): MT7601U in nucleu (si in imagine), R8723AU
 # in nucleu (modulul staging, ca pe SF8008), AX88179 lipseste (driverul din afara); rtl8192eu si rt8822cu nu sunt in imagine
 RDEPENDS:${PN}:append:multiboxpro = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} ax88179-178a kernel-module-r8723au"
+RDEPENDS:${PN}:append:multiboxpro = " enigma2-plugin-drivers-dvb-usb-em28xx"
+PR:append:multiboxpro = ".hds-em28xx1"
 # Zgemma H17 COMBO (MH7, linux-airdigital 4.10.12, h17/defconfig): ca la AX HD51, MT7601U e in nucleu, R8723AU si AX88179
 # lipsesc (driverele din afara); fara tunerele VU+ Turbo (meta-vuplus nu e in straturile masinii)
 RDEPENDS:${PN}:append:zgemmah17combo = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} rt8723a ax88179-178a"
@@ -200,6 +203,7 @@ RDEPENDS:${PN}:append:gbtrio4k = " ${HDS_DF_SERIAL}"
 RDEPENDS:${PN}:append:viper4k = " ${HDS_DF_SERIAL}"
 RDEPENDS:${PN}:append:u57 = " ${HDS_DF_SERIAL}"
 RDEPENDS:${PN}:append:u571 = " ${HDS_DF_SERIAL}"
+RDEPENDS:${PN}:append:u53 = " ${HDS_DF_SERIAL}"
 RDEPENDS:${PN}:append:vusolo4k = " ${HDS_DF_SERIAL}"
 RDEPENDS:${PN}:append:vuuno4k = " ${HDS_DF_SERIAL}"
 RDEPENDS:${PN}:append:vuultimo4k = " ${HDS_DF_SERIAL}"
@@ -220,6 +224,10 @@ RDEPENDS:${PN}:append:zgemmah7 = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} rt8
 # Zgemma H9.2H SE si H9S SE (V12 13.11, adus pe A5 de ZGA0412A; linux-airdigital 4.4.35, defconfig h9se): ca la PULSe 4K,
 # MT7601U si R8723AU =m (mt7601u in imagine), AX88179 lipseste (driverul din afara)
 RDEPENDS:${PN}:append:h9se = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} ax88179-178a kernel-module-r8723au"
+# RPA0612A (AS567, H9 COMBO): h9combo si h9combose au acelasi defconfig ca h9se (linux-airdigital 4.4.35), deci aceeasi
+# lista in feed; HdsDriverLipsa trimitea la rtl8192eu, care lipsea din feedul h9combo
+RDEPENDS:${PN}:append:h9combo = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} ax88179-178a kernel-module-r8723au"
+RDEPENDS:${PN}:append:h9combose = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} ax88179-178a kernel-module-r8723au"
 
 # 0.8.0 (ATS0312A, 03.12.2026; tester de0095, Octagon SF8008, SUA, Hauppauge WinTV-HVR-950Q): tunerele USB ATSC. Invelisurile
 # OE-A cu bbappend-urile noastre (recipes-local/enigma2-plugin-drivers-atsc-usb-hauppauge: modulele si firmware-ul prin
@@ -263,3 +271,40 @@ RDEPENDS:${PN}:append:gbquad4k = " ${HDS_DF_SERIAL}"
 RDEPENDS:${PN}:append:gbue4k = " ${HDS_DF_SERIAL}"
 # Solo 3.9.6: module confirmate =m in defconfig, fara drivere pentru 4.x.
 RDEPENDS:${PN}:append:vusolo = " kernel-module-rt2800usb linux-firmware-ralink kernel-module-rtl8187 ${HDS_DF_SERIAL}"
+
+# TBS 5927 (USB 734c:5927, DVB-S/S2, STV0910 + STV6120; TBS1412A, 14.12.2026; abdelmonem.mejri, forumul s-790 #8881, Vu+ Duo4K SE).
+# Nucleul Vu+ 4.1.45 nu-l are (CONFIG_DVB_USB_TBS din peticul KERNEL_PATCH_TBS_USB_41 nu stie 5927). Retetele OE-Alliance,
+# neschimbate (meta-oe/recipes-kernel/tbs-usb-drivers, sursa tbsdtv/linux_media): dvb-usb-tbs5927.ko, stv091x.ko si stv6120.ko
+# sunt module din afara nucleului, cu pachete tbs-kernel-module-* separate de ale nucleului (nume care nu exista in nucleul Vu+:
+# acolo sunt stv090x/stv0900/stv6110x), deci tunerele interne nu se ating; firmware-ul dvb-usb-tbsqbox-id5927.fw din
+# tbs-tuner-firmwares (arhiva publica TBS, proprietar, ca firmware-mn8847x). Numim pachetul punte (tbs-usb-bridge-5927), nu
+# invelisul enigma2-plugin-drivers-dvb-usb-tbs5927: invelisul il are numai prin RRECOMMENDS, pe care culegerea nu-l urmeaza;
+# puntea trage prin RDEPENDS modulele si firmware-ul. Numai pe masina probata la constructie (vuduo4kse); vuduo4k are acelasi
+# nucleu, dar intra numai dupa constructia lui.
+RDEPENDS:${PN}:append:vuduo4kse = " tbs-usb-bridge-5927"
+
+# TBS 5580 (USB 734c:5580, combo DVB-S/S2 + DVB-T/T2/C, Si2183 + AV201x + Si2157, cu slot CI; TBS1412A, 15.12.2026; gobi2000,
+# forumul 948, Amiko Viper 4K V10). Tot reteta OE-Alliance neschimbata (tbs-usb-bridge-5580: dvb-usb-tbs5580.ko, si2183.ko,
+# av201x.ko in /extra/tbs/, plus kernel-module-si2157 din nucleu si firmware-ul dvb-usb-id5580.fw si dvb-fe-si2168). Numai pe
+# masinile probate la constructie: viper4k (15.12 09:57, cod 0, culegerea uscata 0 probleme), apoi lotul din 15.12 10:16-12:10
+# (bitbake tbs-usb-bridge-5580 cod 0 si aliasul usb:v734Cp5580 in modul pe fiecare; nuclee 4.4.35, 4.1.45-1.17, 4.1.20-1.9,
+# 3.14.28, 3.14 Dreambox). Nu: multibox, multiboxse, multiboxpro, h9se, et1x000 (fara dosar de constructie 6.0 la proba),
+# u57/u571 (nucleu fara DVB), MIPS (fara module noi).
+HDS_DF_TBS5580 = "tbs-usb-bridge-5580"
+RDEPENDS:${PN}:append:viper4k = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:sf8008 = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:sf8008m = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:ustym4kpro = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:dagsmv200 = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:pulse4k = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:pulse4kmini = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:vuduo4k = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:vuduo4kse = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:vuuno4kse = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:vuzero4k = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:vuduo4klite = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:vusolo4k = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:vuultimo4k = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:vuuno4k = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:dm900 = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:dm920 = " ${HDS_DF_TBS5580}"

@@ -700,6 +700,45 @@ def rj_dict(d, key):
 		return {}
 
 
+def iptv_flux(r):
+	"""Masuratori ale canalului IP, comune barelor si paginii web; None pentru alta receptie.
+
+	Releul pastreaza masuratorile lui. Un flux direct foloseste numai datele
+	playerului, fara cereri de retea si fara procente inventate.
+	"""
+	if r.info() is None:
+		return None
+	if "8897/tv/" in (r.sref() or ""):
+		try:
+			from Components import HdsIptvAdrese
+			f = HdsIptvAdrese.stareCale(r.sref())
+			if f is not None:
+				return f
+		except ImportError:
+			pass
+	ref = r.ref()
+	if not ref["url"] or r.kind() != "ip":
+		return None
+	# Si pachetul temei poate avea un Reader mai vechi: releul local DVB ramane receptie DVB.
+	if is_local_host(ref["host"]) and len(ref["urlpath"]) == 1 and ref["urlpath"][0].startswith("1:0:"):
+		return None
+	f = {"direct": True}
+	try:
+		service = r.service()
+		stream = service and service.streamed()
+		charge = stream.getBufferCharge() if stream else None
+		pct = charge[0] if charge else None
+		initial = charge is not None and len(charge) >= 4 and tuple(charge[:4]) == (0, 0, 0, -1)
+		if not initial and isinstance(pct, (int, float)) and 0 <= pct <= 100:
+			f["buffer_pct"] = pct
+		# GStreamer: avg-in-rate este in octeti/s; tagul BITRATE poate fi numai al pistei audio.
+		if charge and len(charge) > 1 and isinstance(charge[1], (int, float)) and charge[1] > 0:
+			f["viteza"] = int(charge[1] * 8)
+	except (AttributeError, TypeError, IndexError, RuntimeError):
+		pass
+	return f
+
+
 # ---------------------------------------------------------------- transponder
 
 def tp_kind(tp):

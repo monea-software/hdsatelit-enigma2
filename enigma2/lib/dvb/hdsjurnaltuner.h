@@ -137,7 +137,8 @@ void tabel(Stare &s, Tabel t, int err);
 void sectiuneNit(Stare &s, int retea, int versiune, int sectiuni);
 /* un PMT renuntat; randul scrie "PMT ... ms (N fara)" */
 void pmtLipsa(Stare &s);
-void faraSemnal(Stare &s);
+/* Refuzul comenzii nu este o masuratoare RF. Apelurile vechi pastreaza timeout-ul. */
+void faraSemnal(Stare &s, bool comanda_refuzata = false);
 /* un transponder din lista sarit fara acordare: alta varianta (rata, sistem, FEC) a unei purtatori deja prinse */
 void variantaSarita(Stare &s, iDVBFrontendParameters *sarit, iDVBFrontendParameters *prins);
 void gata(Stare &s, size_t cercetate, size_t fara_semnal, size_t servicii);

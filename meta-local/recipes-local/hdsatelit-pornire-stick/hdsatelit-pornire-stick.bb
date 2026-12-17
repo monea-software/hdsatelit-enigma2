@@ -11,6 +11,7 @@
 SUMMARY = "HD Satelit: pornirea de pe stick din memoria interna (Dreambox DM8000HD, DM800SE)"
 LICENSE = "CLOSED"
 PV = "0.1.0"
+PR = "r1"
 # DHD0412A (04.12.2026): si Dreambox DM500HD, cu sistemul pe discul eSATA (scriptul cauta pe orice volum sd*).
 COMPATIBLE_MACHINE = "^(dm8000|dm800se|dm500hd|dm800)$"
 # DM800 (DHD0412A): Dream nu are arhiva dreambox-bootlogo 1.3 pentru dm800; programul care deseneaza poza

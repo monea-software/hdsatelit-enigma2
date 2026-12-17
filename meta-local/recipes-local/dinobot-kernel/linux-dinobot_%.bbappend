@@ -27,7 +27,12 @@
 # kernel-image-uimage primeste si el versiunea noua, dar pachetul numai pune uImage in /tmp (postinst: ln -sf), nu
 # scrie nucleul pe receptor.
 
+# Vivant DINOBOT 4K mini (u53, Hi3798CV200; CVD1312A 13.12.2026): aceeasi sursa de nucleu (dinobot-linux 4.4.35 20180828),
+# alt defconfig (CV2X, VMALLOC 240 MB). Distanta pana la capatul codului nucleului nu e masurata pe u53; -mlong-calls
+# nu schimba uImage si nici vermagic-ul, deci il punem si aici, ca modulele sa se incarce oriunde ar cadea.
 KERNEL_EXTRA_ARGS:append:u57 = " CFLAGS_MODULE=-mlong-calls"
 KERNEL_EXTRA_ARGS:append:u571 = " CFLAGS_MODULE=-mlong-calls"
+KERNEL_EXTRA_ARGS:append:u53 = " CFLAGS_MODULE=-mlong-calls"
 MACHINE_KERNEL_PR:append:u57 = ".hds1"
 MACHINE_KERNEL_PR:append:u571 = ".hds1"
+MACHINE_KERNEL_PR:append:u53 = ".hds1"

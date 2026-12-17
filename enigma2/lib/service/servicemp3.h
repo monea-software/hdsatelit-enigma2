@@ -283,6 +283,11 @@ private:
 	eServiceReference m_ref;
 	int m_buffer_size;
 	bufferInfo m_bufferInfo;
+	/* Passive diagnostics: unknown until a video sink reports QoS; buffer
+	 * revision distinguishes a new measurement from a cached tuple. */
+	int m_hds_dropped = -1;
+	std::string m_hds_qos_source;
+	unsigned int m_hds_buffer_revision = 0;
 	errorInfo m_errorInfo;
 	eServiceMP3(eServiceReference ref);
 	sigc::signal<void(iPlayableService*, int)> m_event;

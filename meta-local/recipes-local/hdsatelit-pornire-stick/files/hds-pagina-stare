@@ -19,6 +19,10 @@ NOTA=""
 # DMS1212A (12.12.2026): pe pornirea mica nu exista telnet, deci omul nu poate trimite dmesg si ls /dev/sd*; pagina le arata
 # ea, ca o captura sa fie de ajuns (forum 4530, DM800HD).
 esc() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
+# Pornirea mica nu include gettext; contractul _() pastreaza textele inventariate pentru traducere.
+_() { printf '%s' "$1"; }
+DIAG_VIATA=$( { cat "$R/run/hds-pornire-viata" 2>/dev/null; echo "raspuns_up=$(cut -d ' ' -f1 "$R/proc/uptime" 2>/dev/null)"; echo "persistenta=$(cat "$R/run/hds-pornire-persistenta" 2>/dev/null)"; } | esc)
+DIAG_CAUZE=$( { cat "$R/etc/hds-pornire-cauze.log" 2>/dev/null; tail -n 16 "$R/run/hds-pornire-cauze.log" 2>/dev/null; } | esc)
 DIAG_DMESG=$(dmesg 2>&1 | tail -n 40 | esc)
 DIAG_DISCURI=$( { echo "/proc/partitions:"; cat "$R/proc/partitions" 2>&1; echo; echo "/dev/sd*:"; ls -l "$R"/dev/sd* 2>&1; echo; echo "/sys/block:"; ls "$R/sys/block" 2>&1; } | esc)
 DIAG_JURNAL=$(tail -n 20 "$R/run/hds-pornire.log" 2>&1 | esc)
@@ -41,6 +45,12 @@ memorie. Nu scoate stickul și nu opri curentul.</li></ol>
 <p>Stickul rămâne în receptor: sistemul HD Satelit rulează de pe el. Ce aveai pe stick rămâne neatins.</p>
 <h2>Diagnostic (pentru asistență)</h2>
 <p>Dacă stickul nu e găsit, trimite o captură a acestei pagini întregi (cu textul de mai jos) pe forum.</p>
+<h3>$(_ 'Pornirea și procesele')</h3>
+<p>$(_ 'Valorile sunt din ultimul răspuns al receptorului. Pagina rămasă în browser nu dovedește că receptorul încă răspunde.')</p>
+<p>$(_ 'Un identificator de pornire schimbat indică o pornire nouă. Lipsa adresei de rețea sau repornirea paginii nu indică singure repornirea receptorului.')</p>
+<p>$(_ 'Dacă identificatorul începe cu fara-boot-id, el numără intrările în program și nu confirmă singur o repornire a nucleului.')</p>
+<pre>$DIAG_VIATA</pre>
+<pre>$DIAG_CAUZE</pre>
 <pre>$DIAG_DISCURI</pre>
 <pre>$DIAG_JURNAL</pre>
 <pre>$DIAG_DMESG</pre>

@@ -589,7 +589,7 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 		if s.pornit.value:
 			lista.append(getConfigListEntry(_("Pista de subtitrare și OCR"), self.randPistaOcr))
 		lista.append(getConfigListEntry(_("Serviciul"), s.serviciu))
-		if _camp(s, "hds_fara_cheie") is not None:
+		if getattr(T, "SERVER_FARA_CHEIE", False) and _camp(s, "hds_fara_cheie") is not None:
 			lista.append(getConfigListEntry(_("HD Satelit fără cheie, ca rezervă"), s.hds_fara_cheie))
 		if _camp(s, "rezerve") is not None:
 			self._puneValoare(self.randRezerve, "rezerve", self._textRezerve())
@@ -600,7 +600,9 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 		lista_chei = self._listaChei(serv)
 		self._semnCheilor = (serv, len(lista_chei), getattr(T.chei(), "inCurs", lambda: False)())
 		n_randuri = max(3, len(lista_chei)) if self._toate else 1
-		while len(self.randChei) < n_randuri:
+		if serv == "microsoft":
+			n_randuri = 0
+		while len(self.randChei) < max(1, n_randuri):
 			idx = len(self.randChei)
 			self.randChei.append(ConfigSelection(choices=[("cheie", "")], default="cheie"))
 		for idx in range(n_randuri):
@@ -609,7 +611,8 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 			self._puneValoare(r, "cheie", txt)
 			eticheta = (_("Valoarea antetului %d") if serv == "propriu" else _("Service access key %d")) % (idx + 1)
 			lista.append(getConfigListEntry(eticheta, r))
-		lista.append(getConfigListEntry(_("Adaugă încă o cheie"), self.randAdaugaCheie))
+		if serv != "microsoft":
+			lista.append(getConfigListEntry(_("Adaugă încă o cheie"), self.randAdaugaCheie))
 		if serv == "azure":
 			lista.append(getConfigListEntry(_("Azure resource region"), self._proxi(s.regiune, _("Global"))))
 		if serv == "libre":
@@ -1650,13 +1653,19 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 			asteptate = {n: text.get(n) for n in campuri}
 			if not configfile.saveInBackground():
 				raise OSError("Scriere neacceptata")
-			fundal = getattr(configfile, "_salvareFundal", None)
 			rezultat = {"gata": Event(), "bine": False}
 			cale = configfile.CONFIG_FILE
 			def verifica():
 				try:
-					if fundal is not None:
-						fundal["terminat"].wait()
+					# saveInBackground pregateste intai fotografia in felii pe GUI.
+					# Scriitorul poate sa nu existe inca la intoarcerea apelului.
+					while True:
+						if self._ecranInchis:
+							return
+						fundal = getattr(configfile, "_salvareFundal", None)
+						if getattr(configfile, "_fotografie", None) is None and (fundal is None or fundal["terminat"].is_set()):
+							break
+						rezultat["gata"].wait(0.01)
 					with open(cale, encoding="utf-8", errors="surrogateescape") as f:
 						citite = dict(rand.rstrip("\n").split("=", 1) for rand in f if "=" in rand)
 					rezultat["bine"] = not configfile._eroareScriere and all(citite.get(n) == v for n, v in asteptate.items())

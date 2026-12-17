@@ -42,7 +42,7 @@ import struct
 import sys
 import zlib
 
-LIMBI = ('ar', 'bg', 'ca', 'cs', 'da', 'de', 'el', 'en', 'es', 'et', 'fi', 'fr', 'fy', 'hr', 'hu', 'is', 'it', 'lt', 'lv', 'nl', 'no', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sq', 'sr', 'sv', 'tr', 'uk', 'uz')
+LIMBI = ('ar', 'bg', 'ca', 'cs', 'da', 'de', 'el', 'en', 'es', 'et', 'fi', 'fr', 'fy', 'hr', 'hu', 'is', 'it', 'ka', 'lt', 'lv', 'nl', 'no', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sq', 'sr', 'sv', 'tr', 'uk', 'uz', 'zh')
 CALE_SETARI = "/etc/enigma2/settings"
 FORUM = "https://stb.hdsatelit.com/forum/"
 EMAIL = "contact@hdsatelit.com"
@@ -988,6 +988,23 @@ def ruleazaEnigma2(radacina="/proc"):
 	return False
 
 
+# GAU1312A (Supreme 0.8.1 finala, 13.12 19:23): mytest.py scrie aici pid-ul lui enigma2 chiar inaintea primului ecran
+# (Components/HdsBaraPornire.inainteaPrimuluiEcran). Cat traieste acel enigma2, OSD-ul e al lui: nicio faza nu mai
+# scrie pe ecran (ecranul E305 desenat la o prima pornire lenta ramanea in marginile asistentului).
+CALE_PRIMUL_ECRAN = "/var/run/hds-primul-ecran"
+
+
+def primulEcranDeschis(cale=None, radacina="/proc"):
+	"""enigma2-ul care a deschis primul ecran (pid-ul din semn) inca ruleaza"""
+	try:
+		with open(cale or CALE_PRIMUL_ECRAN) as f:
+			pid = int(f.read().split()[0])
+		with open(os.path.join(radacina, str(pid), "comm")) as f:
+			return f.read().strip() == "enigma2"
+	except (IOError, OSError, ValueError, IndexError):
+		return False
+
+
 def deseneaza(cale_fb, date, t, t_en, geometrie_ceruta, qr=None, cale_setari=CALE_SETARI):
 	litere = Litere()
 	text_tot = "".join(v for v in t.values() if isinstance(v, str))
@@ -1028,6 +1045,9 @@ def deseneaza(cale_fb, date, t, t_en, geometrie_ceruta, qr=None, cale_setari=CAL
 			puneQr(img, geom, qr, continut)
 		if faza in ("pornire", "actualizare") and ruleazaEnigma2():
 			# enigma2 a pornit cat se desena: ecranul e al lui
+			return geom, 0
+		if primulEcranDeschis():
+			# enigma2 si-a deschis primul ecran (orice faza, si E305/lent cu enigma2 viu): ecranul e al lui
 			return geom, 0
 		scris = 0
 		# Numai pixelii ferestrei vazute: paddingul si celelalte pagini raman intacte,

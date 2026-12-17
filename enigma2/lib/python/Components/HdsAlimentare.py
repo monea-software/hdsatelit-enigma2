@@ -37,6 +37,70 @@ MINUTE_MINIM_WEB = 1
 INREGISTRARE_CURAND_S = 360
 
 _ceas = {}
+_dupaInregistrare = {}
+
+
+def oprireDupaInregistrareActiva():
+	return bool(_dupaInregistrare)
+
+
+def anuleazaOprireaDupaInregistrare():
+	"""Comanda este a sesiunii curente; nu este o preferinta salvata la repornire."""
+	veche = dict(_dupaInregistrare)
+	_dupaInregistrare.clear()
+	if veche.get("ceas") is not None:
+		veche["ceas"].stop()
+	nav, eveniment = veche.get("nav"), veche.get("eveniment")
+	if nav is not None and eveniment in nav.record_event:
+		nav.record_event.remove(eveniment)
+	return bool(veche)
+
+
+def opresteDupaInregistrare(sesiune, Standby=None, fabrica_ceas=None, evenimente=None):
+	"""Oprire completa dupa ultima inregistrare, comuna telecomenzii si paginii web."""
+	if sesiune is None or not sesiune.nav.getRecordings():
+		return False
+	anuleazaOprireaDupaInregistrare()
+	if Standby is None:
+		from Screens import Standby
+	if fabrica_ceas is None:
+		from enigma import eTimer as fabrica_ceas
+	if evenimente is None:
+		from enigma import iRecordableService as evenimente
+	nav = sesiune.nav
+	semn = object()
+	t = fabrica_ceas()
+
+	def verifica():
+		if _dupaInregistrare.get("semn") is not semn:
+			return
+		if getattr(Standby, "iesireCeruta", None) is not None:
+			anuleazaOprireaDupaInregistrare()
+			return
+		if nav.getRecordings():
+			return
+		if getattr(Standby, "inTryQuitMainloop", False):
+			return
+		urm = nav.RecordTimer.getNextRecordingTime()
+		if urm and urm > 0 and urm - time.time() < INREGISTRARE_CURAND_S:
+			return
+		anuleazaOprireaDupaInregistrare()
+		sesiune.open(Standby.TryQuitMainloop, 1)
+
+	def eveniment(serviciu, cod):
+		# Lista Navigation poate fi actualizata dupa evEnd. Citirea se face
+		# la urmatorul pas al buclei, niciodata din interiorul evenimentului.
+		if cod in (evenimente.evEnd, evenimente.evStart) and _dupaInregistrare.get("semn") is semn:
+			t.start(1000, False)
+
+	_dupaInregistrare.update(semn=semn, nav=nav, ceas=t, eveniment=eveniment)
+	try:
+		_dupaInregistrare["legatura"] = t.timeout.connect(verifica)
+	except AttributeError:
+		t.callback.append(verifica)
+	nav.record_event.append(eveniment)
+	t.start(1000, False)
+	return True
 
 
 def _t(text):
@@ -251,7 +315,8 @@ def stareReceptor(sesiune, Standby=None, job_manager=None):
 	if Standby is None:
 		from Screens import Standby
 	rez = {"standby": Standby.inStandby is not None, "intrebare_pe_tv": bool(getattr(Standby, "inTryQuitMainloop", False)),
-		"inregistrari": 0, "urmatoarea": 0, "curand": False, "lucrari": 0, "va_intreba": False}
+		"inregistrari": 0, "urmatoarea": 0, "curand": False, "lucrari": 0, "va_intreba": False,
+		"oprire_dupa_inregistrare": oprireDupaInregistrareActiva()}
 	nav = getattr(sesiune, "nav", None)
 	if nav is not None:
 		try:

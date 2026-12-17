@@ -40,7 +40,7 @@
 
 GOL = {"biblioteca": 0, "receptor": 0, "versiune": "", "client": 0, "protocol": -1, "modul": "", "extins": 0, "gata": 0,
 	"cuvinte": 0, "ecm": 0, "descifrate": 0, "anulate": 0, "chei": 0, "active": 0, "conexiune": 0, "dovedit": 0, "cale_biblioteca": "", "lot": 0, "diagnostic": 0}
-GOL.update({"anulate_fara_cheie": 0, "anulate_payload_invalid": 0, "anulate_start_video": 0, "anulate_decodor": 0})
+GOL.update({"anulate_fara_cheie": 0, "anulate_payload_invalid": 0, "anulate_start_video": 0, "anulate_decodor": 0, "oprita": 0})
 
 
 def N_(text):
@@ -49,8 +49,9 @@ def N_(text):
 
 
 TEXT_LIPSESTE = N_("lipsește (fără libdvbcsa)")
+TEXT_OPRITA = N_("oprită din setări")
 TEXT_ALT_RECEPTOR = N_("nu e încă pe acest model de receptor")
-TEXT_GATA = N_("Ready for the active access module")
+TEXT_GATA = N_("SoftCSA activ, libdvbcsa instalat; modulul de acces este pregătit.")
 TEXT_FARA_EXTINSE = N_("The active access module does not provide the required keys")
 TEXT_FARA_MODUL = N_("Ready, waiting for a compatible access module")
 # canalul ICAM negru cu un modul care nu il descifreaza (motivul ecranului negru) si randul din ecranul modulelor; numele
@@ -75,6 +76,7 @@ def stare(nucleu=None):
 	n = nucleu if nucleu is not None else _nucleu()
 	f = getattr(n, "hdsSoftCsaStare", None) if n is not None else None
 	rez = dict(GOL)
+	rez["oprita"] = not optimizare("hds_softcsa")
 	if f is None:
 		return rez
 	try:
@@ -134,6 +136,8 @@ def textStare(traducere=None, s=None):
 	if s is None:
 		s = stare()
 	versiune = s.get("versiune") or "?"
+	if s.get("oprita"):
+		return t(TEXT_OPRITA)
 	if not s.get("receptor"):
 		return t(TEXT_ALT_RECEPTOR)
 	if not s.get("biblioteca"):

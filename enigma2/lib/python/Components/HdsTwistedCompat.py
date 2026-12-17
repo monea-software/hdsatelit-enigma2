@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Nume Twisted vechi cerute de pluginurile externe. Nu schimba API-ul modern."""
+"""Compatibilitate HTTP pentru extensii, cu finalizare unica inclusiv la anulare."""
 from collections import namedtuple
 from io import BytesIO
 import os
@@ -15,6 +15,46 @@ from twisted.web.http_headers import Headers
 from twisted.web.iweb import IPolicyForHTTPS
 
 _Adresa = namedtuple("AdresaPlugin", "scheme host port path")
+
+
+class _Corp(protocol.Protocol):
+	def __init__(self, raspuns):
+		self.cod, self.mesaj = raspuns.code, raspuns.phrase
+		self.bucati = []
+		self.incheiat = False
+		self.rezultat = defer.Deferred(self._anuleaza)
+
+	def _anuleaza(self, rezultat):
+		# Transportul poate chema connectionLost chiar din abortConnection.
+		self.incheiat = True
+		self.bucati.clear()
+		opreste = getattr(self.transport, 'abortConnection', None)
+		if opreste is not None:
+			opreste()
+
+	def dataReceived(self, date):
+		if not self.incheiat and not self.rezultat.called:
+			self.bucati.append(date)
+
+	def connectionLost(self, motiv):
+		if self.incheiat or self.rezultat.called:
+			return
+		self.incheiat = True
+		corp = b''.join(self.bucati)
+		self.bucati.clear()
+		if motiv.check(client.ResponseDone):
+			self.rezultat.callback(corp)
+		elif motiv.check(client.PotentialDataLoss):
+			self.rezultat.errback(client.PartialDownloadError(self.cod, self.mesaj, corp))
+		else:
+			self.rezultat.errback(motiv)
+
+
+def _citesteCorp(raspuns):
+	"""Contractul readBody: octeti, erori de transport si anulare care inchide conexiunea."""
+	corp = _Corp(raspuns)
+	raspuns.deliverBody(corp)
+	return corp.rezultat
 
 
 def _octeti(valoare):
@@ -229,8 +269,11 @@ def downloadPage(url, file, method=b"GET", postdata=None, headers=None,
 
 
 def completeaza():
-	"""Numele disparute si descarcarea clasica fara scriere de disc pe UI; Agent si URI raman intacte."""
+	"""Nume disparute, descarcare fara disc pe UI si corp HTTP anulabil; Agent si URI raman intacte."""
 	puse = []
+	if getattr(getattr(client, 'readBody', None), '__module__', None) == 'twisted.web.client':
+		client.readBody = _citesteCorp
+		puse.append('readBody.anulare')
 	for nume in ("_parse", "getPage", "downloadPage"):
 		if not hasattr(client, nume):
 			functie = globals()[nume]

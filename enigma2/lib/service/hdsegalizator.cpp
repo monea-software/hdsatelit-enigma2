@@ -833,6 +833,15 @@ public:
 	   radio and stream radio were silent until the equalizer was switched off. There radio and streams stay on the
 	   board decoder; TV keeps its trial (tvDeProba), where the board plays until the processor path takes over. */
 	bool procesorNeprobat() const { return !m_ceas_placa; }
+	bool pcmMesonRezervat()
+	{
+		std::lock_guard<std::mutex> l(m_lacat);
+#ifdef HAVE_DREAMBOX_MESON
+		return hdsegal::pcmMesonRezervat(true, m_placa.c_str());
+#else
+		return false;
+#endif
+	}
 	void setPotrivireTv(int ms)
 	{
 		m_potrivire_tv_ms = ms < -POTRIVIRE_TV_MAX_MS ? -POTRIVIRE_TV_MAX_MS : (ms > POTRIVIRE_TV_MAX_MS ? POTRIVIRE_TV_MAX_MS : ms);
@@ -2892,6 +2901,8 @@ bool eHdsEgalizator::preiaFlux(const void *proprietar, const std::string &adresa
 	std::string motiv, fara_decodor;
 	if (!fata.pornit)
 		motiv = "oprit";
+	else if (s.wav.empty() && m_motor->pcmMesonRezervat())
+		motiv = "meson-daemon";
 	else if (s.wav.empty() && m_motor->procesorNeprobat())
 		motiv = "placa-neprobata";   /* the stream keeps the sink of the player (board decoder): procesorNeprobat */
 	else if (!::decodoare().gst)
@@ -3003,6 +3014,8 @@ bool eHdsEgalizator::preiaSunetul(const void *proprietar, int demux, int pid, in
 		motiv = "fara-sunet";
 	else if (demux < 0)
 		motiv = "inregistrare";
+	else if (m_motor->pcmMesonRezervat())
+		motiv = "meson-daemon";
 	else if (radio && m_motor->procesorNeprobat())
 		motiv = "placa-neprobata";   /* radio (and TV without picture) stays on the board: procesorNeprobat */
 	else if (!radio && !m_motor->tv())

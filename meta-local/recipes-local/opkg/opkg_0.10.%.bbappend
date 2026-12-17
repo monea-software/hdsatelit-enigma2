@@ -9,4 +9,13 @@
 # anti-roboti din fata feedului oprea uneori cererile (actualizarea si Extensii nu mergeau). Tabloul argv la 14.
 FILESEXTRAPATHS:prepend := "${THISDIR}/opkg:"
 SRC_URI += "file://hds-wget-read-timeout.patch file://hds-wget-user-agent.patch"
-PR:append = ".hds2"
+SRC_URI += "file://hds-stdout-randuri.patch"
+# NEU1212A: .hds4 = .hds3 din varf (randurile stdout) + .hds3 al asr1212o (tmp_dir).
+PR:append = ".hds4"
+
+# Calea reala ramane accesibila si cand un pachet vechi scoate legatura /tmp.
+do_install:append() {
+    install -d ${D}${sysconfdir}/opkg
+    printf '%s\n' 'option tmp_dir /var/volatile/tmp' > ${D}${sysconfdir}/opkg/99-hds-tmp.conf
+}
+CONFFILES:${PN} += "${sysconfdir}/opkg/99-hds-tmp.conf"

@@ -22,6 +22,8 @@
 # Reevaluarea in Automat: la pornire, la schimbarea setarii si la pornirea fiecarui canal (evStart, inainte sa
 # porneasca sunetul), cel mult o data la PAUZA_CITIRE_S dupa o citire valida; dupa o citire fara EDID (televizor
 # stins sau inca nepregatit), la fiecare pornire de canal.
+# Pe SDK-ul cu un comutator Dolby comun, formatul pistei alege intre capacitatile AC3 si E-AC3 ale aparatului.
+# evUpdatedInfo aduce informatiile initiale; selectTrack nu il emite, deci ecranele anunta explicit pista schimbata.
 #
 # stare(): ce se trimite pentru pista care merge si de ce (bara de informatii, ecrane, interfata web); felul pistei
 # unui film (servicemp3: „audio/x-ac3”, „E-AC-3”...) se aduce la numele de la canale (felNormal).
@@ -132,11 +134,15 @@ TEXT_DECODAT = N_("Sunet: %s, decodat în receptor, stereo")
 TEXT_STEREO = N_("Sunet: %s, stereo")
 TEXT_VOLUM = N_("Volumul se reglează de la televizor sau de la bara de sunet.")
 TEXT_MESAJ_TRECERE = N_("Sunetul AC3 pleacă acum neschimbat spre televizor. Volumul se reglează de la televizor sau de la bara de sunet.")
+TEXT_DOLBY_LIPSA = N_("Sunetul Dolby încă nu este decodat pe acest model.")
 RAND_COMUTATOR = {"ac3": "AC3 downmix", "dts": "DTS downmix"}
+DOLBY_COMUN = N_("Dolby Digital / Dolby Digital+ în stereo")
+AJUTOR_DOLBY_COMUN = N_("Da: AC3 și E-AC3 sunt decodate în receptor și trimise stereo. Nu: pleacă neschimbate prin HDMI spre televizor sau amplificator. Dolby Atmos se verifică separat cu o sursă și un sistem audio compatibile.")
 
 # ce s-a citit si ce s-a scris (numai in memorie)
 _STARE = {"tv": None, "tv_t": 0.0, "tv_valid": False, "decodoare": None, "decizie": None, "scris": {}, "nav": None,
-	"incercari": 0, "ceas": None, "aplic": False, "pornit": False, "pastreaza": False, "pista_legata": False}
+	"incercari": 0, "ceas": None, "aplic": False, "pornit": False, "pastreaza": False, "pista_legata": False,
+	"dolby_comun": None}
 
 
 # ---------------------------------------------------------------- citirea (curata, fara enigma)
@@ -223,7 +229,7 @@ def _citesteProc(cale, binar=False):
 def _citesteDriver(rad, relativ, binar=False):
 	"""Un fisier al arborelui /proc: cele ale driverului (PROC_IN_FUNDAL) prin firul de fundal, celelalte direct."""
 	cale = _cale(rad, relativ)
-	if relativ.startswith(PROC_IN_FUNDAL):
+	if relativ.startswith(PROC_IN_FUNDAL) and threading.current_thread() is threading.main_thread():
 		return _citesteProc(cale, binar)
 	return _citeste(cale, binar)
 
@@ -323,7 +329,7 @@ def formateTv(rad=None):
 	return rez if rez is not None else din_edid
 
 
-def decodoare(rad=None):
+def _decodoareMsp(rad=None):
 	"""{"ac3": True/False/None, "dts": ...}: daca driverul are decodorul fiecarui comutator, din „AUD LIB” (avplay00).
 	None = nu se stie (fisier lipsa, lista goala)."""
 	rez = dict((n, None) for n in COMUTATOARE)
@@ -340,6 +346,13 @@ def decodoare(rad=None):
 		for n in COMUTATOARE:
 			rez[n] = any(d in nume for d in DECODOARE[n])
 		return rez
+	return rez
+
+
+def decodoare(rad=None):
+	rez = _decodoareMsp(rad)
+	if rez.get("ac3") is None and faraDolby(rad):
+		rez["ac3"] = False
 	return rez
 
 
@@ -409,7 +422,7 @@ def faraDolby(rad=None):
 	cheie = rad or radacina()
 	if cheie in _FARA_DOLBY:
 		return _FARA_DOLBY[cheie]
-	d = decodoare(rad).get("ac3")
+	d = _decodoareMsp(rad).get("ac3")
 	if d is not None:
 		rez = not d
 	elif os.path.isdir(_cale(rad, "proc/msp")):
@@ -485,15 +498,16 @@ def textTv(tv):
 
 # ---------------------------------------------------------------- decizia (curata)
 
-def decide(tv, dec=None):
+def decide(tv, dec=None, fel=None):
 	"""Automat: {"ac3": (valoare, motiv, format), "dts": (...)}. tv = formateTv() (None = nu se stie); dec =
-	decodoare() (None sau valori None = decodorul se presupune prezent)."""
+	decodoare() (None sau valori None = decodorul se presupune prezent). fel este pista controlului Dolby comun."""
 	dec = dec or {}
 	rez = {}
 	for n in COMUTATOARE:
-		fmt = FORMATE_COMUTATOR[n][0]
-		anuntat = bool(tv) and any(f in tv for f in FORMATE_COMUTATOR[n])
-		canale = max([tv.get(f) or 0 for f in FORMATE_COMUTATOR[n] if f in tv] + [0]) if anuntat else 0
+		formate = ("AC3+",) if n == "ac3" and felNormal(fel) == "AC3+" else FORMATE_COMUTATOR[n]
+		fmt = formate[0]
+		anuntat = bool(tv) and any(f in tv for f in formate)
+		canale = max([tv.get(f) or 0 for f in formate if f in tv] + [0]) if anuntat else 0
 		fara_decodor = dec.get(n) is False
 		if fara_decodor:
 			rez[n] = (TRECERE, "fara-decodor-tv", fmt) if anuntat else (DOWNMIX, "fara-decodor", fmt)
@@ -594,6 +608,29 @@ def areComutatoare():
 	return any(DOWNMIX in (AUDIO_CHOICES.get(n) or ()) and TRECERE in (AUDIO_CHOICES.get(n) or ()) for n in COMUTATOARE)
 
 
+def dolbyComun():
+	"""SDK HiSilicon cu un singur comutator pentru AC3/E-AC3, fara nod ac3plus distinct.
+	Detectie o data pe pornire; nodurile audio ale driverului nu se citesc."""
+	if _STARE["dolby_comun"] is not None:
+		return _STARE["dolby_comun"]
+	try:
+		from Components.AVSwitch import AUDIO_CHOICES, audioRoot
+		alegeri = AUDIO_CHOICES.get("ac3") or ()
+		_STARE["dolby_comun"] = (os.path.isdir(_cale(None, BIBLIOTECI_PLACA))
+			and not os.path.exists(os.path.join(audioRoot(), "ac3plus"))
+			and DOWNMIX in alegeri and TRECERE in alegeri)
+		return _STARE["dolby_comun"]
+	except Exception:
+		return False
+
+
+def randDolby():
+	"""Eticheta si ajutorul aceluiasi comutator, pentru AUDIO si web."""
+	if dolbyComun():
+		return DOLBY_COMUN, AJUTOR_DOLBY_COMUN
+	return RAND_COMUTATOR["ac3"], None
+
+
 def initConfig():
 	"""Setarile noi, inainte de setarile AC3 / DTS downmix (Components/AVSwitch.InitAVSwitch), fara notificatori."""
 	from Components.config import config, ConfigSelection, ConfigYesNo
@@ -607,6 +644,7 @@ def initConfig():
 	config.av.hds_sunet_pista51 = ConfigYesNo(default=True)
 	config.av.hds_sunet_mesaj = ConfigYesNo(default=False)
 	SystemInfo["HdsSunet"] = areComutatoare()
+	SystemInfo["HdsDolbyComun"] = dolbyComun()
 	_STARE["pista_legata"] = SystemInfo["HdsSunet"] and _pistaLegataAcum()
 	SystemInfo["HdsSunetPista"] = _STARE["pista_legata"]
 	# DTS recodat in AC3: numai cu elementul in imagine; notificatorul face fisierul ca setarea si la pornire (de pilda
@@ -663,6 +701,13 @@ def _faraCitireDriver():
 
 def _valoareNod(nume):
 	try:
+		if nume == "ac3":
+			try:
+				from Components import HdsIesireMeson
+			except ImportError:
+				HdsIesireMeson = None
+			if HdsIesireMeson is not None and HdsIesireMeson.audioActiv():
+				return HdsIesireMeson.audioCiteste()
 		from Components.AVSwitch import AUDIO_SCRIS, audioRoot
 		if _faraCitireDriver():
 			return AUDIO_SCRIS.get(nume)
@@ -737,14 +782,19 @@ def citesteTv(fortat=False, acum=None, pauzaInvalid=0.0):
 	return _STARE["tv"]
 
 
-def aplica(fortat=False, acum=None, laPornire=False):
+def aplica(fortat=False, acum=None, laPornire=False, fel=None):
 	"""Pune comutatoarele dupa setare: in Automat dupa aparatul legat, in Manual dupa randurile AC3 / DTS downmix.
 	Intoarce {nume: valoarea dorita}. La pornire (inainte de interfata) nu se pune niciun mesaj."""
 	if not areComutatoare():
 		return {}
 	if automat():
 		citesteTv(fortat, acum)
-		decizie = decide(_STARE["tv"], _STARE["decodoare"])
+		if fel is None and dolbyComun():
+			try:
+				fel = felPistei(_STARE["nav"].getCurrentService())
+			except Exception:
+				pass
+		decizie = decide(_STARE["tv"], _STARE["decodoare"], fel)
 		_STARE["decizie"] = decizie
 		dorit = dict((n, decizie[n][0]) for n in decizie)
 	else:
@@ -761,6 +811,12 @@ def aplica(fortat=False, acum=None, laPornire=False):
 	if dorit.get("ac3") == TRECERE and inainte_ac3 != TRECERE and not laPornire:
 		_mesajVolum()
 	return dorit
+
+
+def laSchimbareaPistei(service):
+	"""selectTrack nu emite evUpdatedInfo: AUDIO si web anunta explicit pista noua."""
+	if automat() and dolbyComun():
+		aplica(fel=felPistei(service))
 
 
 def treciPeManual():
@@ -818,7 +874,21 @@ def _laSchimbareaIesirii(element):
 def _laEveniment(ev):
 	try:
 		from enigma import iPlayableService
-		if ev != iPlayableService.evStart:
+		if ev in (iPlayableService.evStart, getattr(iPlayableService, "evEnd", -1)):
+			_STARE["dolby_anuntat"] = None
+			try:
+				from Tools import Notifications
+				Notifications.RemovePopup("HdsSunetDolby")
+			except (ImportError, AttributeError):
+				pass
+		# NEU1212A: fara return dupa anuntul Dolby (AVR1212B), ca reevaluarea 082 la evUpdatedInfo cu dolbyComun() sa ramana
+		if ev == getattr(iPlayableService, "evUpdatedInfo", -1):
+			try:
+				_anuntaDolby()
+			except (AttributeError, RuntimeError):
+				pass
+		if ev != iPlayableService.evStart and not (dolbyComun()
+				and ev == getattr(iPlayableService, "evUpdatedInfo", -1)):
 			return
 	except Exception:
 		return
@@ -930,6 +1000,40 @@ def felPistei(service):
 		return None
 
 
+def mesajDolby(service):
+	"""Numai decodorul DVB al placii; playerele software pot decoda singure Dolby."""
+	if service is None or efectiv("ac3") == TRECERE:
+		return ""
+	try:
+		from enigma import iServiceInformation
+		info = service.info()
+		ref = info.getInfoString(iServiceInformation.sServiceref) if info is not None else ""
+		if ref.split(":", 1)[0] != "1":
+			return ""
+		tracks = service.audioTracks()
+		n = tracks.getNumberOfTracks() if tracks is not None else 0
+		if n and all(felNormal(tracks.getTrackInfo(i).getDescription()) in FELURI_AC3 for i in range(n)) and faraDolby():
+			return _t(TEXT_DOLBY_LIPSA)
+	except Exception:
+		pass
+	return ""
+
+
+def _anuntaDolby():
+	nav = _STARE.get("nav")
+	if nav is None:
+		return
+	service = nav.getCurrentService()
+	mesaj = mesajDolby(service)
+	ref = nav.getCurrentlyPlayingServiceReference()
+	cheie = ref.toCompareString() if ref is not None else None
+	if mesaj and cheie is not None and _STARE.get("dolby_anuntat") != cheie:
+		from Tools import Notifications
+		from Screens.MessageBox import MessageBox
+		Notifications.AddPopup(mesaj, MessageBox.TYPE_INFO, 10, "HdsSunetDolby")
+		_STARE["dolby_anuntat"] = cheie
+
+
 def stare(fel=None, service=None, cuDriver=False):
 	"""Ce se trimite pentru pista care merge si de ce. `fel` = felul pistei (sau din `service`). Intoarce:
 	{"iesire": auto/manual, "fel", "format" (numele pe ecran), "trimis" (True = neschimbat, False = decodat, None =
@@ -950,6 +1054,10 @@ def stare(fel=None, service=None, cuDriver=False):
 		return rez
 	fmt = NUME_FEL.get(fel, fel)
 	rez["format"] = fmt
+	mesaj = mesajDolby(service)
+	if mesaj:
+		rez["text"] = mesaj
+		return rez
 	n = comutatorPentru(fel)
 	if n is None or comutatoare.get(n) is None:
 		rez["text"] = _t(TEXT_STEREO) % fmt
@@ -961,18 +1069,19 @@ def stare(fel=None, service=None, cuDriver=False):
 	rez["text"] = (_t(TEXT_TRIMIS) if trimis else _t(TEXT_DECODAT)) % fmt
 	canale = 0
 	if tv:
-		canale = max([tv.get(f, 0) or 0 for f in FORMATE_COMUTATOR[n]] + [0])
+		formate = ("AC3+",) if fel == "AC3+" else FORMATE_COMUTATOR[n]
+		canale = max([tv.get(f, 0) or 0 for f in formate] + [0])
 	if auto:
-		decizie = _STARE["decizie"] or decide(tv, _STARE["decodoare"])
+		decizie = decide(tv, _STARE["decodoare"], fel if dolbyComun() else None)
 		cod = decizie[n][1]
-		rez["motiv"] = textMotiv(cod, FORMATE_COMUTATOR[n][0] if cod.startswith("fara-decodor") else fmt, canale)
+		rez["motiv"] = textMotiv(cod, decizie[n][2] if cod.startswith("fara-decodor") else fmt, canale)
 	else:
-		anuntat = bool(tv) and any(f in tv for f in FORMATE_COMUTATOR[n])
+		anuntat = bool(tv) and (fel in tv if fel == "AC3+" else any(f in tv for f in FORMATE_COMUTATOR[n]))
 		if trimis:
 			cod = "manual-trecere" if (anuntat or tv is None) else "manual-trecere-fara-tv"
 		else:
 			cod = "manual-downmix"
-		rez["motiv"] = textMotiv(cod, fmt, canale, RAND_COMUTATOR[n])
+		rez["motiv"] = textMotiv(cod, fmt, canale, randDolby()[0] if n == "ac3" else RAND_COMUTATOR[n])
 	if trimis:
 		rez["volum"] = _t(TEXT_VOLUM)
 	return rez

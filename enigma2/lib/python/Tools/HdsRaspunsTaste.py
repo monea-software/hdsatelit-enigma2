@@ -28,11 +28,40 @@ _fd_stop = None
 _fd_lacat = threading.Lock()
 
 
+# MNU1512A (15.12.2026): la fiecare tasta procesorul urca pe loc la treapta inalta. Pe Viper 4K V20 (.122) scriptul
+# fabricantului pune guvernorul „interactive” (400-1200 MHz, go_hispeed_load 99, min_sample_time 80 ms): o rafala scurta
+# de lucru, cum e deschiderea unui meniu, ramane la frecventa mica. Masurat pe .122 (o bucla Python de ~90 ms la
+# 1200 MHz): 278 ms cu interactive, 93-97 ms cu boostpulse scris inaintea ei, 89 ms cu performance. boostpulse tine
+# hispeed_freq boostpulse_duration (80 ms), apoi guvernorul vede sarcina si ramane sus cat se lucreaza. Fara guvernorul
+# interactive (alte placi, ex. Zgemma H8.2H Plus fara cpufreq) nu se face nimic.
+_BOOST = "/sys/devices/system/cpu/cpufreq/interactive/boostpulse"
+_boost_fd = [None]
+
+
+def _urcaProcesorul():
+	fd = _boost_fd[0]
+	if fd is False:
+		return
+	try:
+		if fd is None:
+			fd = _boost_fd[0] = os.open(_BOOST, os.O_WRONLY)
+		os.write(fd, b"1")
+	except OSError:
+		if _boost_fd[0] not in (None, False):
+			try:
+				os.close(_boost_fd[0])
+			except OSError:
+				pass
+		_boost_fd[0] = False
+
+
 def noteaza(key=None, flag=0):
 	global _ultima, _generatie
 	if flag in (0, 1, 2, 3, 4):
 		_ultima = time.monotonic()
 		_generatie += 1
+	if flag in (0, 2):
+		_urcaProcesorul()
 	return 0  # Nicio actiune nu este consumata sau schimbata.
 
 
@@ -55,27 +84,57 @@ def _gaseste_fd():
 	return _fd_citite
 
 
-def _citeste_fd(stop):
+# VPR1412A 14.12.2026: tinta fiecarui descriptor se tine minte intre citiri; readlink numai pe descriptorii noi.
+# Citirea completa (readlink pe toti, ~300 in enigma2, o data pe secunda) lua ~3% dintr-un nucleu pe H8, mereu, si
+# 6 s CPU in pornire. Se reface intreaga cand /dev/input se schimba (un dispozitiv aparut sau scos) si cel tarziu
+# la REFA_TOT_S, ca un descriptor inchis si redeschis spre alt fisier sa nu ramana gresit mai mult de atat.
+REFA_TOT_S = 30.0
+_tinte = {}
+_tinte_semn = None
+
+
+def _semn_intrari():
+	try:
+		return os.stat('/dev/input').st_mtime_ns
+	except OSError:
+		return None
+
+
+def _citeste_fd(stop, ceas=time.monotonic):
+	global _tinte, _tinte_semn
 	if threading.current_thread() is threading.main_thread():
 		raise RuntimeError('Inventarul descriptorilor nu se citeste pe interfata')
+	semn = _semn_intrari()
+	acum = ceas()
+	if _tinte_semn is None or _tinte_semn[0] != semn or acum - _tinte_semn[1] >= REFA_TOT_S:
+		_tinte, _tinte_semn = {}, (semn, acum)
 	gasite = []
+	vazute = set()
 	try:
-		for i, nume in enumerate(os.listdir('/proc/self/fd')):
-			if i % 8 == 0:
-				while ramas_s() and not stop.wait(.05):
-					pass
-				if stop.wait(.002):
-					return None
+		noi = 0
+		for nume in os.listdir('/proc/self/fd'):
 			if not nume.isdecimal():
 				continue
-			try:
-				cale = os.readlink('/proc/self/fd/' + nume)
-			except OSError:
-				continue
+			vazute.add(nume)
+			cale = _tinte.get(nume)
+			if cale is None:
+				if noi % 8 == 0:
+					while ramas_s() and not stop.wait(.05):
+						pass
+					if stop.wait(.002):
+						return None
+				noi += 1
+				try:
+					cale = os.readlink('/proc/self/fd/' + nume)
+				except OSError:
+					continue
+				_tinte[nume] = cale
 			if cale.startswith('/dev/input/event') and cale[len('/dev/input/event'):].isdecimal():
 				gasite.append(int(nume))
 	except OSError:
 		pass
+	for nume in [n for n in _tinte if n not in vazute]:
+		del _tinte[nume]
 	return tuple(sorted(gasite))
 
 

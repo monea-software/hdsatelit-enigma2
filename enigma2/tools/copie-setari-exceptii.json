@@ -82,6 +82,7 @@
   "/etc/syslog-startup.conf": "rotirea jurnalului sistemului, citita numai ca sa se arate in Informatii jurnale; vine cu imaginea (busybox-syslog), nu e o setare a omului",
   "/etc/netns/": "DNS-ul namespace-ului de retea al navigatorului cand VPN-ul e pornit numai pentru navigator si HbbTV: facut la pornirea VPN-ului, nu e o setare",
   "/etc/enigma2/hds-indexuri-semnate.json": "amprentele listelor feedului (FISIERE_NEPUSE): in copie, nepuse; ale canalului si bazei de atunci, puse pe alta baza paza listelor stergea listele HD Satelit; se iau din nou din stare.json semnat",
+  "/etc/enigma2/hds-pornire-fisiere.txt": "lista fisierelor modulelor importate la pornire (Tools/HdsPreincarcare.py, PRN0712A, FISIERE_NEPUSE): a imaginii si a modelului care a scris-o, nu e o setare; se scrie din nou dupa prima pornire",
   "/etc/.id": "semnul OE-Alliance citit de SystemInfo (HaveID), al imaginii; numai citit",
   "/etc/smallbox-wizard.done": "semnul OE-Alliance citit de SystemInfo (SmallBoxWizard), al imaginii; numai citit",
   "/etc/ssl/certs/customer.pem": "certificatul CI+ al imaginii, citit de SystemInfo; numai citit",
@@ -103,6 +104,7 @@
   "/etc/hdsatelit-ssh": "dosarul parolei root: alegerea parolei din casa intra in parola-locala.json (numai pe acelasi receptor), restul nu (vezi /etc/hdsatelit-ssh/)",
   "/etc/ssh": "dosar oprit in managerul de fisiere al interfetei web (fisiere_core); imaginea foloseste dropbear, ale carui chei de gazda intra in chei-gazda-dropbear.tar.gz",
   "/home/root/.cache": "dosarul de lucru al instalarii Widevine, sters dupa; nu e o setare",
+  "/home/root/.cache/hds-galerie-sigle": "cache-ul galeriei de sigle (HdsGalerieSigle), refacut singur din retea; nu e o setare (FIN1412A 17.12, canarul hk1box)",
   "/home/root/.local/share/widevine": "modulul Widevine descarcat (libwidevinecdm.so), luat din nou de imagine la nevoie; un program, nu o setare",
   "/home/root/.local/share/widevine/": "modulul Widevine descarcat (vezi /home/root/.local/share/widevine)",
   "/home/root/.local/share/hds-aplicatii": "profilurile aplicatiilor din grila (cookie-uri = logari pe situri), ca profilul navigatorului; nu intra in copie",
@@ -137,5 +139,13 @@
   "/var/lib/hds-componente-tema/": "copia temporara a componentelor folosite de teme, facuta la schimbarea pachetelor (HdsComponenteTema) si golita dupa; se reface la fiecare actualizare, nu se transfera pe alta instalare",
   "/var/lib/hdsatelit/satbase/": "lista publica SatBase adusa de pe site (HdsSatbaseContributii) si istoricul unirii ei cu lista imaginii (HdsSatelitiImagine): se aduc din nou singure, nu sunt alegeri",
   "/var/lib/hdsatelit/manifeste-opkg": "stare interna a instalarii rapide a pluginurilor (INS1112A): manifestele opkg se refac singure din feed, nu sunt setari ale omului",
-  "/var/lib/hdsatelit/registru-incomplet": "stare interna a instalarii rapide (INS1112A): registrul instalarilor intrerupte, refacut la urmatoarea instalare; nu e setare a omului"
+  "/var/lib/hdsatelit/registru-incomplet": "stare interna a instalarii rapide (INS1112A): registrul instalarilor intrerupte, refacut la urmatoarea instalare; nu e setare a omului",
+  "/etc/cron/crontabs/root": "sarcinile cron ale omului (HdsCron); inca nu sunt in copie: de adaugat in 0.8.2 (FIN1412A 15.12, TODO)",
+  "/etc/hds-servere-media": "serverele media alese de om (HdsServereMedia); inca nu sunt in copie: de adaugat in 0.8.2 (FIN1412A 15.12, TODO)",
+  "/etc/hds-transcodare.conf": "setarile transcodarii (HdsTransmisie); inca nu sunt in copie: de adaugat in 0.8.2 (FIN1412A 15.12, TODO)",
+  "/etc/hdsatelit-os": "semnul imaginii HD Satelit OS pentru PC, al imaginii, nu o alegere a omului",
+  "/etc/udev/scripts/mount.sh": "scriptul de montare al imaginii (udev), numai citit",
+  "/var/lib/hdsatelit/btreconnect-omise": "starea reconectarii Bluetooth pe acest receptor; se reface singura",
+  "/var/lib/hdsatelit/pyc-verificate.json": "evidenta verificarii .pyc la pornire; se reface singura",
+  "/var/lib/tailscale": "identitatea nodului Tailscale al acestui receptor; pusa pe alt receptor ar dubla nodul, se face din nou la logare"
 }

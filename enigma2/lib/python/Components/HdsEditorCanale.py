@@ -1342,7 +1342,8 @@ class Sesiune(object):
 		if b.radio != tinta.radio and any(i.fel == "subbuchet" for i in bloc):
 			raise Eroare(_t("Un buchet TV nu se poate pune printre cele de radio."))
 		existente = set(D.identitate_din_ref(i.ref) for i in tinta.intrari)
-		puse = [x for x in bloc if D.identitate_din_ref(x.ref) not in existente]
+		# A marker or spacer is a position, even when its reference already exists in the target.
+		puse = [x for x in bloc if x.fel in ("marcaj", "spatiu") or D.identitate_din_ref(x.ref) not in existente]
 		numeb = self._info_buchet(tinta).nume
 		if len(bloc) == 1:
 			nume = _t("Mutat în %(buchet)s: %(canal)s") % {"buchet": numeb, "canal": self._nume_rand(bloc[0])}
@@ -3105,8 +3106,9 @@ def buchet_automat(buchet_id):
 	"""Textul pentru om cand buchetul e refacut de alt modul al imaginii (BUCHETE_AUTOMATE), altfel ""."""
 	fel = BUCHETE_AUTOMATE.get(buchet_id)
 	if fel == "dabt2":
-		return _t("Buchetul e refăcut de căutarea DAB+ / DVB-T2 din satelit: schimbările făcute aici se pot pierde "
-			"la următoarea căutare.")
+		# BEP0612A (07.12.2026): ce scoate, muta sau redenumeste omul ramane (Hds/DabT2/buchete.compune, buchete-scrise.json)
+		return _t("Buchetul e ținut la zi de căutarea DAB+ / DVB-T2 din satelit: canalele noi se adaugă singure, iar ce "
+			"scoți, muți sau redenumești aici rămâne așa. Toate canalele revin numai cu Refă buchetele.")
 	if fel == "dvbi":
 		return _t("Buchetul e refăcut automat cu canalele de pe internet (DVB-I): schimbările făcute aici se pot "
 			"pierde.")

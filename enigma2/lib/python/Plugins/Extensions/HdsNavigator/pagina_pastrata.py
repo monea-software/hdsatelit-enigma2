@@ -22,7 +22,7 @@ def poate(ecran):
 	return bool(ecran.mod == L.MOD_APLICATIE and ecran.aplicatie.get('id') == 'youtube'
 		and setare is not None and setare.value and hasattr(L, '_evacuare_pagina') and nav is not None
 		and nav.program() == L.CALE_LANSATOR and nav.stare in (L.ARATAT, L.ASCUNS)
-		and 'pagina-pastrata' in nav._capabilitati and memorieLibera() >= MINIM_LIBER_KIB)
+		and 'pagina-pastrata' in nav._capabilitati and (L.pePC() or memorieLibera() >= MINIM_LIBER_KIB))
 
 
 def opreste():
@@ -92,7 +92,7 @@ class Pagina(L.Ascultator):
 		from Screens import Standby
 		return bool(self.nav is not None and self.nav.stare == L.ASCUNS
 			and S.initConfig().pastreaza_youtube.value and not Standby.inStandby
-			and time.monotonic() - self.inceput < TERMEN_S and memorieLibera() >= MINIM_LIBER_KIB)
+			and time.monotonic() - self.inceput < TERMEN_S and (L.pePC() or memorieLibera() >= MINIM_LIBER_KIB))
 
 	def verifica(self):
 		if not self.valida():

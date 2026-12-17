@@ -111,6 +111,8 @@ def _acum(ctrl, D):
 		return _("Canta acum: %s pe %s") % (_numeFlux(ctrl.feed, D),
 			_text(D.tuner.text_transponder(ctrl.tp)))
 	if ctrl.stare == "pregatire":
+		if ctrl.profil.tip == "t2" and getattr(ctrl, "_cerere_purtator", None) is not None:
+			return _("Se pregătește canalul DVB-T2...")
 		return _("Se pregateste un post.")
 	return _("Tunerul porneste doar cand alegi un post din buchetul %s.") % _text(_(ctrl.profil.nume_buchet))
 
@@ -218,6 +220,7 @@ def stare(fel, D=None):
 		"fel": fel,
 		"titlu": _text(_(ctrl.profil.titlu)),
 		"acum": _text(_acum(ctrl, D)),
+		"pregatire": ctrl.stare == "pregatire",
 		"fluxuri": fluxuri(ctrl, D),
 		"setari": _setari(D),
 		"despre": _text(_(D.profil.DESPRE)),
@@ -320,7 +323,12 @@ def actiune(fel, ce, flux="", D=None, sesiune=None):
 		if _LUCRU[fel]['in_curs']:
 			return _cu_stare(fel, D, False, _t('Lucrul de dinainte nu s-a terminat. Așteaptă puțin.'))
 		_LUCRU[fel] = {'in_curs': True, 'eroare': False, 'mesaj': _text(_('Se reface buchetul...'))}
-		if ctrl.reface_in_fundal(lambda ok, r: _buchet_refacut(fel, D, ok, r)) is False:
+		# RPA0612A: ca ALBASTRU din ecran, cerut de om: un buchet scos din lista se pune iar
+		try:
+			pornit = ctrl.reface_in_fundal(lambda ok, r: _buchet_refacut(fel, D, ok, r), readuce=True)
+		except TypeError:   # controlul de dinainte (fara readuce)
+			pornit = ctrl.reface_in_fundal(lambda ok, r: _buchet_refacut(fel, D, ok, r))
+		if pornit is False:
 			_buchet_refacut(fel, D, False, None)
 		return _cu_stare(fel, D, not _LUCRU[fel]['eroare'], _LUCRU[fel]['mesaj'])
 	f, tp = ctrl.cauta_feed(D.buchete._curata_id(flux or ""))
@@ -859,7 +867,7 @@ function deseneaza(d){
   arata($("notaMultistream"), !d.multistream_in_nucleu);
   $("despre").textContent = d.despre;
   // se citeste din nou cat lucrul e in curs si cat verificarea canalului repus (la ~9 s dupa invatare) nu a raspuns
-  var asteapta = d.lucru.in_curs || (d.repunere && d.repunere.stare === "asteapta");
+  var asteapta = d.pregatire || d.lucru.in_curs || (d.repunere && d.repunere.stare === "asteapta");
   if(asteapta && !S.urmarire){ S.urmarire = setTimeout(function(){ S.urmarire = null; citeste(); }, 2000); }
 }
 function citeste(){

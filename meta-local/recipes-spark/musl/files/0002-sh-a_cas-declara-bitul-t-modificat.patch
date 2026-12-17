@@ -1,0 +1,36 @@
+From: SVF1412A <hdsatelit.com>
+Subject: [PATCH] sh: a_cas/a_sc declara ca schimba bitul T (clobber "t"), nu numai "cc"
+
+Galaxy Innovations S 8120 (gis8120, sh4, musl), proba 4 a lui Wlad (11.12.2026): enigma2 cadea cu semnalul 11 in
+ld-musl-sh.so.1+0x201ae / +0x20258 / +0x1f6ce = a_crash() din assert-urile mallocng (activate_group, try_avail,
+get_meta din free: eliberare dubla vazuta). Cauza: pe SH, "cc" din lista de clobber nu acopera bitul T, iar
+__sh_cas_gusa (si cas.l / movco.l) il schimba. GCC 15/16 pastreaza deci T peste apelul a_cas: in __lock,
+`if (need_locks < 0) libc.need_locks = 0;` e compilat cu cmp/pz INAINTEA lui jsr @__sh_cas_ptr si bt.s DUPA el, deci
+ori de cate ori lacatul era ocupat (CAS esuat, T=0) se scria libc.need_locks = 0 cu mai multe fire vii. De atunci musl
+credea procesul cu un singur fir: toate lacatele interne, si cel al lui malloc, erau sarite, iar firele stricau heap-ul.
+Dovedit pe PC (qemu-sh4, python3.14 si libc.so exact din imagine): need_locks trece singur din 1 in 0 dupa ~35 s cu
+7 fire vii; cu "t" GCC recalculeaza conditia dupa apel.
+
+Upstream-Status: Pending [de trimis la musl: arch/sh/atomic_arch.h]
+Signed-off-by: SVF1412A <hdsatelit.com>
+---
+--- a/arch/sh/atomic_arch.h
++++ b/arch/sh/atomic_arch.h
+@@ -16,7 +16,7 @@
+ 	int r;
+ 	__asm__ __volatile__ (
+ 		"movco.l %2, @%3 ; movt %0"
+-		: "=r"(r), "=m"(*p) : "z"(v), "r"(p) : "memory", "cc");
++		: "=r"(r), "=m"(*p) : "z"(v), "r"(p) : "memory", "cc", "t");
+ 	return r;
+ }
+ 
+@@ -41,7 +41,7 @@
+ 	__asm__ __volatile__ (
+ 		"jsr @%4 ; nop"
+ 		: "=r"(r1), "+r"(r3) : "z"(p), "r"(r2), "r"(__sh_cas_ptr)
+-		: "memory", "pr", "cc");
++		: "memory", "pr", "cc", "t");
+ 	return r3;
+ }
+ 

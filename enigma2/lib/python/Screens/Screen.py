@@ -49,6 +49,14 @@ class Screen(dict, GUISkin):
 		# pluginurile altora isi pun aici functii chemate la iesirea ecranului din executie (ca in celelalte imagini)
 		self.onExecEnd = [ ]
 		self.onShown = [ ]
+		if self.__class__.__module__.startswith("Plugins.Extensions.MyTranslator."):
+			def propuneMarimea():
+				try:
+					from Components.HdsSubtitrariAspect import myTranslatorPropune
+					myTranslatorPropune(self)
+				except Exception as e:
+					print("[Screen] MyTranslator: %s" % type(e).__name__)
+			self.onFirstExecBegin.append(propuneMarimea)
 
 		self.onShow = [ ]
 		self.onHide = [ ]

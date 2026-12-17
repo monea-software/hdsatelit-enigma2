@@ -154,6 +154,7 @@ class Cititor(object):
 
 	def feed(self, info, pes_permis=True):
 		from enigma import iServiceInformation
+		from Components.HdsCopieSunet import citeste
 		if self.stage == "demux" and self.delegate is not None:
 			for name in ("motiv", "detaliu", "filtru", "octeti", "ultim_cadru", "alt"):
 				setattr(self, name, getattr(self.delegate, name, getattr(self, name)))
@@ -161,7 +162,7 @@ class Cititor(object):
 			code = getattr(iServiceInformation, "sHdsSpeechCapture",
 				getattr(iServiceInformation, "sHdsSpeechDvb", None))
 			clear = getattr(iServiceInformation, "sIsCrypted", None)
-			d = info.getInfoObject(code) if pes_permis and code is not None and clear is not None and info.getInfo(clear) == 0 else None
+			d = citeste(info, code, self) if pes_permis and code is not None and clear is not None and info.getInfo(clear) == 0 else None
 			if isinstance(d, dict) and d.get("cedat"):
 				self.lucrator.goleste()
 				self.stage, self.motiv, self.detaliu = "cedat", "sunet", "audio resource handed to playback or recording"
@@ -172,7 +173,7 @@ class Cititor(object):
 			self.stage, self.filtru, self.alt = "pes-nativ", "PES", True
 		elif self.stage == "decriptat":
 			code = getattr(iServiceInformation, "sHdsSpeechAudio", None)
-			d = info.getInfoObject(code) if code is not None else None
+			d = citeste(info, code, self) if code is not None else None
 		else:
 			return
 		if isinstance(d, dict):

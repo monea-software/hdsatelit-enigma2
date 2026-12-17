@@ -414,6 +414,7 @@ def citesteRss(octeti, maxim=10):
 	"""[(titlu, ora unix sau None)] din fluxul RSS 2.0 al sitului; lista goala la orice greseala."""
 	import xml.etree.ElementTree as ET
 	from email.utils import parsedate_tz, mktime_tz
+	from Components.HdsListeText import repair_label
 	try:
 		radacina = ET.fromstring(octeti)
 	except (ET.ParseError, ValueError, TypeError):
@@ -423,7 +424,7 @@ def citesteRss(octeti, maxim=10):
 		titlu = (item.findtext("title") or "").strip()
 		if not titlu:
 			continue
-		titlu = " ".join(titlu.split())[:160]
+		titlu = " ".join(repair_label(titlu).split())[:160]
 		cand = None
 		data = item.findtext("pubDate")
 		if data:

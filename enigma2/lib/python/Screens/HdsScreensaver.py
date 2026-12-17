@@ -98,10 +98,6 @@ def _ecran():
 		return 1920, 1080
 
 
-def _scara():
-	return _ecran()[0] / 1920.0
-
-
 def _culoare(text):
 	v = int(text.lstrip("#"), 16)
 	return gRGB((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF, (v >> 24) & 0xFF)
@@ -124,10 +120,15 @@ class HdsSsvBaza(Screen):
 	REIMPROSPATARE = 1000
 	PAS_DRIFT = 30000
 
+	_mini = None
+
+	def _dimensiuni(self):
+		return self._mini["size"] if self._mini else _ecran()
+
 	def __init__(self, session, cu_taste=False):
 		Screen.__init__(self, session)
-		self.skinName = [self.NUME]
-		self.skin = _skin(self.SKIN % self.NUME)
+		self.skinName = [self.NUME if not self._mini else self.NUME + "Preview"]
+		self.skin = self._mini["skin"] if self._mini else _skin(self.SKIN % self.NUME)
 		self._locuri = []
 		self._pas = random.randint(0, 500)
 		self._cu_taste = cu_taste
@@ -160,8 +161,8 @@ class HdsSsvBaza(Screen):
 		if not self._locuri:
 			return
 		self._pas += 1
-		k = _scara()
-		lat, inalt = _ecran()
+		k = self._dimensiuni()[0] / 1920.0
+		lat, inalt = self._dimensiuni()
 		x, y = S.pozitieDrift(self._pas, lat, inalt, int(self.MARIME_BLOC[0] * k), int(self.MARIME_BLOC[1] * k))
 		x0 = min(p[1] for p in self._locuri)
 		y0 = min(p[2] for p in self._locuri)
@@ -209,7 +210,7 @@ class HdsSsvBaza(Screen):
 	def latimeBara(self, nume, latime_plina, procent):
 		inst = self[nume].instance
 		if inst is not None:
-			k = _scara()
+			k = self._dimensiuni()[0] / 1920.0
 			inst.resize(eSize(max(1, int(latime_plina * k * max(0, min(100, procent)) / 100.0)), max(1, int(8 * k))))
 
 	def culoareText(self, nume, culoare):
@@ -424,8 +425,8 @@ class HdsSsvGalerie(HdsSsvBaza):
 		self["banda"] = Label("")
 		for n in ("ora", "data", "cate", "fara"):
 			self[n] = Label("")
-		self._poze = None
-		self._ale_omului = False
+		self._poze = self._mini["photos"] if self._mini else None
+		self._ale_omului = bool(self._mini and self._mini["own"])
 		self._i = -1
 		self._incarcator = ePicLoad()
 		try:
@@ -438,7 +439,7 @@ class HdsSsvGalerie(HdsSsvBaza):
 		self.onHide.append(self._ceasOra.stop)
 
 	def asezat(self):
-		lat, inalt = _ecran()
+		lat, inalt = self._dimensiuni()
 		self._incarcator.setPara((lat, inalt, 1, 1, False, 1, "#00000000"))
 
 	def _muta(self):
@@ -464,6 +465,8 @@ class HdsSsvGalerie(HdsSsvBaza):
 		self._incarcator.startDecode(self._poze[self._i])
 
 	def _gata(self, informatii=None):
+		if getattr(self, "closing", False) or "poza" not in self:
+			return
 		ptr = self._incarcator.getData()
 		if ptr is None:
 			return
@@ -474,7 +477,7 @@ class HdsSsvGalerie(HdsSsvBaza):
 		self.text("cate", _("%(ce)s · %(i)d din %(n)d") % dict(ce=eticheta, i=self._i + 1, n=len(self._poze)))
 		# banda cu ora se muta cu fiecare poza: jos si sus pe rand, ora stanga si dreapta, cativa pixeli in plus
 		# (marginea benzii nu ramane in acelasi loc ore intregi)
-		k = _scara()
+		k = self._dimensiuni()[0] / 1920.0
 		dx = 0 if (self._i // 2) % 2 == 0 else int(700 * k)
 		dy = int(((self._i * 7) % 5) * 6 * k)
 		sus = self._i % 2 == 1
@@ -557,8 +560,8 @@ class HdsSsvSigla(HdsSsvBaza):
 	def _muta(self):
 		if not self._locuri:
 			return
-		k = _scara()
-		lat, inalt = _ecran()
+		k = self._dimensiuni()[0] / 1920.0
+		lat, inalt = self._dimensiuni()
 		lb, ib = int(self.MARIME_BLOC[0] * k), int(self.MARIME_BLOC[1] * k)
 		if self._xy is None:
 			self._xy = (random.randint(0, max(0, lat - lb)), random.randint(0, max(0, inalt - ib)))
@@ -644,7 +647,7 @@ class HdsSsvCalendar(HdsSsvBaza):
 		tara = S.tara()
 		libere = dict(S.zileLibere(tara, azi.year))
 		grila = S.grilaLunii(azi.year, azi.month)
-		k = _scara()
+		k = self._dimensiuni()[0] / 1920.0
 		for r in range(6):
 			for c in range(7):
 				nume = "z%d_%d" % (r, c)
@@ -718,7 +721,11 @@ class HdsSsvReceptor(HdsSsvBaza):
 		p = self._procesor.procent()
 		self.text("v1", ("%d%%" % p) if p is not None else "-")
 		self.text("e2", _("Disc liber"))
-		d = S.disc()
+		if self._mini:
+			d = self._mini["disk"]
+			self._actualizeazaDisc()
+		else:
+			d = S.disc()
 		if d:
 			self.text("v2", _("%(liber)s din %(total)s") % dict(liber=S.textOcteti(d[1]), total=S.textOcteti(d[2])))
 			self.latimeBara("b2", 600, 100.0 * d[1] / d[2])
@@ -737,6 +744,18 @@ class HdsSsvReceptor(HdsSsvBaza):
 		self.text("v3", ("%d%%" % semnal) if semnal else "-")
 		self.latimeBara("b3", 600, semnal or 0)
 		self.text("inregistrare", self._inregistrare())
+
+	def _actualizeazaDisc(self):
+		if not hasattr(self, "_disc"):
+			from Components.HdsDateFundal import Citire
+			self._disc = Citire(S.disc, self._discGata)
+			self.onClose.append(self._disc.inchide)
+		elif self._disc.cerere is None:
+			self._disc.cere()
+
+	def _discGata(self, rezultat, eroare):
+		if not eroare:
+			self._mini["disk"] = rezultat
 
 	def _inregistrare(self):
 		acum = time.time()
@@ -793,8 +812,8 @@ class HdsSsvCer(HdsSsvBaza):
 		if ora == self._ora_stelelor:
 			return
 		self._ora_stelelor = ora  # o data pe ora stelele si luna se muta in alte locuri
-		k = _scara()
-		lat, inalt = _ecran()
+		k = self._dimensiuni()[0] / 1920.0
+		lat, inalt = self._dimensiuni()
 		r = random.Random(ora)
 		lx, ly = int(r.randint(900, 1560) * k), int(r.randint(60, 300) * k)
 		for nume, (x, y) in (("luna", (lx, ly)), ("faza", (lx - int(140 * k), ly + int(260 * k)))):
@@ -984,6 +1003,28 @@ def _configTimp():
 	return None
 
 
+def _pregatesteMiniatura(ident, rect, procent):
+	"""Scale the embedded layout and read storage on a worker, without GUI objects."""
+	x, y, width, height = rect
+	cls = CLASE[ident]
+	factor = min(width / 1920.0, height / 1080.0)
+	def scale(match):
+		value = int(match.group())
+		return str(max(1, round(value * factor))) if value else "0"
+	header, body = (cls.SKIN % (cls.NUME + "Preview")).split(">", 1)
+	header = header.replace('position="0,0"', 'position="%d,%d"' % (x, y))
+	header = header.replace('size="1920,1080"', 'size="%d,%d"' % (width, height))
+	body = re.sub(r'(?:position|size)="[0-9,]+"|font="[^"]+;[0-9]+"',
+		lambda m: re.sub(r'(?<=[",;])[0-9]+', scale, m.group()), body)
+	data = {"skin": _fonturiSigure(header + ">" + body, procent), "size": (width, height)}
+	if ident == "galerie":
+		photos = S.cautaPoze(maxim=32)
+		data.update(photos=photos or S.pozeNoastre(), own=bool(photos))
+	elif ident == "receptor":
+		data["disk"] = S.disc()
+	return ident, data
+
+
 class HdsScreensaverAlegere(Screen):
 	"""Lista cu previzualizare; OK (sau verde) il alege pe loc, galben il probeaza pe tot ecranul,
 	stanga/dreapta schimba „Porneste dupa”. Fara „Salveaza”: ce alegi ramane."""
@@ -1014,7 +1055,64 @@ class HdsScreensaverAlegere(Screen):
 			"up": lambda: self._muta("up"),
 			"down": lambda: self._muta("down"),
 		}, -1)
+		from Components.HdsDateFundal import Citire
+		self._miniatura = None
+		self._ceruta = None
+		self._pregatire = Citire(_pregatesteMiniatura, self._miniGata)
+		self._amanare = eTimer()
+		self._amanare.callback.append(self._pregateste)
 		self.onLayoutFinish.append(self._umple)
+		self.onShow.append(self._arata)
+		self.onHide.append(self._ascunde)
+		self.onClose.append(self._elibereaza)
+		self["lista"].onSelectionChanged.append(self._arata)
+
+	def _stergeMiniatura(self):
+		if self._miniatura is not None:
+			ecran, self._miniatura = self._miniatura, None
+			self.session.deleteDialog(ecran)
+
+	def _ascunde(self):
+		self._amanare.stop()
+		self._ceruta = None
+		self._stergeMiniatura()
+
+	def _elibereaza(self):
+		self._ascunde()
+		self._pregatire.inchide()
+		self._amanare.callback.remove(self._pregateste)
+		self["lista"].onSelectionChanged.remove(self._arata)
+
+	def _pregateste(self):
+		ident = self._ceruta
+		if not ident or not self.shown:
+			return
+		self._stergeMiniatura()
+		if ident == "automat":
+			ident = S.automat()
+		elif ident == "pe-rand":
+			ident = S.urmatorulPeRand(_pe_rand[0])
+		box = self["poza"].instance
+		pos, size, parent = box.position(), box.size(), self.instance.position()
+		rect = (parent.x() + pos.x(), parent.y() + pos.y(), size.width(), size.height())
+		if min(rect[2:]) > 0:
+			self._pregatire.cere(ident, rect, _procentText())
+
+	def _miniGata(self, rezultat, eroare):
+		if not self.shown or self._ceruta is None or self._amanare.isActive():
+			return
+		try:
+			if eroare:
+				raise RuntimeError(eroare)
+			ident, date = rezultat
+			class Miniatura(CLASE[ident]):
+				_mini = date
+			self._miniatura = self.session.instantiateDialog(Miniatura, zPosition=5)
+			self._miniatura.show()
+		except Exception as exc:
+			self._stergeMiniatura()
+			self["fara_poza"].setText(S.nume(self._curent()))
+			print("[HdsScreensaver] Preview: %s" % exc)
 
 	def _randuri(self):
 		ales = S.ales()
@@ -1040,14 +1138,10 @@ class HdsScreensaverAlegere(Screen):
 	def _arata(self):
 		ident = self._curent()
 		self["descriere"].setText(S.descriere(ident))
-		cale = S.previzualizare(ident) if ident not in ("pe-rand", "automat") else S.previzualizare(S.automat())
-		if cale:
-			self["poza"].instance.setPixmapFromFile(cale)
-			self["poza"].show()
+		if self.shown and ident != self._ceruta:
+			self._ceruta = ident
 			self["fara_poza"].setText("")
-		else:
-			self["poza"].hide()
-			self["fara_poza"].setText(S.nume(ident))
+			self._amanare.start(90, True)
 		if self._timp is not None:
 			self["dupa"].setText(_("Pornește după: %s  (stânga / dreapta)") % self._timp.getText())
 		else:

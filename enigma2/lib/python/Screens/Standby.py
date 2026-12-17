@@ -362,7 +362,15 @@ class TryQuitMainloop(MessageBox):
 					_("Pentru revenire poate fi necesar accesul fizic la receptor."),
 					type=MessageBox.TYPE_YESNO, timeout=-1, default=False)
 			elif retvalue == 1:
-				MessageBox.__init__(self, session, reason+_("Really shutdown now?"), type = MessageBox.TYPE_YESNO, timeout = timeout, default = default_yes)
+				alegeri = None
+				if recordings:
+					from Components import HdsAlimentare
+					anuleaza = HdsAlimentare.oprireDupaInregistrareActiva()
+					alegeri = [(_("Yes"), True), (_("No"), False),
+						(_("Anulează oprirea după înregistrare"), "anuleaza-dupa-inregistrare") if anuleaza else
+						(_("Oprește la sfârșitul înregistrării"), "dupa-inregistrare")]
+				MessageBox.__init__(self, session, reason+_("Really shutdown now?"), type = MessageBox.TYPE_YESNO,
+					timeout = timeout, default = default_yes, list=alegeri)
 			elif retvalue == 2:
 				MessageBox.__init__(self, session, reason+_("Really reboot now?"), type = MessageBox.TYPE_YESNO, timeout = timeout, default = default_yes)
 			elif retvalue == 4:
@@ -424,6 +432,13 @@ class TryQuitMainloop(MessageBox):
 		self.close(True)
 
 	def close(self, value):
+		if value in ("dupa-inregistrare", "anuleaza-dupa-inregistrare"):
+			from Components import HdsAlimentare
+			if value == "dupa-inregistrare":
+				HdsAlimentare.opresteDupaInregistrare(self.session)
+			else:
+				HdsAlimentare.anuleazaOprireaDupaInregistrare()
+			value = False
 		global asteaptaInstalarea
 		# getattr: o clasa straina facuta din TryQuitMainloop, cu __init__ propriu, nu are campul
 		if getattr(self, "_ceasInstalare", None) is not None:
@@ -435,9 +450,14 @@ class TryQuitMainloop(MessageBox):
 				print("[TryQuitMainloop] asteptarea instalarii oprita de om: codul %s nu se mai face" % self.retval)
 				value = False
 		if self.connected:
-			self.conntected=False
+			self.connected=False
 			self.session.nav.record_event.remove(self.getRecordEvent)
 		if value:
+			try:
+				from Components import HdsAlimentare
+				HdsAlimentare.anuleazaOprireaDupaInregistrare()
+			except Exception:
+				pass
 			# HDSatelit: canalul la care te uitai, in fisierul lui mic, inainte de oprire sau repornire, oricat a stat pe
 			# ecran (settings il scrie enigma2 la iesirea curata; Components/HdsCanalTinut.py)
 			try:

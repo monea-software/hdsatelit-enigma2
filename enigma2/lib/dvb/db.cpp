@@ -1351,18 +1351,35 @@ PyObject *eDVBDB::readSatellites(ePyObject sat_list, ePyObject sat_dict, ePyObje
 			eDebug("arg 0 is not a python list");
 		return NULL;
 	}
-	/* HDSatelit: /etc/enigma2/satellites.xml first when it exists (a list the user put there, as in OE-Alliance), then
-	   /etc/tuxbox/satellites.xml; the same rule as HdsEditorCanaleDate.cale_sateliti() in Python, so the channel
-	   editor writes the file read here */
-	const char *satellitesFile = ::access("/etc/enigma2/satellites.xml", R_OK) == 0 ? "/etc/enigma2/satellites.xml" : "/etc/tuxbox/satellites.xml";
-	eDebug("[eDVBDB] reading %s", satellitesFile);
+	/* HDSatelit: /etc/enigma2/satellites.xml first (a list the user put there, as in OE-Alliance), then
+	   /etc/tuxbox/satellites.xml; a file is used only when it can be read and is well-formed XML. libxml2 (without
+	   recover) reads nothing from a broken or truncated list, which left the receiver without satellites while a good
+	   list was next to it. A well-formed list without <sat> is used as it is (an empty list). The same choice as
+	   HdsEditorCanaleDate.alege_sateliti() in Python, so the channel editor writes the file read here and the
+	   converters show the same positions. */
+	static const char *const satellitesFiles[] = { "/etc/enigma2/satellites.xml", "/etc/tuxbox/satellites.xml" };
 	XMLTree tree;
-	tree.setFilename(satellitesFile);
-	tree.read();
-	Element *root = tree.getRoot();
+	Element *root = NULL;
+	for (unsigned int i = 0; i < sizeof(satellitesFiles) / sizeof(satellitesFiles[0]); ++i)
+	{
+		if (::access(satellitesFiles[i], R_OK) != 0)
+		{
+			eDebug("[eDVBDB] %s: %s", satellitesFiles[i], errno == ENOENT ? "missing" : "not readable");
+			continue;
+		}
+		tree.setFilename(satellitesFiles[i]);
+		if (!tree.read() || !(root = tree.getRoot()))
+		{
+			root = NULL;
+			eDebug("[eDVBDB] %s: broken XML (not well-formed or truncated), trying the next list", satellitesFiles[i]);
+			continue;
+		}
+		eDebug("[eDVBDB] reading %s", satellitesFiles[i]);
+		break;
+	}
 	if (!root)
 	{
-		eDebug("couldn't open %s!!", satellitesFile);
+		eDebug("[eDVBDB] couldn't open a readable, well-formed satellites.xml!!");
 		Py_INCREF(Py_False);
 		return Py_False;
 	}

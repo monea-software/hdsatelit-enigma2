@@ -228,12 +228,24 @@ def partitiiGptPeDisc(disc, sysBlock=SYS_CLASS_BLOCK):
 			nume = os.listdir(vechi)
 		except OSError:
 			return {}
-	nume = sorted(n for n in nume if re.fullmatch(re.escape(disc) + r"p[1-9][0-9]{0,2}", n))
+	rx = re.escape(disc) + r"p[1-9][0-9]{0,2}"
+	intrare = dict((n, n) for n in nume if re.fullmatch(rx, n))
+	sb = sysBlock.replace("\\", "/").rstrip("/")
+	if not intrare and sb.endswith("sys/class/block"):
+		# DAT1412A: nucleul Dreambox One/Two numeste partitiile in sysfs dupa eticheta; cheile raman <disc>pN (din
+		# /proc/partitions dupa major:minor), eticheta se citeste din intrarea cu eticheta.
+		try:
+			for p in _blocuri().diskPartitions(disc, sb[:-len("sys/class/block")] or "/"):
+				if re.fullmatch(rx, p["device"]):
+					intrare[p["device"]] = p["sysfs"]
+		except Exception:
+			intrare = {}
+	nume = sorted(intrare)
 	if not nume or len(nume) > 64:
 		return {}
 	rez = {}
 	for n in nume:
-		eticheta = _numeGpt(n, sysBlock)
+		eticheta = _numeGpt(intrare[n], sysBlock) or (intrare[n] if intrare[n] != n else "")
 		if not eticheta:
 			eticheta = _numeGpt(n, vechi)
 		rez[n] = eticheta

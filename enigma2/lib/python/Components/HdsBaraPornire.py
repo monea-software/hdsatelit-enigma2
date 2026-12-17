@@ -63,7 +63,7 @@ FONTURI = tuple(p for p in (os.environ.get("HDS_BARA_FONT", ""), "/usr/share/fon
 	"/usr/share/enigma2/HDSatelit/fonts/HdsRegular.ttf") if p)
 
 # schimbat cand se schimba textele, marimile sau asezarea lor: fisierul de texte se face din nou
-VERSIUNE_TEXTE = 1
+VERSIUNE_TEXTE = 2  # VDU1412A 14.12.2026: pasul „optimizare”
 ANTET_TEXTE = b"HDSBARA1\n"
 
 
@@ -96,6 +96,9 @@ PASI = (
 	("pluginuri", N_("Se pornesc pluginurile"), N_("Pluginurile au pornit"), "Starting the plugins", "Plugins started"),
 	("sesiune", N_("Se deschide ecranul principal"), N_("Ecranul principal este gata"), "Opening the main screen", "Main screen ready"),
 	("final", N_("Se pornesc funcțiile HD Satelit"), N_("Funcțiile HD Satelit au pornit"), "Starting the HD Satelit features", "HD Satelit features started"),
+	# VDU1412A 14.12.2026 (Eduard 20:32): etapa dintre incarcarea lui enigma2 si aratarea interfetei, in care se
+	# pregatesc meniul si a doua bara (Components/HdsEtapaPornire.py)
+	("optimizare", N_("Enigma2 s-a încărcat, pregătim interfața"), N_("Interfața este pregătită"), "Enigma2 loaded, preparing the interface", "Interface prepared"),
 )
 CHEI_PASI = tuple(p[0] for p in PASI)
 
@@ -121,6 +124,8 @@ PROFILE = {
 	"Twisted": "web", "LOAD:Plugin": "module", "Init:skin": "ecran", "InputDevice": "telecomanda",
 	"AVSwitch": "video", "RecordingConfig": "setari", "Network": "retea", "LCD": "dispozitive",
 	"readPluginList": "pluginuri", "Init:Session": "sesiune", "wizards": "final",
+	"HdsEtapa:lista": "optimizare", "HdsEtapa:sigle": "optimizare", "HdsEtapa:meniu": "optimizare", "HdsEtapa:bara": "optimizare",
+	"HdsEtapa:gata": "optimizare",
 }
 CAPAT = "RunReactor"
 
@@ -130,7 +135,8 @@ _PY = (("PYTHON_START", 0.0), ("LANGUAGE", 0.1), ("LOAD:InfoBar", 3.3), ("LoadSk
 	("ChannelSelection.py 1", 5.2), ("ChannelSelection.py 2", 6.0), ("ChannelSelection.py 2.1", 7.9), ("Bouquets", 8.5),
 	("ParentalControl", 8.5), ("Twisted", 8.6), ("LOAD:Plugin", 12.6), ("Init:skin", 12.8), ("InputDevice", 13.1),
 	("AVSwitch", 13.2), ("RecordingConfig", 13.7), ("Network", 14.5), ("LCD", 14.5), ("readPluginList", 16.2),
-	("Init:Session", 17.7), ("wizards", 26.6), (CAPAT, 38.6))
+	("Init:Session", 17.7), ("wizards", 26.6), ("HdsEtapa:lista", 38.6), ("HdsEtapa:sigle", 38.7), ("HdsEtapa:meniu", 39.8),
+	("HdsEtapa:bara", 45.8), ("HdsEtapa:gata", 55.8), (CAPAT, 55.9))
 TIMPI_IMPLICITI = {
 	"B": [(9.0, "start"), (10.0, "rc:discuri"), (17.0, "rc:servicii"), (19.5, "rc:retea"), (41.0, "rc:softcam"),
 		(44.0, "e2")] + [(44.7 + t, i) for i, t in _PY],
@@ -276,14 +282,21 @@ def _omoara():
 			pass
 
 
-def opreste(termen=1.0):
-	"""Inainte de runReactor: ajutorul pune la loc locul barei si iese, inainte ca bucla sa deseneze primul ecran.
-	Asteapta cel mult termen secunde, apoi SIGKILL. Nu arunca."""
+def opreste(termen=1.0, capat=False):
+	"""Inaintea primului ecran: ajutorul pune la loc locul barei si iese, inainte ca bucla sa deseneze primul ecran.
+	Asteapta cel mult termen secunde, apoi SIGKILL. Nu arunca.
+	GAU1312A (Eduard 13.12 14:57, Supreme 0.8.1): din PIA1012A bucla merge inaintea pasilor pornirii si primul ecran se
+	deschide la jumatatea lor; oprit la capatul lor, ajutorul punea la loc OSD-ul gol de dinainte PESTE asistentul deja
+	desenat (dreptunghi stravezii in locul panoului). mytest.py il opreste acum chiar inainte de runNextScreen, cu
+	capat=True: pasul de capat (RunReactor) ajunge la ajutor inainte de SIGTERM, ca timpii si textele sa se scrie ca
+	inainte (ajutorul citeste pasii o data dupa ce inchide ecranul)."""
 	import signal
 	try:
 		pid = _pidAjutor()
 		if not pid:
 			return
+		if capat:
+			pas(CAPAT)
 		os.kill(pid, signal.SIGTERM)
 		sfarsit = time.monotonic() + termen
 		while os.path.exists("%s/%d" % (PROC, pid)):
@@ -300,6 +313,117 @@ def opreste(termen=1.0):
 			time.sleep(0.01)
 	except Exception as eroare:
 		_jurnal("oprire: %s" % eroare)
+
+
+# GAU1312A (Supreme 0.8.1 finala, 13.12 19:23): la prima pornire (enigma2 ~2 min pana la interfata) paznicul
+# tools/hds-rezerva.sh a desenat ecranul de rezerva (E305: fundal 16,20,28, litere DejaVuSansMono, randul tehnic
+# „enigma2: R 0”) PESTE OSD, cu enigma2 viu; enigma2 goleste la pornire numai pagina 0 si apoi deseneaza numai
+# ferestrele lui, deci resturile ramaneau in marginile asistentului. Inaintea primului ecran: semnul pentru paznic
+# (hds-rezerva-ecran.py nu mai scrie pe ecran cat traieste enigma2-ul din semn), oprirea unui desen in curs, apoi
+# tot OSD-ul (toate paginile) stravezii.
+PRIMUL_ECRAN = os.environ.get("HDS_PRIMUL_ECRAN", "/var/run/hds-primul-ecran")
+
+
+def _geometrieOsd(fd):
+	"""(octeti pe rand, randuri) ale paginilor OSD-ului folosite de enigma2; (0, 0) daca nu se poate citi. Pe PC: FB_MOD."""
+	if FB_MOD:
+		mod = FB_MOD
+		if mod.startswith("@"):
+			with open(mod[1:]) as f:
+				mod = f.read().strip()
+		x, y = (int(v) for v in mod.split("x")[:2])
+		return x * 4, min(2 * y, os.fstat(fd).st_size // (x * 4))
+	import fcntl
+	var = bytearray(160)
+	fcntl.ioctl(fd, 0x4600, var, True)                          # FBIOGET_VSCREENINFO
+	v = struct.unpack_from("=8I", var, 0)
+	fix = bytearray(80)
+	fcntl.ioctl(fd, 0x4602, fix, True)                          # FBIOGET_FSCREENINFO
+	lungime = struct.unpack_from("@LI", fix, 16)[1]
+	pas_rand = struct.unpack_from("@I", fix, 44)[0]
+	if pas_rand <= 0 or v[1] <= 0:
+		return 0, 0
+	# numai paginile lui enigma2 (cel mult doua, gFBDC): dupa ele e memoria acceleratorului si a pixmap-urilor temei
+	# (pe Dreambox fb.cpp ridica yres_virtual la HDS_DREAM_Y*2), care nu se atinge
+	return pas_rand, min(2 * v[1], max(v[1], v[3]), lungime // pas_rand)
+
+
+def golesteOsd():
+	"""OSD-ul stravezii (alfa 0) pe paginile lui enigma2 (cel mult doua). Numai inaintea primului ecran. Nu arunca."""
+	import mmap
+	try:
+		fd = os.open(FB, os.O_RDWR)
+	except (OSError, IOError) as eroare:
+		_jurnal("OSD-ul nu se goleste: %s" % eroare)
+		return False
+	try:
+		pas_rand, randuri = _geometrieOsd(fd)
+		if not pas_rand or not randuri:
+			return False
+		mm = mmap.mmap(fd, pas_rand * randuri, mmap.MAP_SHARED, mmap.PROT_READ | mmap.PROT_WRITE)
+		try:
+			gol = bytes(pas_rand)
+			for r in range(randuri):
+				mm[r * pas_rand:(r + 1) * pas_rand] = gol
+		finally:
+			mm.close()
+		return True
+	except Exception as eroare:
+		_jurnal("OSD-ul nu se goleste: %s" % eroare)
+		return False
+	finally:
+		os.close(fd)
+
+
+def _opresteEcranulDeRezerva(termen=1.0):
+	"""Un hds-rezerva-ecran.py care deseneaza acum (pornit de paznic inaintea semnului) se opreste, si se asteapta
+	sa iasa, ca golirea OSD-ului sa vina dupa ultimul lui rand scris."""
+	import signal
+	pidi = []
+	try:
+		nume = [n for n in os.listdir(PROC) if n.isdigit()]
+	except OSError:
+		return
+	for n in nume:
+		try:
+			with open("%s/%s/cmdline" % (PROC, n), "rb") as f:
+				cmd = f.read(4096)
+		except (OSError, IOError):
+			continue
+		if b"hds-rezerva-ecran" in cmd and int(n) != os.getpid():
+			try:
+				os.kill(int(n), signal.SIGKILL)
+				pidi.append(int(n))
+			except OSError:
+				pass
+	sfarsit = time.monotonic() + termen
+	for pid in pidi:
+		_jurnal("ecranul de rezerva (pid %d) oprit inaintea primului ecran" % pid)
+		while os.path.exists("%s/%d" % (PROC, pid)) and time.monotonic() < sfarsit:
+			try:
+				with open("%s/%d/stat" % (PROC, pid)) as f:
+					if f.read().rsplit(")", 1)[-1].split()[0] == "Z":
+						break
+			except (OSError, IOError, IndexError):
+				break
+			time.sleep(0.01)
+
+
+def inainteaPrimuluiEcran():
+	"""mytest.py, dupa opreste(capat=True) si chiar inainte de runNextScreen: semnul pentru paznic, oprirea ecranului
+	de rezerva, OSD-ul gol pe toate paginile (nimic de la bara, de la ecranul de rezerva sau de la programul de dinainte
+	nu mai ramane in jurul primului ecran). Nu arunca."""
+	try:
+		with open(PRIMUL_ECRAN + ".nou", "w") as f:
+			f.write("%d\n" % os.getpid())
+		os.rename(PRIMUL_ECRAN + ".nou", PRIMUL_ECRAN)
+	except (OSError, IOError) as eroare:
+		_jurnal("semnul primului ecran: %s" % eroare)
+	try:
+		_opresteEcranulDeRezerva()
+	except Exception as eroare:
+		_jurnal("ecranul de rezerva: %s" % eroare)
+	return golesteOsd()
 
 
 # ---------------------------------------------------------------- timpii
@@ -526,9 +650,11 @@ def citesteTexte(cale):
 
 
 def textePentruPornire(limba):
-	"""Fisierul facut pe receptor; altfel cel din imagine, in romana sau engleza."""
+	"""Fisierul facut pe receptor; altfel cel din imagine, in romana sau engleza.
+	VDU1412A 14.12.2026: cel de pe receptor numai cu VERSIUNE_TEXTE de acum (cheia „N|...”); dupa o actualizare cu pasi
+	noi (pasul „optimizare”) fisierul vechi nu are textele lor si randul ramanea gol pana la pornirea urmatoare."""
 	t = citesteTexte(TEXTE)
-	if t:
+	if t and str(t[0].get("cheie", "")).split("|", 1)[0] == str(VERSIUNE_TEXTE):
 		return t
 	ro = (limba or "ro_RO").split("_")[0].lower() == "ro"
 	for nume in (("ro", "en") if ro else ("en", "ro")):

@@ -2,11 +2,16 @@ SUMMARY = "Completarea automata a imaginii NFI mici DM800SE V2"
 LICENSE = "GPL-2.0-only"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171dd6425610833a22dbe6"
 PV = "1.0"
-PR = "r0"
+# PYC1512A (15.12.2026): r1 cu .pyc facute aici (hds-pyc-pornire.py, data fixa), ca dupa actualizarea din feed
+# Python sa nu compileze plugin.py/__init__.py pe receptor (pachetul le avea fara .pyc)
+PR = "r1.pyc1512a"
 COMPATIBLE_MACHINE = "^dm800sev2$"
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 SRC_URI = "file://plugin.py"
 S = "${UNPACKDIR}"
+inherit python3native
+FILESEXTRAPATHS:prepend := "${THISDIR}/../../recipes-local/enigma2-hdsatelit/files:"
+SRC_URI += " file://hds-pyc-pornire.py"
 PACKAGES =+ "${PN}-continut"
 ALLOW_EMPTY:${PN}-continut = "1"
 FILES:${PN}-continut = ""
@@ -35,4 +40,7 @@ do_install() {
     install -d ${D}${libdir}/enigma2/python/Plugins/SystemPlugins/HdsDm800sev2Completari
     install -m 0644 ${S}/plugin.py ${D}${libdir}/enigma2/python/Plugins/SystemPlugins/HdsDm800sev2Completari/plugin.py
     touch ${D}${libdir}/enigma2/python/Plugins/SystemPlugins/HdsDm800sev2Completari/__init__.py
+}
+do_install:append() {
+    ${PYTHON} ${UNPACKDIR}/hds-pyc-pornire.py ${D} ${libdir}/enigma2/python/Plugins/SystemPlugins/HdsDm800sev2Completari ${SOURCE_DATE_EPOCH_FALLBACK} ${PYTHON_BASEVERSION}
 }

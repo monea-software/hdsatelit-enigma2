@@ -111,6 +111,35 @@ dnl like h9se and h8se; without this entry they were built on the generic path (
 		;;
 esac
 
+dnl PCX1112A: the HD Satelit image for x86-64 PCs (machine hdspc, MACHINE_FEATURES hdspcdec): no decoder board, so the
+dnl channel goes through the TS recorder into a GStreamer software (or VA-API) decoder and the picture is a layer of
+dnl the SDL window (lib/dvb/hdspcsession.cpp, lib/gdi/sdl.cpp). Needs SDL and --with-gstreamer.
+hds_pcdec=no
+if test "$BOXTYPE" = "hdspc"; then
+	if test "$with_libsdl" != "yes" || test "$with_gstreamer" != "yes"; then
+		AC_MSG_ERROR([--with-boxtype=hdspc needs --with-libsdl=yes and --with-gstreamer=yes])
+	fi
+	PKG_CHECK_MODULES(GSTPC, [gstreamer-app-1.0 gstreamer-video-1.0])
+	GSTREAMER_CFLAGS="$GSTREAMER_CFLAGS $GSTPC_CFLAGS"
+	GSTREAMER_LIBS="$GSTREAMER_LIBS $GSTPC_LIBS"
+	AC_DEFINE([HAVE_HDS_PCDEC],[1],[Define to 1 on the x86-64 PC image: decoding in software through GStreamer, picture in the SDL window])
+	hds_pcdec=yes
+fi
+AM_CONDITIONAL(HDS_PCDEC, test "$hds_pcdec" = "yes")
+dnl HDSatelit (CVD1312A, 13.12.2026): the dinobot1 remote of the Hi3798CV200 Dinobot boards (u53 = Vivant DINOBOT 4K mini,
+dnl u532, u533) sends other codes for four keys: FAV sends KEY_F6, MOUSE sends KEY_CONTEXT_MENU, HOME sends KEY_WWW and
+dnl SETTINGS sends KEY_HELP. The input reader (lib/driver/rcinput.cpp) turns them into the keys printed on the remote.
+AC_MSG_CHECKING([whether boxtype $BOXTYPE has the dinobot1 remote with the four moved keys])
+case "$BOXTYPE" in
+	u53|u532|u533)
+		AC_DEFINE([HDS_TASTE_DINOBOT_CV200],[1],[Define to 1 on the Hi3798CV200 Dinobot boards: FAV, MOUSE, HOME and SETTINGS of the remote come as KEY_F6, KEY_CONTEXT_MENU, KEY_WWW and KEY_HELP])
+		AC_MSG_RESULT([yes])
+		;;
+	*)
+		AC_MSG_RESULT([no])
+		;;
+esac
+
 dnl The boards on which the platform daemon is libreader (Octagon SF8008 4K UHD, SF8008 MINI 4K, the first Amiko Viper
 dnl 4K, Uclan Ustym 4K PRO, GigaBlue UHD TRIO 4K: machine gbmv200, the same showiframe archive; Octagon SX88V2 and SX988:
 dnl machines sx88v2 and sx988, their showiframe archives have the same sha256 as the SF8008 one). Their showiframe is a plain program: it selects source MEMORY on video0, writes the picture and exits without
@@ -217,6 +246,24 @@ AC_MSG_CHECKING([whether boxtype $BOXTYPE is a Dreambox with the Amlogic meson64
 case "$BOXTYPE" in
 	dreamone|dreamtwo)
 		AC_DEFINE([HAVE_DREAMBOX_MESON],[1],[Define to 1 on Dreambox One and Two (dreamone, dreamtwo; meson64): dreamaudio sound, tsync clock, ALSA volume, meson64 stream types, VIDEO_SET_FRAME pictures, sysfs video output])
+		AC_MSG_RESULT([yes])
+		;;
+	*)
+		AC_MSG_RESULT([no])
+		;;
+esac
+
+dnl GT Media GT Combo (C20) and GTX Combo (C21): Amlogic S905X3, SOC_FAMILY amlogic-sm1 (GTX1312A, 13.12.2026). The BSP of
+dnl OE-Alliance gives them the same sound service as the Dreambox One/Two (dreamaudiod on /dev/dvb/adapter0/dreamaudio0,
+dnl the tsync clock, the ALSA control "Master", /sys/class/display/mode), so HAVE_DREAMBOX_MESON is defined for them too.
+dnl Their video0 is only a player of file frames: the picture of a channel goes frame by frame into the Amlogic frame
+dnl device (/dev/amstream_vframe, /dev/amstream_hevc_frame), fed from the demux by lib/dvb/hdsamlogicvideo.cpp
+dnl (HAVE_HDS_AMLOGIC; numbers and arithmetic in lib/dvb/hdsamlogicframe.h). Every other machine: nothing.
+AC_MSG_CHECKING([whether boxtype $BOXTYPE is a GT Media board with the Amlogic frame decoder])
+case "$BOXTYPE" in
+	gtcombo|gtxcombo)
+		AC_DEFINE([HAVE_DREAMBOX_MESON],[1],[Define to 1 on Dreambox One and Two (dreamone, dreamtwo; meson64): dreamaudio sound, tsync clock, ALSA volume, meson64 stream types, VIDEO_SET_FRAME pictures, sysfs video output])
+		AC_DEFINE([HAVE_HDS_AMLOGIC],[1],[Define to 1 on GT Media GT Combo and GTX Combo (gtcombo, gtxcombo; Amlogic SM1): the live picture of the main decoder through the Amlogic frame device])
 		AC_MSG_RESULT([yes])
 		;;
 	*)

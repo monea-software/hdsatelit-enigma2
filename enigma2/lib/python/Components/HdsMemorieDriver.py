@@ -123,6 +123,7 @@ FAPTA_REINCEARCA = "reincearca"
 FAPTA_NIMIC = "nimic"
 MOTIV_STANDBY = "standby"       # "motiv" in CALE_NOAPTE: de ce s-a facut ultima repornire de aici (lipsa = standby)
 MOTIV_FILM = "film"
+MOTIV_DRIVER = "driver"     # NVR0612A: driverul placii blocat (Components/HdsPazaDriverPlaca.py)
 
 
 def _(text):
@@ -549,7 +550,8 @@ def textRepornire(cod):
 	if cod == COD_RECEPTOR:
 		try:
 			if _driverNou():
-				return _("Actualizarea s-a instalat. Receptorul se repornește acum, ca să încarce driverul nou al plăcii.")
+				from Components.HdsActualizari import text_driver_nou
+				return text_driver_nou(numaratoare=True)
 		except Exception:
 			pass
 		return _("Actualizarea s-a instalat. Receptorul se repornește acum, ca să elibereze memoria decodorului.")
@@ -631,6 +633,9 @@ def noteazaMinimFundal(liber_kb, cale=None, boot=None):
 def pasMasuratoare(standby, cale_minim=None, boot=None, esant=None, pe_fir=False):
 	"""Din bataia paznicului (10 s): citirile memoriei (Esantioane, si in standby, pentru repornire) si, in afara
 	standby-ului, cea mai mica masuratoare crezuta din aceasta pornire. Nimic pe ecran. Nu arunca."""
+	from Components.HdsResursePC import pePC
+	if pePC():
+		return
 	try:
 		s = bool(standby())
 		m = (esant or esantioane()).pas(s)
@@ -808,7 +813,8 @@ def _cuMemorieEs():
 	"""True numai cand repornirile de aici au rost pe placa: o placa HiSilicon (_hisilicon; False pe Dreambox si celelalte
 	Broadcom) si HdsPlatforma.cuMemorieEs() (False pe V10 si ZGEMMA H8). True cand modulul platformei nu se poate incarca
 	(purtarea de pana acum)."""
-	if not _hisilicon():
+	from Components.HdsResursePC import pePC
+	if pePC() or not _hisilicon():
 		return False
 	try:
 		try:
@@ -1221,7 +1227,7 @@ def refacereFilm(sesiune, ref_text, canal=False, tehnic=""):
 
 
 def ultimaEliberare(cale=None):
-	"""(ora, motiv) ultimei reporniri facute de aici (MOTIV_STANDBY sau MOTIV_FILM), sau None. Pentru Informatii >
+	"""(ora, motiv) ultimei reporniri facute de aici (MOTIV_STANDBY, MOTIV_FILM sau MOTIV_DRIVER), sau None. Pentru Informatii >
 	Memorie."""
 	d = citesteNoaptea(cale)
 	try:
@@ -1230,7 +1236,7 @@ def ultimaEliberare(cale=None):
 		ora = 0
 	if ora <= 0:
 		return None
-	return ora, (MOTIV_FILM if d.get("motiv") == MOTIV_FILM else MOTIV_STANDBY)
+	return ora, (d.get("motiv") if d.get("motiv") in (MOTIV_FILM, MOTIV_DRIVER) else MOTIV_STANDBY)
 
 
 def textUltimaEliberare(cale=None):
@@ -1240,6 +1246,8 @@ def textUltimaEliberare(cale=None):
 		return ""
 	ora, motiv = u
 	cand = time.strftime("%d.%m.%Y %H:%M", time.localtime(ora))
+	if motiv == MOTIV_DRIVER:
+		return "%s, %s" % (cand, _("pentru decodorul plăcii blocat"))
 	return "%s, %s" % (cand, _("pentru un film") if motiv == MOTIV_FILM else _("în standby"))
 
 
@@ -1406,10 +1414,19 @@ def _pornesteReluarea(film):
 
 def porneste():
 	"""Din HdsPaznic.porneste (mytest.py, dupa pornirea sesiunii): setarea si, dupa o repornire in standby, standby."""
+	from Components.HdsResursePC import pePC
+	if pePC():
+		return
 	try:
 		initConfig()
 	except Exception as e:
 		_log("setarea: %r" % (e,))
+	# NVR0612A (AS535): driverul placii blocat dupa pornirea unui canal -> repornirea receptorului, o data (HdsPazaDriverPlaca)
+	try:
+		from Components import HdsPazaDriverPlaca
+		HdsPazaDriverPlaca.porneste()
+	except Exception as e:
+		_log("paza driverului placii: %r" % (e,))
 	if standbyLaPornire():
 		_log("pornit dupa repornirea in standby: intru in standby")
 		try:

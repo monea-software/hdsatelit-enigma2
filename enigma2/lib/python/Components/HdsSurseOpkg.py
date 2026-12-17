@@ -36,6 +36,11 @@ import tempfile
 import time
 
 try:
+	from Components import HdsTransportRezerva as TransportRezerva
+except ImportError:
+	import HdsTransportRezerva as TransportRezerva
+
+try:
 	from urllib.parse import urlsplit
 except ImportError:  # Python 2 (old tests only)
 	from urlparse import urlsplit
@@ -270,7 +275,77 @@ def are_retea(radacina='/'):
 
 def de_probat(radacina='/'):
 	"""True when an update has a foreign http(s)/ftp source to probe (otherwise opkg starts at once, as before)"""
-	return any(_probata(a) and not a_noastra(a) for _n, a, _g, _f in surse(radacina))
+	return any((_probata(a) and not a_noastra(a)) or TransportRezerva.adresa(a) != a
+		for _n, a, _g, _f in surse(radacina))
+
+
+def rezerva_activa(radacina='/'):
+	return any(TransportRezerva.adresa(a) != a for _n, a, _g, _f in surse(radacina))
+
+
+def prefix_rezerva(radacina='/'):
+	"""Acelasi context temporar pentru dependinte si instalarea locala finala."""
+	cale = scrie_conf_temporar(radacina, set()) if rezerva_activa(radacina) else None
+	return ['-f', cale] if cale else []
+
+
+def revalideaza_prefix(prefix):
+	"""Chiar inainte de exec: zavorul poate depasi cele cinci minute ale rezervei.
+	Returneaza si gazda folosita efectiv, nu starea selectorului la terminare."""
+	if not prefix:
+		prefix = prefix_rezerva()
+	if not prefix:
+		return [], False
+	if len(prefix) != 2 or prefix[0] != '-f' or os.path.basename(prefix[1]) != os.path.basename(CONF_TEMPORAR):
+		return prefix, None
+	text = _citeste(prefix[1])
+	if text is None:
+		return prefix, None
+	randuri, pe_rezerva = [], False
+	for rand in text.splitlines():
+		p = rand.split()
+		if len(p) >= 3 and p[0] in ('src', 'src/gz'):
+			canonica = TransportRezerva.canonica(p[2])
+			tinta = TransportRezerva.adresa(canonica)
+			pe_rezerva = pe_rezerva or tinta != canonica
+			if tinta != p[2]:
+				p[2] = tinta
+				rand = ' '.join(p)
+		randuri.append(rand)
+	nou = '\n'.join(randuri) + '\n'
+	if nou != text:
+		temporar = None
+		try:
+			fd, temporar = tempfile.mkstemp(prefix='.hds-rezerva-', dir=os.path.dirname(prefix[1]))
+			with os.fdopen(fd, 'w', encoding='utf-8') as f:
+				f.write(nou)
+			os.replace(temporar, prefix[1])
+		except OSError:
+			return prefix, None
+		finally:
+			if temporar is not None and os.path.exists(temporar):
+				try:
+					os.unlink(temporar)
+				except OSError:
+					pass
+	return prefix, pe_rezerva
+
+
+def status_http_hds(adresa):
+	"""Pentru wget exit8 ambiguu: GET mic, pe worker, cu termen total. Fara schimbari de stare."""
+	if not TransportRezerva.serviciu(TransportRezerva.canonica(adresa)):
+		return None
+	program = _wget()
+	if not program:
+		return None
+	try:
+		p = subprocess.run([program, '-S', '--tries=1', '--dns-timeout=3', '--connect-timeout=3',
+			'--read-timeout=3', '--max-redirect=0', '--header=Range: bytes=0-0', '-O', os.devnull, adresa],
+			stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=TERMEN_TOTAL_S)
+		coduri = _RE_STARE_HTTP.findall(p.stderr.decode('utf-8', 'replace'))
+		return int(coduri[-1]) if coduri else (0 if p.returncode in (4, 5, 7) else None)
+	except (OSError, subprocess.TimeoutExpired):
+		return 0
 
 
 class Pregatire(object):
@@ -348,25 +423,81 @@ def actualizeaza_surse_mutate(radacina='/'):
 	return rez
 
 
+# the same for the image commands that run opkg update from /bin/sh (busybox: printf, grep, tr, cat, rm; no sed, whose
+# busybox regex has no \r): put before "; opkg update"
+CAPETE_SH = (r"""c=$(printf '\r'); for f in /etc/opkg/*.conf; do [ -f "$f" ] && grep -q "$c" "$f" && """
+	r"""tr -d '\r' < "$f" > "$f.hds-capete" && cat "$f.hds-capete" > "$f"; rm -f "$f.hds-capete"; done""")
+
+
+def normalizeaza_capete(radacina='/'):
+	"""RPA0612A (AS562, 06.12.2026): /etc/opkg/*.conf written with CRLF line ends. opkg 0.10 takes the \\r as part of
+	the line ("trailing garbage") and ignores every source of that file: on the receiver of Renard
+	/etc/opkg/hdsatelit-feed.conf had 7 lines with \\r (the package hdsatelit-feed 0.1.4 writes LF; the file was
+	rewritten on the receiver, an editor on Windows or a copy), so the receiver no longer saw our updates. Here every
+	\\r goes out of the files that have one (CRLF -> LF, a lone \\r -> LF), in place, through a temporary file in the
+	same folder (its name does not end with .conf, opkg never reads it), with the same mode. Files without \\r are
+	only read. Called before every opkg update of the image (pregateste_update, IpkgComponent) and at the start of
+	enigma2 (mytest.py). Returns the names of the files fixed."""
+	import stat
+	rez = []
+	for cale in fisiere_conf(radacina):
+		temporar = None
+		try:
+			if os.path.islink(cale):
+				cale = os.path.realpath(cale)
+				if not os.path.isfile(cale):
+					continue
+			with open(cale, 'rb') as f:
+				stare = os.fstat(f.fileno())
+				date = f.read(65537)
+			if b'\r' not in date or len(date) > 65536 or not stat.S_ISREG(stare.st_mode):
+				continue
+			nou = date.replace(b'\r\n', b'\n').replace(b'\r', b'\n')
+			fd, temporar = tempfile.mkstemp(prefix='.hds-capete-', dir=os.path.dirname(cale))
+			with os.fdopen(fd, 'wb') as f:
+				f.write(nou)
+				f.flush()
+				os.fsync(f.fileno())
+			os.chmod(temporar, stat.S_IMODE(stare.st_mode))
+			os.replace(temporar, cale)
+			temporar = None
+			rez.append(os.path.basename(cale))
+			_jurnal('%s: CRLF line ends removed (opkg ignored the sources of this file)' % cale)
+		except OSError as e:
+			_jurnal('line ends of %s: %s' % (cale, type(e).__name__))
+		finally:
+			if temporar is not None and os.path.exists(temporar):
+				try:
+					os.unlink(temporar)
+				except OSError:
+					pass
+	return rez
+
+
 def pregateste_update(radacina='/'):
 	"""Probes the foreign sources (blocking, at most TERMEN_TOTAL_S) and returns a Pregatire. Call it off the UI
 	thread (IpkgComponent does) or from a worker."""
+	normalizeaza_capete(radacina)
 	actualizeaza_surse_mutate(radacina)
 	lista = surse(radacina)
+	rezerva = any(TransportRezerva.adresa(a) != a for _n, a, _g, _f in lista)
+	def pregatire_rezerva():
+		cale = scrie_conf_temporar(radacina, set()) if rezerva else None
+		return Pregatire(['-f', cale] if cale else [])
 	mutate = [(n, a) for n, a, _g, _f in lista if adresa_actuala(a) != a]
 	lista = [(n, adresa_actuala(a), g, f) for n, a, g, f in lista]
 	straine = [(n, a, g, f) for n, a, g, f in lista if _probata(a) and not a_noastra(a)]
 	if not straine or not are_retea(radacina):
-		return Pregatire()
+		return pregatire_rezerva()
 	referinta = [adresa_probei(a, g) for _n, a, g, _f in lista if a_noastra(a) and _probata(a)][:1]
 	adrese = [adresa_probei(a, g) for _n, a, g, _f in straine]
 	vii = _proba(adrese + referinta)
 	if referinta and not vii.get(referinta[0], True):
 		_jurnal('our source %s gives no answer either: nothing skipped (network problem)' % gazda(referinta[0]))
-		return Pregatire()
+		return pregatire_rezerva()
 	moarte = [(n, a, f) for n, a, g, f in straine if not vii.get(adresa_probei(a, g), True)]
 	fara_lista = [(n, a, f) for n, a, g, f in straine if vii.get(adresa_probei(a, g)) == LISTA_LIPSA]
-	if not moarte and not fara_lista and not mutate:
+	if not moarte and not fara_lista and not mutate and not rezerva:
 		return Pregatire()
 	cale = scrie_conf_temporar(radacina, set(n for n, _a, _f in moarte + fara_lista))
 	if cale is None:
@@ -401,6 +532,11 @@ def scrie_conf_temporar(radacina, sarite):
 			elif len(p) >= 3 and p[0] in ('src', 'src/gz') and adresa_actuala(p[2]) != p[2]:
 				p[2] = adresa_actuala(p[2])
 				rand = ' '.join(p)
+			if len(p) >= 3 and p[0] in ('src', 'src/gz') and p[1] not in sarite:
+				tinta = TransportRezerva.adresa(p[2])
+				if tinta != p[2]:
+					p[2] = tinta
+					rand = ' '.join(p)
 			randuri.append(rand)
 		parti.append('\n'.join(randuri))
 	tinta = _cale(radacina, CONF_TEMPORAR)

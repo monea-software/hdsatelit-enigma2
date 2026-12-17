@@ -78,6 +78,20 @@ def cadre(inainte, acum):
 	return "vin" if acum != inainte else "oprite"
 
 
+def citesteCeasServiciu(service):
+	"""Instantaneul decodorului curent, pe UI; nu redeschide dispozitivul audio.
+	Campurile HDS existente sunt alimentate de getPTS(2), respectiv getPTS(1)."""
+	try:
+		from enigma import iServiceInformation
+		info = service.info()
+		if info is None:
+			return None
+		return {"sunet": info.getInfo(iServiceInformation.sUser + 41),
+			"imagine": info.getInfo(iServiceInformation.sUser + 40)}
+	except (AttributeError, TypeError, RuntimeError):
+		return None
+
+
 def _numar(v, minim=0, maxim=2147483647):
 	return v if isinstance(v, int) and minim <= v <= maxim else None
 
@@ -260,19 +274,29 @@ class JurnalZapAudio:
 			self._fir.start()
 		# Fara join. decodoare() nu este ieftin: poate citi avplay blocat.
 
-	def _ui(self, nav):
+	def _ui(self, nav, service=None):
 		mod = sys.modules.get("Screens.InfoBar")
 		bara = getattr(getattr(mod, "InfoBar", None), "instance", None)
 		session = getattr(bara, "session", None)
-		if session is None or getattr(session, "nav", None) is not nav:
-			return None, None
-		stare = getattr(bara, "seekstate", None)
+		aceeasi = session is not None and getattr(session, "nav", None) is nav
+		stare = getattr(bara, "seekstate", None) if aceeasi else None
 		redare = {0: "play", 1: "pauza"}.get(stare[0]) if stare else None
 		# FrontendStatus este cache-ul citirilor frontendInfo ale sesiunii.
 		# getFrontendInfo(lockState) ar face inca un FE_READ_STATUS ioctl.
-		screen = getattr(session, "screen", {})
-		sursa = screen.get("FrontendStatus")
-		return redare, _numar(getattr(sursa, "lock", None), maxim=1)
+		screen = getattr(session, "screen", {}) if aceeasi else {}
+		try:
+			sursa = screen["FrontendStatus"]
+		except (KeyError, TypeError):
+			sursa = None
+		lock = _numar(getattr(sursa, "lock", None), maxim=1) if not getattr(sursa, "suspended", False) else None
+		if lock is None and service is not None and sursa is not None:
+			try:
+				fe = service.frontendInfo()
+				date = fe.getFrontendStatus() if fe is not None else None
+				lock = _numar(date.get("tuner_locked"), maxim=1) if date else None
+			except (AttributeError, OSError, RuntimeError):
+				lock = None
+		return redare, lock
 
 	def _probe(self, service, ref, nav):
 		from enigma import iServiceInformation, eDVBVolumecontrol
@@ -303,7 +327,7 @@ class JurnalZapAudio:
 			("oprit", "usor", "puternic", "hdmi", "spdif", "dac"))
 		c = getattr(config, "hds_egalizator", None)
 		eq = _numar(getattr(getattr(c, "pornit", None), "value", None), maxim=1)
-		redare, lock = self._ui(nav)
+		redare, lock = self._ui(nav, service)
 		fel = ref.getData(0)
 		campuri = [("serviciu", ("radio" if fel in (2, 10) else "tv") if _numar(fel, minim=1) else None), ("codat", criptat),
 			("index", index), ("codec", codec), ("pid", "0x%x" % pid if pid is not None else None),
@@ -318,7 +342,7 @@ class JurnalZapAudio:
 			("eq_motor_varsta_ms", None if self._motor[1] is None else max(0, round((_monoton() - self._motor[1]) * 1000)))]
 		return campuri, (index, pid, codec)
 
-	def _probeDriver(self):
+	def _probeDriver(self, ceasServiciu=None):
 		date = self._driver
 		if date is not None and date[4] != self.seq:
 			date = None
@@ -343,7 +367,19 @@ class JurnalZapAudio:
 				("mut" + sufix + "_placa", _numar(p.get("mut"), maxim=1)),
 				("volum" + sufix + "_placa", _numar(p.get("volum"), maxim=100)),
 				("intarziere" + sufix + "_placa_ms", intarziere)))
-		campuri.extend(self._cadre(date[5] if date and len(date) > 5 else None, t))
+		ceas = date[5] if date and len(date) > 5 else None
+		sursa = "msp"
+		if ceas is None and ceasServiciu is not None:
+			ceas, t = ceasServiciu, _monoton()
+			sursa = "serviciu"
+		if ceas is not None and self.serie is not None:
+			if self.serie.get("pts_sursa", sursa) != sursa:
+				self.serie["pts"] = {}
+			self.serie["pts_sursa"] = sursa
+		masurate = self._cadre(ceas, t)
+		campuri.extend(masurate)
+		if dict(masurate).get("cadre_sunet") == "oprite":
+			campuri.append(("diagnostic_sunet", '"sunet mut"'))
 		return campuri, tuple(formate), tuple(intarzieri)
 
 	def _cadre(self, ceas, t):
@@ -407,7 +443,9 @@ class JurnalZapAudio:
 			return
 		campuri, pista = self._probe(principal[0], principal[1], s["nav"])
 		self._cereDriver()
-		driver, formate, intarzieri = self._probeDriver()
+		date = self._driver
+		areCeas = date is not None and date[4] == self.seq and len(date) > 5 and date[5] is not None
+		driver, formate, intarzieri = self._probeDriver(None if areCeas else citesteCeasServiciu(principal[0]))
 		dorite = dict(campuri)
 		intarzieri += (dorite["intarziere_dorita_ms"], dorite["intarziere_optic_dorita_ms"])
 		p = self._schimbari(pista, formate, intarzieri, dt)

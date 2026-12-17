@@ -162,8 +162,9 @@ class HdsAnuntActualizare(Screen):
 
 
 class HdsActualizari(Screen):
-	def __init__(self, session):
+	def __init__(self, session, repara=False):
 		Screen.__init__(self, session)
+		self._reparaLaPornire = repara
 		from Screens.ScanerCablu import skin_rezerva, culoare_valoare, _culoare_skin, fonturi_texte, \
 			potriveste_textul, TASTE_RIDICATE
 		self.skinName = ["HdsActualizariScreen"]
@@ -231,6 +232,10 @@ class HdsActualizari(Screen):
 			self.a.ascultatori.remove(self._arata)
 
 	def _prima(self):
+		if getattr(self, '_reparaLaPornire', False):
+			self._reparaLaPornire = False
+			self.repara()
+			return
 		# la deschidere se cauta singur; nu si cand instalarea a terminat si asteapta repornirea
 		if not self.a.ocupat() and not self.a.repornire:
 			self.a.cauta()
@@ -336,6 +341,8 @@ class HdsActualizari(Screen):
 		jos = []
 		if st["mesaj"]:
 			jos.append(st["mesaj"])
+		if st.get("text_conflicte_pluginuri"):
+			jos.append(st["text_conflicte_pluginuri"])
 		if r.get("stare") == A.IMAGINE_NOUA:
 			jos.extend(_(t) for t in r.get("texte_motive") or [])
 			jos.append(_(A.TEXT_IMAGINE_NOUA))

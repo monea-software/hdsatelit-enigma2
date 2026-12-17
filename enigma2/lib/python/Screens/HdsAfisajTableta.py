@@ -4,6 +4,8 @@
 """Asociere directa cu afisajul color, inclusiv pe modele fara LCD."""
 from Screens.Screen import Screen
 from Components.ActionMap import ActionMap
+from Components.ConfigList import ConfigListScreen
+from Components.config import ConfigSelection, getConfigListEntry
 from Components.Label import Label
 from Components.Sources.CanvasSource import CanvasSource
 from Components import HdsAfisajTableta as T
@@ -11,11 +13,12 @@ from Components import HdsAfisaj as A
 from Components import HdsAfisajPagini as P
 
 
-class HdsAfisajTableta(Screen):
+class HdsAfisajTableta(Screen, ConfigListScreen):
 	skin = """<screen name="HdsAfisajTableta" resolution="1280,720" position="center,center" size="1200,650" title="Afișaj pe telefon sau tabletă">
 	<widget name="nota" position="35,30" size="640,170" font="Regular;27" />
 	<widget name="stare" position="35,220" size="640,50" font="Regular;27" />
-	<widget name="adresa" position="35,300" size="640,110" font="Regular;23" />
+	<widget name="adresa" position="35,290" size="640,90" font="Regular;23" />
+	<widget name="config" position="35,395" size="670,110" itemHeight="54" font="Regular;25" secondfont="Regular;23" scrollbarMode="showOnDemand" />
 	<widget source="qr" render="Canvas" position="730,90" size="420,420" />
 	<widget name="key_red" position="35,560" size="190,50" font="Regular;24" />
 	<widget name="key_green" position="230,560" size="220,50" font="Regular;24" />
@@ -35,6 +38,18 @@ class HdsAfisajTableta(Screen):
 		self["key_green"] = Label(_(T.TEXTE["porneste"]))
 		self["key_yellow"] = Label(_(T.TEXTE["refa"]))
 		self["key_blue"] = Label(_(P.TITLU))
+		# AFC1512A: tableta arata ecranele color ale afisajului (aceeasi tema si pictograma ca LCD-ul, cand exista);
+		# stanga/dreapta schimba pe loc, fara salvare separata
+		self.tema = ConfigSelection(default=A.temaColor(), choices=A.alegeriColorTema())
+		self.picon = ConfigSelection(default=getattr(getattr(A._cfg(), "color_picon", None), "value", "langa_nume"),
+			choices=A.alegeriColorPicon())
+		ConfigListScreen.__init__(self, [getConfigListEntry(_("Tema afișajului"), self.tema),
+			getConfigListEntry(_("Pictograma canalului"), self.picon)], session=session, on_change=self._schimbat)
+		# alegerea se aplica dupa o clipa fara apasari: stanga/dreapta raman imediate, scrierea setarilor o data
+		from enigma import eTimer
+		self.amanare = eTimer()
+		self.amanare.callback.append(self._alegere)
+		self.deAplicat = False
 		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions"], {
 			"cancel": self.close, "red": self.close, "ok": self.comuta, "green": self.comuta,
 			"yellow": lambda: self.cod(True), "blue": self.editor}, -2)
@@ -45,6 +60,37 @@ class HdsAfisajTableta(Screen):
 
 	def _inchide(self):
 		self.inchis = True
+		if self.deAplicat:
+			# alegerea facuta chiar inainte de iesire nu se pierde
+			self.amanare.stop()
+			self._alegere()
+
+	def _schimbat(self):
+		self.deAplicat = True
+		self.amanare.start(700, True)
+
+	def _alegere(self):
+		"""Tema si pictograma, aplicate pe loc pe tableta (si pe LCD-ul color, cand exista): aceeasi cale ca ecranul
+		afisajului si pagina web (A.seteaza)."""
+		self.deAplicat = False
+		alese = {}
+		if self.tema.value != A.temaColor():
+			alese["color_tema"] = self.tema.value
+		if self.picon.value != getattr(getattr(A._cfg(), "color_picon", None), "value", "langa_nume"):
+			alese["color_picon"] = self.picon.value
+		if not alese:
+			return
+		try:
+			reusit, mesaj = A.seteaza(**alese)
+		except Exception as e:
+			A._jurnal("tema tabletei: %s" % type(e).__name__)
+			reusit, mesaj = False, _("Salvarea nu a reușit.")
+		if not self.inchis:
+			self["stare"].setText(mesaj)
+		if not reusit:
+			self.tema.value = A.temaColor()
+			self.picon.value = getattr(getattr(A._cfg(), "color_picon", None), "value", "langa_nume")
+			self["config"].invalidateCurrent()
 
 	def editor(self):
 		if not self._webActiv():

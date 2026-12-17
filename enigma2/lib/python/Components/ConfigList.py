@@ -104,8 +104,14 @@ class ConfigList(HTMLComponent, GUIComponent, object):
 
 	def toggle(self):
 		selection = self.getCurrent()
-		selection[1].toggle()
-		self.invalidateCurrent()
+		if not selection or len(selection) < 2:
+			return
+		schimba = getattr(selection[1], "toggle", None)
+		if callable(schimba):
+			schimba()
+			self.invalidateCurrent()
+		else:
+			self.handleKey(KEY_RIGHT)
 
 	def handleKey(self, key, callback=None):
 		# callback (alte imagini): chemat dupa ce setarea a primit tasta (ecranele lor ii dau entryChanged)

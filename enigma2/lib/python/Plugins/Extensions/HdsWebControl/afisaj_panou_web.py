@@ -44,7 +44,12 @@ def raspunde(request, config_pagina, stil):
 	except ValueError:
 		plan = P.implicit()
 	from Components import HdsAfisajTableta as AT
-	d = dict(tableta={k:_(v) for k,v in AT.TEXTE.items()}, setari=setari, plan=plan, moduri=[(k, _(v)) for k, v in P.MODURI],
+	c = A._cfg()
+	# AFC1512A: tema si pictograma ecranelor color, aceleasi ca in meniul „Afișaj pe telefon sau tabletă”
+	culori = dict(teme=[(k, _(v)) for k, v in A.alegeriColorTema()], picoane=[(k, _(v)) for k, v in A.alegeriColorPicon()],
+		tema=A.temaColor(), picon=getattr(getattr(c, "color_picon", None), "value", "langa_nume"),
+		eticheta_tema=_("Tema afișajului"), eticheta_picon=_("Pictograma canalului"))
+	d = dict(tableta=dict({k:_(v) for k,v in AT.TEXTE.items()}, **culori), setari=setari, plan=plan, moduri=[(k, _(v)) for k, v in P.MODURI],
 		elemente=[(k, _(v)) for k, v in P.ELEMENTE],
 		optiuni=[("panou_" + k, _(v)) for k, v in P.OPTIUNI],
 		stiluri={k:_(v) for k,v in P.STILURI.items()}, stil_implicit=P.STIL_IMPLICIT,
@@ -74,7 +79,7 @@ body.ecran #monitor{width:100vw;height:100vh;position:relative}body.ecran #plin{
 #mesaj{min-height:1.6em}a{margin-right:12px}</style></head><body><main>
 <nav><a href="/display">HD Satelit</a><a id="legEditor" href="/display?panou=editor"></a>
 <a id="legEcran" href="/display?panou=ecran"></a></nav><h1>__TITLU__</h1><p id="mesaj" role="status"></p>
-<section id="editare"><fieldset><legend id="tabletaTitlu"></legend><p id="tabletaNota"></p><button id="tabletaCod">QR</button><button id="tabletaRefa"></button><p><a id="tabletaAdresa" rel="noreferrer"></a></p><img id="tabletaQr" alt="QR" hidden style="width:min(360px,100%);height:auto"></fieldset><p id="nota"></p><div id="setari"></div><div id="selectoare"></div>
+<section id="editare"><fieldset><legend id="tabletaTitlu"></legend><p id="tabletaNota"></p><div id="tabletaCulori"></div><button id="tabletaCod">QR</button><button id="tabletaRefa"></button><p><a id="tabletaAdresa" rel="noreferrer"></a></p><img id="tabletaQr" alt="QR" hidden style="width:min(360px,100%);height:auto"></fieldset><p id="nota"></p><div id="setari"></div><div id="selectoare"></div>
 <button id="adauga"></button><button id="scoate"></button><div id="plan" aria-label="__TITLU__"></div>
 <div id="geometrie"></div><button id="salveaza"></button></section>
 <section id="monitor"><img id="imagine" alt=""><button id="plin"></button></section>
@@ -136,6 +141,13 @@ const headers={'Content-Type':'application/x-www-form-urlencoded'};if(CFG.csrf)h
 try{const r=await fetch('/display?panou=legatura'+(refa?'&refa=1':''),{method:'POST',headers});if(!r.ok)throw Error();const j=await r.json();
 $('tabletaQr').src='data:image/png;base64,'+j.qr;$('tabletaQr').hidden=false;$('tabletaAdresa').href=j.adresa;$('tabletaAdresa').textContent=D.tableta.titlu;
 }catch(_){$('mesaj').textContent=T.eroare;}}
+const culori={color_tema:control('tabletaCulori','tableta_tema',D.tableta.eticheta_tema,'',D.tableta.teme),
+color_picon:control('tabletaCulori','tableta_picon',D.tableta.eticheta_picon,'',D.tableta.picoane)};
+culori.color_tema.value=D.tableta.tema;culori.color_picon.value=D.tableta.picon;
+Object.keys(culori).forEach(k=>culori[k].onchange=async()=>{const q=new URLSearchParams();q.set(k,culori[k].value);
+const headers={'Content-Type':'application/x-www-form-urlencoded'};if(CFG.csrf)headers['X-HDS-CSRF']=CFG.csrf;
+try{const r=await fetch(adresa('/api/display-set'),{method:'POST',headers,body:q});const j=await r.json();$('mesaj').textContent=j.message||T.eroare;
+if(!j.result){culori.color_tema.value=j.color_tema||D.tableta.tema;culori.color_picon.value=j.color_picon||D.tableta.picon;}}catch(_){$('mesaj').textContent=T.eroare;}});
 $('tabletaCod').onclick=()=>codTableta(false);$('tabletaRefa').onclick=()=>codTableta(true);
 if(ECRAN)location.replace('/display?panou=ecran');else incarca();
 </script></body></html>'''

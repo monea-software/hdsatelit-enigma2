@@ -233,6 +233,69 @@
     if (!Array.isArray(S.programe))
         S.programe = [];
 
+    /* Directional focus is the default action only after the application's key handlers.
+     * The launcher keeps native spatial navigation off for applications with their own focus. */
+    (function () {
+        var doc = window.document, pending = [];
+        if (!doc || typeof doc.querySelectorAll !== "function" ||
+                typeof window.addEventListener !== "function" || typeof window.setTimeout !== "function") return;
+        function editable(element) {
+            return element && (element.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName));
+        }
+        function rect(element) {
+            if (element.disabled || element.tabIndex < 0 || !element.isConnected ||
+                    element.closest("[inert],[hidden]")) return null;
+            var css = window.getComputedStyle(element), r = element.getBoundingClientRect();
+            if (css.visibility !== "visible" || css.display === "none" || Number(css.opacity) === 0 ||
+                    r.width <= 0 || r.height <= 0 || r.bottom <= 0 || r.right <= 0 ||
+                    r.top >= window.innerHeight || r.left >= window.innerWidth) return null;
+            for (var parent = element.parentElement; parent; parent = parent.parentElement)
+                if (Number(window.getComputedStyle(parent).opacity) === 0) return null;
+            return r;
+        }
+        window.addEventListener("keydown", function (event) {
+            var code = event.keyCode, before = doc.activeElement;
+            if (code < 37 || code > 40 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+                    editable(before) || editable(event.target)) return;
+            var action = {event: event, before: before};
+            pending.push(action);
+            window.setTimeout(function () {
+                pending.splice(pending.indexOf(action), 1);
+                before = action.before;
+                if (event.defaultPrevented || doc.activeElement !== before ||
+                        (S.app && S.app.vizibil === false) || (before && !before.isConnected)) return;
+                var origin = before && before !== doc.body && before !== doc.documentElement ? before.getBoundingClientRect() : null;
+                var nodes = doc.querySelectorAll("a[href],area[href],button,input,select,textarea,[tabindex]");
+                var chosen = null, best = Infinity, horizontal = code === 37 || code === 39;
+                for (var i = 0; i < nodes.length; i++) {
+                    var candidate = nodes[i];
+                    if (candidate === before || candidate.matches(":disabled")) continue;
+                    var r = rect(candidate);
+                    if (!r) continue;
+                    var score;
+                    if (!origin) {
+                        score = r.top * window.innerWidth + r.left;
+                    } else {
+                        var dx = (r.left + r.right - origin.left - origin.right) / 2;
+                        var dy = (r.top + r.bottom - origin.top - origin.bottom) / 2;
+                        var forward = (horizontal ? dx : dy) * (code === 37 || code === 38 ? -1 : 1);
+                        if (forward <= 1) continue;
+                        var across = Math.abs(horizontal ? dy : dx);
+                        score = forward + across * 4;
+                    }
+                    if (score < best) { best = score; chosen = candidate; }
+                }
+                if (chosen) {
+                    chosen.focus();
+                    // Pending repeated arrows continue from our own focus change, never from one made by the page.
+                    if (doc.activeElement === chosen)
+                        for (var j = 0; j < pending.length; j++)
+                            if (pending[j].before === before) pending[j].before = chosen;
+                }
+            }, 0);
+        }, true);
+    })();
+
     function legata() {
         return !!(S.app && S.app.legat);
     }
@@ -2875,7 +2938,7 @@
 
     function jurnalPagina(text) {
         try {
-            window.webkit.messageHandlers.hdsnaverori.postMessage(String(text).slice(0, 200));
+            window.webkit.messageHandlers.hdsnaverori.postMessage(String(text));
         } catch (x) {
             /* lansatorul nu are jurnalul paginii: nimic */
         }
@@ -3094,7 +3157,36 @@
         if (!loc || loc.hostname !== "hbb-prod.tvp.pl" || !/^\/apps\/manager\//.test(loc.pathname)) return true;
         if (!client || typeof client.query !== "function") return false;
         if (client.query.__hdsTvpDetalii) return true;
-        var query = client.query;
+        var originalQuery = client.query, pageActive = true, pageGeneration = 0;
+        if (typeof window.addEventListener === "function") {
+            window.addEventListener("pagehide", function () { pageActive = false; pageGeneration++; });
+            window.addEventListener("pageshow", function () { pageActive = true; });
+        }
+        function apqMissing(errors) {
+            return Array.isArray(errors) && errors.some(function (e) {
+                return e && (e.message === "PersistedQueryNotFound" ||
+                    e.extensions && e.extensions.code === "PERSISTED_QUERY_NOT_FOUND");
+            });
+        }
+        var query = function () {
+            var owner = this, args = arguments, options = args[0], generation = pageGeneration;
+            function retryAllowed() {
+                var signal = options && options.context && options.context.fetchOptions && options.context.fetchOptions.signal;
+                return pageActive && generation === pageGeneration && !(signal && signal.aborted) &&
+                    (!window.$nuxt || window.$nuxt === n) && n.$apolloProvider &&
+                    n.$apolloProvider.clients && n.$apolloProvider.clients.hub === client;
+            }
+            function retry() {
+                jurnalPagina("adaptare TVP: reiau o data interogarea negasita in cache");
+                return originalQuery.apply(owner, args);
+            }
+            return originalQuery.apply(owner, args).then(function (result) {
+                return apqMissing(result && result.errors) && retryAllowed() ? retry() : result;
+            }, function (error) {
+                if (apqMissing(error && error.graphQLErrors) && retryAllowed()) return retry();
+                throw error;
+            });
+        };
         var wrapped = function (options) {
             var owner = this, args = arguments, def, field, video, id;
             try {
@@ -8031,7 +8123,7 @@
             if (u.protocol === "blob:") return "MSE blob";
             if (u.protocol !== "http:" && u.protocol !== "https:") return "other";
             var m = /\.(mpd|m3u8|mp4|m4s|ts|aac|js|json)$/i.exec(u.pathname);
-            return u.protocol + "//" + u.host + "/" + (m ? "*." + m[1].toLowerCase() : "resource");
+            return u.protocol + "//" + u.host + u.pathname + (m ? " (*." + m[1].toLowerCase() + ")" : "");
         } catch (x) { return "unknown"; }
     }
     if (typeof window.fetch === "function") {
@@ -8061,13 +8153,20 @@
             return result;
         };
     }
+    var mediaSources = typeof WeakMap === "function" ? new WeakMap() : null;
     if (typeof window.addEventListener === "function") {
         ["loadstart", "emptied", "ended", "error", "stalled", "playing", "abort"].forEach(function (name) {
             window.addEventListener(name, function (event) {
                 try {
                     var media = event.target;
                     if (!media || !/^(VIDEO|AUDIO)$/i.test(media.tagName || "")) return;
-                    log("<" + media.tagName.toLowerCase() + "> " + name + " " + source(media.currentSrc || media.src) +
+                    var currentSource = String(media.currentSrc || media.src || "");
+                    if (mediaSources) {
+                        if (mediaSources.has(media) && mediaSources.get(media) !== currentSource)
+                            log("<" + media.tagName.toLowerCase() + "> source-change " + source(currentSource));
+                        mediaSources.set(media, currentSource);
+                    }
+                    log("<" + media.tagName.toLowerCase() + "> " + name + " " + source(currentSource) +
                         " t=" + Math.round(Number(media.currentTime) || 0) + " ready=" + (media.readyState | 0) +
                         " network=" + (media.networkState | 0) + " error=" + (media.error ? media.error.code | 0 : 0));
                 } catch (x) {}

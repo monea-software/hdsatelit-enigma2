@@ -6,6 +6,7 @@
 #include <lib/dvb/hdsurmamotor.h>
 #include <lib/dvb/hdsrotire.h>
 #include <lib/dvb/hdsunicable.h>
+#include <lib/dvb/hdsfrecventaif.h>
 #include <lib/dvb/hdsmotorpozitie.h>
 
 #include <set>
@@ -479,7 +480,12 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 				int local= abs((int)sat.frequency
 					- lof);
 				parm.FREQUENCY = ((((local * 2) / 125) + 1) / 2) * 125;
-				frontend.setData(eDVBFrontend::FREQ_OFFSET, sat.frequency - parm.FREQUENCY);
+				/* RPA0612A (AS562): in banda C (semnalul sub oscilator) f = LO - IF, deci frecventa citita dupa prindere
+				   scade IF-ul (lib/dvb/hdsfrecventaif.h); Ku ramane sat.frequency - IF, ca pana acum */
+				bool hds_inversat = hdsfrecventaif::inversat(lof, (long)sat.frequency);
+				frontend.setData(eDVBFrontend::FREQ_OFFSET,
+					hdsfrecventaif::deplasare(lof, (long)sat.frequency, (long)parm.FREQUENCY, hds_inversat));
+				frontend.setData(eDVBFrontend::FREQ_INVERSAT, hds_inversat ? 1 : 0);
 
 				if ( voltage_mode == eDVBSatelliteSwitchParameters::_14V
 					|| ( sat.polarisation & eDVBFrontendParametersSatellite::Polarisation_Vertical
@@ -505,6 +511,7 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 					pozitie, lnb_param.SatCR_pin, unicable_cmd))
 					return -EINVAL;
 				parm.FREQUENCY = unicable_cmd.frecventa_tuner;
+				frontend.setData(eDVBFrontend::FREQ_INVERSAT, 0);
 				lnb_param.UnicableTuningWord = unicable_cmd.tuning_word;
 				/* Formula veche ramane identica pentru EN50494. */
 				frontend.setData(eDVBFrontend::FREQ_OFFSET,
@@ -1276,6 +1283,16 @@ RESULT eDVBSatelliteEquipmentControl::setLNBLofByPolarisation(bool enabled)
 	return 0;
 }
 
+RESULT eDVBSatelliteEquipmentControl::setLNBLofByPolarisationMode(int enabled)
+{
+	if (!currentLNBValid())
+		return -ENOENT;
+	if (enabled < 0 || enabled > 2)
+		return -EINVAL;
+	m_lnbs[m_lnbidx].m_lof_by_polarisation = enabled;
+	return 0;
+}
+
 RESULT eDVBSatelliteEquipmentControl::setLNBIncreasedVoltage(bool onoff)
 {
 	eSecDebug("eDVBSatelliteEquipmentControl::setLNBIncreasedVoltage(%d)", onoff);
@@ -1753,6 +1770,14 @@ bool eDVBSatelliteEquipmentControl::isOrbitalPositionConfigured(int orbital_posi
 {
 	for (int i = 0; i <= m_lnbidx && i < (int)(sizeof(m_lnbs) / sizeof(m_lnbs[0])); ++i)
 		if (m_lnbs[i].m_satellites.find(orbital_position) != m_lnbs[i].m_satellites.end())
+			return true;
+	return false;
+}
+
+bool eDVBSatelliteEquipmentControl::hdsVreunSatelitSetat()
+{
+	for (int i = 0; i <= m_lnbidx && i < (int)(sizeof(m_lnbs) / sizeof(m_lnbs[0])); ++i)
+		if (!m_lnbs[i].m_satellites.empty())
 			return true;
 	return false;
 }

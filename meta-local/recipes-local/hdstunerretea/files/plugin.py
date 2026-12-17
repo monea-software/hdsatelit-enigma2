@@ -12,7 +12,7 @@ dau inapoi.
 from __future__ import absolute_import
 
 CALE_DEZACTIVAT = '/etc/enigma2/hdstunerretea.dezactivat'
-VERSIUNE = '0.1.4'
+VERSIUNE = '0.1.5'
 
 _stare = {'server': None, 'e2': None, 'eroare': None, 'pornit': False}
 

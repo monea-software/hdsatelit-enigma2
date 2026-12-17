@@ -14,6 +14,33 @@
    "files": [
     "/usr/bin/tpm-ca"
    ]
+  },
+  {
+   "package": "firmware-dvb-demod-si2183",
+   "reason": "firmware public al stickului USB TBS 5580 (pachetele OE-Alliance tbs-tuner-firmwares / firmware-dvb-fe-si2168, arhiva publica TBS, nemodificat), adus de hdsatelit-drivere-feed prin tbs-usb-bridge-5580 (TBS1412A, 15.12.2026) ca stickul sa mearga din prima; exclus din catalog la lansarea 0.8.1 (FIN1412A, coordonatorul a inghetat 0.8.1 la 22:00), fixarea sumelor in catalog in 0.8.2 (TODO)",
+   "files": [
+    "/lib/firmware/dvb-demod-si2183-b60-01.fw"
+   ]
+  },
+  {
+   "package": "firmware-dvb-fe-si2168",
+   "reason": "firmware public al stickului USB TBS 5580 (pachetele OE-Alliance tbs-tuner-firmwares / firmware-dvb-fe-si2168, arhiva publica TBS, nemodificat), adus de hdsatelit-drivere-feed prin tbs-usb-bridge-5580 (TBS1412A, 15.12.2026) ca stickul sa mearga din prima; exclus din catalog la lansarea 0.8.1 (FIN1412A, coordonatorul a inghetat 0.8.1 la 22:00), fixarea sumelor in catalog in 0.8.2 (TODO)",
+   "files": [
+    "/lib/firmware/dvb-demod-si2168-02.fw",
+    "/lib/firmware/dvb-demod-si2168-a20-01.fw",
+    "/lib/firmware/dvb-demod-si2168-a30-01.fw",
+    "/lib/firmware/dvb-demod-si2168-b40-01.fw",
+    "/lib/firmware/dvb-demod-si2168-d60-01.fw",
+    "/lib/firmware/dvb-tuner-si2141-a10-01.fw",
+    "/lib/firmware/dvb-tuner-si2158-a20-01.fw"
+   ]
+  },
+  {
+   "package": "firmware-dvb-usb-tbs5580",
+   "reason": "firmware public al stickului USB TBS 5580 (pachetele OE-Alliance tbs-tuner-firmwares / firmware-dvb-fe-si2168, arhiva publica TBS, nemodificat), adus de hdsatelit-drivere-feed prin tbs-usb-bridge-5580 (TBS1412A, 15.12.2026) ca stickul sa mearga din prima; exclus din catalog la lansarea 0.8.1 (FIN1412A, coordonatorul a inghetat 0.8.1 la 22:00), fixarea sumelor in catalog in 0.8.2 (TODO)",
+   "files": [
+    "/lib/firmware/dvb-usb-id5580.fw"
+   ]
   }
  ],
  "sources": [

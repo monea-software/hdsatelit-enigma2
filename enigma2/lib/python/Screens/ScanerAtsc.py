@@ -235,7 +235,11 @@ def pregateste(fel, valori, nimmanager=None, cai=None):
     minute = liste.minute_maxime(len(tps))
     if fel != 'banda' and len(tps) > 1:
         note.append(_('Căutarea are %d încercări și poate dura până la %d minute.') % (len(tps), minute))
-    note.append(_('Canalul se întrerupe pe durata căutării.'))
+    try:  # SCN1312A: canalul de pe alt tuner merge mai departe (Components/HdsCautareTv.py)
+        from Components.HdsCautareTv import nota_intrerupere
+        note.append(nota_intrerupere(slot, nimmanager))
+    except ImportError:
+        note.append(_('Canalul se întrerupe pe durata căutării.'))
     return {'fel': fel, 'transpondere': tps, 'slot': slot, 'flags': 0, 'text': text + ' ' + ' '.join(note),
             'intrebare': ''}
 

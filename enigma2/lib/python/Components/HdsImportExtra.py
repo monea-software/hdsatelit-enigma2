@@ -1002,6 +1002,189 @@ def importa_acces(rad_copie, liste_pachete, rad_sistem="/", opkg=None, reinstala
 	return rez
 
 
+def _semn_cititoare(cale):
+	try:
+		s = os.stat(cale)
+		return (s.st_dev, s.st_ino, s.st_mtime_ns, s.st_size)
+	except OSError:
+		return None
+
+
+def _server_fara_cititoare(cale):
+	try:
+		with open(cale, "rb") as f:
+			date = f.read(MAX_FISIER_ACCES + 1)
+		return len(date) <= MAX_FISIER_ACCES and not re.search(br"(?im)^\s*\[\s*reader\s*\]", date)
+	except OSError:
+		return False
+
+
+def plan_cititoare(surse, tinta):
+	"""Oferta privata, numai pentru serverul fara cititoare. Nu deschide continutul copiei."""
+	import tarfile
+	if not _server_fara_cititoare(tinta):
+		return None
+	nume = os.path.basename(tinta)
+	if not nume.endswith(".server"):
+		return None
+	for s in surse:
+		if s.get("fel") != "arhiva" or not s.get("acces") or s.get("arhiva_interioara"):
+			continue
+		rad = radacina_copiei(s.get("dosar_arhiva"))
+		if rad is None:
+			continue
+		try:
+			with tarfile.open(s["cale"], "r:*") as t:
+				for i, m in enumerate(t):
+					if i >= 25000:
+						break
+					from Components import HdsImportSurse as I
+					n = I._normalizat(m.name)
+					if n is None:
+						continue
+					rel = n[len(rad) + 1:] if rad and n.startswith(rad + "/") else n if not rad else ""
+					if m.isreg() and 0 < m.size <= MAX_FISIER_ACCES and rel.startswith("etc/tuxbox/config/") and os.path.basename(rel) == nume:
+						return {"sursa": dict(s), "rel": rel, "tinta": tinta, "semn": _semn_cititoare(tinta),
+							"semn_copie": _semn_cititoare(s["cale"])}
+		except (OSError, tarfile.TarError):
+			continue
+	return None
+
+
+def aplica_cititoare(plan, valid=lambda: True):
+	"""Preia numai fisierul cititoarelor; canalele, tunerele si restul configurarii raman pe loc."""
+	import tempfile
+	from Components import HdsImportSurse as I
+	if not plan or not valid():
+		return False
+	tinta, s = plan["tinta"], plan["sursa"]
+	if _semn_cititoare(tinta) != plan["semn"] or _semn_cititoare(s["cale"]) != plan["semn_copie"]:
+		return False
+	with tempfile.TemporaryDirectory(prefix="hds-cititoare-") as d:
+		pregatit, eroare = I.pregateste(s, dest=os.path.join(d, "copie"), cu_acces=True)
+		if eroare or not pregatit:
+			return False
+		sursa = os.path.join(pregatit, "extra", *plan["rel"].split("/"))
+		if not os.path.isfile(sursa) or _server_fara_cititoare(sursa):
+			return False
+		fd, nou = tempfile.mkstemp(prefix=".hds-cititoare-", dir=os.path.dirname(tinta))
+		try:
+			os.close(fd)
+			shutil.copyfile(sursa, nou)
+			os.chmod(nou, stat.S_IMODE(os.stat(tinta).st_mode))
+			if not valid() or _semn_cititoare(tinta) != plan["semn"]:
+				return False
+			os.replace(nou, tinta)
+			return True
+		finally:
+			if os.path.exists(nou):
+				os.unlink(nou)
+
+
+_CITITOARE = {"generatie": 0, "oferta": None, "lucrare": None, "text": ""}
+_CLASA_CITITOARE = []
+
+
+def _clasa_cititoare():
+	if _CLASA_CITITOARE:
+		return _CLASA_CITITOARE[0]
+	from Screens.MessageBox import MessageBox
+	from enigma import eTimer
+
+	class IntrebareCititoare(MessageBox):
+		def __init__(self, session, text, generatie):
+			MessageBox.__init__(self, session, text, type=MessageBox.TYPE_YESNO, default=True)
+			self._generatie_cititoare = generatie
+			self._ceas_cititoare = eTimer()
+			self._ceas_cititoare.callback.append(self._verifica_cititoare)
+			self._ceas_cititoare.start(500, False)
+			self.onClose.append(self._ceas_cititoare.stop)
+
+		def _verifica_cititoare(self):
+			if self._generatie_cititoare != _CITITOARE["generatie"] or _CITITOARE["oferta"] is None:
+				self.close(None)
+
+	_CLASA_CITITOARE.append(IntrebareCititoare)
+	return IntrebareCititoare
+
+
+def stare_cititoare():
+	o = _CITITOARE["oferta"]
+	return {"oferta": bool(o), "generatie": str(_CITITOARE["generatie"]), "text": _CITITOARE["text"],
+		"da": _("Preia cititoarele"), "nu": _("Renunță")}
+
+
+def raspunde_cititoare(da, generatie):
+	from Components import HdsImportSurse as I
+	st = _CITITOARE
+	if str(generatie) != str(st["generatie"]) or st["oferta"] is None:
+		return False
+	plan = st["oferta"]
+	st["oferta"] = None
+	st["generatie"] += 1
+	g = st["generatie"]
+	st["text"] = ""
+	if da:
+		def gata(ok, eroare):
+			if g != st["generatie"]:
+				return
+			st["lucrare"] = None
+			st["text"] = (_("Cititoarele din copie au fost preluate.") if ok and not eroare else
+				_("Cititoarele nu au fost preluate. Copia sau configurarea s-a schimbat."))
+			from Tools import Notifications
+			from Screens.MessageBox import MessageBox
+			Notifications.AddPopup(text=st["text"], type=MessageBox.TYPE_INFO if ok and not eroare else MessageBox.TYPE_ERROR,
+				timeout=8, id="HdsCititoareCopie")
+			if ok and not eroare:
+				from Components import HdsModuleAcces as M
+				if M._ales_pentru_profil(plan["sistem"], plan["fel"], plan["sufix"]):
+					M.Operatie("reporneste", fel=plan["fel"], sistem=plan["sistem"]).porneste()
+		st["lucrare"] = I.Lucrare(lambda: aplica_cititoare(plan, lambda: g == st["generatie"]), gata)
+	return True
+
+
+def ofera_cititoare_noi(fel, sufix, sistem):
+	"""Un modul instalat acum, o cautare pe fir, aceeasi oferta TV/web."""
+	if sistem.radacina != "/" or _CITITOARE["lucrare"] is not None:
+		return
+	from Components import HdsImportSurse as I, HdsModuleAcces as M
+	st = _CITITOARE
+	st["generatie"] += 1
+	g = st["generatie"]
+	st["oferta"], st["text"] = None, ""
+
+	def cauta():
+		script = sistem.citeste("/etc/init.d/%s.%s" % (fel, sufix), M.SCRIPT_CONFIG_MAXIM)
+		dosar = M.dosar_configurare_din_script(script)
+		if not dosar:
+			return None
+		dosar = sistem.cale(dosar)
+		tinte = [os.path.join(dosar, n) for n in sorted(os.listdir(dosar))[:32] if n.endswith(".server")]
+		tinte = [t for t in tinte if _server_fara_cititoare(t)]
+		if not tinte:
+			return None
+		surse = [s for s in I.cauta_surse(memorie=False, dosar_calculator="") if s.get("cale", "").startswith("/media/")]
+		p = None
+		for tinta in tinte:
+			p = plan_cititoare(surse, tinta)
+			if p:
+				break
+		if p:
+			p.update(fel=fel, sufix=sufix, sistem=sistem)
+		return p
+
+	def gata(plan, eroare):
+		st["lucrare"] = None
+		if g != st["generatie"] or not plan or eroare:
+			return
+		st["oferta"] = plan
+		st["text"] = _("Modulul instalat nu are cititoare. Am găsit o copie pe disc. Preiau cititoarele din ea?")
+		from Tools import Notifications
+		Notifications.AddNotificationWithCallback(lambda da: raspunde_cititoare(da is True, g), _clasa_cititoare(), st["text"], g)
+
+	st["lucrare"] = I.Lucrare(cauta, gata)
+
+
 def texte_acces(r):
 	"""Rândurile pentru om din rezultatul importa_acces (numere și numele scurte ale pachetelor)."""
 	mesaje = []

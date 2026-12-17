@@ -163,6 +163,31 @@ def _hex_nenul(text):
 		return False
 
 
+def _caid(text):
+	text = str(text or "").strip()
+	return text.upper().zfill(4) if re.fullmatch(r"[0-9a-fA-F]{1,4}", text) and int(text, 16) else ""
+
+
+def _carduri(legatura, protocol):
+	"""Numai informatii explicite: lista locala sau numarul CCcam, niciodata ECM."""
+	lista = legatura.get("entitlements")
+	if not isinstance(lista, list):
+		return None, None
+	if protocol.lower().startswith("cccam"):
+		if len(lista) == 1 and isinstance(lista[0], dict):
+			v = str(lista[0].get("cccount", ""))
+			if v.isdigit():
+				return int(v), None
+		return None, None
+	# O lista goala fara total explicit poate inseamna un API incomplet.
+	total = str(legatura.get("totentitlements", ""))
+	if total.isdigit() and int(total) == len(lista):
+		caids = [_caid(x.get("caid")) for x in lista if isinstance(x, dict)]
+		if len(caids) == len(lista) and all(caids):
+			return len(lista), sorted(set(caids))
+	return None, None
+
+
 def stare_din_json(text):
 	"""(versiune, cititoare, clienti) din <api>.json?part=status. Fiecare: {nume, protocol, stare, canal, ecm}. Arunca
 	ValueError la un raspuns care nu e JSON."""
@@ -171,7 +196,21 @@ def stare_din_json(text):
 	date = json.loads(text.strip().lstrip("(").rstrip(")") if text.strip().startswith("(") else text)
 	r = _radacina(date)
 	cititoare, clienti = [], []
-	for c in (r.get("status") or {}).get("client") or []:
+	intrari = (r.get("status") or {}).get("client") or []
+	# O singura cerere dvbapi neambigua din ACEEASI fotografie. Nu pastram
+	# CAID-ul ultimei citiri, al altui client sau al unei inregistrari paralele.
+	caids = set()
+	for c in intrari:
+		if isinstance(c, dict) and c.get("type") == "c" and c.get("protocol") == "dvbapi":
+			cerere = c.get("request") or {}
+			timpi = c.get("times") or {}
+			idle = str(timpi.get("idle", "")) if isinstance(timpi, dict) else ""
+			if isinstance(cerere, dict) and _hex_nenul(cerere.get("srvid")) and idle.isdigit() and int(idle) <= 30:
+				v = _caid(cerere.get("caid"))
+				if v:
+					caids.add(v)
+	canal_caid = next(iter(caids)) if len(caids) == 1 else ""
+	for c in intrari:
 		if not isinstance(c, dict):
 			continue
 		tip = c.get("type") or ""
@@ -190,6 +229,12 @@ def stare_din_json(text):
 			"ecm": _ecm(cerere.get("ecmtime")) if are_cerere else "",
 		}
 		if tip in TIPURI_CITITOR:
+			numar, disponibile = _carduri(legatura, rand["protocol"])
+			if numar is not None:
+				rand["carduri"] = numar
+			if canal_caid and (numar == 0 or disponibile is not None):
+				rand["caid_canal"] = canal_caid
+				rand["are_caid"] = canal_caid in (disponibile or [])
 			if len(cititoare) < CITITOARE_MAXIM:
 				cititoare.append(rand)
 		elif len(clienti) < CLIENTI_MAXIM:
@@ -309,24 +354,41 @@ def randuri_text(rez, _=None):
 			return [_("Interfața web a modulului nu răspunde.")]
 		return []
 	linii = [_("Cititoarele:")]
-	linii += ["  " + rand_text(c) for c in rez.get("cititoare") or []] or ["  " + _("Niciunul")]
+	linii += ["  " + rand_text(c, _) for c in rez.get("cititoare") or []] or ["  " + _("Niciunul")]
 	if rez.get("clienti"):
 		linii.append(_("Clienții:"))
-		linii += ["  " + rand_text(c) for c in rez["clienti"]]
+		linii += ["  " + rand_text(c, _) for c in rez["clienti"]]
 	if rez.get("jurnal"):
 		linii.append(_("Jurnalul modulului, ultimele rânduri:"))
 		linii += ["  " + r for r in rez["jurnal"]]
 	return linii
 
 
-def rand_text(c):
+def rand_text(c, _=None):
 	"""nume: stare (protocol), canal, 245 ms: numai partile care exista"""
-	parti = [c.get("stare") or ""]
+	_ = _ or (lambda s: s)
+	brut = c.get("stare") or ""
+	stare = brut.upper().strip()
+	if stare in ("CONNECTED", "CARDOK", "OK"):
+		brut = _("Conectat")
+	elif stare in ("ERROR", "LOGIN FAILED", "LOGIN ERROR"):
+		# ERROR singur nu demonstreaza un refuz de autentificare.
+		brut = _("Eroare de conexiune") if stare == "ERROR" else _("Autentificare eșuată")
+	elif stare in ("OFF", "DISCONNECTED"):
+		brut = _("Deconectat")
+	elif stare == "NEEDINIT":
+		brut = _("Conectare în curs")
+	parti = [brut]
 	if c.get("protocol"):
 		parti[0] = (parti[0] + " (%s)" % c["protocol"]).strip()
 	if c.get("canal"):
 		parti.append(c["canal"])
 	if c.get("ecm"):
 		parti.append("%s ms" % c["ecm"])
+	if stare in ("CONNECTED", "CARDOK", "OK"):
+		if c.get("caid_canal") and c.get("are_caid") is False:
+			parti.append(_("Fără cartelă pentru CAID %s solicitat") % c["caid_canal"])
+		elif c.get("carduri") == 0:
+			parti.append(_("Fără cartele"))
 	corp = ", ".join(p for p in parti if p)
 	return "%s: %s" % (c.get("nume") or "-", corp) if corp else (c.get("nume") or "-")

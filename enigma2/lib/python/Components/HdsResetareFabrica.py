@@ -83,12 +83,54 @@ def copiaza(sursa, tinta):
 	return True
 
 
-def reseteaza(etc=None, implicite=None, iesire=None, scrieri=None):
+def antenaCurenta():
+	"""Numai ramura Nims, cu valorile actuale inclusiv cele egale cu fabrica."""
+	from Components.config import config, ConfigElement
+	rez = {}
+	def salvate(prefix, date):
+		for nume, val in date.items():
+			cheie = prefix + '.' + str(nume)
+			if isinstance(val, dict):
+				salvate(cheie, val)
+			else:
+				rez[cheie] = str(val[0] if isinstance(val, tuple) else val)
+	def actuale(prefix, obj):
+		if isinstance(obj, ConfigElement):
+			if not obj.save_disabled:
+				rez[prefix] = obj._hdsInText(obj.value)
+		elif isinstance(obj, list):
+			for i, copil in enumerate(obj):
+				actuale(prefix + '.' + str(i), copil)
+		elif isinstance(obj, dict):
+			for nume, copil in obj.items():
+				actuale(prefix + '.' + str(nume), copil)
+		else:
+			for nume, copil in obj.content.items.items():
+				actuale(prefix + '.' + nume, copil)
+	salvate('config.Nims', config.Nims.getSavedValue())
+	actuale('config.Nims', config.Nims)
+	return ''.join('%s=%s\n' % (k, rez[k]) for k in sorted(rez))
+
+
+def reseteaza(etc=None, implicite=None, iesire=None, scrieri=None, pastreaza_antena=False, antena=None):
 	"""Toti pasii, in ordine. Implicit: ETC, IMPLICITE, os._exit (primeste 0) si opresteScrierile (pasul 1)."""
 	etc = etc or ETC
+	pastrate = (antena or antenaCurenta)() if pastreaza_antena else None
 	(scrieri or opresteScrierile)()
 	sterge(etc)
 	copiaza(implicite or IMPLICITE, etc)
+	if pastrate is not None:
+		os.makedirs(etc, exist_ok=True)
+		cale = os.path.join(etc, 'settings')
+		try:
+			with open(cale, encoding='utf-8') as f:
+				implicit = [r for r in f if not r.startswith('config.Nims.')]
+		except FileNotFoundError:
+			implicit = []
+		with open(cale, 'w', encoding='utf-8') as f:
+			f.write(''.join(implicit).rstrip('\n') + '\n' + pastrate)
+		with open(os.path.join(etc, 'hds-antena-pastrata'), 'w', encoding='ascii') as f:
+			f.write('1\n')
 	(iesire or os._exit)(0)
 
 

@@ -16,6 +16,19 @@
 
 ETICHETA = "[HdsAdaptariPluginuri]"
 
+
+def pregatesteE2iPlayer(path):
+	"""Lista temelor optionale poate fi vida; fisierele extensiei raman originale."""
+	import os
+	cale = os.path.join(path, "skins")
+	try:
+		os.mkdir(cale)
+	except FileExistsError:
+		if not os.path.isdir(cale):
+			raise
+	else:
+		_jurnal("E2iPlayer", "dosarul temelor optionale a fost pregatit: %s" % cale)
+
 # numele functiei din pluginul temei -> setarea pe care o stinge (None: nicio setare), ca ramura temei pentru imaginile sustinute
 FULLHDGLASS_FARA_RESCRIERI = (
 	("setMenuPyo", None),        # Screens/Menu.py
@@ -26,6 +39,48 @@ FULLHDGLASS_FARA_RESCRIERI = (
 
 
 _BIBLIOTECI_NATIVE = {}
+
+
+def favoriteMeteoOcteti(date):
+	"""Lista primita de asistenta se scrie in formatul binar al fisierului, protocol 5."""
+	import ast
+	import io
+	import pickle
+	if date.startswith(b'\x80'):
+		lista = pickle.loads(date)
+	else:
+		lista = ast.literal_eval(date.decode('utf-8'))
+	if not isinstance(lista, list):
+		raise ValueError('favoritele meteo trebuie sa fie o lista')
+	flux = io.BytesIO()
+	pickle.dump(lista, flux, protocol=5)
+	return flux.getvalue()
+
+
+def pregatesteFavoriteMeteo(cale="/etc/enigma2/oaweather_fav.dat"):
+	"""Un fisier corupt ramane in copie; pluginul neschimbat isi recreeaza implicitele."""
+	import os
+	import pickle
+	import tempfile
+	try:
+		with open(cale, 'rb') as flux:
+			try:
+				lista = pickle.load(flux)
+				if isinstance(lista, list):
+					return False
+			except (pickle.UnpicklingError, EOFError, ValueError, UnicodeError, AttributeError, ImportError):
+				pass
+	except FileNotFoundError:
+		return False
+	fd, copie = tempfile.mkstemp(prefix='oaweather_fav.hds-invalid-', dir=os.path.dirname(cale))
+	os.close(fd)
+	try:
+		os.replace(cale, copie)
+	except BaseException:
+		os.unlink(copie)
+		raise
+	print('[HdsAdaptariPluginuri] favorite meteo invalide pastrate in %s; se reface lista implicita' % copie)
+	return True
 
 
 def _pregatesteIPaudio(path):
@@ -52,6 +107,9 @@ def _pregatesteIPaudio(path):
 
 def importaCompatibil(categorie, nume, importa, path=None):
 	"""Importul unui instalator vechi primeste numai local o creare idempotenta a legaturilor."""
+	if (categorie, nume) == ("Extensions", "OAWeather"):
+		pregatesteFavoriteMeteo()
+		return importa()
 	if (categorie, nume) == ("Extensions", "JediEPGXtream"):
 		_pregatesteCitireaListelor()
 		return importa()
@@ -756,6 +814,22 @@ def e2iptvLab(modul):
 
 def freearhey(modul):
 	"""Tastele de navigare asteapta selectia listei fara sa inventeze un canal."""
+	# Unele versiuni aleg WQHD, desi pachetul contine numai HD/FHD.
+	# Folosim un fisier al aceluiasi plugin, fara sa-i schimbam fisierele.
+	import os
+	cale = getattr(modul, "skin_path", None)
+	if isinstance(cale, str) and not os.path.isfile(os.path.join(cale, "defaultListScreen.xml")):
+		baza, rezolutie = os.path.split(os.path.normpath(cale))
+		sufix = ""
+		if rezolutie == "dreamOs":
+			sufix = rezolutie
+			baza, rezolutie = os.path.split(baza)
+		if rezolutie == "wqhd":
+			for nume in ("fhd", "hd"):
+				candidat = os.path.join(baza, nume, sufix)
+				if os.path.isfile(os.path.join(candidat, "defaultListScreen.xml")):
+					modul.skin_path = candidat
+					break
 	from functools import wraps
 	for clasa in vars(modul).values():
 		if not isinstance(clasa, type) or clasa.__module__ != modul.__name__:
@@ -778,6 +852,74 @@ def freearhey(modul):
 				navigheaza.hdsSelectiePrezenta = True
 				return navigheaza
 			setattr(clasa, nume, leaga(original))
+
+
+NOVALER_CONECTARE_S = 5.0
+NOVALER_CITIRE_S = 10.0
+
+
+def novalerStore(_modul):
+	"""Iconitele categoriilor au termen si pe lucratorii pluginului nativ."""
+	from functools import wraps
+	from urllib.parse import parse_qs, urlsplit
+	import re
+	from requests import adapters
+	original = adapters.HTTPAdapter.send
+	if getattr(original, "hdsIconiteNovaler", False):
+		return
+
+	@wraps(original)
+	def trimite(self, request, stream=False, timeout=None, verify=True, cert=None, proxies=None):
+		adresa = urlsplit(request.url)
+		fisiere = parse_qs(adresa.query).get("f", ()) if adresa.path == "/get/" else ()
+		if len(fisiere) == 1 and re.fullmatch(r"novalerstore/categories/icons/[0-9]+\.png", fisiere[0]):
+			if timeout is None:
+				timeout = (NOVALER_CONECTARE_S, NOVALER_CITIRE_S)
+			elif isinstance(timeout, tuple) and len(timeout) == 2:
+				timeout = tuple(implicit if parte is None else parte for parte, implicit in
+					zip(timeout, (NOVALER_CONECTARE_S, NOVALER_CITIRE_S)))
+		return original(self, request, stream=stream, timeout=timeout, verify=verify, cert=cert, proxies=proxies)
+
+	trimite.hdsIconiteNovaler = True
+	adapters.HTTPAdapter.send = trimite
+def xmlUpdate(modul):
+	"""Pastreaza indexarea veche a motivelor socket, numai in extensia care o cere."""
+	from functools import wraps
+	from socket import gaierror
+	from urllib.error import URLError
+	original = getattr(modul, "urlopen", None)
+	if not callable(original) or getattr(original, "hdsMotivSocket", False):
+		return
+
+	class Indexabil:
+		def __getitem__(self, indice):
+			return self.args[indice]
+
+	class MotivDNS(Indexabil, gaierror):
+		pass
+
+	class MotivTimeout(Indexabil, TimeoutError):
+		pass
+
+	@wraps(original)
+	def deschide(*args, **kwargs):
+		try:
+			return original(*args, **kwargs)
+		except URLError as exc:
+			motiv = exc.reason
+			tip = MotivDNS if type(motiv) is gaierror else MotivTimeout if type(motiv) is TimeoutError else None
+			if tip is not None:
+				nou = tip(*motiv.args)
+				for nume in ("filename", "filename2"):
+					valoare = getattr(motiv, nume, None)
+					if valoare is not None:
+						setattr(nou, nume, valoare)
+				nou.__cause__ = motiv
+				exc.reason = nou
+			raise
+
+	deschide.hdsMotivSocket = True
+	modul.urlopen = deschide
 
 
 def mizouRetea(modul):
@@ -817,6 +959,95 @@ def ajutorPaginiObsidian(modul):
 			clasa.__init__ = inveleste(original)
 			numar += 1
 	return numar
+
+
+def lcd4linux(modul):
+	"""LCD4linux: numarul canalului si ramele USB pe firul lor; o adaptare cazuta nu o opreste pe cealalta."""
+	for adaptare in (lcd4linuxNumar, lcd4linuxRame):
+		try:
+			adaptare(modul)
+		except Exception as exc:
+			_jurnal("Extensions", "LCD4linux", adaptare.__name__, exc)
+
+
+# LCD1412A (forum 948, gobi2000, Amiko Viper 4K V10): LCD4linux leaga ramele foto USB Samsung SPF pe firul interfetei, la
+# pornire (SamsungStart), la 15 s cat rama lipseste si la fiecare minut (SamsungCheck din updateStatus). O rama inca in Mass
+# Storage e trecuta in Mini Monitor cu 2,5 s de somn si o bucla fara pauza de pana la 3 s (Photoframe.init_device), iar
+# verificarea cere numele ramei pe USB, cu termenul USB, de doua ori. Aici aceleasi functii ale pluginului merg pe un singur
+# fir de lucru: interfata nu asteapta USB-ul, iar pluginul vede rama legata la urmatorul desen (citeste SamsungDevice de fiecare
+# data). Pluginul ramane neschimbat; functiile se cauta dupa nume, deci un LCD4linux fara ele (o versiune facuta acasa) ramane
+# cum e. Ramele Pearl DPF (dpf.open, fara somn) raman ale pluginului.
+LCD4LINUX_FIR = "HdsLcd4linuxRama"
+LCD4LINUX_PAUZA_CAUTARE = 0.05		# secunde intre doua cautari USB in bucla trecerii din Mass Storage, numai pe firul nostru
+
+
+def lcd4linuxRame(modul):
+	"""getSamsungDevice si SamsungCheck ale pluginului pe firul HdsLcd4linuxRama; intoarce True cand sunt agatate."""
+	import threading
+	import time
+	legare = getattr(modul, "getSamsungDevice", None)
+	verificare = getattr(modul, "SamsungCheck", None)
+	if not callable(legare) or getattr(legare, "_hds_fir", False):
+		return False
+	lacat = threading.Lock()
+	stare = {"fir": None}
+
+	def lucreaza(cuVerificare):
+		try:
+			# verificarea pluginului pune singura rama pierduta pe None; atunci o cautam din nou, tot aici
+			if cuVerificare and not verificare():
+				return
+			legare()
+		except Exception as exc:
+			_jurnal("Extensions", "LCD4linux", "rama USB", exc)
+		finally:
+			with lacat:
+				stare["fir"] = None
+
+	def porneste(cuVerificare):
+		"""Un singur fir odata: cat lucreaza, cererile noi (ceasul de 15 s, minutul) nu mai pornesc altul."""
+		with lacat:
+			if stare["fir"] is not None:
+				return False
+			fir = threading.Thread(target=lucreaza, args=(cuVerificare,), name=LCD4LINUX_FIR)
+			fir.daemon = True		# nu tine repornirea interfetei
+			stare["fir"] = fir
+		try:
+			fir.start()
+		except RuntimeError as exc:
+			with lacat:
+				stare["fir"] = None
+			_jurnal("Extensions", "LCD4linux", "firul ramei nu porneste", exc)
+			return False
+		return True
+
+	def getSamsungDevice():
+		porneste(False)
+
+	getSamsungDevice._hds_fir = True
+	getSamsungDevice.hdsPorneste = porneste
+	modul.getSamsungDevice = getSamsungDevice
+	if callable(verificare):
+		def SamsungCheck():
+			# pentru plugin "nimic de facut acum": verificarea si legarea din nou se fac pe fir
+			porneste(True)
+			return False
+
+		SamsungCheck._hds_fir = True
+		modul.SamsungCheck = SamsungCheck
+
+	photoframe = getattr(modul, "Photoframe", None)
+	cautare = getattr(photoframe, "find_device", None)
+	if callable(cautare) and not getattr(cautare, "_hds_fir", False):
+		def find_device(*args, **kwargs):
+			# bucla din init_device intreaba USB-ul fara pauza pana la 3 s; pe firul nostru, cu o pauza mica intre intrebari
+			if threading.current_thread().name == LCD4LINUX_FIR:
+				time.sleep(LCD4LINUX_PAUZA_CAUTARE)
+			return cautare(*args, **kwargs)
+
+		find_device._hds_fir = True
+		photoframe.find_device = find_device
+	return True
 
 
 def lcd4linuxNumar(modul):
@@ -935,11 +1166,78 @@ def e2iplayer(_modul, config=None, liber=None, exista=None):
 		efectiv, "?" if mb is None else mb, BUFFER_HLS_MB))
 
 
+def _oaweatherSkin(text):
+	"""Desparte casetele suprapuse ale zilei si datei, in dreptunghiul lor comun."""
+	from xml.etree import ElementTree as ET
+	root = ET.fromstring(text)
+	perechi = {}
+	for widget in root.findall("widget"):
+		if widget.get("render") != "Label":
+			continue
+		for converter in widget.findall("convert"):
+			if converter.get("type") != "OAWeather":
+				continue
+			parts = [part.strip() for part in (converter.text or "").split(",")]
+			if parts[0] in ("weekshortday", "date"):
+				key = (widget.get("source"), tuple(parts[1:]))
+				perechi.setdefault(key, {})[parts[0]] = widget
+	schimbat = False
+	for pair in perechi.values():
+		if set(pair) != {"weekshortday", "date"}:
+			continue
+		day, date = pair["weekshortday"], pair["date"]
+		try:
+			x, y = [int(v) for v in day.get("position", "").split(",")]
+			tx, ty = [int(v) for v in date.get("position", "").split(",")]
+			width, height = [int(v) for v in day.get("size", "").split(",")]
+			tw, th = [int(v) for v in date.get("size", "").split(",")]
+		except (ValueError, TypeError):
+			continue
+		if y != ty or tx <= x or tx >= x + width:
+			continue
+		span = max(x + width, tx + tw) - x
+		gap = max(8, height // 5)
+		left = (span - gap) * 2 // 5
+		if left <= 0 or span - left - gap <= 0:
+			continue
+		day.set("size", "%d,%d" % (left, height))
+		day.set("halign", "right")
+		date.set("position", "%d,%d" % (x + left + gap, ty))
+		date.set("size", "%d,%d" % (span - left - gap, th))
+		date.set("halign", "left")
+		schimbat = True
+	return ET.tostring(root, encoding="unicode") if schimbat else text
+
+
+def oaweather(modul):
+	"""Compatibilitate in memorie; fisierele originale ale pluginului raman intacte."""
+	import sys
+	source = sys.modules.get("Components.Sources.OAWeather")
+	cls = getattr(source, "OAWeather", None)
+	if cls is not None:
+		for missing, existing in (("CityCountry", "getCityCountry"), ("getWindDirsign", "getWindDirSign")):
+			if not hasattr(cls, missing) and callable(getattr(cls, existing, None)):
+				setattr(cls, missing, getattr(cls, existing))
+	helper = getattr(modul, "weatherhelper", None)
+	original = getattr(helper, "loadSkin", None)
+	if not callable(original) or getattr(original, "_hds_date", False):
+		return
+
+	def loadSkin(skinName=""):
+		text = original(skinName)
+		return _oaweatherSkin(text) if skinName == "OAWeatherOverview" and text else text
+	loadSkin._hds_date = True
+	helper.loadSkin = loadSkin
+
+
 ADAPTARI = {
+	("Extensions", "NovalerStore"): novalerStore,
+	("Extensions", "OAWeather"): oaweather,
 	("Extensions", "IPTVPlayer"): e2iplayer,
 	("SystemPlugins", "ObsidianFHD"): ajutorPaginiObsidian,
+	("SystemPlugins", "xmlUpdate"): xmlUpdate,
 
-	("Extensions", "LCD4linux"): lcd4linuxNumar,
+	("Extensions", "LCD4linux"): lcd4linux,
 	("Extensions", "freearhey"): freearhey,
 	("Extensions", "E2iPTVLab"): e2iptvLab,
 	("Extensions", "setupGlass17"): fullhdglass,

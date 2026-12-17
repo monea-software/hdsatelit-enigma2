@@ -576,6 +576,21 @@ _MODUL_COMPAT = "Components.HdsPython2Compat"
 # (NeoBoot: `if not fileExists('/usr/lib/python2.7'):`) se cerceteaza in ambele ramuri, ca pana acum.
 _NUME_TEST = {"PY2": False, "PY3": True, "IS_PY2": False, "IS_PY3": True, "PY3K": True, "IS_PY3K": True, "PYTHON2": False,
 	"PYTHON3": True, "PYTHON_2": False, "PYTHON_3": True, "isPY2": False, "isPY3": True}
+# ACZ1512A (15.12.2026): ArchivCZSK scrie testul cu litere mici (py3compat.py: is_py3 = True; contentprovider.py:
+# `if is_py3: importlib.reload(m) else: reload(m)`). Numele nu era in tabel, ramura `else:` se cerceta, „reload” iesea semn de
+# Python 2, iar imaginea traducea in fundal un plugin Python 3 care mergea (15 fisiere, cu suplimentele lui) si il importa din
+# nou cu el pornit: a doua clasa ArchivCZSK, goala („Missing dependency: tools.archivczsk” la orice supliment) si verificarea de
+# integritate a suplimentelor cazuta („Integrity check ... failed”, reinstalare cu repornirea interfetei). Acum numele se
+# cauta si fara deosebire intre litere mari si mici (is_py3, py3, isPy3, IS_PY3...).
+_NUME_TEST_MIC = dict((k.lower(), v) for k, v in _NUME_TEST.items())
+_NUME_TEST_MIC.update({"is_python2": False, "is_python3": True, "py_2": False, "py_3": True})
+
+
+def _testNume(nume):
+	"""True / False pentru un nume de test pe versiune (PY3, is_py3, IS_PY2...), None pentru orice alt nume"""
+	if nume in _NUME_TEST:
+		return _NUME_TEST[nume]
+	return _NUME_TEST_MIC.get(nume.lower())
 _VERSIUNE_ACUM = tuple(sys.version_info[:3])
 _COMPARATII = {ast.Eq: lambda a, b: a == b, ast.NotEq: lambda a, b: a != b, ast.Lt: lambda a, b: a < b,
 	ast.LtE: lambda a, b: a <= b, ast.Gt: lambda a, b: a > b, ast.GtE: lambda a, b: a >= b}
@@ -631,9 +646,9 @@ def testVersiune(nod):
 			return True
 		return False if all(v is False for v in valori) else None
 	if isinstance(nod, ast.Name):
-		return _NUME_TEST.get(nod.id)
+		return _testNume(nod.id)
 	if isinstance(nod, ast.Attribute) and isinstance(nod.value, ast.Name):
-		return _NUME_TEST.get(nod.attr)
+		return _testNume(nod.attr)
 	if isinstance(nod, ast.Compare) and len(nod.ops) == 1:
 		stanga, dreapta, op = nod.left, nod.comparators[0], nod.ops[0]
 		if isinstance(stanga, ast.Name) and isinstance(dreapta, ast.Name) and set((stanga.id, dreapta.id)) == set(("str", "bytes")):
@@ -757,7 +772,10 @@ class _NumeVechi(_NumeFolosite):
 	def visit_ImportFrom(self, nod):
 		_NumeFolosite.visit_ImportFrom(self, nod)
 		modul = nod.module or ""
-		if any(a.name == "*" for a in nod.names) and (modul == _MODUL_COMPAT or modul.split(".", 1)[0] in _STEA_COMPAT):
+		# ACZ1512A: si modulul de compatibilitate al pluginului insusi (ArchivCZSK: `from ..py3compat import *`, care in Python 3
+		# pune long = int, unicode = str...; la fel compat.py, pycompat.py): numele vechi citite dupa el sunt definite de el
+		if any(a.name == "*" for a in nod.names) and (modul == _MODUL_COMPAT or modul.split(".", 1)[0] in _STEA_COMPAT or
+				"compat" in modul.rsplit(".", 1)[-1].lower()):
 			self.stea = True
 
 
@@ -993,29 +1011,146 @@ def _importDe(nume):
 		r"from[ \t]+\.[ \t]+import[ \t]+[^\n#]*\b%s\b)" % (n, n, n), re.M)
 
 
-def eScriptFisier(text, cale):
+def eScriptFisier(text, cale, memo=None):
 	"""eScript, dupa fisier: plugin.py, __init__.py si un fisier `#!` importat de un modul din acelasi dosar sunt module, nu
 	programe (vezi _moduleDosar). Multe pluginuri vechi au `#!/usr/bin/python` pe plugin.py si pe modulele lor (raportul 781623,
 	Styles: plugin.py, Styles.py, PicLoader.py); fara repararea importurilor ramaneau `from __init__ import _` si
 	`from PicLoader import ...`, care in Python 3 nu gasesc nimic. Un program adevarat (NeoBoot ex_init.py, rulat cu
-	`python ex_init.py`) nu e importat de niciun modul (extract.py e importat numai de ex_init.py, tot program)."""
-	if not eScript(text):
-		return False
+	`python ex_init.py`) nu e importat de niciun modul (extract.py e importat numai de ex_init.py, tot program).
+	DAB0712A: si fara `#!`, un fisier pornit ca program de un vecin, cu tot ce importa el din dosar (_programeDosar).
+	memo: un dict pe o trecere (o verificare, o traducere), ca dosarul sa nu se citeasca din nou pentru fiecare fisier."""
 	if not cale:
-		return True
+		return eScript(text)
 	baza = os.path.basename(cale)
 	if baza in _MODULE_MEREU:
 		return False
-	return baza.rsplit(".", 1)[0] not in _moduleDosar(os.path.dirname(cale))
+	module, programe = _dosarPlugin(os.path.dirname(cale), memo)
+	nume = baza.rsplit(".", 1)[0]
+	if nume in programe:
+		return True
+	return eScript(text) and nume not in module
 
 
 _module_dosar = {}
+
+# DAB0712A (asistenta AS663, 07.12.2026; aceeasi greseala la PantaSatNIP flute_receiver.py, AS601): un plugin Python 3 care isi
+# porneste fisierele ca programe (PantaSatDAB plugin.py: subprocess.Popen([PYTHON, "-u", os.path.join(QUI, "dab_service.py")]),
+# fara `#!`) le importa vecinii fara punct, corect in Python 3 (dosarul programului e sys.path[0]). Verificarea vedea acolo
+# importul relativ implicit, iar traducerea punea `from . import dab_engine`: motorul cadea cu "attempted relative import with no
+# known parent package" ("Engine stopped (code 1)"). Numele pornit se cauta ca text, numai in dosarul cu plugin.py: intre
+# ghilimele, dupa "/" sau "\", ori dupa "python[3] [-u]" (nu "x.pyc", "x.py2"), pe un rand de cod (nu in comentariu), cu un semn de
+# pornire pe acelasi rand sau pe cele 3 dinainte (_SEMN_PORNIRE), si nu in fisierul insusi (docstringul "python3 x.py" al lui x).
+# Recenzia: un sir de jurnal ("dab_engine.py"), o lista de fisiere de verificat sau un comentariu cu adresa sursei nu sunt porniri.
+_LANSAT = re.compile(br"(?:[\"'/\\]|\bpython[\d.]*(?:[ \t]+-\w+)*[ \t]+)([A-Za-z_]\w*)\.py(?![\w.])")
+# "python" numai ca nume de comanda (PYTHON, "/usr/bin/python3", "python3 -u"), nu ca parte a caii de instalare
+# (/usr/lib/enigma2/python/Plugins/...: o verificare fileExists sau o lista de fisiere nu e pornire)
+_SEMN_PORNIRE = re.compile(br"(?<![a-z])python[\d.]*(?![\w./])|sys\.executable|popen|subprocess|os\.system|spawn|\bexec[lv]|"
+	br"econsoleappcontainer|\.execute\(", re.I)
+# importurile unui vecin, cu aceleasi forme ca _importDe (si `from . import X` din fisierele traduse deja): grupul 1 = numele de
+# dupa `from` (fara punctul relativ), grupul 2 = ce se importa dintr-un `from .` (si intre paranteze, pe mai multe randuri),
+# grupul 3 = lista unui `import`
+_IMPORT_VECIN = re.compile(br"^[ \t]*(?:from[ \t]+\.?([A-Za-z_]\w*)(?:\.\w+)*[ \t]+import\b|"
+	br"from[ \t]+\.[ \t]+import[ \t]+(\([^)]*\)|[^\n#;]+)|import[ \t]+([^\n#;]+))", re.M)
+_NUME = re.compile(br"[A-Za-z_]\w*")
+# un rand cu "import" (si parantezele lui deschise, pe mai multe randuri)
+_RAND_CU_IMPORT = re.compile(br"^[^\n]*import(?:[^\n(]|\([^)]*\))*", re.M)
+
+
+def _faraComentariu(rand):
+	"""randul (octeti) fara comentariul de la coada: `#` in afara ghilimelelor"""
+	if b"#" not in rand:
+		return rand
+	ghilimea = None
+	i = 0
+	while i < len(rand):
+		c = rand[i:i + 1]
+		if ghilimea is not None:
+			if c == b"\\":
+				i += 2
+				continue
+			if c == ghilimea:
+				ghilimea = None
+		elif c in (b"'", b'"'):
+			ghilimea = c
+		elif c == b"#":
+			return rand[:i]
+		i += 1
+	return rand
+
+
+def _lansateDin(date, propriu, nume):
+	"""numele din `nume` pe care textul date (fisierul `propriu`) le porneste ca programe (vezi _LANSAT)"""
+	gasite = set()
+	for m in _LANSAT.finditer(date):
+		n = m.group(1).decode("ascii", "replace")
+		if n == propriu or n not in nume or n + ".py" in _MODULE_MEREU or n in gasite:
+			continue
+		inceput = date.rfind(b"\n", 0, m.start()) + 1
+		sfarsit = date.find(b"\n", m.end())
+		if sfarsit < 0:
+			sfarsit = len(date)
+		if m.end() - inceput > len(_faraComentariu(date[inceput:sfarsit])):
+			continue                    # numele e in comentariu
+		a = inceput
+		for _i in range(3):
+			if a == 0:
+				break
+			a = date.rfind(b"\n", 0, a - 1) + 1
+		if any(_SEMN_PORNIRE.search(_faraComentariu(r)) for r in date[a:sfarsit].split(b"\n")):
+			gasite.add(n)
+	return gasite
+
+
+def _importateDe(date, nume):
+	"""numele din `nume` (fisierele .py ale dosarului) pe care textul date le importa ca module, ca _importDe"""
+	gasite = set()
+	for m in _IMPORT_VECIN.finditer(date):
+		if m.group(1) is not None:
+			lista = [m.group(1)]
+		else:
+			# "a.b as c, d" -> a, d (primul nume al fiecarei parti)
+			lista = [_NUME.match(p.strip(b"() \t\r\n\\")) for p in (m.group(2) or m.group(3)).split(b",")]
+			lista = [x.group(0) for x in lista if x is not None]
+		for n in lista:
+			n = n.decode("ascii", "replace")
+			if n in nume:
+				gasite.add(n)
+	return gasite
+
+
+def _pomeniteLaImport(date, nume):
+	"""numele din `nume` aflate pe orice rand cu "import" (import, from, __import__, importlib.import_module), oricum ar fi
+	scrise: larg, ca un modul incarcat de interfata sa nu fie niciodata luat drept program"""
+	gasite = set()
+	for rand in _RAND_CU_IMPORT.findall(date):
+		for n in _NUME.findall(rand):
+			n = n.decode("ascii", "replace")
+			if n in nume:
+				gasite.add(n)
+	return gasite
 
 
 def _moduleDosar(dosar):
 	"""numele fisierelor .py din dosar care sunt module: cele fara `#!`, plugin.py, __init__.py, apoi, pana nu mai apare nimic nou,
 	orice fisier `#!` importat de un modul (plugin.py -> A.py `#!` -> B.py `#!`: amandoua module). Tinut minte dupa marimile si
 	timpii fisierelor."""
+	return _dosarPlugin(dosar)[0]
+
+
+def _programeDosar(dosar):
+	"""DAB0712A: numele fisierelor .py din dosar rulate ca programe, oricum ar incepe: cele pornite de un fisier din acelasi dosar
+	(_LANSAT, _lansateDin) si, pana nu mai apare nimic nou, ce importa ele din dosar. Numai in dosarul cu plugin.py: un subdosar
+	(pachet) n-are de unde sti ce incarca interfata din el, deci acolo nimic nu e program (ca inainte). Nu intra niciodata ce
+	incarca interfata: plugin.py, __init__.py si tot ce pomenesc ele (si ce pomenesc acelea) pe un rand cu "import"
+	(_pomeniteLaImport); un fisier si importat de interfata si pornit ramane modul, ca inainte."""
+	return _dosarPlugin(dosar)[1]
+
+
+def _dosarPlugin(dosar, memo=None):
+	"""(module, programe) ale dosarului (_moduleDosar, _programeDosar), tinute minte dupa marimile si timpii fisierelor; memo (un dict
+	pe o trecere) tine rezultatul fara listarea dosarului la fiecare fisier"""
+	if memo is not None and dosar in memo:
+		return memo[dosar]
 	try:
 		virtuale = {os.path.basename(f): date for f, date in getattr(_surseRecuperate, "date", {}).items()
 			if os.path.dirname(f) == os.path.abspath(dosar)}
@@ -1023,10 +1158,110 @@ def _moduleDosar(dosar):
 		semn = tuple((f, "original", _suma(virtuale[f])) if f in virtuale else
 			(f, os.stat(os.path.join(dosar, f)).st_size, os.stat(os.path.join(dosar, f)).st_mtime_ns) for f in nume)
 	except OSError:
-		return frozenset()
+		return frozenset(), frozenset()
 	stiut = _module_dosar.get(dosar)
 	if stiut and stiut[0] == semn:
-		return stiut[1]
+		rez = stiut[1]
+	else:
+		rez = _calculeazaDosar(dosar, nume, virtuale)
+		if len(_module_dosar) > 64:
+			_module_dosar.clear()
+		_module_dosar[dosar] = (semn, rez)
+	if memo is not None:
+		memo[dosar] = rez
+	return rez
+
+
+# DAB0712A: pe receptoarele unde traducerea de dinainte a pus deja `from . import` intr-un program, pluginul se incarca (numai
+# programul cade), deci nimic nu cerea traducerea din nou. refaProgrameleTraduse (pe firul de verificare, o data dupa actualizarea
+# imaginii, prin VERSIUNE_SEMNE) face invers numai ce a facut fix_import: `from . import X` -> `import X`, `from .X import` ->
+# `from X import`, pe fisierele care sunt inca traducerea noastra (suma din STARE), au originalul langa ele (.py2) fara niciun import
+# relativ si sunt programe dupa regula de acum. Restul traducerii fisierului ramane neatins.
+_RELATIV = re.compile(br"^[ \t]*from[ \t]+\.(?:[ \t]|[A-Za-z_])", re.M)
+_FROM_PUNCT_IMPORT = re.compile(br"^([ \t]*)from[ \t]+\.[ \t]+import[ \t]+", re.M)
+_FROM_PUNCT_MODUL = re.compile(br"^([ \t]*)from[ \t]+\.(?=[A-Za-z_])", re.M)
+
+
+def faraImportRelativ(date):
+	"""inversul lui fix_import pe text (octeti), pe acelasi rand: `from . import X` -> `import X`, `from .X import` -> `from X import`"""
+	return _FROM_PUNCT_MODUL.sub(br"\1from ", _FROM_PUNCT_IMPORT.sub(br"\1import ", date))
+
+
+def programeTraduseVechi(cale, memo=None):
+	"""[(rel, date, original)]: fisierele pluginului traduse de noi cu importuri relative care dupa regula de acum sunt programe
+	(vezi mai sus); numai citire"""
+	e = intrare(cale)
+	if not e or e.get("stare") != TRADUS:
+		return []
+	rez = []
+	for rel, d in sorted((e.get("fisiere") or {}).items()):
+		if not isinstance(d, dict) or not rel.endswith(".py") or not d.get("tradus") or d.get("original") == d.get("tradus"):
+			continue
+		f = os.path.join(cale, rel)
+		try:
+			with open(f, "rb") as fh:
+				date = fh.read(MAX_OCTETI + 1)
+			with open(f + "2", "rb") as fh:
+				original = fh.read(MAX_OCTETI + 1)
+		except OSError:
+			continue
+		if _suma(date) != d.get("tradus") or _suma(original) != d.get("original"):
+			continue    # schimbat de altcineva (o actualizare, o reparatie de mana): nu e treaba noastra
+		if _RELATIV.search(date) is None or _RELATIV.search(original) is not None:
+			continue
+		if eScriptFisier(original, f, memo):
+			rez.append((rel, date, original))
+	return rez
+
+
+def refaProgrameleTraduse(cale):
+	"""pune importurile absolute la loc in programele traduse cu importuri relative (programeTraduseVechi). Intoarce lista
+	fisierelor reparate. Nu arunca."""
+	reparate = []
+	try:
+		memo = {}
+		for rel, date, original in programeTraduseVechi(cale, memo):
+			f = os.path.join(cale, rel)
+			nou = faraImportRelativ(date)
+			if nou == date:
+				continue
+			# recenzia: fiecare rand intors trebuie sa fie chiar un rand al originalului (`from __init__ import _` a ajuns la noi
+			# `from . import _`, iar inversul ar fi `import _`, gresit); altfel fisierul ramane cum e
+			randuri_originale = set(r.rstrip(b"\r") for r in original.split(b"\n"))
+			if any(r.rstrip(b"\r") not in randuri_originale for r, v in zip(nou.split(b"\n"), date.split(b"\n")) if r != v):
+				_jurnal("%s: %s ramane cum e (randurile intoarse nu sunt ale originalului)" % (_cheie(cale), rel))
+				continue
+			try:
+				text = _decodeaza(nou)[0]
+			except UnicodeDecodeError:
+				continue
+			if _compileaza(text, f) is not None:
+				_jurnal("%s: %s ramane cum e (fara importurile relative nu se compileaza)" % (_cheie(cale), rel))
+				continue
+			try:
+				_scrieVerificat(f, nou, date)
+			except OSError as exc:
+				_jurnal("%s: %s nu s-a scris: %s" % (_cheie(cale), rel, exc))
+				continue
+			_stergeCompilate(f)
+			reparate.append(rel)
+			vechi, tradus = _suma(date), _suma(nou)
+
+			def schimba(stare, rel=rel, vechi=vechi, tradus=tradus):
+				d = ((stare["pluginuri"].get(_cheie(cale)) or {}).get("fisiere") or {}).get(rel)
+				if not isinstance(d, dict) or d.get("tradus") != vechi:
+					return False
+				d["tradus"] = tradus
+				return True
+			_actualizeaza(schimba)
+		if reparate:
+			_jurnal("%s: programe pornite de plugin, importurile absolute puse la loc: %s" % (_cheie(cale), ", ".join(reparate)))
+	except Exception as e:
+		_jurnal("%s: punerea la loc a importurilor din programe a cazut: %r" % (_cheie(cale), e))
+	return reparate
+
+
+def _calculeazaDosar(dosar, nume, virtuale):
 	texte = {}
 	for f in nume[:MAX_FISIERE]:
 		try:
@@ -1045,11 +1280,28 @@ def _moduleDosar(dosar):
 			if n not in module and _importDe(n).search(m):
 				module.add(n)
 				de_cautat.append(n)
-	rez = frozenset(module)
-	if len(_module_dosar) > 64:
-		_module_dosar.clear()
-	_module_dosar[dosar] = (semn, rez)
-	return rez
+	# DAB0712A: programele pornite de vecini si ce importa ele, fara ce incarca interfata
+	lansate = set()
+	if "plugin" in texte:
+		for propriu, d in texte.items():
+			lansate |= _lansateDin(d, propriu, texte)
+	programe = set()
+	if lansate:
+		interfata = set(n for n in texte if n + ".py" in _MODULE_MEREU)
+		de_cautat = list(interfata)
+		while de_cautat:
+			for n in _pomeniteLaImport(texte[de_cautat.pop()], texte):
+				if n not in interfata:
+					interfata.add(n)
+					de_cautat.append(n)
+		programe = lansate - interfata
+		de_cautat = list(programe)
+		while de_cautat:
+			for n in _importateDe(texte[de_cautat.pop()], texte):
+				if n not in programe and n not in interfata:
+					programe.add(n)
+					de_cautat.append(n)
+	return frozenset(module), frozenset(programe)
 
 
 def vecineDosar(dosar):
@@ -1129,11 +1381,11 @@ def numeScoase(text):
 	return nou
 
 
-def traduceText(text, cale, numai_importuri=False):
+def traduceText(text, cale, numai_importuri=False, memo=None):
 	"""(textul tradus, None) sau (None, (randul, mesajul)). cale e calea adevarata a fisierului (importurile relative
-	implicite se recunosc dupa fisierele vecine). numai_importuri: numai importurile vechi (vezi _unelte)."""
+	implicite se recunosc dupa fisierele vecine). numai_importuri: numai importurile vechi (vezi _unelte). memo: eScriptFisier."""
 	py2, py3 = _unelte()
-	script = eScriptFisier(text, cale)
+	script = eScriptFisier(text, cale, memo)
 	if script:
 		py2, py3 = _motor["scripturi"]
 	text = repara_taburi(text, _motor["tokenize"])
@@ -1170,7 +1422,12 @@ def traduceText(text, cale, numai_importuri=False):
 def _fisierePy(cale):
 	rez = []
 	for radacina, dosare, fisiere in os.walk(cale):
-		dosare[:] = sorted(d for d in dosare if d != "__pycache__")
+		# ACZ1512A: un dosar cu addon.xml in el (sub radacina pluginului) e un supliment sau un depozit de suplimente pe care il
+		# aduce si il tine la zi pluginul insusi (ArchivCZSK: resources/repositories/addons, verificate dupa amprenta la fiecare
+		# deschidere). Imaginea nu-l rescrie: o traducere i-ar strica verificarea de integritate si ar fi pierduta la actualizarea
+		# lui; codul lui il incarca pluginul, nu enigma2.
+		dosare[:] = sorted(d for d in dosare if d != "__pycache__" and
+			not os.path.isfile(os.path.join(radacina, d, "addon.xml")))
 		for f in sorted(fisiere):
 			if f.endswith(".py"):
 				rez.append(os.path.join(radacina, f))
@@ -1324,7 +1581,7 @@ def sintaxaPython2(f, date=None):
 		return False
 
 
-def _ePython2(f, vecine, date=None):
+def _ePython2(f, vecine, date=None, memo=None):
 	"""True cand fisierul .py e de Python 2: nu se compileaza in Python-ul de acum sau dupa gramatica 3.13, importa module de
 	Python 2, citeste un nume vechi nedefinit (numePython2) ori importa fara punct un modul vecin (care nu exista ca import
 	absolut)"""
@@ -1344,7 +1601,7 @@ def _ePython2(f, vecine, date=None):
 			return True
 		if arbore is None:
 			return False
-		if eScriptFisier(date, f):
+		if eScriptFisier(date, f, memo):
 			return False
 		# NB2 (0.7.6): un nume vechi citit si nedefinit (NeoBoot files/devices.py `open = file`): traducerea numai la importuri,
 		# care pune PRELUDIU in fisier
@@ -1406,6 +1663,7 @@ def _traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
 	de_scris = []       # (cale, original, tradus)
 	pastrate = {}
 	vecine = _moduleVecine(cale)
+	memo = {}           # dosarul -> (module, programe), o data pe traducere (eScriptFisier)
 	# tot pluginul cand nu se incarca deloc in Python 3 (incearca) sau cand plugin.py are sintaxa lui Python 2; altfel (un plugin Python 3 cu cateva fisiere vechi, de pilda un modul
 	# incarcat numai la nevoie) numai fisierele vechi: cele cu sintaxa lui Python 2 de tot, cele care se compileaza in Python 3 si au
 	# numai importuri vechi numai la importuri (NeoBoot files/Harddisk.py: `import Task` pe o ramura, dar `/` e impartirea reala)
@@ -1449,7 +1707,7 @@ def _traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
 		numai_importuri = False
 		sari = False
 		if not tot and not sintaxaPython2(f, date):
-			if not _ePython2(f, vecine, date):
+			if not _ePython2(f, vecine, date, memo):
 				sari = True
 			numai_importuri = True
 		if not sari:
@@ -1460,7 +1718,7 @@ def _traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
 					_lasat(cale, rel, exc)
 					continue
 				return Rezultat(NETRADUS, motiv="%s: %s" % (rel, exc))
-			nou, eroare = traduceText(text, f, numai_importuri)
+			nou, eroare = traduceText(text, f, numai_importuri, memo)
 			if eroare is not None:
 				if not importabil(rel):
 					_lasat(cale, rel, "randul %s: %s" % (eroare[0], eroare[1]))
@@ -1514,6 +1772,8 @@ def _traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
 		return Rezultat(NETRADUS, motiv="scrierea: %s" % exc, secunde=secunde)
 	_punePlugin(cheie, {"stare": TRADUS, "versiune": VERSIUNE, "cand": int(time.time()), "secunde": round(secunde, 2),
 		"fisiere": pastrate})
+	for rel in scrise:
+		_jurnal("%s: fisier convertit: %s" % (cheie, rel))
 	return Rezultat(TRADUS, fisiere=len(scrise), secunde=secunde, detalii=scrise)
 
 
@@ -1759,6 +2019,14 @@ class _ImporturiVecine(ast.NodeVisitor):
 		self.vecine = vecine
 		self.gasite = []
 
+	def visit_Module(self, nod):
+		# Autorul a cerut explicit importuri absolute, inclusiv in Python 2.
+		# Importurile vechi si sintaxa Python 2 sunt verificate separat.
+		if any(isinstance(n, ast.ImportFrom) and n.module == "__future__" and
+			any(a.name == "absolute_import" for a in n.names) for n in nod.body):
+			return
+		self.generic_visit(nod)
+
 	def _nimic(self, _nod):
 		pass
 
@@ -1804,8 +2072,10 @@ def _absolutLipsa(nume):
 
 
 # regulile verificarii din sursa (semneStatice): se mareste cand verificarea vede semne noi. 2 (0.7.6, NB2): numele vechi citite si
-# nedefinite (numePython2). Altfel decat VERSIUNE: nu traduce din nou nimic din originale, numai verifica din nou.
-VERSIUNE_SEMNE = 2
+# nedefinite (numePython2). Altfel decat VERSIUNE: nu traduce din nou nimic din originale, numai verifica din nou. 3 (DAB0712A): programele
+# pornite de un vecin si ce importa ele nu au import relativ implicit; verificarea o data din nou pune la loc si importurile absolute
+# ale programelor traduse inainte (refaProgrameleTraduse, PantaSatDAB, PantaSatNIP).
+VERSIUNE_SEMNE = 3
 
 
 def semnatura(cale):
@@ -1904,6 +2174,7 @@ def semneStatice(cale, timp_maxim=30.0, de_la=0, la_pas=None, pauza=0.0):
 	imp = re.compile(br"^[ \t]*(?:from|import)[ \t]+(?:" + b"|".join(re.escape(n.encode("ascii", "ignore")) for n in nume_imp) +
 		br")\b|\burllib\.(?:urlopen|urlencode|quote|unquote|urlretrieve)\b|^[ \t]*from[ \t]+urllib[ \t]+import", re.M) if nume_imp else None
 	vecine_dosar = {}       # dosarul -> vecineDosar(dosar), o data pe verificare (inainte: la fiecare fisier cu importuri)
+	memo = {}               # dosarul -> (module, programe), o data pe verificare (eScriptFisier)
 	for i, f in enumerate(fisiere):
 		if i < de_la:
 			continue
@@ -1933,7 +2204,7 @@ def semneStatice(cale, timp_maxim=30.0, de_la=0, la_pas=None, pauza=0.0):
 		if not (importuri or nume_vechi) or arbore is None:
 			continue
 		try:
-			if eScriptFisier(date, f):
+			if eScriptFisier(date, f, memo):
 				continue
 			# NB2 (0.7.6): nume vechi citit si nedefinit (NeoBoot files/devices.py `open = file`), din acelasi arbore
 			n = numePython2(arbore) if nume_vechi else None
@@ -2289,6 +2560,13 @@ def _verificaInFundal(categorie, nume, cale, cheie, sem, usor=None):
 		if stare.get("verificate", {}).get(cheie) == sem:
 			return
 	else:
+		stare = _citesteStare()
+	# DAB0712A: programele traduse inainte cu `from . import` (pluginul se incarca, numai programul cadea): importurile absolute la
+	# loc; fisierele scrise schimba semnatura, iar verificarea merge mai departe cu semnatura noua
+	if ((stare.get("pluginuri") or {}).get(cheie) or {}).get("stare") == TRADUS and refaProgrameleTraduse(cale):
+		sem = semnatura(cale)
+		with _lacat:
+			_semnaturi[cheie] = (usor, sem)
 		stare = _citesteStare()
 	semn = _semnPastrat(stare, cheie, sem)
 	if semn is not None:
@@ -2834,6 +3112,8 @@ def _aplicaTraducerea(cale, dosar, date, amprenta, cerere):
 			with open(f + "2", "rb") as fh:
 				if fh.read(MAX_OCTETI + 1) != original:
 					raise OSError("original schimbat la aplicare")
+		for f, _actual, _original, _tradus, _rezerva in plan:
+			_jurnal("%s: fisier convertit: %s" % (_cheie(cale), os.path.relpath(f, cale)))
 		return acum
 	except OSError:
 		for f, actual, tradus, rezerva, original in reversed(scrise):

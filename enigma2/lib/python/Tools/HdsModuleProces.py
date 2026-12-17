@@ -88,11 +88,15 @@ class ProcesModule(object):
 		self._cereri = {}
 		self._numar = 0
 		self._inchis = False
+		from Tools.HdsRacireProces import racire
+		self._racire = racire('HdsModuleProces')
 
-	def _retrage(self):
+	def _retrage(self, motiv=None):
 		p, self.proces = self.proces, None
 		if p is None:
 			return
+		if motiv is not None:
+			self._racire.esec(p, motiv)
 		try:
 			if p.poll() is None:
 				p.kill()
@@ -113,7 +117,9 @@ class ProcesModule(object):
 			raise RuntimeError('Cititor inchis')
 		if self.proces is not None and self.proces.poll() is None:
 			return
-		self._retrage()
+		self._retrage('mort' if self.proces is not None else None)
+		# CPU1412A: fara pornire noua cat se raceste dupa un copil cazut.
+		self._racire.inainte_de_pornire()
 		import shutil
 		nice = shutil.which('nice')
 		python = shutil.which('python3')
@@ -178,7 +184,7 @@ class ProcesModule(object):
 	def cere(self, cerere, timeout=TERMEN):
 		if threading.current_thread() is threading.main_thread():
 			raise RuntimeError('Citirea separata nu se asteapta pe interfata')
-		if cerere.get('citire') not in CITIRI:
+		if cerere.get('citire') not in CITIRI and cerere.get('citire') != 'diagnostic':
 			raise ValueError('Citire nepermisa')
 		corp = json.dumps(cerere, ensure_ascii=True, allow_nan=False, sort_keys=True)
 		if len(corp) > MAX_CERERE:
@@ -209,16 +215,25 @@ class ProcesModule(object):
 						if rez.get('versiune') != VERSIUNE or rez.get('numar') != q['numar'] or \
 								rez.get('generatie') != q['generatie']:
 							raise ValueError('Identitate de fotografie invalida')
-						if rez.get('eroare'):
-							raise ValueError('Citirea separata a esuat')
-						stare['rezultat'] = rez
-						return rez
-					except (OSError, EOFError, TimeoutError, ValueError):
-						self._retrage()
+					except (OSError, EOFError, TimeoutError, ValueError) as e:
+						self._retrage(type(e).__name__)
 						if incercare or time.monotonic() >= termen or self._inchis:
 							raise
+						continue
+					self._racire.raspuns()
+					if rez.get('eroare'):
+						# CPU1412A: copilul a raspuns in protocol, numai functia citita a esuat: copilul ramane
+						# (inainte era omorat si pornit altul, ~1 s CPU, de doua ori pe cerere).
+						raise ValueError('Citirea separata a esuat')
+					stare['rezultat'] = rez
+					return rez
 			finally:
-				self._io.release()
+				try:
+					if self.proces is not None:
+						from Tools.HdsRam import repaus
+						repaus(self._retrage, self._io)
+				finally:
+					self._io.release()
 		except Exception as e:
 			stare['eroare'] = e
 			raise
@@ -240,6 +255,10 @@ def serveste():
 	H._COPIL_CITIRI = True
 	# Tabela este fixa; nu poate include Operatie, pregatire, REC sau opkg.
 	functii = dict((n, H._CITIRI_LOCALE[n]) for n in CITIRI)
+	def diagnostic(sistem, request):
+		from Components import HdsDiagnosticAcces as D
+		return D._diagnostic(request)
+	functii['diagnostic'] = diagnostic
 	for _ in range(100000):
 		linie = sys.stdin.buffer.readline(MAX_CERERE + 2048)
 		if not linie:

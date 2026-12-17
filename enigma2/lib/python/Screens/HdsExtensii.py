@@ -56,9 +56,10 @@ except ImportError:
 	import HdsMeniuOrdine as O
 # DAL0912A: fila Instalate ca dale (grila de pictograme), dupa setarea config.usage.hds_extensii_aspect
 try:
-	from Components import HdsExtensiiDale as DL
+	from Components import HdsExtensiiDale as DL, HdsAplicatii as A
 except ImportError:
 	import HdsExtensiiDale as DL
+	import HdsAplicatii as A
 try:
 	from Components import HdsDale
 except ImportError:
@@ -91,6 +92,20 @@ FIR_SEMN = True                     # semnul fisierelor opkg pe un fir (0.7.6, F
 _primaCitireCatalog = None
 
 
+def _amprentaCatalog(c):
+	"""FIR1512A: ce se vede din catalog (pachetele aratate, versiunile, textele, sursele) si ce folosesc planurile
+	(dependentele ascunse din _toate, perechile python3), ca recitirea fortata sa nu refaca lista degeaba; pe lucrator."""
+	try:
+		return (tuple(sorted((n, p.versiune, p.versiune_instalata, getattr(p, 'versiune_plugin', ''), p.destinatie,
+			p.titlu, p.subtitlu, p.descriere, bool(p.python2), tuple(p.dependinte_py2), p.din_imagine)
+			for n, p in c.pachete.items())), tuple(c.surse_cu_lista), c.varsta_liste,
+			tuple(c.configurare.surse), tuple(sorted(c.dupa_dosar.items())),
+			tuple(sorted((n, p.versiune, p.versiune_instalata, p.destinatie, p.sursa) for n, p in c._toate.items())),
+			tuple(sorted(c.python3.items())), tuple(sorted(c.python3_instalate)))
+	except Exception:
+		return None
+
+
 def _cerePrimaCitireCatalog():
 	"""Cel mult o prima citire in curs, chiar daca ecranul este inchis si redeschis."""
 	global _primaCitireCatalog
@@ -98,10 +113,24 @@ def _cerePrimaCitireCatalog():
 		return {'gata': True, 'generatie': -1, 'catalog': None, 'semn': None}
 	if _primaCitireCatalog is not None and not _primaCitireCatalog['gata']:
 		return _primaCitireCatalog
+	# PLG1512A: prima cerere a procesului (catalogul pregatit la pornire se ia numai atunci, vezi citeste)
+	prima = _primaCitireCatalog is None
 	cerere = {'gata': False, 'generatie': P._generatie_strofe, 'catalog': None, 'semn': None}
 	_primaCitireCatalog = cerere
 	def citeste():
 		try:
+			# PLG1512A: numai la PRIMA citire a procesului (prima deschidere dupa pornire, nu o recitire dupa o lucrare):
+			# catalogul citit in etapa pornirii (HdsExtensiiLucru.pregatesteCatalogul), daca nicio comanda opkg n-a
+			# pornit de atunci (aceeasi generatie) si fisierele opkg au acelasi semn (stat, aici pe fir): fara citire
+			if prima and getattr(L, '_PREGATIRE', {}).get('pornit') and not L._PREGATIRE['gata']:
+				# pregatirea inca citeste (receptor incet, etapa oprita de termen): o asteptam aici, pe fir, in loc de
+				# inca o citire intreaga in paralel cu ea
+				L.asteaptaCatalogul(60)
+			if prima and cerere['generatie'] == P._generatie_strofe == L._CATALOG.get('generatie', -1):
+				gata = L.catalogLaZi()
+				if gata is not None:
+					cerere.update(catalog=gata, semn=L._CATALOG['semn'])
+					return
 			conf = P.Catalog()
 			conf.configurare = P.citeste_configurarea()
 			inainte = L.semnCatalog(conf)
@@ -109,6 +138,10 @@ def _cerePrimaCitireCatalog():
 			dupa = L.semnCatalog(catalog)
 			if inainte == dupa:
 				cerere.update(catalog=catalog, semn=dupa)
+				# FIR1512A: si pentru pagina web si pentru urmatoarea deschidere (_pregateste: lista pe loc)
+				publica = getattr(L, 'publicaCatalog', None)
+				if publica is not None:
+					publica(catalog, dupa, cerere['generatie'])
 		except Exception as eroare:
 			cerere['eroare'] = type(eroare).__name__
 		finally:
@@ -300,9 +333,30 @@ def caiIcoanaCategorie(cheie, marime):
 	return cai
 
 
-def icoanaRand(fel, obj, cheie, marime):
-	"""Icoana proprie a extensiei instalate (a descriptorului randului sau a altui descriptor al aceluiasi plugin), apoi
-	icoana categoriei."""
+def _incarcaIcoana(cale, latura=None):
+	if cale:
+		try:
+			if latura:
+				import skin
+				if hasattr(skin, 'incarcaPixmapScalat'):
+					ptr = skin.incarcaPixmapScalat(cale, latura, latura, getDesktop(0))
+					if ptr is not None:
+						return ptr
+			from Tools.LoadPixmap import LoadPixmap
+			ptr = LoadPixmap(cale, cached=True)
+			if ptr is not None and all(_marime_pixmap(ptr)):
+				return ptr
+		except Exception:
+			pass
+	return None
+
+
+def icoanaRand(fel, obj, cheie, marime, latura=None):
+	"""Use the launcher icon, then the plugin's own image, then the generic module."""
+	proprie, rezerva = A.icoaneAplicatie(fel, obj)
+	ptr = _incarcaIcoana(proprie, latura)
+	if ptr is not None:
+		return ptr
 	if fel == 'plugin':
 		ptr = _pixmapPropriu(obj)
 		if ptr is None:
@@ -314,14 +368,10 @@ def icoanaRand(fel, obj, cheie, marime):
 		if ptr is not None:
 			return ptr
 	for cale in caiIcoanaPlugin(fel, obj):
-		try:
-			from Tools.LoadPixmap import LoadPixmap
-			ptr = LoadPixmap(cale, cached=True)
-			if ptr is not None and all(_marime_pixmap(ptr)):
-				return ptr
-		except Exception:
-			pass
-	return icoana(cheie, marime)
+		ptr = _incarcaIcoana(cale)
+		if ptr is not None:
+			return ptr
+	return _incarcaIcoana(rezerva, latura) or icoana(cheie, marime)
 
 
 def _marime_pixmap(ptr):
@@ -710,6 +760,21 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._pregatesteGrila()
 		self['semn'].hide()
 		self['pista'].hide()
+		# FIR1512A (15.12.2026): la a doua deschidere (si dupa pagina web) lista se arata pe loc, din catalogul tinut minte
+		# (L.catalogPublicat: fara nicio citire de disc pe interfata), dat ceasului primei citiri ca o citire deja terminata:
+		# se arata la prima trecere prin bucla, dupa deschiderea ecranului, pe acelasi drum ca inainte. Apoi tot catalogul se
+		# reciteste pe un fir (_pornesteSemnFir(forteaza=True)): stick-ul pus sau scos, limba meniului si pluginurile care se
+		# actualizeaza singure nu schimba semnul fisierelor opkg; lista se reface numai daca s-a schimbat ceva. Inainte,
+		# fiecare deschidere arata „Se incarca” si citea tot catalogul (pe H8 0,8 s de lucru Python care tinea GIL-ul).
+		publicat = None
+		if not (L.lucrareInCurs() or L.descarcareInCurs() or L.rezervaAsteapta()):
+			citeste = getattr(L, 'catalogPublicat', None)
+			publicat = citeste() if citeste is not None else None
+		if publicat is not None:
+			self.catalogPrimaCitire = {'gata': True, 'generatie': P._generatie_strofe, 'catalog': publicat[0],
+				'semn': publicat[1], 'publicat': True}
+			self.timerCatalogPrimaCitire.start(0, False)
+			return
 		self.catalogPrimaCitire = _cerePrimaCitireCatalog()
 		self._mesaj(_t('Se încarcă lista de extensii...'), 'eticheta')
 		self.timerCatalogPrimaCitire.start(PAS_SEMN_FIR, False)
@@ -850,7 +915,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		else:
 			ic, titlu, _sub, insigna, culori, _mic = self._descriereRand(fel, obj, extra)
 		ix, iy, il, ih = a['icoana']
-		png = icoanaRand(fel, obj, ic, 88)
+		png = icoanaRand(fel, obj, ic, 88, ih)
 		if png is not None:
 			pw, ph = _marime_pixmap(png)
 			scara = min(1.0, float(il) / pw, float(ih) / ph) if pw and ph else 0
@@ -908,16 +973,25 @@ class HdsExtensii(Screen, HelpableScreen):
 			return
 		self.timerCatalogPrimaCitire.stop()
 		self.catalogPrimaCitire = None
-		self.mesajStare = ''
-		self._incarca(cerere['catalog'], cerere['semn'])
-		self._semn()
 		if self._catalogRecitire:
+			self.mesajStare = ''
+			self._incarca(cerere['catalog'], cerere['semn'])
+			self._semn()
 			self._catalogRecitire = False
 			gata, self._dupaRecitireCatalog = self._dupaRecitireCatalog, None
 			self._arataFila()
 			if gata is not None:
 				gata()
 			return
+		self._primulCatalog(cerere['catalog'], cerere['semn'])
+		if cerere.get('publicat'):
+			self._pornesteSemnFir(forteaza=True)
+
+	def _primulCatalog(self, catalog, semn):
+		"""Prima aratare a listei: dupa prima citire sau, din FIR1512A, pe loc din catalogul tinut minte."""
+		self.mesajStare = ''
+		self._incarca(catalog, semn)
+		self._semn()
 		ids = [i for i, _e, _n in self.file]
 		if self.filaInitiala in ids:
 			self.fila = ids.index(self.filaInitiala)
@@ -1035,20 +1109,22 @@ class HdsExtensii(Screen, HelpableScreen):
 			return
 		self._pornesteSemnFir()
 
-	def _pornesteSemnFir(self):
+	def _pornesteSemnFir(self, forteaza=False):
 		"""0.7.6 (FRY): semnul fisierelor opkg (HdsExtensiiLucru.semnCatalog: stat pe /etc/opkg, pe starea pachetelor si
 		pe fiecare lista) se ia pe un fir, nu pe firul principal: il cere ceasul la 2 s, iar pe un SF8008 cu discul ocupat
 		(jurnalul 2216 de la testeri) trei stat-uri au tinut imaginea si telecomanda pe loc 3,2 s. Un singur fir odata;
-		_semnFirGata il compara din firul principal. FIR_SEMN False (numai probele): pe loc, ca inainte."""
+		_semnFirGata il compara din firul principal. FIR_SEMN False (numai probele): pe loc, ca inainte.
+		FIR1512A: forteaza=True (dupa aratarea catalogului tinut minte) reciteste catalogul si cand semnul e acelasi; noul
+		catalog se da ecranului numai daca difera ce se vede (_amprentaCatalog)."""
 		if self.semnFir is not None:
 			return
 		lucrare = {'baza': self.semnCatalog, 'catalog': self.catalog, 'semn': None, 'gata': False,
-			'generatie': P._generatie_strofe}
+			'generatie': P._generatie_strofe, 'forteaza': forteaza}
 
 		def fa():
 			try:
 				lucrare['semn'] = L.semnCatalog(lucrare['catalog'])
-				if lucrare['semn'] != lucrare['baza']:
+				if forteaza or lucrare['semn'] != lucrare['baza']:
 					# Numai starea Python; nu chemam niciun obiect grafic de aici.
 					if self.semnFir is not lucrare or self.semnCatalog is not lucrare['baza']:
 						return
@@ -1063,8 +1139,13 @@ class HdsExtensii(Screen, HelpableScreen):
 					catalog = P.incarca()
 					dupa = L.semnCatalog(catalog)
 					if inainte == dupa:
-						lucrare['catalog_nou'] = catalog
-						lucrare['semn_nou'] = dupa
+						publica = getattr(L, 'publicaCatalog', None)
+						if publica is not None:
+							publica(catalog, dupa, lucrare['generatie'])
+						if not forteaza or dupa != lucrare['baza'] or \
+								_amprentaCatalog(catalog) != _amprentaCatalog(lucrare['catalog']):
+							lucrare['catalog_nou'] = catalog
+							lucrare['semn_nou'] = dupa
 			except Exception as e:
 				_jurnal('semnul fisierelor opkg: %s' % e)
 			finally:
@@ -1102,7 +1183,7 @@ class HdsExtensii(Screen, HelpableScreen):
 			return
 		if self.descarca is not None or L.lucrareInCurs() or L.descarcareInCurs() or L.rezervaAsteapta():
 			return
-		if semn is None or semn == self.semnCatalog:
+		if semn is None or (semn == self.semnCatalog and not lucrare.get('forteaza')):
 			return
 		if getattr(self, 'catalogPrimaCitire', None) is not None:
 			return
@@ -1548,9 +1629,9 @@ class HdsExtensii(Screen, HelpableScreen):
 		jos = y + inaltime
 		sus = y
 		try:
-			sus = min(y, self._josDetalii(yEtichete))
+			sus = self._josDetalii(yEtichete)
 			inst.move(ePoint(x, sus))
-			inst.resize(eSize(latime, jos - sus))
+			inst.resize(eSize(latime, max(1, jos - sus)))
 		except Exception as eroare:
 			print('[HdsExtensii] locul descrierii: %s' % eroare)
 			sus = y
@@ -1806,6 +1887,16 @@ class HdsExtensii(Screen, HelpableScreen):
 				self._mesaj(_t('Serverul principal nu răspunde. Lista se descarcă de pe serverul de rezervă.'), 'chihlimbar')
 				self._arataFila()
 				L.laRezerva(self._preiaRezerva)
+				return
+			# PLG1512A (15.12.2026, Eduard 11:29: lista de pluginuri in minute): listele au iesit octet cu octet aceleasi ca
+			# in catalogul aratat (feedul nu s-a schimbat de la ultima descarcare, cazul obisnuit): catalogul ramane, se
+			# schimba numai ora listei; pe Zgemma H8.2H a doua citire tinea 8 s (cald) si 20 s (prima deschidere)
+			dupa = L.listeNeschimbate(self.catalog, self.semnCatalog)
+			if dupa is not None:
+				self.catalog.varsta_liste = dupa['varsta']
+				self.semnCatalog = dupa['semn']
+				_jurnal('lista descarcata e aceeasi: catalogul nu se mai citeste inca o data')
+				self._dupaListaDescarcata(parametru)
 				return
 			self._recitesteCatalog(lambda: self._dupaListaDescarcata(parametru))
 
@@ -2162,7 +2253,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		extensiile" cand sunt ascunse; din orice fila, Actualizează toate, cand sunt actualizari. Cand ramane numai
 		actualizarea, porneste direct, ca inainte."""
 		fel, obj, extra = self._selectat()
-		lista = []
+		lista = [(_t('Repară imaginea'), ('repara-imaginea', None))]
 		titlu = _t(TITLU)
 		if self._pachetReinstalare() is not None:
 			lista.append((_t('Reinstalează IPAudioPro'), ('reinstaleaza', L.idRand((fel, obj, extra)))))
@@ -2201,6 +2292,10 @@ class HdsExtensii(Screen, HelpableScreen):
 		if not ales or not ales[1]:
 			return
 		pas, id_ = ales[1]
+		if pas == 'repara-imaginea':
+			from Screens.HdsActualizari import HdsActualizari
+			self.session.open(HdsActualizari, repara=True)
+			return
 		if pas == 'reinstaleaza':
 			if getattr(self, '_inchisSortare', False):
 				return

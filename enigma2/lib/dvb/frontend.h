@@ -84,6 +84,7 @@ public:
 		CUR_VOLTAGE,          // current voltage
 		CUR_TONE,             // current continuous tone
 		SATCR,                // current SatCR
+		FREQ_INVERSAT,        // HDS (RPA0612A): 1 = oscilatorul LNB peste frecventa (banda C), FREQ_OFFSET se scade din IF
 		NUM_DATA_ENTRIES
 	};
 	sigc::signal<void(iDVBFrontend*)> m_stateChanged;
@@ -97,6 +98,8 @@ private:
 	int m_slotid;
 	int m_fd;
 	bool m_rotor_mode;
+	/* HDS (RPA0612A): acordarea curenta e a cautarii oarbe din driver (tune(parametri, true)) */
+	bool m_blindscan;
 	bool m_need_rotor_workaround;
 	bool m_can_handle_dvbs2;
 	int m_delsys_types; // one bit per iDVBFrontend type this tuner can switch to (DTV_ENUM_DELSYS)
@@ -208,7 +211,7 @@ public:
 			&& m_hds_fbc_set >= 0 && m_hds_fbc_set == other.m_hds_fbc_set;
 	}
 	RESULT getFrontendType(int &type);
-	RESULT tune(const iDVBFrontendParameters &where);
+	RESULT tune(const iDVBFrontendParameters &where, bool blindscan = false);
 	RESULT prepare_sat(const eDVBFrontendParametersSatellite &, unsigned int timeout);
 	RESULT prepare_cable(const eDVBFrontendParametersCable &);
 	RESULT prepare_terrestrial(const eDVBFrontendParametersTerrestrial &);

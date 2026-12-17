@@ -91,6 +91,8 @@ PROBA_GARDA_S = 20        # o proba „in lucru” mai veche de atat nu mai opre
 
 ALEGERI = ("serviciu", "limba", "afisare", "tarziu", "citire", "propriu_metoda", "propriu_tip_corp", "propriu_raspuns",
 	"teletext_mod")
+# hds_fara_cheie: randul din pagina are clasa "ascuns" (serverul rezervei e oprit, vezi
+# Components/HdsTraducereSubtitrari.SERVER_FARA_CHEIE); valoarea omului se citeste si se trimite neschimbata.
 DA_NU = ("pornit", "dvb", "bara", "epg", "teletext", "hbbtv", "hds_fara_cheie")
 TEXTE = ("regiune", "adresa_libre", "adresa_openai", "model_gemini", "model_openai", "model_groq", "model_cloudflare",
 	"cont_cloudflare")
@@ -1079,7 +1081,7 @@ PAGINA = """<!DOCTYPE html>
     </div>
     <div class="ascuns" id="canale-oprite"><h3>Canalele fără traducere</h3><ul class="alte" id="canale-oprite-lista"></ul></div>
     <div class="rand" id="rand-serviciu"><label for="alege-serviciu">Serviciul</label><select id="alege-serviciu"></select></div>
-    <div class="rand"><label for="alege-hds_fara_cheie">HD Satelit fără cheie, ca rezervă</label><select id="alege-hds_fara_cheie"></select></div>
+    <div class="rand ascuns" id="rand-hds_fara_cheie"><label for="alege-hds_fara_cheie">HD Satelit fără cheie, ca rezervă</label><select id="alege-hds_fara_cheie"></select></div>
     <p class="nota ascuns" id="eticheta-serviciu"></p>
     <p class="avertisment ascuns" id="avertisment-serviciu"></p>
     <div class="rand ascuns" id="rand-propriu_adresa">
@@ -1376,6 +1378,7 @@ function puneTot(d, fortat){
   TEXTE.forEach(function(k){ arata($("rand-" + k), seVedeCamp(k, serv, cere)); });
   PROPRIU.forEach(function(k){ arata($("rand-" + k), seVedePropriu(k, v)); });
   var propriu = serv === "propriu";
+  arata($("rand-cheie"), serv !== "microsoft");
   arata($("ajutor-propriu"), propriu);
   $("eticheta-cheie").textContent = propriu ? "Valoarea antetului" : "Cheia API";
   $("cheie").placeholder = propriu ? "de exemplu Bearer și cheia" : "lipește cheia aici";

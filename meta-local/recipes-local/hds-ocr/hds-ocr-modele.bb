@@ -8,7 +8,7 @@ LICENSE = "Apache-2.0"
 TESSDATA_REV = "87416418657359cb625c412a48b6e1d6d41c29bd"
 LIC_FILES_CHKSUM = "file://tessdata_fast-${TESSDATA_REV}-LICENSE;md5=3b83ef96387f14655fc854ddc3c6bd57"
 PV = "4.1.0+git87416418"
-PR = "r2"
+PR = "r3"
 
 TD_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/${TESSDATA_REV}"
 TD_DL = "downloadfilename=tessdata_fast-${TESSDATA_REV}"
@@ -276,7 +276,7 @@ inherit allarch
 # hds-ocr-modele. Celelalte limbi din lista (hds-ocr-modele.json) se descarca pe receptor la cerere, direct de la
 # commitul fix, verificate cu sha256 din lista (Components/HdsOcrModele.py).
 HDS_OCR_LANGS = "afr amh ara asm aze aze_cyrl bel ben bod bos bre bul cat ceb ces chi_sim chi_sim_vert chi_tra chi_tra_vert chr cos cym dan deu deu_latf div dzo ell eng enm epo equ est eus fao fas fil fin fra frk frm fry gla gle glg grc guj hat heb hin hrv hun hye iku ind isl ita ita_old jav jpn jpn_vert kan kat kat_old kaz khm kir kmr kor kor_vert lao lat lav lit ltz mal mar mkd mlt mon mri msa mya nep nld nor oci ori osd pan pol por pus que ron rus san sin slk slv snd spa spa_old sqi srp srp_latn sun swa swe syr tam tat tel tgk tha tir ton tur uig ukr urd uzb uzb_cyrl vie yid yor"
-HDS_OCR_IMAGINE = "ron fra pol deu ces hun spa ita"
+HDS_OCR_IMAGINE = "ron fra pol deu ces hun spa ita eng ara"
 
 do_configure[noexec] = "1"
 do_compile[noexec] = "1"

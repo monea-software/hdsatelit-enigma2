@@ -3564,3 +3564,20 @@ MODELE.update({'dm520': {'architecture': 'mips32el',
            'wqhdskin': False,
            'wwol': False,
            'yuv': False}})
+
+# PCX1112A (11.12.2026): calculatorul x86-64 (masina hdspc din stratul nostru meta-local; generatorul citeste numai conf-urile
+# OE-Alliance, deci profilul asta e scris aici, dupa conf/machine/hdspc.conf). Fara memorie flash a placii, fara afisaj, fara CI
+# pe placa (CI-ul vine cu placa de tuner), tastatura in loc de telecomanda (rcname hdspc, rctype 0).
+MODELE['hdspc'] = {
+	'architecture': 'core2-64', 'avjack': False, 'blindscanbinary': '', 'brand': 'hdspc', 'chkrootmb': False, 'ci': False,
+	'dboxlcd': False, 'displaytype': '', 'dvi': False, 'e2egl': False, 'fhdskin': True, 'fpu': '', 'hasUBIMB': False,
+	'hdmi': True, 'hdmifhdin': False, 'hdmihdin': False, 'hdmistandbymode': 0, 'imagedir': 'hdspc', 'imagefs': 'wic ext4',
+	'kernel': '6.18', 'kernelfile': 'bzImage', 'kexecmb': False,
+	'machine_features': 'alsa switchoff kernel26 ext4 usbhost pci x86 serial HDMI keyboard screen hdspcdec',
+	'mediaservice': 'servicegstreamer', 'middleflash': False, 'minitv': False, 'mkubifs': '', 'model': 'hdspc',
+	'mtdblack': '', 'mtdbootfs': '', 'mtdkernel': '', 'mtdrootfs': '', 'multilib': False, 'multitranscoding': False,
+	'noscartswitch': False, 'platform': 'hdspc', 'rca': False, 'rcidnum': 1, 'rcname': 'hdspc', 'rctype': 0,
+	'rootfile': 'rootfs.ext4', 'scart': False, 'scartyuv': False, 'singlecore': False, 'smallflash': False,
+	'socfamily': 'x86-64', 'svideo': False, 'timerwakeupmode': 0, 'transcoding': False, 'ubinize': '', 'vfdsymbol': False,
+	'wol': True, 'wqhdskin': False, 'wwol': True, 'yuv': False,
+}

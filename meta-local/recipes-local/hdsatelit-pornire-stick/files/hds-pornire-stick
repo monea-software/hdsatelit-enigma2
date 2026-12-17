@@ -12,7 +12,8 @@
 # (portul 80) arata starea, iar scriptul cauta stickul la 5 secunde; cand omul il pune, pornirea continua singura.
 #
 # PID 1: scriptul NU are voie sa se termine (nucleul s-ar opri). Totul sta intr-o bucla; exec numai catre un init
-# verificat. Nu scrie NICIODATA in memoria interna (o remonteaza numai citire la inceput) si nu atinge /dev/mtd*.
+# verificat. Pe dm800 numai jurnalul cauzei are tranzactii limitate in radacina; restul ramane numai citire.
+# Nu atinge /dev/mtd*, partitia boot sau incarcatorul.
 #
 # Pe DM8000 nucleul are initramfs-ul OE-Alliance: el monteaza /dev/mtdblock3 si face switch_root aici, cu /proc, /sys,
 # /dev deja montate; pe DM800SE nucleul porneste direct acest fisier si nu e nimic montat. Se verifica inainte de montare.
@@ -56,7 +57,68 @@ fa() {
 		esac
 		return 0
 	fi
+	# Copiii supravegheati trebuie sa pastreze PID-ul primit de parinte, fara shell intermediar sau daemonizare.
+	case "$1" in nc|udhcpc) exec "$@" ;; esac
 	"$@"
+}
+
+# Un singur scriitor: PID 1. Secventa persista intre porniri, uptime nu depinde de ora/DHCP.
+# Numai dm800: jurnal atomic de 32 de intrari, cel mult 8 cauze distincte/pornire, fara scrieri periodice.
+eveniment() {
+	SEQ=$((SEQ + 1))
+	UP=necunoscut
+	[ -r "$R/proc/uptime" ] && read -r UP _ < "$R/proc/uptime"
+	LINIE="$SEQ boot=$BOOT up=$UP pid=$$ $*"
+	{ tail -n 31 "$R/run/hds-pornire-cauze.log" 2>"$NUL"; printf '%s\n' "$LINIE"; } > "$R/run/hds-pornire-cauze.nou"
+	mv "$R/run/hds-pornire-cauze.nou" "$R/run/hds-pornire-cauze.log"
+	[ "$MASINA" = dm800 ] || return 0
+	[ "$SALVARI" -lt 8 ] || return 0
+	case " $SALVATE " in *" $1 "*) return 0 ;; esac
+	SALVATE="$SALVATE $1"
+	SALVARI=$((SALVARI + 1))
+	PERSISTENTA=esuat
+	if fa mount -o remount,rw /; then
+		if { if [ -r "$JURNAL_CAUZE" ]; then tail -n 31 "$JURNAL_CAUZE"; else printf ''; fi; } > "$JURNAL_CAUZE.nou" 2>"$NUL" &&
+			printf '%s\n' "$LINIE" >> "$JURNAL_CAUZE.nou" &&
+			mv "$JURNAL_CAUZE.nou" "$JURNAL_CAUZE"; then
+			fa sync && PERSISTENTA=da
+		fi
+		fa mount -o remount,ro / || PERSISTENTA=remontare_ro_esuata
+	fi
+	printf '%s\n' "$PERSISTENTA" > "$R/run/hds-pornire-persistenta"
+}
+
+incepe_jurnalul() {
+	JURNAL_CAUZE=$R/etc/hds-pornire-cauze.log
+	SEQ=0
+	BOOT=
+	SALVARI=0
+	SALVATE=
+	[ -r "$R/proc/sys/kernel/random/boot_id" ] && read -r BOOT < "$R/proc/sys/kernel/random/boot_id"
+	if [ -r "$JURNAL_CAUZE" ]; then
+		while read -r NR _; do
+			case "$NR" in ''|*[!0-9]*) continue ;; esac
+			[ "$NR" -gt "$SEQ" ] && SEQ=$NR
+		done < "$JURNAL_CAUZE"
+	fi
+	[ -n "$BOOT" ] || BOOT=fara-boot-id-$((SEQ + 1))
+	printf '%s\n' "$BOOT" > "$R/run/hds-pornire-boot"
+	printf '%s\n' ram > "$R/run/hds-pornire-persistenta"
+	PANIC=necunoscut
+	[ -r "$R/proc/sys/kernel/panic" ] && read -r PANIC < "$R/proc/sys/kernel/panic"
+	eveniment init_pornit ultima_oprire=nedeterminata panic="$PANIC" versiune=dmb1212a-1
+}
+
+init_nu_iese() {
+	COD_IESIRE=$1
+	trap - 0
+	eveniment init_iesire cod="$COD_IESIRE" actiune=ramane_activ
+	# Erorile unui copil/retelei nu au voie sa termine PID 1. Fara reboot sau watchdog armat.
+	while :; do
+		verifica_reteaua
+		actualizeaza_viata
+		sleep 5
+	done
 }
 
 jurnal() {
@@ -149,13 +211,56 @@ porneste_reteaua() {
 	fa nc -ll -p 80 -e /usr/sbin/hds-pagina-stare &
 	echo $! > "$R/run/hds-pagina.pid"
 	fa ifconfig eth0 up
-	fa udhcpc -b -S -i eth0 -p "$R/run/udhcpc.pid" &
+	fa udhcpc -f -S -i eth0 -p "$R/run/udhcpc.pid" &
+	DHCP_PID=$!
+	PAGINA_PID=
+	read -r PAGINA_PID < "$R/run/hds-pagina.pid"
+	RETEA_STARE=
 }
 
 opreste_reteaua() {
-	for f in "$R/run/hds-pagina.pid" "$R/run/udhcpc.pid"; do
-		[ -s "$f" ] && fa kill "$(cat "$f")"
+	for PID in "$PAGINA_PID" "$DHCP_PID"; do
+		[ -n "$PID" ] || continue
+		fa kill "$PID" 2>"$NUL"
+		[ "${HDS_PROBA:-0}" = 1 ] || wait "$PID" 2>"$NUL"
 	done
+}
+
+proces_viu() {
+	[ -n "$1" ] && kill -0 "$1" 2>"$NUL"
+}
+
+verifica_reteaua() {
+	# Nu sondam HTTP: o cerere lenta sau o pagina ramasa in browser nu inseamna reboot.
+	if ! proces_viu "$PAGINA_PID"; then
+		wait "$PAGINA_PID" 2>"$NUL"
+		COD_PROCES=$?
+		eveniment pagina_iesita cod="$COD_PROCES" actiune=relansare
+		fa nc -ll -p 80 -e /usr/sbin/hds-pagina-stare &
+		PAGINA_PID=$!
+		echo "$PAGINA_PID" > "$R/run/hds-pagina.pid"
+	fi
+	if ! proces_viu "$DHCP_PID"; then
+		wait "$DHCP_PID" 2>"$NUL"
+		COD_PROCES=$?
+		eveniment dhcp_iesit cod="$COD_PROCES" actiune=relansare
+		fa udhcpc -f -S -i eth0 -p "$R/run/udhcpc.pid" &
+		DHCP_PID=$!
+	fi
+	ADRESA=$(ifconfig eth0 2>"$NUL" | sed -n -e 's/.*inet addr:\([0-9.]*\).*/\1/p' -e 's/.*inet \([0-9.]*\).*/\1/p' | head -n 1)
+	NOUA=dhcp_fara_adresa
+	case "$ADRESA" in ''|0.0.0.0) ;; *) NOUA=dhcp_cu_adresa ;; esac
+	if [ "$NOUA" != "$RETEA_STARE" ]; then
+		RETEA_STARE=$NOUA
+		eveniment "$NOUA" actiune=continua
+	fi
+}
+
+actualizeaza_viata() {
+	UP=necunoscut
+	[ -r "$R/proc/uptime" ] && read -r UP _ < "$R/proc/uptime"
+	printf 'boot=%s\nup=%s\ninit=%s\npagina=%s\ndhcp=%s\nretea=%s\n' "$BOOT" "$UP" "$$" "$PAGINA_PID" "$DHCP_PID" "$RETEA_STARE" > "$R/run/hds-pornire-viata.nou"
+	mv "$R/run/hds-pornire-viata.nou" "$R/run/hds-pornire-viata"
 }
 
 # discurile USB/SATA: sdX1..sdX15, apoi discul intreg (stick fara tabela de partitii)
@@ -320,6 +425,7 @@ intra_in_sistem() {
 	mkdir -p "$RAD/etc"
 	printf 'volum=%s\nfel=%s\ndosar=%s\nmontat=/media/hdsstick\n' "$VOLUM" "$FEL" "$DOSAR" > "$RAD/etc/hdsatelit-stick" 2>"$NUL"
 	stare porneste "Pornesc HD Satelit de pe stick"
+	eveniment predare_init actiune=pivot_root
 	opreste_reteaua
 	mkdir -p "$RAD/media/hdsstick" "$RAD/mnt/memorie-interna" "$RAD/proc" "$RAD/sys" "$RAD/dev"
 	fa mount --move "$STICK" "$RAD/media/hdsstick"
@@ -339,10 +445,14 @@ intra_in_sistem() {
 
 # --- bucla principala ---
 pregateste_baza
+incepe_jurnalul
+[ "${HDS_PROBA:-0}" = 1 ] || trap 'init_nu_iese $?' 0
 stare cauta "Caut stickul HD Satelit"
 porneste_reteaua
 GRESIT=
 while :; do
+	[ "${HDS_PROBA:-0}" = 1 ] || verifica_reteaua
+	actualizeaza_viata
 	if gaseste_stick; then
 		curata_scrierea
 		if [ ! -s "$STICK/$DOSAR/radacina.ext4" ]; then
@@ -362,6 +472,8 @@ while :; do
 		# lucru; un HDD intern ramas in receptor nu tine bucla pe loc
 		VOLUME_LA_EROARE=$(lista_volume)
 		while [ "$(lista_volume)" = "$VOLUME_LA_EROARE" ]; do
+			[ "${HDS_PROBA:-0}" = 1 ] || verifica_reteaua
+			actualizeaza_viata
 			sleep 5
 		done
 		GRESIT=

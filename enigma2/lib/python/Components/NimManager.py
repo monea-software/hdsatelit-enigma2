@@ -481,7 +481,7 @@ class SecConfigure:
 			visited.append(connto)
 		return connto
 
-	def update(self):
+	def update(self, probe=None):
 		if hdsFbcOcupat():
 			if getattr(self, 'hdsFbcReconfig', None) is None:
 				from enigma import eTimer
@@ -587,10 +587,15 @@ class SecConfigure:
 							self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcA.orbital_position, toneburstmode = diseqcParam.A, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.SENDNO, diseqc13V = nim.diseqc13V.value)
 							self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcB.orbital_position, toneburstmode = diseqcParam.B, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.SENDNO, diseqc13V = nim.diseqc13V.value)
 						elif nim.diseqcMode.value == "diseqc_a_b":		#DiSEqC A/B
+							# Route the raw probe in SEC only. Saving settings during a tune
+							# must never persist an unverified port.
+							orb_a, orb_b = nim.diseqcA.orbital_position, nim.diseqcB.orbital_position
+							if probe is not None and probe[0] == x:
+								orb_a, orb_b = probe[1]
 							fastDiSEqC = nim.simpleDiSEqCOnlyOnSatChange.value
 							setVoltageTone = nim.simpleDiSEqCSetVoltageTone.value
-							self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcA.orbital_position, toneburstmode = diseqcParam.NO, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.AA, fastDiSEqC = fastDiSEqC, setVoltageTone = setVoltageTone, diseqc13V = nim.diseqc13V.value)
-							self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcB.orbital_position, toneburstmode = diseqcParam.NO, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.AB, fastDiSEqC = fastDiSEqC, setVoltageTone = setVoltageTone, diseqc13V = nim.diseqc13V.value)
+							self.addLNBSimple(sec, slotid = x, orbpos = orb_a, toneburstmode = diseqcParam.NO, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.AA, fastDiSEqC = fastDiSEqC, setVoltageTone = setVoltageTone, diseqc13V = nim.diseqc13V.value)
+							self.addLNBSimple(sec, slotid = x, orbpos = orb_b, toneburstmode = diseqcParam.NO, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.AB, fastDiSEqC = fastDiSEqC, setVoltageTone = setVoltageTone, diseqc13V = nim.diseqc13V.value)
 						elif nim.diseqcMode.value == "diseqc_a_b_c_d":		#DiSEqC A/B/C/D
 							fastDiSEqC = nim.simpleDiSEqCOnlyOnSatChange.value
 							setVoltageTone = nim.simpleDiSEqCSetVoltageTone.value
@@ -717,6 +722,8 @@ class SecConfigure:
 				if currLnb.lof.value != "unicable":
 					sec.setLNBSatCR(-1)
 				sec.setLNBLofByPolarisation(currLnb.lof.value == "c_band_bandstacked")
+				if currLnb.lof.value == "c_band_5150_5750":
+					sec.setLNBLofByPolarisationMode(2)
 
 				if currLnb.lof.value == "universal_lnb":
 					sec.setLNBLOFL(9750000)
@@ -735,6 +742,10 @@ class SecConfigure:
 				elif currLnb.lof.value == "c_band_bandstacked":
 					sec.setLNBLOFL(5150000)
 					sec.setLNBLOFH(5750000)
+					sec.setLNBThreshold(0)
+				elif currLnb.lof.value == "c_band_5150_5750":
+					sec.setLNBLOFL(5750000)
+					sec.setLNBLOFH(5150000)
 					sec.setLNBThreshold(0)
 				elif currLnb.lof.value == "user_defined":
 					sec.setLNBLOFL(currLnb.lofl.value * 1000)
@@ -1308,8 +1319,11 @@ class NIM(object):
 	def canBeCompatible(self, what):
 		return self.isCompatible(what)
 
-	def __init__(self, slot, type, description, has_outputs = True, internally_connectable = None, multi_type = {}, frontend_id = None, i2c = None, is_empty = False, multistream = False, s2x = False):
+	def __init__(self, slot, type, description, has_outputs = True, internally_connectable = None, multi_type = {}, frontend_id = None, i2c = None, is_empty = False, multistream = False, s2x = False, supports_blind_scan = False):
 		self.slot = slot
+		# RPA0612A (AS562): tunerul are cautarea oarba in driver ("Supports_Blind_Scan: yes" in /proc/bus/nim_sockets, de
+		# pilda avl62x1 pe Novaler 4K PRO); pluginul Blindscan OE-A (dmmBlindScan) cheama supportsBlindScan() la deschidere
+		self.supports_blind_scan = bool(supports_blind_scan)
 		# filtrul de flux (ISI) si PLS-ul DVB-S2: tunerele care se anunta „DVB-S2X" sau „Multistream: yes"
 		self.multistream = bool(multistream)
 		# tunerul se anunta "Type: DVB-S2X" in /proc/bus/nim_sockets (tipul ramane DVB-S2, ca in restul imaginii); numai
@@ -1358,6 +1372,9 @@ class NIM(object):
 				"ATSC": ("ATSC",),
 			}
 		return connectable[self.type]
+
+	def supportsBlindScan(self):
+		return self.supports_blind_scan
 
 	def getSlotName(self):
 		# get a friendly description for a slot name.
@@ -1609,6 +1626,8 @@ class NimManager:
 					entries[current_slot]["s2x"] = True
 			elif line.strip().startswith("Multistream:"):
 				entries[current_slot]["multistream"] = line.strip()[len("Multistream:"):].strip().lower() == "yes"
+			elif line.strip().startswith("Supports_Blind_Scan:"):
+				entries[current_slot]["supports_blind_scan"] = line.strip()[len("Supports_Blind_Scan:"):].strip().lower() == "yes"
 			elif line.strip().startswith("Name:"):
 				entries[current_slot]["name"] = str(line.strip()[6:])
 				entries[current_slot]["isempty"] = False
@@ -1694,7 +1713,7 @@ class NimManager:
 				entry["multistream"] = hdsMultistreamNucleu(entry["frontend_device"])
 				if entry["multistream"]:
 					print("[NimManager] slotul %d (%s): multistream dupa driver (FE_CAN_MULTISTREAM)" % (id, entry.get("name")))
-			self.nim_slots.append(NIM(slot = id, description = entry["name"], type = entry["type"], has_outputs = entry["has_outputs"], internally_connectable = entry["internally_connectable"], multi_type = entry["multi_type"], frontend_id = entry["frontend_device"], i2c = entry["i2c"], is_empty = entry["isempty"], multistream = entry.get("multistream", False), s2x = entry.get("s2x", False)))
+			self.nim_slots.append(NIM(slot = id, description = entry["name"], type = entry["type"], has_outputs = entry["has_outputs"], internally_connectable = entry["internally_connectable"], multi_type = entry["multi_type"], frontend_id = entry["frontend_device"], i2c = entry["i2c"], is_empty = entry["isempty"], multistream = entry.get("multistream", False), s2x = entry.get("s2x", False), supports_blind_scan = entry.get("supports_blind_scan", False)))
 		from Components.HdsFbc import descopera
 		fbc = descopera(self.nim_slots)
 		for tuner in self.nim_slots:
@@ -2053,10 +2072,7 @@ def felCombinatImplicit(cale = "/etc/enigma2/lamedb"):
 	return fel
 
 
-# satelitii primului tuner de satelit cand vine pornit singur (DiSEqC A si B), dupa tara receptorului (din limba
-# meniurilor): A = pozitia celor mai multi operatori ai tarii din operatori-satelit.json (la egalitate, primul din
-# fisier), B = 19,2E, sau 13,0E cand A e chiar 19,2E. Pentru Romania: Thor 0,8W si 19,2E. Fara operatori pentru tara:
-# 19,2E si 13,0E, implicitele de dinainte ale modulului.
+# Legacy simple setups omitted these values when saving defaults.
 SATELITI_IMPLICITI = (192, 130)
 
 
@@ -2257,36 +2273,9 @@ def hdsPunePozitiilePastrate(nimmgr):
 	return _hdsPunePozitii(nimmgr, getattr(nimmgr, "hdsPozitiiPastrate", None) or ())
 
 
-def _limbaActiva():
-	"""Limba tocmai aleasa (Components.Language), sau None."""
-	try:
-		from Components.Language import language
-		return language.getLanguage()
-	except Exception:
-		return None
-
-
 def _taraSchimbata(slot, implicite):
-	"""Limba aleasa in asistentul primei porniri (dupa ce tunerul a primit satelitii): daca omul n-a schimbat inca
-	nimic la tuner, satelitii A si B se iau dupa tara noii limbi. Dupa asistent o limba schimbata nu-i mai muta (un
-	receptor din Romania cu meniul in engleza ramane pe Thor)."""
-	try:
-		if not config.misc.firstrun.value:
-			return
-		nim = config.Nims[slot]
-		a, b = satelitiReceptorului([(int(v), d, 0) for v, d in nim.diseqcA.choices.choices], _limbaActiva())
-		if (a, b) == tuple(implicite) or nim.configMode.value != "simple":
-			return
-		if (nim.diseqcA.orbital_position, nim.diseqcB.orbital_position) != tuple(implicite):
-			return
-		nim.diseqcA.default = nim.diseqcA.value = str(a)
-		nim.diseqcB.default = nim.diseqcB.value = str(b)
-		nim.diseqcA.save()
-		nim.diseqcB.save()
-		implicite[:] = [a, b]
-		print("[NimManager] tunerul %d: satelitii dupa tara noii limbi: %d si %d" % (slot, a, b))
-	except Exception as e:
-		print("[NimManager] tunerul %d: satelitii dupa limba: %s" % (slot, e))
+	"""Compatibility with older wizard callbacks. Language never selects a physical input."""
+	return None
 
 
 def InitNimManager(nimmgr):
@@ -2308,6 +2297,7 @@ def InitNimManager(nimmgr):
 		"unicable": _("Unicable"),
 		"c_band": _("C-Band"),
 		"c_band_5750": _("Banda C (5750)"),
+		"c_band_5150_5750": _("Banda C 5150/5750 (L/H=5150, R/V=5750)"),
 		"c_band_bandstacked": _("Banda C bandstacked (V=5150, H=5750)"),
 		"user_defined": _("User defined")}
 
@@ -2636,13 +2626,7 @@ def InitNimManager(nimmgr):
 		if getattr(element, "hds_dinamic", False) and element.value in slot.getMultiTypeList():
 			slot.type = slot.getMultiTypeList()[element.value]
 
-	# HDSatelit: primul tuner de satelit vine pornit, in modul simplu (DiSEqC A/B, satelitii dupa tara receptorului,
-	# satelitiReceptorului), ca scanarea si canalele sa mearga din prima, fara "Setari tuner". Pana acum implicit era "nothing"
-	# (nimic conectat) si nimic din imagine nu-l schimba (asistentul de la prima pornire nu atinge tunerele), deci pe
-	# un receptor nou scanarea nu vedea niciun tuner de satelit. Ceilalti tuneri de satelit raman opriti pana ii
-	# porneste omul: unul fara cablu, pornit, ar fi ales pentru inregistrari si n-ar prinde nimic. Ce a ales omul
-	# ramane: o valoare diferita de cea implicita se scrie in settings, deci si "nothing" pe primul tuner (Satconfig
-	# pastreaza implicitul de aici, configMode.default).
+	# Enable the first satellite tuner without assuming which satellites it receives.
 	primul_satelit = None
 	for slot in nimmgr.nim_slots:
 		if slot.isCompatible("DVB-S"):
@@ -2666,20 +2650,15 @@ def InitNimManager(nimmgr):
 			nim.simpleSingleSendDiSEqC = ConfigYesNo(False)
 			nim.simpleDiSEqCSetVoltageTone = ConfigYesNo(True)
 			nim.simpleDiSEqCOnlyOnSatChange = ConfigYesNo(False)
-			# primul tuner de satelit, inca neconfigurat (settings fara configMode-ul lui: receptor nou): satelitii dupa
-			# tara receptorului, scrisi in settings (mai jos, dupa configMode). Configurat deja:
-			# implicitele de dinainte, ca un receptor care le folosea fara sa le fi scris sa ramana cum era.
-			proaspat = x == primul_satelit and "configMode" not in nim.content.stored_values
-			implicit_a, implicit_b = satelitiReceptorului(diseqc_satlist_choices) if proaspat else SATELITI_IMPLICITI
-			nim.diseqcA = getConfigSatlist(implicit_a, diseqc_satlist_choices)
-			nim.diseqcB = getConfigSatlist(implicit_b, diseqc_satlist_choices)
-			if proaspat:
-				nim.diseqcA.save_forced = nim.diseqcB.save_forced = True
-				try:
-					from Components.Language import language
-					language.addCallback(boundFunction(_taraSchimbata, x, [implicit_a, implicit_b]))
-				except Exception as e:
-					print("[NimManager] limba: %s" % e)
+			# Older settings elided the default pair, even when only one port changed.
+			# With no saved mode, leave unspecified ports disconnected.
+			saved = nim.content.stored_values
+			a, b = SATELITI_IMPLICITI if "configMode" in saved else (3601, 3601)
+			nim.diseqcA = getConfigSatlist(a, diseqc_satlist_choices)
+			nim.diseqcB = getConfigSatlist(b, diseqc_satlist_choices)
+			# Save explicit choices even when they match the defaults. This does
+			# not write anything until a setup is actually saved.
+			nim.diseqcMode.save_forced = nim.diseqcA.save_forced = nim.diseqcB.save_forced = True
 			nim.diseqcC = ConfigSatlist(list = diseqc_satlist_choices)
 			nim.diseqcD = ConfigSatlist(list = diseqc_satlist_choices)
 			nim.positionerMode = ConfigSelection(positioner_mode_choices, "usals")
@@ -2721,12 +2700,6 @@ def InitNimManager(nimmgr):
 			nim.hdsAuto = ConfigText(default = "", fixed_size = False)
 			nim.hdsTpProba = ConfigText(default = "", fixed_size = False)
 			nim.hdsAlesDeOm = ConfigYesNo(False)
-			if proaspat:
-				# receptor nou: modul si satelitii intra in settings la prima scriere (oprirea interfetei, orice
-				# setare salvata), deci la pornirea urmatoare tunerul nu mai e "nou" si satelitii nu se mai muta
-				tmp.save()
-				nim.diseqcA.save()
-				nim.diseqcB.save()
 		elif slot.isCompatible("DVB-C") or slot.isCompatible("DVB-T"):
 			nim.configMode = ConfigSelection(
 				choices = {

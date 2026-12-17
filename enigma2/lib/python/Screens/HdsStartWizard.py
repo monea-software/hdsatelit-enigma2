@@ -963,6 +963,8 @@ class HdsStartWizard(Screen, ConfigListScreen):
             "hr_HR": "Hrvatski (Hrvatska)",
             "sr_YU": "Srpski (Srbija)",
             "bg_BG": "Български (България)",
+            "ka_GE": "ქართული (საქართველო)",
+            "zh_CN": "Chinese (中文)",  # ca araba: partea latina intai, citibila si fara fontul ideogramelor
             "uk_UA": "Українська (Україна)",
             "uz_UZ": "O‘zbekcha (O‘zbekiston)",
             "sq_AL": "Shqip (Shqipëri)",
@@ -1049,6 +1051,16 @@ class HdsStartWizard(Screen, ConfigListScreen):
         print("[HdsStartWizard] pagina 1: limba si rezolutia")
         self.setStep(self.STEP_CONFIG)
         self.pornesteCeasulLimbii()
+        self.hdsDetectie = None
+        try:
+            from Components.HdsProbaPorturi import laPrimaPornire
+            slots = self.tunereAntena()
+            if slots:
+                self.hdsDetectie = laPrimaPornire(self.session, slots[0])
+                if self.hdsDetectie:
+                    self.onClose.append(self.hdsDetectie.opreste)
+        except Exception as e:
+            print("[HdsStartWizard] antenna check unavailable: %s" % type(e).__name__)
 
     @staticmethod
     def modulLimbaTara():
@@ -1148,11 +1160,16 @@ class HdsStartWizard(Screen, ConfigListScreen):
                 getConfigListEntry(self.tr("entry_video"), self.cfg_videomode),
             ]
             self.hdsAntenaEntry = None
+            self.hdsScanEntry = None
             if self.tunereAntena():
                 self.hdsAntenaEntry = getConfigListEntry(_("Antena și porturile LNB (OK)"), ConfigNothing())
                 self.list.append(self.hdsAntenaEntry)
+                self.hdsScanEntry = getConfigListEntry(_("Caută canale pe sateliții țării (OK)"), ConfigNothing())
+                self.list.append(self.hdsScanEntry)
             self["FeatureTitle"].setText(self.tr("page1_feature_title"))
-            self["FeatureText"].setText(self.tr("page1_feature_desc"))
+            from Components.HdsSetariSunet import notaVolum
+            nota = notaVolum()
+            self["FeatureText"].setText((nota + "\n\n" if nota else "") + self.tr("page1_feature_desc"))
         else:
             # ce s-a ales, fara rand luminat, si functiile principale ale receptorului, de la inceputul listei.
             # 0.2.8: lista unica din Components/HdsFunctii.py (aceeasi in "Despre imagine" si in web), pe grupe, in
@@ -1171,9 +1188,14 @@ class HdsStartWizard(Screen, ConfigListScreen):
         if hasattr(self["config"].l, "setSeperation"):
             self["config"].l.setSeperation(400)
         if self["config"].instance is not None:
-            if step == self.STEP_CONFIG and len(self.list) == 3:
+            if step == self.STEP_CONFIG and len(self.list) > 2:
                 # Temele existente au loc pentru doua randuri de 60 px. Al treilea ramane vizibil in aceeasi caseta.
-                self["config"].l.setItemHeight(min(45, self["config"].instance.size().height() // 3))
+                self["config"].l.setItemHeight(min(45, self["config"].instance.size().height() // len(self.list)))
+                if len(self.list) > 3:
+                    from enigma import gFont
+                    marime = max(14, min(30, self["config"].instance.size().height() // len(self.list) - 9))
+                    self["config"].instance.setFont(gFont('Regular', marime))
+                    self["config"].instance.setSecondFont(gFont('Regular', marime))
             self["config"].instance.setSelectionEnable(1 if step == self.STEP_CONFIG else 0)
             self["config"].instance.moveSelectionTo(0)
         self.potrivesteTextulMarit()
@@ -1296,6 +1318,10 @@ class HdsStartWizard(Screen, ConfigListScreen):
         if cur and cur == getattr(self, "hdsAntenaEntry", None):
             self.keyAntena()
             return
+        if cur and cur == getattr(self, "hdsScanEntry", None):
+            from Screens.ScanerSatelit import ScanerSatelit
+            self.session.open(ScanerSatelit, 'operator')
+            return
         if cur and len(cur) > 1 and isinstance(cur[1], ConfigSelection):
             self.openSelectionDropdown(cur[1])
         else:
@@ -1388,6 +1414,8 @@ class HdsStartWizard(Screen, ConfigListScreen):
 
     def keyAntena(self):
         """Setarile existente; EXIT revine aici fara a termina asistentul."""
+        if getattr(self, "hdsDetectie", None):
+            self.hdsDetectie.opreste()
         from Screens.Satconfig import NimSetup, NimSelection
         tunere = self.tunereAntena()
         if len(tunere) == 1:

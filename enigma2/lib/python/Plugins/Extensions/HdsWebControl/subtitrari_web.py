@@ -228,6 +228,8 @@ def stare(M=None):
 		"ocr": _contorSigur(M),
 	}
 	rez.update(_vedere(M))
+	if hasattr(M, "myTranslatorStare"):
+		rez["mytranslator"] = M.myTranslatorStare()
 	return rez
 
 
@@ -242,6 +244,8 @@ def _contorSigur(M):
 def _raspuns(M, rezultat, mesaj):
 	rez = {"result": rezultat, "message": mesaj, "valori": M.stare(), "alegeri": M.alegeri(), "stil": M.stilCurent()}
 	rez.update(_vedere(M))
+	if hasattr(M, "myTranslatorStare"):
+		rez["mytranslator"] = M.myTranslatorStare()
 	return rez
 
 
@@ -249,6 +253,9 @@ def seteaza(argumente, M=None):
 	"""POST /api/subtitles-aspect-set: numai cheile date; o valoare necunoscuta refuza tot (nimic schimbat).
 	stil=<cheie> pune un stil gata facut (singur, fara alte chei)."""
 	M = _m(M)
+	if "mytranslator" in argumente:
+		bun = M.myTranslatorAplica(argumente["mytranslator"])
+		return _raspuns(M, bun, _t("Salvat.") if bun else _t("Alegerea s-a schimbat. Recitește setările."))
 	if "stil" in argumente:
 		if len(argumente) > 1:
 			return _raspuns(M, False, _t("Stilul gata făcut se trimite singur. Nu s-a schimbat nimic."))
@@ -456,6 +463,7 @@ PAGINA = """<!DOCTYPE html>
 <h1>Aspectul subtitrărilor</h1>
 <p class="mesaj" id="incarcare">Se citesc setările...</p>
 <div id="continut" class="ascuns">
+  <div id="mytranslator" class="card ascuns"><p id="mytranslator-nota"></p><div class="butoane"><button id="mytranslator-46" type="button">Alege mărimea 46</button></div></div>
   <div class="butoane"><button type="button" id="vedere" aria-expanded="false" aria-controls="grupe ocr">Toate reglajele</button></div>
   <p class="nota" id="reglaje-ascunse"></p>
   <div id="grupe"></div>
@@ -554,6 +562,11 @@ function seVede(r){
   return r[4] ? v === r[3] : v !== r[3];
 }
 function puneTot(d){
+  if(d.mytranslator && $("mytranslator")){
+    $("mytranslator").classList.toggle("ascuns", !d.mytranslator.propune);
+    $("mytranslator-nota").textContent = d.mytranslator.mesaj;
+    $("mytranslator-46").onclick = function(){ trimite(new URLSearchParams({mytranslator:d.mytranslator.valoare})); };
+  }
   if(d.alegeri){ ultim.alegeri = d.alegeri; }
   if(d.valori){ ultim.valori = d.valori; }
   if(d.stil){ ultim.stil = d.stil; }
@@ -751,6 +764,7 @@ TEXTE_PAGINA = {
 		N_("browser deconectat"),
 		N_("Receptorul a răspuns neașteptat (HTTP"),
 		N_("Se salvează..."),
+		N_("Alege mărimea 46"),
 		N_("Receptorul nu răspunde."),
 		N_("Altă culoare..."),
 		N_(", orice culoare"),

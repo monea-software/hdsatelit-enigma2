@@ -56,6 +56,10 @@ RDEPENDS:${PN}:append = " busybox"
 # Toate aplicatiile primesc acelasi libavcodec, inclusiv AC-4, MPEG-H, AVS3 si VVC.
 DEPENDS:remove = "ffmpeg-ext"
 DEPENDS:append = " ffmpeg"
+# configure.ac (SRCREV de mai sus) cere libudfread si opreste configurarea fara ea. Reteta din OE-A 6.0 o avea in DEPENDS;
+# cea mai noua (FFmpeg comun, folosita la gtcombo) lasa numai "ffmpeg", iar libudfread nu vine pe alt drum in sysroot
+# („configure: error: libudfread not found”, 14.12.2026). Pusa aici pentru orice mediu; in 6.0 e doar repetata.
+DEPENDS:append = " libudfread"
 RDEPENDS:${PN}:remove = "ffmpeg-ext-libs"
 LDFLAGS:remove = "-L${STAGING_LIBDIR}/ffmpeg-ext -Wl,-rpath,/usr/lib/ffmpeg-ext -Wl,-rpath-link,${STAGING_LIBDIR}/ffmpeg-ext"
 do_configure:append() {

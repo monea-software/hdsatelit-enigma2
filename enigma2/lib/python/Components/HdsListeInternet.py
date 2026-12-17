@@ -53,6 +53,7 @@ import zipfile
 
 from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
+from Components.HdsListeText import decode_internet, repair_label
 
 # ---------------------------------------------------------------- autorii
 
@@ -308,7 +309,7 @@ def _lista(autor, id_lista, nume, url, zi, luna, an, pozitii, motor=False, marim
 
 def liste_satbase(raw, autor=SATBASE):
 	try:
-		data = json.loads(raw.decode("utf-8"))
+		data = json.loads(decode_internet(raw))
 		rows = data["liste"]
 		if data.get("format") != 1 or not isinstance(rows, list) or len(rows) > 512:
 			raise ValueError("catalog")
@@ -335,7 +336,7 @@ def liste_satbase(raw, autor=SATBASE):
 			if not isinstance(name, str) or not name or len(name) > 160 or any(ord(c) < 32 for c in name):
 				raise ValueError("name")
 			date = datetime.date.fromisoformat(r["data"])
-			l = _lista(autor, ident, name, url, date.day, date.month, date.year, positions, marime=size,
+			l = _lista(autor, ident, repair_label(name), url, date.day, date.month, date.year, positions, marime=size,
 				extra=_("Canale din catalogul SatBase, cu parametri DVB verificați."))
 			l["sha256"] = sha
 			result.append(l)
@@ -466,10 +467,9 @@ def _pozitii_vhannibal(nume):
 
 
 def liste_vhannibal(text, autor=None):
-	"""Pagina cu lista oficiala a lui Vhannibal (latin-1) -> listele; randurile cu piconuri se sar."""
+	"""Read current UTF-8 and older single-byte catalogues, skipping picons."""
 	autor = autor or VHANNIBAL
-	if isinstance(text, bytes):
-		text = text.decode("latin-1", "replace")
+	text = decode_internet(text)
 	rez = []
 	randuri = TIPAR_RAND_VH.findall(text)
 	# The main catalogue is current; the older machine-readable page can lag months.
@@ -481,7 +481,7 @@ def liste_vhannibal(text, autor=None):
 			randuri.append((*link.groups(), an + luna + zi))
 	vazute = set()
 	for cale, id_vh, nume, data in randuri:
-		nume = html.unescape(re.sub(r"<[^>]+>", "", nume)).strip()
+		nume = repair_label(html.unescape(re.sub(r"<[^>]+>", "", nume))).strip()
 		if not nume or "picon" in nume.lower():
 			continue
 		if nume.lower().startswith("vhannibal "):
@@ -577,7 +577,7 @@ def catalog_autor(autor, citeste_url=None):
 		date = citeste_url(API_GITHUB % (autor["depozit"], autor["ramura"]), MAX_CATALOG,
 			accept="application/vnd.github+json")
 		try:
-			intrari = json.loads(date.decode("utf-8"))
+			intrari = json.loads(decode_internet(date))
 		except ValueError:
 			raise EroareDescarcare(_("Lista autorului nu se poate citi."))
 		if not isinstance(intrari, list):
@@ -986,6 +986,10 @@ def ultima_instalare(dest=CALE_ETC):
 			return None, None
 		if isinstance(semn, dict) and semn.get("esec_revenit") is True:
 			continue
+		# Older installs can carry a broken label. Leave the backup itself untouched.
+		lista = semn.get("lista") if isinstance(semn, dict) else None
+		if isinstance(lista, dict) and isinstance(lista.get("nume"), str):
+			lista["nume"] = repair_label(lista["nume"])
 		return (dosar, semn) if isinstance(semn, dict) else (None, None)
 	return None, None
 

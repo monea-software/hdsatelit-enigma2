@@ -40,7 +40,7 @@ def _t(text):
 		return text
 
 
-CHEI_CERERE = ("banda", "polarizari", "trepte", "rata_min", "golire", "curata")
+CHEI_CERERE = ("banda", "polarizari", "trepte", "rata_min", "golire", "curata", "manual", "intervale")
 # 0.7.7 (WLD, Wlad forum 948 #2359): satelitul ales, ca randul "Satelit" de pe televizor; alegerile vin din antena()
 # (satelitii la care se ajunge fara sa se miste antena), nu din HdsCautareOarba.ALEGERI, si nu intra in ULTIMELE
 CHEIE_POZITIE = "pozitie"
@@ -112,6 +112,8 @@ def stare(sesiune=None, O=None, argumente=None):
 	alegeri_pol = getattr(O, "alegeri_polarizari", None)
 	optiuni_pol = alegeri_pol(a) if alegeri_pol is not None else O.alegeri_traduse("polarizari")
 	campuri.append({"cheie": "polarizari", "eticheta": _t("Polarizările"), "optiuni": optiuni_pol})
+	campuri.append({"cheie": "manual", "eticheta": _t("Intervale manuale"), "optiuni": O.alegeri_traduse("manual")})
+	campuri.append({"cheie": "intervale", "eticheta": _t("Frecvențe start-stop (MHz)"), "text": True})
 	campuri.append({"cheie": "curata", "eticheta": _t("Căutare oarbă curată, fără catalog"), "optiuni": O.alegeri_traduse("curata")})
 	campuri.append({"cheie": "trepte", "eticheta": _t("Treptele căutării"), "optiuni": O.alegeri_traduse("trepte")})
 	campuri.append({"cheie": "rata_min", "eticheta": _t("Rata minimă"), "optiuni": O.alegeri_traduse("rata_min")})
@@ -175,7 +177,7 @@ def porneste(argumente, sesiune=None, O=None):
 	config = dict(O.ULTIMELE)
 	for cheie in CHEI_CERERE:
 		v = argumente.get(cheie)
-		if v is None or v == "":
+		if v is None or (v == "" and cheie != "intervale"):
 			continue
 		if not O.valoare_buna(cheie, v):
 			return {"result": False, "message": _t("Valoare necunoscută pentru %s.") % cheie}
@@ -336,6 +338,17 @@ def argumente(request):
 	return rez
 
 
+def avansata(date=None, profil=''):
+	import json
+	from Components import HdsOarbaAvansata as A
+	try:
+		if date:
+			A.salveaza(json.loads(date), profil or None)
+		return {'result': True, 'date': A.citeste(), 'profiluri': A.profiluri(), 'message': _t('Configurația este salvată.') if date else ''}
+	except (ValueError, KeyError, TypeError, OSError):
+		return {'result': False, 'message': _t('Verifică plajele și filtrele căutării.')}
+
+
 def rute(baza, resource, sesiune=None, O=None):
 	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; `sesiune`
 	intoarce sesiunea enigma2 tinuta de plugin.py."""
@@ -367,6 +380,22 @@ def rute(baza, resource, sesiune=None, O=None):
 
 		def render_GET(self, request):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+
+	class AvansataResource(baza):
+		schimbaCeva = False
+
+		def render_GET(self, request):
+			return _cu_eroare(self, request, lambda: avansata())
+
+	class AvansataPuneResource(baza):
+		schimbaCeva = True
+
+		def render_POST(self, request):
+			args = getattr(request, 'args', {}) or {}
+			def text(key):
+				v = (args.get(key.encode(), args.get(key, [b''])) or [b''])[0]
+				return v.decode('utf-8') if isinstance(v, bytes) else str(v)
+			return _cu_eroare(self, request, lambda: avansata(text('date'), text('profil')))
 
 	class OpresteResource(baza):
 		schimbaCeva = True
@@ -428,6 +457,8 @@ def rute(baza, resource, sesiune=None, O=None):
 			return pagina(request)
 
 	api = {
+		b"blind-advanced": AvansataResource(),
+		b"blind-advanced-apply": AvansataPuneResource(),
 		b"blind": StareResource(),
 		b"blind-start": PornesteResource(),
 		b"blind-stop": OpresteResource(),
@@ -489,7 +520,7 @@ PAGINA = """<!DOCTYPE html>
   button.principal{background:var(--accent);border-color:var(--accent);}
   button:disabled{opacity:.5;cursor:default;}
   .rand{display:grid;grid-template-columns:1fr minmax(150px,280px);gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bordura);}
-  .rand select{min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid var(--bordura);background:#0f1216;color:var(--text);font:inherit;width:100%;}
+  .rand select,.rand input{min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid var(--bordura);background:#0f1216;color:var(--text);font:inherit;width:100%;}
   .bara{height:10px;border-radius:5px;background:#0f1216;border:1px solid var(--bordura);overflow:hidden;margin:10px 0 0;}
   .bara div{height:100%;width:0;background:var(--accent);transition:width .4s;}
   table{width:100%;border-collapse:collapse;margin:10px 0 0;font-size:.92rem;}
@@ -522,6 +553,23 @@ PAGINA = """<!DOCTYPE html>
   <section class="card">
     <p class="acum" id="randSatelit">Satelit: <b id="satelit"></b></p>
     <div id="campuri"></div>
+    <details id="avansata"><summary>Plaje și filtre</summary>
+      <label><input id="avActiv" type="checkbox">Folosește plajele și filtrele</label>
+      <nav class="butoane"><button type="button" id="filaPlaje">Plaje</button><button type="button" id="filaFiltre">Filtre</button></nav>
+      <div id="avPlaje"><table><thead><tr><th>De la (MHz)</th><th>Până la (MHz)</th><th>Plajă activă</th><th></th></tr></thead><tbody id="plajeRanduri"></tbody></table>
+        <select id="avPreset"><option value="c">Banda C 3400–4200</option><option value="ku_jos">Ku jos 10700–11700</option><option value="ku_sus">Ku sus 11700–12750</option><option value="personal">Personalizat</option></select>
+        <button type="button" id="avAdauga">Adaugă plajă</button></div>
+      <div id="avFiltre" class="ascuns">
+        <label>Rata minimă (kS/s)<input id="avMin" type="number" min="100" max="45000"></label>
+        <label>Rata maximă (kS/s)<input id="avMax" type="number" min="100" max="45000"></label>
+        <label>Pas (MHz): 1, 2, 4, 5, 8, 10 sau propriu<input id="avPas" type="number" min="1" max="100" list="pasiOarba"></label><datalist id="pasiOarba"><option value="1"><option value="2"><option value="4"><option value="5"><option value="8"><option value="10"></datalist>
+        <label>Modul căutării<select id="avMod"><option value="rapid">Rapid</option><option value="precizie">Precizie mare</option><option value="inteligent">Inteligent</option></select></label>
+        <div id="avPolarizari"></div><div id="avSisteme"></div>
+        <label><input type="checkbox" id="avDubluri">Fără dubluri</label>
+      </div>
+      <div class="butoane"><button type="button" id="avSalveaza">Salvează</button><input id="avNume" maxlength="64" placeholder="Numele configurației"><button type="button" id="avProfil">Salvează configurația cu nume</button><select id="avIncarca"></select><button type="button" id="avCiteste">Încarcă</button></div>
+      <p class="nota" id="avMesaj" role="status"></p>
+    </details>
     <p class="nota" id="previzualizare"></p>
     <div class="butoane">
       <button type="button" class="principal" id="cauta">Caută acum</button>
@@ -588,9 +636,10 @@ function deseneazaCampurile(d){
   cutie.dataset.semn = semn;
   cutie.textContent = "";
   d.campuri.forEach(function(c){
-    var r = el("div", "rand"), l = el("label", "", c.eticheta), s = el("select");
+    var r = el("div", "rand"), l = el("label", "", c.eticheta), s = el(c.text ? "input" : "select");
     s.id = "c_" + c.cheie; l.htmlFor = s.id;
-    c.optiuni.forEach(function(o){ var x = el("option", "", o[1]); x.value = o[0]; s.appendChild(x); });
+    if(c.text){ s.type = "text"; s.maxLength = 2048; }
+    else { c.optiuni.forEach(function(o){ var x = el("option", "", o[1]); x.value = o[0]; s.appendChild(x); }); }
     s.value = d.valori[c.cheie];
     r.appendChild(l); r.appendChild(s); cutie.appendChild(r);
   });
@@ -620,7 +669,7 @@ function deseneaza(d){
   $("opreste").disabled = !c.in_curs || c.faza === "opreste";
   $("scaneaza").disabled = !c.poate_scana || d.standby;
   $("televizor").disabled = d.standby;
-  Array.prototype.forEach.call(document.querySelectorAll("#campuri select"), function(s){ s.disabled = c.in_curs; });
+  Array.prototype.forEach.call(document.querySelectorAll("#campuri select,#campuri input"), function(s){ s.disabled = c.in_curs; });
   // 0.8.0 (AMR4): cat merge cautarea numai ce s-a gasit (cea mai noua sus); la sfarsit sectiunile, fiecare cu
   // numaratoarea, iar la cele noi bifa (se pastreaza sau nu la 'Scanează canalele')
   var sectiuni = (c.sectiuni && c.sectiuni.length) ? c.sectiuni : [{cheie: "gasite", titlu: "", randuri: c.gasite_acum || []}];
@@ -661,7 +710,7 @@ function deseneaza(d){
 }
 function alese(){
   var q = new URLSearchParams();
-  Array.prototype.forEach.call(document.querySelectorAll("#campuri select"), function(s){ q.set(s.id.slice(2), s.value); });
+  Array.prototype.forEach.call(document.querySelectorAll("#campuri select,#campuri input"), function(s){ q.set(s.id.slice(2), s.value); });
   return q;
 }
 function citeste(){
@@ -684,7 +733,10 @@ function pastreaza(cheie, da){
   S.semn = "";
   trimite("/api/blind-keep", q, " ");
 }
-$("cauta").addEventListener("click", function(){ trimite("/api/blind-start", alese(), "Se pornește căutarea..."); });
+$("cauta").addEventListener("click", function(){
+  if(avDate){avPune(false).then(function(r){if(r.result){trimite("/api/blind-start", alese(), "Se pornește căutarea...");}});}
+  else{trimite("/api/blind-start", alese(), "Se pornește căutarea...");}
+});
 $("opreste").addEventListener("click", function(){ trimite("/api/blind-stop", null, "Se oprește..."); });
 $("scaneaza").addEventListener("click", function(){ trimite("/api/blind-scan", null, "Se pornește scanarea canalelor..."); });
 $("televizor").addEventListener("click", function(){ trimite("/api/blind-tv", null, "Se deschide pe televizor..."); });
@@ -721,6 +773,27 @@ $("sbListaAutomat").addEventListener("change", function(){ puneLista(false); });
 $("sbListaPerioada").addEventListener("change", function(){ puneLista(false); });
 citeste();
 citesteSatbase();
+var avDate, avProfiluri = {};
+function avRand(p){
+  var tr=el("tr");
+  ["de_la","pana_la","activ"].forEach(function(k){var td=el("td"),x=el("input");x.type=k==="activ"?"checkbox":"number";x.dataset.cheie=k;if(k==="activ"){x.checked=p[k];}else{x.value=p[k];x.min=1000;x.max=30000;}td.appendChild(x);tr.appendChild(td);});
+  var td=el("td"),b=el("button","","Șterge");b.type="button";b.onclick=function(){tr.remove();};td.appendChild(b);tr.appendChild(td);$("plajeRanduri").appendChild(tr);
+}
+function avBife(id,values,selected){$(id).textContent="";values.forEach(function(v){var l=el("label"),x=el("input");x.type="checkbox";x.value=v[0];x.checked=selected.indexOf(v[0])>=0;l.appendChild(x);l.appendChild(document.createTextNode(v[1]));$(id).appendChild(l);});}
+function avDesen(d){
+ avDate=d;$("avActiv").checked=d.activ;$("plajeRanduri").textContent="";d.plaje.forEach(avRand);
+ $("avMin").value=d.rata_min;$("avMax").value=d.rata_max;$("avPas").value=d.pas;$("avMod").value=d.mod;$("avDubluri").checked=d.fara_dubluri;
+ avBife("avPolarizari",[["H","H"],["V","V"],["L","L"],["R","R"]],d.polarizari);avBife("avSisteme",[[0,"DVB-S"],[1,"DVB-S2"],[2,"DVB-S2X"]],d.sisteme);
+}
+function avCitire(){
+ return {activ:$("avActiv").checked,plaje:Array.from($("plajeRanduri").rows).map(function(tr){var p={};tr.querySelectorAll("input").forEach(function(x){p[x.dataset.cheie]=x.type==="checkbox"?x.checked:Number(x.value);});return p;}),rata_min:Number($("avMin").value),rata_max:Number($("avMax").value),pas:Number($("avPas").value),mod:$("avMod").value,fara_dubluri:$("avDubluri").checked,polarizari:Array.from($("avPolarizari").querySelectorAll("input:checked")).map(function(x){return x.value;}),sisteme:Array.from($("avSisteme").querySelectorAll("input:checked")).map(function(x){return Number(x.value);})};
+}
+function avRaspuns(r){$("avMesaj").textContent=r.message||"";if(r.result){avProfiluri=r.profiluri;$("avIncarca").textContent="";Object.keys(avProfiluri).sort().forEach(function(n){var x=el("option","",n);x.value=n;$("avIncarca").appendChild(x);});}}
+function avPune(profile){var q=new URLSearchParams();q.set("date",JSON.stringify(avCitire()));if(profile){q.set("profil",$("avNume").value);}return cerere("/api/blind-advanced-apply","POST",q).then(function(r){avRaspuns(r);return r;});}
+$("filaPlaje").onclick=function(){arata($("avPlaje"),true);arata($("avFiltre"),false);};$("filaFiltre").onclick=function(){arata($("avPlaje"),false);arata($("avFiltre"),true);};
+$("avAdauga").onclick=function(){var p={c:[3400,4200],ku_jos:[10700,11700],ku_sus:[11700,12750],personal:[3400,4200]}[$("avPreset").value];if($("plajeRanduri").rows.length<32){avRand({de_la:p[0],pana_la:p[1],activ:true});}};
+$("avSalveaza").onclick=function(){avPune(false);};$("avProfil").onclick=function(){avPune(true);};$("avCiteste").onclick=function(){var d=avProfiluri[$("avIncarca").value];if(d){avDesen(d);}};
+cerere("/api/blind-advanced").then(function(r){avRaspuns(r);if(r.result){avDesen(r.date);}});
 </script>
 </body>
 </html>
@@ -737,6 +810,30 @@ def N_(text):
 
 TEXTE_PAGINA = {
 	"html": (
+		N_('Adaugă plajă'),
+		N_('Banda C 3400–4200'),
+		N_('De la (MHz)'),
+		N_('Filtre'),
+		N_('Folosește plajele și filtrele'),
+		N_('Fără dubluri'),
+		N_('Inteligent'),
+		N_('Ku jos 10700–11700'),
+		N_('Ku sus 11700–12750'),
+		N_('Modul căutării'),
+		N_('Numele configurației'),
+		N_('Pas (MHz): 1, 2, 4, 5, 8, 10 sau propriu'),
+		N_('Personalizat'),
+		N_('Plaje'),
+		N_('Plaje și filtre'),
+		N_('Plajă activă'),
+		N_('Precizie mare'),
+		N_('Până la (MHz)'),
+		N_('Rapid'),
+		N_('Rata maximă (kS/s)'),
+		N_('Rata minimă (kS/s)'),
+		N_('Salvează'),
+		N_('Salvează configurația cu nume'),
+		N_('Încarcă'),
 		N_("Căutare oarbă pe satelit"),
 		N_("Se citește starea..."),
 		N_("Satelit: <b id=\"satelit\"></b>"),
@@ -760,6 +857,7 @@ TEXTE_PAGINA = {
 		N_("Ajuți lista comună de frecvențe pentru toți. Pleacă numai frecvențele găsite și țara, fără date despre tine. Dacă ești beta tester și ți-ai dat numele, el apare pe SatBase la ce trimiți primul sau corectezi; altfel contribuția e anonimă."),
 	),
 	"js": (
+		N_("Șterge"),
 		N_("browser deconectat"),
 		N_("Receptorul a răspuns neașteptat (HTTP"),
 		N_("Receptorul nu a putut citi starea."),

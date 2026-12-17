@@ -102,8 +102,7 @@ MARCA = "Powered by Kodi"
 def descriere():
 	return _(TEXT_DESCRIERE) + " " + MARCA
 TEXT_NEINSTALAT = N_("Centrul media nu e instalat. Îl găsești în meniul Aplicații.")
-TEXT_FARA_DISC = N_("Nu e loc pentru datele centrului media: memoria receptorului are sub 2 GB liberi. "
-	"Pune un stick USB (cel puțin 2 GB) și pornește din nou.")
+TEXT_FARA_DISC = N_("Nu e loc pentru datele centrului media pe niciun mediu disponibil.")
 TEXT_NUMAI_CITIRE = N_("Pe stickul sau discul conectat nu se poate scrie. Pune alt stick sau verifică discul și "
 	"pornește din nou.")
 TEXT_CADERE = N_("Centrul media s-a oprit neașteptat (codul %s). Dacă se repetă, trimite jurnalul din asistență.")

@@ -556,6 +556,30 @@ def textSetare(cheie, valoare):
 	return valoare
 
 
+_TEXT_MASTI = {}
+
+
+def textDinMasti(masti):
+	"""Mastile pozitiilor (HdsAfisajLitere) ca text de citit: caracterul cu forma lui pe o pozitie (cifrele intai), "."
+	pentru punctul aprins, "?" pentru o forma fara caracter (un desen). RPA0612A (AS565): randul de previzualizare e un
+	desen de segmente, fara niciun text, deci in asistenta (op ecran) aparea gol pe Vu+ Duo2."""
+	if not _TEXT_MASTI:
+		for c in u" -_" + u"ZYXWVUTSRQPONMLKJIHGFEDCBA" + u"9876543210":
+			f = L.FORME_CARACTERE.get(c)
+			if f and len(f) == 1:
+				_TEXT_MASTI[f[0] & 0x7F] = c
+	rez = []
+	for m in masti or []:
+		try:
+			m = int(m)
+		except (TypeError, ValueError):
+			continue
+		rez.append(_TEXT_MASTI.get(m & 0x7F, u"?"))
+		if m & 0x80:
+			rez.append(u".")
+	return u"".join(rez).strip()
+
+
 def previzualizareSetare(fel, ob, setari):
 	"""(tema, picon) pentru desenul mare pe randurile „Tema afișajului” si „Pictograma canalului”: cum arata canalul
 	privit cu alegerea de pe ecran; (None, None) pe celelalte randuri si la o tema din afara (n-are previzualizare)."""
@@ -1400,7 +1424,10 @@ class HdsAfisaj(Screen, HelpableScreen):
 		hd = int(h * 0.72)
 		ld = latimeDesen(hd)
 		x = max(0, (w - ld) // 2)
-		e = [None] + intrariDesen(masti, x, (h - hd) // 2, hd, exemplu, stinse=True)
+		# RPA0612A (AS565, Vu+ Duo2): primul camp al randului nu se deseneaza; poarta textul a ce va aparea pe afisaj, ca
+		# randul sa nu mai para gol in citirile ecranului (asistenta), unde desenul de segmente nu are text
+		e = [u"pe afisaj: %s" % (textDinMasti(masti) or u"(nimic aprins)")] + \
+			intrariDesen(masti, x, (h - hd) // 2, hd, exemplu, stinse=True)
 		self["previzualizare"].setList([e])
 
 	def _deseneazaColor(self):
@@ -1750,7 +1777,14 @@ class HdsAfisaj(Screen, HelpableScreen):
 		return self.lucru.cheie() != self.salvat
 
 	def keySalveaza(self):
-		reusit, mesaj = A.seteaza(**self.lucru.argumente())
+		try:
+			reusit, mesaj = A.seteaza(**self.lucru.argumente())
+		except Exception as eroare:
+			import traceback
+			_jurnal("salvarea afisajului: %s" % eroare)
+			traceback.print_exc()
+			self["nota"].setText(_("Setările afișajului nu au fost salvate (%s).") % eroare)
+			return
 		if not reusit:
 			self["nota"].setText(mesaj)
 			return

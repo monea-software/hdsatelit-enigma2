@@ -1922,7 +1922,7 @@ def _dupaAlegere(o, model):
 			else:
 				_propune(necesar)
 			return
-	if getattr(o, "fara_limba", False) and (model is not None or not ghicita):
+	if not _vorbirePornita() and getattr(o, "fara_limba", False) and (model is not None or not ghicita):
 		avertizeazaGhicirea(o)
 
 
@@ -2077,8 +2077,7 @@ def pistaAleasa(pista):
 		if esteOcrPornit():
 			o = instanta()
 			model = o.pistaAleasa(pista)
-			if not _vorbirePornita():
-				_dupaAlegere(o, model)
+			_dupaAlegere(o, model)
 			return model
 	except Exception as e:
 		_jurnal("pista aleasa: %s" % e)

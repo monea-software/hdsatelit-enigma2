@@ -305,8 +305,13 @@ PAGINA = """<!DOCTYPE html>
 <style>__STIL_COMUN__
   main{max-width:880px;margin:0 auto;}
   h1{font-size:1.25rem;margin:0 0 14px;}
-  form.cauta{display:flex;gap:8px;margin:0 0 6px;}
-  form.cauta input{flex:1;min-height:48px;padding:8px 12px;border-radius:8px;border:1px solid var(--bordura);background:#0f1216;color:var(--text);font:inherit;font-size:1.05rem;}
+  form.cauta{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px;}
+  form.cauta input{flex:1 1 270px;min-width:0;min-height:48px;padding:8px 12px;border-radius:8px;border:1px solid var(--bordura);background:#0f1216;color:var(--text);font:inherit;font-size:1.05rem;}
+  form.cauta input:focus{outline:2px solid #85baff;outline-offset:1px;}
+  main :is(button,a):focus-visible{outline:3px solid #85baff;outline-offset:3px;}
+  form.cauta button{min-width:7em;flex:1 0 auto;font-size:1rem;color:#fff;}
+  #confirma{background:#09683c;}
+  #sterge{background:#91323d;}
   .stare{display:flex;justify-content:space-between;gap:12px;color:var(--text-slab);font-size:.85rem;min-height:1.3em;margin:4px 0 10px;}
   .rezultat{background:var(--panou);border:1px solid var(--bordura);border-radius:10px;padding:10px 14px;margin:0 0 8px;}
   .rezultat .cap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;align-items:baseline;}
@@ -319,7 +324,6 @@ PAGINA = """<!DOCTYPE html>
   .rezultat.raspuns{border-color:#5b7bd5;}
   button.repara{background:#2f5d3a;border-color:#46b06a;}
   button{min-height:40px;padding:6px 12px;border-radius:8px;border:1px solid var(--bordura);background:#242a33;color:var(--text);font:inherit;font-size:.85rem;cursor:pointer;}
-  .nota{color:var(--text-slab);font-size:.85rem;margin:10px 0 0;line-height:1.45;}
   .mesaj{margin:8px 0;line-height:1.45;font-size:.92rem;min-height:1.3em;}
   .eroare{color:#ffb4a8;}
 </style>
@@ -328,16 +332,17 @@ PAGINA = """<!DOCTYPE html>
 <main>
 <h1>Caută în meniu</h1>
 <form class="cauta" id="forma" action="/search-settings" method="get" role="search">
-  <input type="search" id="text" name="q" maxlength="60" placeholder="Scrie un cuvânt, de exemplu subtitrări" aria-label="Caută în meniu" autocomplete="off" autofocus>
+  <input type="search" id="text" name="q" maxlength="60" placeholder="Scrie un cuvânt, de exemplu subtitrări" aria-label="Caută în meniu" autocomplete="off" autofocus enterkeyhint="search">
+  <button type="button" id="sterge">Șterge</button>
+  <button type="submit" id="confirma">Confirmă</button>
 </form>
-<div class="stare"><span id="numar"></span><a id="meniu" href="/menu">Tot meniul receptorului</a></div>
+<div class="stare"><span id="numar" aria-live="polite"></span><a id="meniu" href="/menu">Tot meniul receptorului</a></div>
 <p class="mesaj" id="mesaj">Scrie câteva litere din numele meniului sau al setării.</p>
 <div id="rezultate"></div>
-<p class="nota">Aceleași rezultate ca pe televizor, la „Caută în meniu”, primul rând din orice pagină a meniului: meniurile și setările pe care le arată acum receptorul. Literele mari și diacriticele nu contează. La fiecare rezultat: pagina lui din interfața web, dacă are, sau „Deschide pe televizor”, cu rândul găsit deja ales.</p>
 </main>
 <script>
 var CFG = __CONFIG__;
-var ceas = null, numarCerere = 0;
+var ceas = null, numarCerere = 0, pending = false, focusRequested = false;
 function $(id){ return document.getElementById(id); }
 function adresa(cale){
   if(!CFG.jeton){ return cale; }
@@ -369,6 +374,7 @@ function repara(cheie){
 }
 function rezultat(r){
   var div = element("div", "rezultat" + (r.fel === "raspuns" ? " raspuns" : ""));
+  div.dataset.key = r.cheie || r.titlu;
   var cap = element("div", "cap");
   cap.appendChild(element("span", "titlu", r.titlu));
   if(r.valoare){ cap.appendChild(element("span", "valoare", r.valoare)); }
@@ -385,25 +391,74 @@ function rezultat(r){
   return div;
 }
 function arata(d){
-  var c = $("rezultate"); c.textContent = "";
+  var c = $("rezultate"), active = document.activeElement;
+  var row = c.contains(active) && active.closest(".rezultat");
+  c.textContent = "";
   $("numar").textContent = "Rezultate: " + d.numar;
   mesaj(d.numar ? "" : "Nimic din meniu nu se potrivește. Încearcă un alt cuvânt sau mai puține litere.");
   d.rezultate.forEach(function(r){ c.appendChild(rezultat(r)); });
+  if(row){
+    var same = Array.from(c.children).find(function(item){ return item.dataset.key === row.dataset.key; });
+    var target = same && Array.from(same.querySelectorAll("a, button")).find(function(item){
+      return item.textContent === active.textContent && item.tagName === active.tagName;
+    });
+    (target || $("text")).focus();
+  } else if(focusRequested){
+    var first = c.querySelector("a, button");
+    if(first){ first.focus(); focusRequested = false; }
+  }
 }
-function cauta(){
+function cauta(refresh){
+  clearTimeout(ceas);
   var text = $("text").value.trim();
   var nr = ++numarCerere;
+  pending = !!text;
+  if(refresh !== true){
+    focusRequested = false;
+    $("rezultate").textContent = ""; $("numar").textContent = ""; mesaj("");
+  }
   try { history.replaceState(null, "", adresa(location.pathname + (text ? "?q=" + encodeURIComponent(text) : ""))); } catch(e) {}
-  if(!text){ $("rezultate").textContent = ""; $("numar").textContent = ""; mesaj("Scrie câteva litere din numele meniului sau al setării."); return; }
+  if(!text){ mesaj("Scrie câteva litere din numele meniului sau al setării."); return; }
   cerere("/api/search-settings?q=" + encodeURIComponent(text)).then(function(d){
     if(nr !== numarCerere){ return; }
-    if(!d.result){ mesaj(d.message, true); return; }
+    pending = !!(d.result && d.in_lucru);
+    if(!d.result){ focusRequested = false; mesaj(d.message, true); return; }
     arata(d);
-    if(d.in_lucru){ clearTimeout(ceas); ceas = setTimeout(cauta, 200); }
-  }).catch(function(){ if(nr === numarCerere){ mesaj("Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea.", true); } });
+    if(pending){ ceas = setTimeout(function(){ cauta(true); }, 200); }
+    else { focusRequested = false; }
+  }).catch(function(){ if(nr === numarCerere){ pending = focusRequested = false; mesaj("Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea.", true); } });
 }
-$("text").addEventListener("input", function(){ clearTimeout(ceas); ceas = setTimeout(cauta, 200); });
-$("forma").addEventListener("submit", function(ev){ ev.preventDefault(); clearTimeout(ceas); cauta(); });
+function focusFirst(){
+  var first = $("rezultate").querySelector("a, button");
+  if(first){ first.focus(); }
+  else if(pending){ focusRequested = true; }
+  else { $("text").focus(); }
+}
+$("text").addEventListener("keydown", function(ev){
+  if(ev.key === "ArrowDown" && !ev.isComposing){ ev.preventDefault(); focusFirst(); }
+});
+$("rezultate").addEventListener("keydown", function(ev){
+  var target = ev.target, row = target.closest(".rezultat"), next;
+  if(!row || ev.altKey || ev.metaKey || ev.ctrlKey){ return; }
+  if(ev.key === "ArrowDown" || ev.key === "ArrowUp"){
+    var step = ev.key === "ArrowDown" ? "nextElementSibling" : "previousElementSibling";
+    while((row = row[step]) && !(next = row.querySelector("a, button"))){}
+    if(!next){ next = $("text"); }
+  } else if(ev.key === "ArrowRight" || ev.key === "ArrowLeft"){
+    var actions = Array.from(row.querySelectorAll("a, button"));
+    next = actions[actions.indexOf(target) + (ev.key === "ArrowRight" ? 1 : -1)];
+  } else if(ev.key === "Escape"){ next = $("text"); }
+  if(next){ ev.preventDefault(); next.focus(); }
+});
+$("text").addEventListener("input", cauta);
+$("sterge").addEventListener("click", function(){
+  var t = $("text");
+  t.value = ""; t.focus(); cauta();
+});
+$("forma").addEventListener("submit", function(ev){
+  ev.preventDefault();
+  focusFirst();
+});
 $("meniu").href = adresa("/menu");
 var inceput = new URLSearchParams(location.search).get("q") || "";
 if(inceput){ $("text").value = inceput.slice(0, 60); cauta(); }
@@ -426,10 +481,8 @@ TEXTE_PAGINA = {
 		N_("Caută în meniu"),
 		N_("Tot meniul receptorului"),
 		N_("Scrie câteva litere din numele meniului sau al setării."),
-		N_("Aceleași rezultate ca pe televizor, la „Caută în meniu”, primul rând din orice pagină a meniului: "
-			"meniurile și setările pe care le arată acum receptorul. Literele mari și diacriticele "
-			"nu contează. La fiecare rezultat: pagina lui din interfața web, dacă are, sau „Deschide pe "
-			"televizor”, cu rândul găsit deja ales."),
+		N_("Șterge"),
+		N_("Confirmă"),
 		N_("Scrie un cuvânt, de exemplu subtitrări"),
 	),
 	"js": (

@@ -76,6 +76,7 @@ def raspunsPublic(rez, sid, Z=None, P=None):
 		rez["titluri"] = [_titluPublic(t, sid, Z, P) for t in rez["titluri"]]
 	if isinstance(rez.get("detalii"), dict):
 		d = _titluPublic(rez["detalii"], sid, Z, P)
+		d["descriere"], d["traducere"] = _V().descriereTradusa(d.get("descriere", ""))
 		if d.get("tip") == "seriale":
 			d["favorit"] = Z.favorit(Z.cheie(sid, "s" + d["id"]))
 		elif d.get("cheie"):
@@ -470,7 +471,7 @@ main>h1,#info,.vrand h3,.poster .t,#pagina .dreapta{text-shadow:0 1px 3px #0b102
 </main><script>
 "use strict";
 var CFG=__CONFIG__, T=__TEXTE__;
-var S={sid:"",tip:"filme",randuri:[],cat:[],catPus:0,detalii:{},cereri:0,mari:false};
+var S={sid:"",tip:"filme",randuri:[],cat:[],catPus:0,detalii:{},cereri:0,pagina:0,mari:false};
 function $(id){return document.getElementById(id)}
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function cale(c){if(CFG.jeton)c+=(c.indexOf("?")<0?"?":"&")+"token="+encodeURIComponent(CFG.jeton);return c}
@@ -533,8 +534,11 @@ function arata(t){
 }
 function fundal(d){var s=d.fundal||d.poster;$("fundal").style.backgroundImage=s?"url('"+cale("/api/vod-photo?s="+s+"&l=960&h=540&fel=fundal")+"')":""}
 function detalii(t){
- var k=(t.tip||S.tip)+t.id;if(S.detalii[k])return Promise.resolve(S.detalii[k]);
- return lucrare(cere("detalii",t.id,t.tip||S.tip)).then(function(d){if(d.result){S.detalii[k]=d.detalii;return d.detalii}mesaj(d.message);return null})
+ var k=(t.tip||S.tip)+t.id,sursa=S.sid,generatie=S.cereri;
+ if(S.detalii[k]&&S.detalii[k].traducere!=="lucru")return Promise.resolve(S.detalii[k]);
+ return lucrare(cere("detalii",t.id,t.tip||S.tip)).then(function(d){
+  if(sursa!==S.sid || generatie!==S.cereri)return null;
+  if(d.result){d.detalii._cerere=d.cerere;S.detalii[k]=d.detalii;return d.detalii}mesaj(d.message);return null})
 }
 function porneste(){
  var tura=++S.cereri;S.aratat=false;$("randuri").innerHTML="";S.cat=[];S.catPus=0;$("detalii").classList.add("ascuns");$("acasa").classList.remove("ascuns");
@@ -569,12 +573,26 @@ function favorit(cheie,nume,poza,b){
  cerere("/api/vod-favourite","POST",q).then(function(r){mesaj(r.message);if(r.result)b.textContent=r.favorit?T.scoateFav:T.adaugaFav})
 }
 function deschide(t){
+	var generatie = S.cereri, sursa = S.sid, pagina=++S.pagina;
  $("acasa").classList.add("ascuns");$("detalii").classList.remove("ascuns");var p=$("pagina");p.innerHTML="";p.appendChild(el("p","nota",T.incarca));scrollTo(0,0);
  detalii(t).then(function(d){
+	if(pagina!==S.pagina || generatie!==S.cereri || sursa!==S.sid)return;
   p.innerHTML="";if(!d)return;fundal(d);
   var st=el("div");var img=el("div","mare");img.style.position="relative";st.appendChild(img);imagine(img,d.poster||t.poza,240,360,"poster");p.appendChild(st);
   var dr=el("div","dreapta");p.appendChild(dr);
-  dr.appendChild(el("h2","",d.nume||t.nume));dr.appendChild(el("p","",meta(d)));dr.appendChild(el("p","",d.descriere||""));
+  dr.appendChild(el("h2","",d.nume||t.nume));dr.appendChild(el("p","",meta(d)));var descriere=el("p","",d.descriere||"");dr.appendChild(descriere);
+	function traducereNoua(){
+		if(pagina!==S.pagina || generatie!==S.cereri || sursa!==S.sid || !descriere.isConnected || $("detalii").classList.contains("ascuns"))return;
+		var q=new URLSearchParams();q.set("id",sursa);q.set("cerere",d._cerere);
+		lucrare(q).then(function(rez){
+			var n=rez.result&&rez.detalii;
+			if(!n || pagina!==S.pagina || generatie!==S.cereri || sursa!==S.sid || !descriere.isConnected)return;
+			n._cerere=d._cerere;S.detalii[(t.tip||S.tip)+t.id]=n;
+			descriere.textContent=n.descriere||"";
+			if(n.traducere==="lucru")setTimeout(traducereNoua,2000);
+		});
+	}
+	if(d.traducere==="lucru")setTimeout(traducereNoua,2000);
   if(d.regia)dr.appendChild(el("p","oameni",T.regia.replace("%s",d.regia)));if(d.actori)dr.appendChild(el("p","oameni",T.actori.replace("%s",d.actori)));
   var piste=[];if(d.video)piste.push(T.imagine.replace("%s",d.video));var aud=(d.audio_vazut&&d.audio_vazut.length)?d.audio_vazut:(d.audio?[d.audio]:[]);
   if(aud.length)piste.push(T.audio.replace("%s",aud.join(", ")));if(d.subtitrari&&d.subtitrari.length)piste.push(T.subtitrari.replace("%s",d.subtitrari.join(", ")));
@@ -600,7 +618,7 @@ function deschide(t){
   }
  })
 }
-$("inapoi").textContent=T.inapoi;$("inapoi").addEventListener("click",function(){$("detalii").classList.add("ascuns");$("acasa").classList.remove("ascuns")});
+$("inapoi").textContent=T.inapoi;$("inapoi").addEventListener("click",function(){++S.pagina;$("detalii").classList.add("ascuns");$("acasa").classList.remove("ascuns")});
 $("filaFilme").textContent=T.filme;$("filaSeriale").textContent=T.seriale;
 function fila(tip){S.tip=tip;$("filaFilme").classList.toggle("aleasa",tip==="filme");$("filaSeriale").classList.toggle("aleasa",tip==="seriale");porneste()}
 $("filaFilme").addEventListener("click",function(){fila("filme")});$("filaSeriale").addEventListener("click",function(){fila("seriale")});

@@ -510,7 +510,13 @@
    "package": "airdigital-libs-3798mv200",
    "source": "zgemma-libs-3798mv200-20200625.zip:hisilicon/libcrypto.so.1.0.0",
    "algorithm": "sha256",
-   "hash": "38c175dab68e230c1326a12d7813664ae113dbda87a0e4efea8cfe05fb9bcc12"
+   "hash": "b316e8d5b9f0bb6ba0bf5352fa645a67c7c2d59aed25687513661f3f3efc3c96",
+   "exception": {
+    "reason": "hds_stiva_fara_x: PT_GNU_STACK fara X (p_flags 7 -> 6), libcrypto OEM pentru decodorul Dolby",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-airdigital/recipes-bsp/airdigital-libs-3798mv200.bb; hdsatelit-unelte f87021a0da meta-local/recipes-local/airdigital-libs/airdigital-libs-3798mv200.bbappend (sha256 ce2986abe30da527136babbef64bccddb2950ccf3a53146de8983f7276d8639d)",
+    "algorithm": "sha256",
+    "hash": "38c175dab68e230c1326a12d7813664ae113dbda87a0e4efea8cfe05fb9bcc12"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libcutils.so",

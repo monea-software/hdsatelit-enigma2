@@ -33,6 +33,8 @@ MAX_TEXT = 600
 MAX_RAND = 400
 _CONTROL = re.compile(u"[\u0000-\u0008\u000b-\u001f\u007f-\u009f\ud800-\udfff]")
 FAPTE_WEB = ("cauta_tp", "cauta", "inregistrari", "cod", "tuner", "analiza", "loc", "module", "ascunde")
+# TRD1212A: raspunsurile la intrebarea „Am găsit tunerul receptorului ... Îl folosești?” (Components/HdsTunerCautaRetea.py)
+FAPTE_RETEA = ("retea_da", "retea_nu", "retea_nu_mai")
 
 
 def _t(text):
@@ -76,6 +78,9 @@ def stare(E=None):
 	v = s.get("verdict")
 	corp = {"result": True, "activ": bool(v), "vizibil": bool(s.get("vizibil")), "pornit": bool(s.get("pornit")),
 		"urmarit": bool(s.get("urmarit"))}
+	q = _intrebare_retea()
+	if q:
+		corp["intrebare_retea"] = q
 	if not v:
 		return 200, corp
 	f = v.get("fapta")
@@ -91,6 +96,18 @@ def stare(E=None):
 		"fapta": {"id": curat(f.get("id"), 32), "text": curat(f.get("text"), 120)} if f else None,
 	})
 	return 200, corp
+
+
+def _intrebare_retea():
+	"""Intrebarea tunerului gasit in retea, cand e pe ecran: {"text", "raspunsuri": [{"id", "text"}]} sau None."""
+	try:
+		from Components import HdsTunerCautaRetea
+		q = HdsTunerCautaRetea.intrebare_curenta()
+	except Exception:
+		return None
+	if not q:
+		return None
+	return {"text": curat(q["text"], 300), "raspunsuri": [{"id": curat(r["id"], 20), "text": curat(r["text"], 40)} for r in q["raspunsuri"]]}
 
 
 def _a(A=None):
@@ -127,6 +144,14 @@ def fapta(argumente_, E=None):
 	"""POST /api/screen-black-operation -> (cod, corp). Fapta se face pe televizor numai daca e a mesajului de acum."""
 	E = _e(E)
 	f = argumente_.get("fapta") or ""
+	if f in FAPTE_RETEA:
+		try:
+			from Components import HdsTunerCautaRetea
+			cod, mesaj = HdsTunerCautaRetea.raspunde_web(f)
+		except Exception as eroare:
+			print("[HdsWebControl] tuner din retea: %s" % eroare)
+			cod, mesaj = 500, _t("Nu s-a putut trimite răspunsul.")
+		return cod, {"result": cod == 200, "message": mesaj}
 	if f not in FAPTE_WEB:
 		return 400, {"result": False, "message": _t("Fapta nu e cunoscută."), "camp": "fapta"}
 	cod, mesaj = E.fapta_web(f)
@@ -202,6 +227,7 @@ PANOU_HTML = u"""
         <div class="en-bara ascuns" id="enBaraSemnal"><span>Semnal</span><span class="en-cursa"><span id="enSemnal"></span></span><span id="enSemnalVal"></span></div>
         <div class="en-bara ascuns" id="enBaraCalitate"><span>Calitate</span><span class="en-cursa"><span class="bun" id="enCalitate"></span></span><span id="enCalitateVal"></span></div>
         <div class="en-detaliu" id="enDetaliu"></div>
+        <div class="en-retea ascuns" id="enRetea"><div class="en-text" id="enReteaText"></div><div class="en-butoane" id="enReteaButoane"></div></div>
         <div class="en-butoane"><button type="button" class="en-fapta ascuns" id="enFapta"></button><button type="button" id="enAscunde">Ascunde mesajul pe televizor</button></div>
         <div class="en-mesaj" id="enMesaj"></div>
         <div class="en-flux ascuns" id="enFlux"><div class="en-flux-stare" id="enFluxStare"></div></div>
@@ -260,6 +286,18 @@ function ecranNegruDeseneaza(d){
   b.classList.toggle("ascuns", !d.fapta);
   if(d.fapta){ b.textContent = d.fapta.text; b.dataset.fapta = d.fapta.id; }
   document.getElementById("enAscunde").classList.toggle("ascuns", !d.vizibil);
+  // TRD1212A: intrebarea despre tunerul gasit in retea (aceleasi trei raspunsuri ca pe televizor)
+  var q = d.intrebare_retea, rr = document.getElementById("enRetea");
+  rr.classList.toggle("ascuns", !q);
+  if(q){
+    document.getElementById("enReteaText").textContent = q.text;
+    var rb = document.getElementById("enReteaButoane"); rb.textContent = "";
+    q.raspunsuri.forEach(function(x){
+      var bt = document.createElement("button"); bt.type = "button"; bt.textContent = x.text;
+      bt.addEventListener("click", function(){ ecranNegruFapta(x.id); });
+      rb.appendChild(bt);
+    });
+  }
   // analiza fluxului se arata numai la mesajele care o au (serviciu de date, format necunoscut)
   if(d.fapta && d.fapta.id === "analiza"){ ecranNegruFlux(); }
   else { document.getElementById("enFlux").classList.add("ascuns"); enFluxCard().classList.add("ascuns"); enFluxUltim = null; b.disabled = false; }
