@@ -303,7 +303,8 @@ contact@hdsatelit.com
 | `vuduo4k` | `vuduo4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `vuduo4klite` | `vuduo4klite` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `vuduo4kse` | `vuduo4kse` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vusolo` | `vusolo` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `vusolo` | `vusolo` | `v0.8.1-strat-a042d4300cff` | `f378e3981e2e` | `a042d4300cff` |
+| `vusolo-nand` | `vusolo-nand` | `v0.8.1-strat-a042d4300cff` | `f378e3981e2e` | `a042d4300cff` |
 | `vusolo2` | `vusolo2` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `vusolo4k` | `vusolo4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `vusolose` | `vusolose` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -330,7 +331,7 @@ contact@hdsatelit.com
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
 | `enigma2` | `cbe6a12c431b516cb964a8cf402869898f23628b` |
-| `meta-local` | `8d55960d58f58f5ace0bb372f60a1fa0c7ec276c` |
+| `meta-local` | `e4596df05017828ad04e51ff663490f0d02f2e12` |
 | `skin/usr` | `3c04ab6f6565f91321efe1261d72d49f1ddf5cf2` |
 
 `git rev-parse HEAD:enigma2`
