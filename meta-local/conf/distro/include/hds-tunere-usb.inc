@@ -35,11 +35,12 @@ HDS_XBOX_TDA_MODUL:append:h17 = " h17"
 # feedului). Tot cu :append pe masina, ca valoarea listei si semnaturile sa ramana neschimbate pe celelalte masini.
 # ATENTIE: schimba nucleul (do_hds_xbox_config) si imaginea (HDS_XBOX_IN_IMAGINE) acestor patru masini; NAND-ul Solo2 e la
 # limita (153,8 din 150 MiB in verifica-model): hotararea o ia FIN1312A (agent:FCP1412A:strat).
-# FIN1412A 16.12 (0.8.1): vusolo2 si vuzero SCOASE din liste: linux-vuplus_3.13.5.bbappend pune peticul Xbox (xbox-linux-3x.patch,
-# xbox-usb-3x.cfg) numai pe vuduo2 si vusolose, deci do_hds_xbox_config cadea (DVB_MN88472, TDA18250 lipsa); ca in 0.8.0. In 0.8.2: peticul
-# si pe ele (atentie la NAND-ul Solo2, 153,8 din 150 MiB).
+HDS_XBOX_MASINI:append:vusolo2 = " vusolo2"
+HDS_XBOX_MASINI:append:vuzero = " vuzero"
 HDS_XBOX_MASINI:append:dagsmv200 = " dagsmv200"
 HDS_XBOX_MASINI:append:et1x000 = " et1x000"
+HDS_XBOX_TDA_MODUL:append:vusolo2 = " vusolo2"
+HDS_XBOX_TDA_MODUL:append:vuzero = " vuzero"
 HDS_XBOX_TDA_MODUL:append:et1x000 = " et1x000"
 
 # Dinobot loads a private DVB stack. Keep the firmware package required by

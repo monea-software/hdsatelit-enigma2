@@ -250,7 +250,7 @@ contact@hdsatelit.com
 | Cheie / Key | Masina / Machine | Eticheta / Tag | Imagine / Image | Strat / Layer |
 |---|---|---|---|---|
 | `ax51` | `ax51` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
-| `dagsmv200` | `dagsmv200` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `dagsmv200` | `dagsmv200` | `v0.8.1-strat-e5a992c01241` | `f378e3981e2e` | `e5a992c01241` |
 | `dm500hd` | `dm500hd` | `v0.8.1-strat-57be9cd1a693` | `f378e3981e2e` | `57be9cd1a693` |
 | `dm500hd-nand` | `dm500hd-nand` | `v0.8.1-strat-57be9cd1a693` | `f378e3981e2e` | `57be9cd1a693` |
 | `dm520` | `dm520` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -332,7 +332,7 @@ contact@hdsatelit.com
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
 | `enigma2` | `cbe6a12c431b516cb964a8cf402869898f23628b` |
-| `meta-local` | `2da12575deda3c55fefcfaa5dd2d1b7a6506b5a7` |
+| `meta-local` | `a05223bdd45e5cb6eee13cd8ca0239f450711681` |
 | `skin/usr` | `3c04ab6f6565f91321efe1261d72d49f1ddf5cf2` |
 
 `git rev-parse HEAD:enigma2`
