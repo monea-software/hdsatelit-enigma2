@@ -306,14 +306,14 @@ contact@hdsatelit.com
 | `vuduo4kse` | `vuduo4kse` | `v0.8.1-strat-b00ecc7e92ee` | `f378e3981e2e` | `b00ecc7e92ee` |
 | `vusolo` | `vusolo` | `v0.8.1-strat-a042d4300cff` | `f378e3981e2e` | `a042d4300cff` |
 | `vusolo-nand` | `vusolo-nand` | `v0.8.1-strat-a042d4300cff` | `f378e3981e2e` | `a042d4300cff` |
-| `vusolo2` | `vusolo2` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vusolo2` | `vusolo2` | `v0.8.1-strat-d6276012a99c` | `f378e3981e2e` | `d6276012a99c` |
 | `vusolo4k` | `vusolo4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `vusolose` | `vusolose` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `vusolose-usb` | `vusolose-usb` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `vuultimo4k` | `vuultimo4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `vuuno4k` | `vuuno4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `vuuno4kse` | `vuuno4kse` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `vuzero` | `vuzero` | `v0.8.1-strat-a68fa8887758` | `918694ffb307` | `a68fa8887758` |
+| `vuzero` | `vuzero` | `v0.8.1-strat-d6276012a99c` | `f378e3981e2e` | `d6276012a99c` |
 | `vuzero4k` | `vuzero4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `zgemmah17combo` | `zgemmah17combo` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `zgemmah7` | `zgemmah7` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -332,7 +332,7 @@ contact@hdsatelit.com
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
 | `enigma2` | `cbe6a12c431b516cb964a8cf402869898f23628b` |
-| `meta-local` | `ade0485aaeaac6e3413c758c8e70b44263b94d9b` |
+| `meta-local` | `2da12575deda3c55fefcfaa5dd2d1b7a6506b5a7` |
 | `skin/usr` | `3c04ab6f6565f91321efe1261d72d49f1ddf5cf2` |
 
 `git rev-parse HEAD:enigma2`
